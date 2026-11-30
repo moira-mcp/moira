@@ -246,10 +246,11 @@ export class ExecutionMutationCoordinator {
     input: unknown,
     teleportTo?: string,
     authenticatedUserId = execution.userId,
+    canRetryUnknown?: () => Promise<boolean>,
   ): Promise<StepAttemptOutcome> {
     if (!execution.currentNodeId) throw new ValidationError("Execution has no current step");
     const inputFingerprint = stepMutationFingerprint(input, teleportTo);
-    const claim = await this.repository.claimExecutionAttempt({
+    const claimInput = {
       attemptId,
       userId: authenticatedUserId,
       executionId: execution.executionId,
@@ -261,7 +262,26 @@ export class ExecutionMutationCoordinator {
       ownerId: this.ownerId,
       now: this.now(),
       leaseMs: EXECUTION_ATTEMPT_LEASE_MS,
-    });
+    };
+    let claim = await this.repository.claimExecutionAttempt(claimInput);
+    if (
+      claim.kind === "outcome_unknown" &&
+      claim.attempt.inputFingerprint !== null &&
+      claim.attempt.inputFingerprint === inputFingerprint &&
+      claim.attempt.workflowDigest === workflowGraphDigest(graph) &&
+      canRetryUnknown &&
+      (await canRetryUnknown())
+    ) {
+      claim = await this.repository.claimExecutionAttempt({
+        ...claimInput,
+        now: this.now(),
+        retryUnknown: {
+          workflowDigest: workflowGraphDigest(graph),
+          fence: claim.attempt.fence,
+          expectedExecution: execution,
+        },
+      });
+    }
     switch (claim.kind) {
       case "claimed":
         return { kind: "claimed", ownerId: this.ownerId, fence: claim.fence, inputFingerprint };
@@ -273,7 +293,7 @@ export class ExecutionMutationCoordinator {
       case "outcome_unknown":
         executionMutationAttemptsTotal.inc({ operation: "step", outcome: "outcome_unknown" });
         throw new ConflictError(
-          "ATTEMPT_OUTCOME_UNKNOWN: this workflow mutation may already have produced effects and will not be repeated automatically. Inspect the execution and cancel it if recovery is required.",
+          "ATTEMPT_OUTCOME_UNKNOWN: safe repetition could not be established. The execution and original attempt are preserved; inspect the execution before deciding how to proceed.",
           { attemptOutcome: "outcome_unknown" },
         );
       case "conflict":
@@ -412,6 +432,10 @@ export function withAgentLanguageReminder(response: string): string {
 
 export function currentAttemptGuidance(attempt: ExecutionAttempt): string {
   if (attempt.state === "outcome_unknown") {
+    if (attempt.operation === "step")
+      return withAgentLanguageReminder(
+        `Process ID: ${attempt.executionId}\nStep attempt ID: ${attempt.attemptId}\n\nATTEMPT_OUTCOME_UNKNOWN: the previous step has no confirmed result. If you retain its original input, submit that exact input with this same attempt ID. The engine repeats it only when it can prove the transition safe; otherwise it preserves the execution and refuses. Do not reconstruct or guess the original answer.`,
+      );
     return withAgentLanguageReminder(
       `Process ID: ${attempt.executionId}\n\nATTEMPT_OUTCOME_UNKNOWN: a previous mutation may have produced effects. It will not be repeated automatically. Inspect the execution and cancel it if recovery is required.`,
     );

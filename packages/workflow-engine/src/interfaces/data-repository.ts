@@ -411,6 +411,8 @@ export interface IDataRepository {
     ownerId: string;
     now: number;
     leaseMs: number;
+    /** Engine proof permits retry only for this exact unknown attempt and execution snapshot. */
+    retryUnknown?: { workflowDigest: string; fence: number; expectedExecution: WorkflowExecution };
   }): Promise<ExecutionAttemptClaimResult>;
   heartbeatExecutionAttempt(
     attemptId: string,

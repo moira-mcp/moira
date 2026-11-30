@@ -118,10 +118,16 @@ Step attempt ID and input. `ATTEMPT_CONFLICT` means the attempt is already bound
 automatically read `execution({ action: "current_step", executionId })`, discard the conflicting
 attempt, and continue from the returned directive and input schema without blindly reusing its
 input. If `ATTEMPT_INVALID_OR_EXPIRED` for a step explicitly directs you to `current_step`, use the
-same state-refresh recovery and do not reuse the unavailable attempt. `ATTEMPT_OUTCOME_UNKNOWN`
-means an external effect may already have occurred; inspect the execution and do not automatically
-retry the mutation. A later paused response has a new Step attempt ID, so never apply an older
-attempt to it.
+same state-refresh recovery and do not reuse the unavailable attempt.
+
+After a lost step response, you may repeat the original call once with the same Process ID, Step
+attempt ID and exact submitted input. Preserve any user-supplied decision unchanged; never
+reconstruct, invent or update it for a retry. Moira returns a saved result or resumes only when it
+can establish safe repetition. If the exact original input is unavailable, inspect the execution
+instead. If the exact step submission returns `ATTEMPT_OUTCOME_UNKNOWN`, an effect may already have
+occurred, so inspect the execution and do not repeat the mutation automatically. This step retry
+does not apply to an unknown start outcome. A later paused response has a new Step attempt ID, so
+never apply an older attempt to it.
 
 ## Completion example
 
@@ -170,6 +176,6 @@ The retrospective must report:
 
 Lifecycle: discover when needed → prepare start → execute the returned start attempt → execute and verify the current directive → submit `execution` action `step` → repeat until completion.
 
-`ATTEMPT_PROCESSING` means retry the same attempt. `ATTEMPT_STALE` means no handler work occurred for that rejected submission: read `execution({ action: "current_step", executionId })` and reconcile the returned node, directive, schema and current intent before submitting with its attempt. Do not carry an old answer into another step or supersede a newer user answer. If that read reports `CURRENT_PRESENTATION_STALE`, do not reuse the old attempt; inspect the execution and workflow definition. `ATTEMPT_CONFLICT` means the rejected attempt is already bound to different input: automatically read `current_step`, discard the rejected presentation, and continue from the returned directive and input schema instead of replaying its input. A step-level `ATTEMPT_INVALID_OR_EXPIRED` that explicitly directs you to `current_step` uses the same state-refresh recovery; an unavailable start attempt does not. `ATTEMPT_OUTCOME_UNKNOWN` means inspect the returned Process ID through `execution` and do not repeat the mutation automatically. A blocked owned start can be retired with `execution({ action: "cancel-execution", executionId, expectedRevision })`.
+`ATTEMPT_PROCESSING` means retry the same attempt. `ATTEMPT_STALE` means no handler work occurred for that rejected submission: read `execution({ action: "current_step", executionId })` and reconcile the returned node, directive, schema and current intent before submitting with its attempt. Do not carry an old answer into another step or supersede a newer user answer. If that read reports `CURRENT_PRESENTATION_STALE`, do not reuse the old attempt; inspect the execution and workflow definition. `ATTEMPT_CONFLICT` means the rejected attempt is already bound to different input: automatically read `current_step`, discard the rejected presentation, and continue from the returned directive and input schema instead of replaying its input. A step-level `ATTEMPT_INVALID_OR_EXPIRED` that explicitly directs you to `current_step` uses the same state-refresh recovery; an unavailable start attempt does not. For a lost step response or explicit `ATTEMPT_OUTCOME_UNKNOWN`, follow the Tool errors contract above. A blocked owned start can be retired with `execution({ action: "cancel-execution", executionId, expectedRevision })`.
 
 Use the exact workflow and process identifiers returned by Moira. Never guess them.

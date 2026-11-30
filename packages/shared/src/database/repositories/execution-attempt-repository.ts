@@ -13,6 +13,7 @@ import type {
   ClaimStartExecutionAttemptInput,
   CompleteExecutionAttemptInput,
   ExecutionAttempt,
+  WorkflowExecution,
   ExecutionAttemptClaimResult,
   PreparedStartExecutionAttempt,
   PresentedExecutionAttempt,
@@ -634,6 +635,11 @@ export class ExecutionAttemptRepository {
     ownerId: string;
     now: number;
     leaseMs: number;
+    retryUnknown?: {
+      workflowDigest: string;
+      fence: number;
+      expectedExecution: WorkflowExecution;
+    };
   }): ExecutionAttemptClaimResult {
     return this.sqlite
       .transaction((): ExecutionAttemptClaimResult => {
@@ -650,8 +656,17 @@ export class ExecutionAttemptRepository {
         if (row.state === "completed" && row.response !== null) {
           return { kind: "completed", attempt: asAttempt(row), response: row.response };
         }
-        if (!stepAttemptBindingMatches(row, input)) return { kind: "stale" };
-        if (row.state === "outcome_unknown")
+        if (row.state === "outcome_unknown") {
+          if (
+            row.executionRevision !== input.executionRevision ||
+            row.nodeId !== input.nodeId ||
+            row.workflowId !== input.workflowId
+          )
+            return { kind: "stale" };
+        } else if (!stepAttemptBindingMatches(row, input)) return { kind: "stale" };
+        const retry = input.retryUnknown;
+        const retrying = row.state === "outcome_unknown" && retry !== undefined;
+        if (row.state === "outcome_unknown" && !retrying)
           return { kind: "outcome_unknown", attempt: asAttempt(row) };
         if (row.state === "executing") return { kind: "processing", attempt: asAttempt(row) };
 
@@ -662,13 +677,52 @@ export class ExecutionAttemptRepository {
           )
           .get(input.executionId, input.userId, input.executionRevision, input.nodeId);
         if (!execution) return { kind: "stale" };
+        if (retrying) {
+          const expected = executionRowFields(retry.expectedExecution);
+          const snapshot = this.sqlite
+            .prepare(
+              `SELECT 1 FROM workflowExecution
+            WHERE executionId = ? AND userId = ? AND state = ? AND waitingForInputNodeId IS ? AND context = ?`,
+            )
+            .get(
+              input.executionId,
+              input.userId,
+              expected.state,
+              expected.waitingForInputNodeId,
+              expected.context,
+            );
+          if (!snapshot) return { kind: "stale" };
+          const workflow = this.sqlite
+            .prepare("SELECT graph, updatedAt FROM workflow WHERE id = ? AND deleted = 0")
+            .get(input.workflowId) as { graph: string; updatedAt: number } | undefined;
+          if (
+            !workflow ||
+            workflow.updatedAt >= row.createdAt ||
+            row.workflowDigest !== retry.workflowDigest ||
+            row.fence !== retry.fence ||
+            row.inputFingerprint === null ||
+            row.ownerId !== null ||
+            row.leaseExpiresAt !== null
+          )
+            return { kind: "outcome_unknown", attempt: asAttempt(row) };
+          try {
+            if (
+              createHash("sha256")
+                .update(canonicalJson(JSON.parse(workflow.graph)))
+                .digest("hex") !== retry.workflowDigest
+            )
+              return { kind: "outcome_unknown", attempt: asAttempt(row) };
+          } catch {
+            return { kind: "outcome_unknown", attempt: asAttempt(row) };
+          }
+        }
         const fence = row.fence + 1;
         const result = this.sqlite
           .prepare(
             `UPDATE executionMutationAttempt
            SET state = 'executing', inputFingerprint = ?, ownerId = ?, fence = ?,
                heartbeatAt = ?, leaseExpiresAt = ?, updatedAt = ?
-           WHERE attemptId = ? AND state = 'presented' AND fence = ?`,
+           WHERE attemptId = ? AND state = ? AND fence = ?`,
           )
           .run(
             input.inputFingerprint,
@@ -678,6 +732,7 @@ export class ExecutionAttemptRepository {
             input.now + input.leaseMs,
             input.now,
             input.attemptId,
+            retrying ? "outcome_unknown" : "presented",
             row.fence,
           );
         if (result.changes !== 1) return { kind: "processing", attempt: asAttempt(row) };

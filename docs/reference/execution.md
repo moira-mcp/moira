@@ -34,25 +34,49 @@ readability and communication/lock-delivery requirements. Failure before run cre
 `START_PRECONDITION_CHANGED` receipt without creating an execution; replay returns that receipt.
 Fix the precondition and prepare a new start rather than expecting the refused attempt to change.
 
-For `step`, the fingerprint includes the input and teleport target. JSON presence is significant:
-omitted input and explicit null are not interchangeable fingerprint inputs. The executor may normalize
-an omitted completion to null for an already-waiting materialize node after fingerprinting; the
-original caller payload still identifies the attempt.
+For `step`, Moira fingerprints the parsed input and teleport target before node-specific handling.
+Keep the original request so it can be submitted again with the same attempt ID.
 
-| Observed attempt state                       | Caller action                                                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `presented`                                  | Submit the intended input with this attempt ID                                                     |
-| `executing` / `ATTEMPT_PROCESSING`           | Retain the same ID and input; collect/retry that attempt                                           |
-| `completed`                                  | Identical input replays the stored response without executing handlers again                       |
-| Different fingerprint / `ATTEMPT_CONFLICT`   | Do not alter input under the old ID; inspect current state                                         |
-| Superseded or incompatible / `ATTEMPT_STALE` | Read the current presentation or diagnose the changed continuation                                 |
-| `outcome_unknown`                            | Inspect effects and execution before deciding recovery or owner stop; no automatic mutation replay |
+| Observed attempt state                       | Caller action                                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `presented`                                  | Submit the intended input with this attempt ID                                                       |
+| `executing` / `ATTEMPT_PROCESSING`           | Retain the same ID and input; collect/retry that attempt                                             |
+| `completed`                                  | Identical input replays the stored response without executing handlers again                         |
+| Different fingerprint / `ATTEMPT_CONFLICT`   | Do not alter input under the old ID; inspect current state                                           |
+| Superseded or incompatible / `ATTEMPT_STALE` | Read the current presentation or diagnose the changed continuation                                   |
+| `outcome_unknown`                            | Read `current_step`; an unknown step may permit one exact original-request retry; stop after refusal |
 
 Completed same-input step replay is checked before rejecting a now-completed execution. The saved
 receipt is the answer, even if the workflow has since advanced. Claims use an owner ID, lease and
 monotonic fence; heartbeat renewal is not permission for a second caller to execute. Expired
-executing claims are reconciled to unknown, not reclaimed as safe work. A caller losing ownership
+executing claims are reconciled to unknown; expiry alone does not establish safe repetition. A caller losing ownership
 cannot commit the result under the old fence.
+
+### Safe repetition of an interrupted step
+
+When `current_step` reports an unknown step and offers conditional retry, a caller retaining the
+original request may submit that exact `step` request once with the same execution, attempt ID,
+input and teleport target. Do not reconstruct a missing answer or perform the directive's work
+again. If eligibility is refused,
+stop retrying that request; the execution and attempt remain preserved. Unknown starts are not
+eligible: inspect the reserved execution and external effects without repeating `execute` or
+preparing a replacement.
+
+The engine admits only a validated object answer to a waiting agent directive whose selected edge
+goes directly to another locally renderable agent directive. Route selection must depend only on
+the submitted answer or immutable execution identifiers. Expressions, error routes, contextual
+schema constraints, external template reads and paths through effectful nodes are excluded.
+The original non-null input fingerprint must match. The complete saved graph must match the
+attempt's graph digest, and its modification timestamp must predate the attempt's presentation;
+editing and restoring identical graph bytes does not establish unchanged history.
+
+The repository atomically checks the owner scope, execution revision, current node, wait, state and
+context, plus the unknown attempt's fence and absence of an owner or lease. It reclaims the same
+attempt ID with a higher fence. The ordinary completion transaction then records the next directive
+and receipt once; concurrent callers and a late former owner cannot commit a second transition.
+These checks also admit persisted unknown attempts without a continuation binding when the other
+proofs hold. A live owner, changed state or insufficient proof remains protected. `recover` cannot
+bypass that refusal.
 
 The returned presentation appends the current common language instruction to ordinary steps,
 current-step reads and replayed step/start receipts. This does not rewrite the stored response,

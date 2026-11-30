@@ -1,15 +1,352 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { InMemoryRepository, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import {
+  DatabaseRepository,
+  InMemoryRepository,
+  stepMutationFingerprint,
+  type WorkflowGraph,
+} from "@mcp-moira/workflow-engine";
+import { getDatabase, getSqliteInstance, getWorkflowService, user } from "@mcp-moira/shared";
 import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 
 const USER_ID = "replay-boundary-user";
 
+async function historicalUnknown(
+  branch: "direct" | "conditional" | "authored" | "external" | "nested-playbook" = "direct",
+) {
+  const repository = new InMemoryRepository();
+  const graph: WorkflowGraph = {
+    id: `historical-unknown-${branch}`,
+    metadata: { name: "Historical unknown", version: "1.0.0", description: "Retry fixture" },
+    variableRegistry: { progress: { type: "string", description: "Implementation progress" } },
+    nodes: [
+      { type: "start", id: "start", connections: { default: "ready" } },
+      {
+        type: "agent-directive",
+        id: "ready",
+        directive: "Report readiness",
+        completionCondition: "Ready",
+        inputSchema: {
+          type: "object",
+          properties: { ready: { type: "boolean" } },
+          required: ["ready", "progress"],
+          globalInputs: ["progress"],
+          additionalProperties: false,
+        },
+        ...(branch === "authored"
+          ? {
+              cases: [
+                {
+                  when: { operator: "eq", left: { contextPath: "ready.ready" }, right: true },
+                  output: "accepted",
+                },
+              ],
+            }
+          : {}),
+        connections: {
+          success:
+            branch === "direct" || branch === "nested-playbook"
+              ? "next"
+              : branch === "external"
+                ? "notify"
+                : "check",
+          accepted: "next",
+        },
+      },
+      {
+        type: "condition",
+        id: "check",
+        cases: [
+          { when: { operator: "eq", left: { contextPath: "ready" }, right: true }, output: "yes" },
+        ],
+        connections: { yes: branch === "external" ? "notify" : "next", default: "ready" },
+      },
+      {
+        type: "user-notification",
+        id: "notify",
+        message: "External delivery",
+        connections: { default: "next" },
+      },
+      {
+        type: "agent-directive",
+        id: "next",
+        directive:
+          branch === "nested-playbook"
+            ? "{{#if ready.ready}}{{playbook:retry-policy}}{{/if}}"
+            : "Continue accepted work",
+        completionCondition: "Done",
+        connections: { success: "end" },
+      },
+      { type: "end", id: "end" },
+    ],
+  };
+  const saveClock = jest.spyOn(Date, "now").mockReturnValue(1_000);
+  try {
+    await repository.saveWorkflow(graph, USER_ID);
+  } finally {
+    saveClock.mockRestore();
+  }
+  const engine = MCPEngine.getInstance(repository);
+  const executionId = await engine.executor.startWorkflow(graph, undefined, USER_ID);
+  const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
+    userId: USER_ID,
+    createPresentation: true,
+  });
+  const attemptId = presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
+  const execution = (await repository.getExecution(executionId))!;
+  const attempt = (await repository.getExecutionAttempt(attemptId))!;
+  const input = { ready: true, progress: "Implemented" };
+  const claim = await repository.claimExecutionAttempt({
+    attemptId,
+    userId: USER_ID,
+    executionId,
+    executionRevision: execution.revision,
+    nodeId: "ready",
+    workflowId: graph.id!,
+    continuationDigest: attempt.continuationDigest!,
+    inputFingerprint: stepMutationFingerprint(input),
+    ownerId: "original-owner",
+    now: attempt.createdAt + 1,
+    leaseMs: 30_000,
+  });
+  expect(claim.kind).toBe("claimed");
+  await repository.reconcileExpiredExecutionAttempts(attempt.createdAt + 30_002);
+  expect(await repository.getExecutionAttempt(attemptId)).toMatchObject({
+    state: "outcome_unknown",
+    inputFingerprint: stepMutationFingerprint(input),
+  });
+  const submit = (answer = input) =>
+    requestContext.run({ userId: USER_ID }, () =>
+      executeStep({ processId: executionId, attemptId, input: answer }),
+    );
+  return { repository, graph, execution, executionId, attemptId, claim, submit };
+}
+
 describe("replay-safe step MCP boundary", () => {
   afterEach(() => {
     jest.restoreAllMocks();
     MCPEngine.resetInstance();
+  });
+
+  test("SQLite resumes an original-format unknown attempt and durably fences its former owner", async () => {
+    const now = new Date().toISOString();
+    await getDatabase()
+      .insert(user)
+      .values({
+        id: USER_ID,
+        email: `${USER_ID}@example.test`,
+        handle: USER_ID,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoNothing();
+    const repository = new DatabaseRepository();
+    const definition: WorkflowGraph = {
+      metadata: {
+        name: "SQLite historical retry",
+        version: "1.0.0",
+        description: "Persisted original attempt",
+      },
+      nodes: [
+        { type: "start", id: "start", connections: { default: "ready" } },
+        {
+          type: "agent-directive",
+          id: "ready",
+          directive: "Report readiness",
+          completionCondition: "Ready",
+          inputSchema: {
+            type: "object",
+            properties: { answer: { type: "string" } },
+            required: ["answer"],
+          },
+          connections: { success: "next" },
+        },
+        {
+          type: "agent-directive",
+          id: "next",
+          directive: "Continue persisted work",
+          completionCondition: "Done",
+          connections: { success: "end" },
+        },
+        { type: "end", id: "end" },
+      ],
+    };
+    const workflowId = (
+      await getWorkflowService().save({ graph: definition, userId: USER_ID, visibility: "private" })
+    ).id;
+    // The persisted historical definition predates its attempt, independently of machine speed.
+    getSqliteInstance()
+      .prepare("UPDATE workflow SET createdAt = ?, updatedAt = ? WHERE id = ?")
+      .run(1_000, 1_000, workflowId);
+    const graph = (await repository.getWorkflowGraph(workflowId, USER_ID))!;
+    const engine = MCPEngine.getInstance(repository);
+    const executionId = await engine.executor.startWorkflow(graph, undefined, USER_ID);
+    const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
+      userId: USER_ID,
+      createPresentation: true,
+    });
+    const attemptId = presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
+    const execution = (await repository.getExecution(executionId))!;
+    const original = (await repository.getExecutionAttempt(attemptId))!;
+    const storedWorkflow = getSqliteInstance()
+      .prepare("SELECT updatedAt FROM workflow WHERE id = ?")
+      .get(workflowId) as { updatedAt: number };
+    expect(storedWorkflow.updatedAt).toBe(1_000);
+    expect(original.createdAt).toBeGreaterThan(storedWorkflow.updatedAt);
+    const input = { answer: "ready" };
+    const fingerprint = stepMutationFingerprint(input);
+    const claim = await repository.claimExecutionAttempt({
+      attemptId,
+      userId: USER_ID,
+      executionId,
+      executionRevision: execution.revision,
+      nodeId: "ready",
+      workflowId: graph.id!,
+      continuationDigest: original.continuationDigest!,
+      inputFingerprint: fingerprint,
+      ownerId: "original-sqlite-owner",
+      now: original.createdAt + 1,
+      leaseMs: 30_000,
+    });
+    expect(claim.kind).toBe("claimed");
+    await repository.reconcileExpiredExecutionAttempts(original.createdAt + 30_002);
+    expect(await repository.getExecutionAttempt(attemptId)).toMatchObject({
+      state: "outcome_unknown",
+      requestPayload: null,
+      inputFingerprint: fingerprint,
+    });
+    const result = await requestContext.run({ userId: USER_ID }, () =>
+      executeStep({ processId: executionId, attemptId, input }),
+    );
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: true,
+        data: expect.stringContaining("Continue persisted work"),
+      }),
+    );
+    const reopenedRepository = new DatabaseRepository();
+    const receipt = (await reopenedRepository.getExecutionAttempt(attemptId))!;
+    expect(receipt).toMatchObject({
+      state: "completed",
+      response: expect.stringContaining("Continue persisted work"),
+      nextAttemptId: expect.any(String),
+    });
+    expect(result.data).toContain(receipt.response);
+    expect(await reopenedRepository.getExecutionAttempt(receipt.nextAttemptId!)).toMatchObject({
+      state: "presented",
+      executionId,
+      nodeId: "next",
+    });
+    expect(
+      await repository.completeExecutionAttempt({
+        attemptId,
+        ownerId: "original-sqlite-owner",
+        fence: claim.kind === "claimed" ? claim.fence : 0,
+        inputFingerprint: fingerprint,
+        execution,
+        expectedExecution: execution,
+        response: "late original SQLite owner",
+      }),
+    ).toBe(false);
+    const after = await repository.getExecution(executionId);
+    expect(after).toMatchObject({ currentNodeId: "next", revision: execution.revision + 1 });
+    expect(
+      await requestContext.run({ userId: USER_ID }, () =>
+        executeStep({ processId: executionId, attemptId, input }),
+      ),
+    ).toEqual(result);
+    expect(await repository.getExecution(executionId)).toEqual(after);
+  });
+
+  test.each(["direct", "authored"] as const)(
+    "historical unknown %s transition resumes once on the same execution and replays its receipt",
+    async (branch) => {
+      const fixture = await historicalUnknown(branch);
+      const { repository, executionId, execution, attemptId, submit, claim } = fixture;
+      const [left, right] = await Promise.all([submit(), submit()]);
+      expect(left).toEqual(
+        expect.objectContaining({
+          success: true,
+          data: expect.stringContaining("Continue accepted work"),
+        }),
+      );
+      expect(right).toEqual(left);
+      const resumed = await repository.getExecution(executionId);
+      expect(resumed).toMatchObject({
+        executionId,
+        currentNodeId: "next",
+        revision: execution.revision + 1,
+      });
+      expect(await submit()).toEqual(left);
+      expect(await repository.getExecution(executionId)).toEqual(resumed);
+      expect(
+        await repository.completeExecutionAttempt({
+          attemptId,
+          ownerId: "original-owner",
+          fence: claim.kind === "claimed" ? claim.fence : 0,
+          inputFingerprint: stepMutationFingerprint({ ready: true, progress: "Implemented" }),
+          execution,
+          expectedExecution: execution,
+          response: "late old owner",
+        }),
+      ).toBe(false);
+      expect((await submit({ ready: false, progress: "Implemented" })).error).toContain(
+        "ATTEMPT_CONFLICT",
+      );
+    },
+  );
+
+  test("historical unknown rejects a changed original answer without changing state", async () => {
+    const { repository, executionId, attemptId, submit } = await historicalUnknown();
+    const before = await repository.getExecution(executionId);
+    const attempt = await repository.getExecutionAttempt(attemptId);
+    const result = await submit({ ready: false, progress: "Implemented" });
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("ATTEMPT_CONFLICT");
+    expect(await repository.getExecution(executionId)).toEqual(before);
+    expect(await repository.getExecutionAttempt(attemptId)).toEqual(attempt);
+  });
+
+  test.each(["external", "conditional", "nested-playbook"] as const)(
+    "historical unknown preserves refusal for %s traversal outside a direct transition",
+    async (branch) => {
+      const { repository, executionId, attemptId, submit } = await historicalUnknown(branch);
+      const before = await repository.getExecution(executionId);
+      const result = await submit();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("ATTEMPT_OUTCOME_UNKNOWN");
+      expect(await repository.getExecution(executionId)).toEqual(before);
+      expect((await repository.getExecutionAttempt(attemptId))?.state).toBe("outcome_unknown");
+    },
+  );
+
+  test("historical unknown preserves refusal after a downstream directive changes", async () => {
+    const { repository, graph, executionId, submit } = await historicalUnknown();
+    const next = graph.nodes.find((node) => node.id === "next")!;
+    if (next.type !== "agent-directive") throw new Error("Fixture next is not a directive");
+    next.directive = "Changed downstream obligation";
+    await repository.saveWorkflow(graph, USER_ID);
+    const before = await repository.getExecution(executionId);
+    const result = await submit();
+    expect(result.success).toBe(false);
+    expect(await repository.getExecution(executionId)).toEqual(before);
+  });
+
+  test("historical unknown refuses a graph edited and reverted after the attempt was presented", async () => {
+    const { repository, graph, executionId, attemptId, submit } = await historicalUnknown();
+    const changed = structuredClone(graph);
+    const next = changed.nodes.find((node) => node.id === "next")!;
+    if (next.type !== "agent-directive") throw new Error("Fixture next is not a directive");
+    next.directive = "Temporary different obligation";
+    await repository.saveWorkflow(changed, USER_ID);
+    await repository.saveWorkflow(graph, USER_ID);
+    const before = await repository.getExecution(executionId);
+    const result = await submit();
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("ATTEMPT_OUTCOME_UNKNOWN");
+    expect(await repository.getExecution(executionId)).toEqual(before);
+    expect((await repository.getExecutionAttempt(attemptId))?.state).toBe("outcome_unknown");
   });
 
   test("parses input, carries the attempt, replays exactly, and formats conflicts as MCP errors", async () => {

@@ -110,6 +110,22 @@ export class AgentDirectiveHandler implements INodeHandler {
       return NodeResultBuilder.pause(agentNode.id);
     }
 
+    const result = this.processAnswer(agentNode, context, input, variableRegistry);
+    this.logger.info("Agent response processed successfully - continuing workflow", {
+      nodeId: agentNode.id,
+      executionTime: timer.elapsed(),
+      nextPath: result.outputPath,
+    });
+    return result;
+  }
+
+  /** Pure validation and routing, shared with conservative interrupted-step admission. */
+  processAnswer(
+    agentNode: AgentDirectiveNode,
+    context: ExecutionContext,
+    input: unknown,
+    variableRegistry?: VariableRegistry,
+  ): NodeExecutionResult {
     // Validate agent response using schema (or empty schema if not defined)
     this.validateAgentResponseOrThrow(agentNode, input, {
       ...context.variables,
@@ -151,15 +167,6 @@ export class AgentDirectiveHandler implements INodeHandler {
         },
       );
     }
-
-    this.logger.info("Agent response processed successfully - continuing workflow", {
-      nodeId: agentNode.id,
-      executionTime: timer.elapsed(),
-      responseKeys: Object.keys(input as object),
-      nextPath: routing.output,
-      matchedCase: routing.matchedCase,
-      inputData: input,
-    });
 
     return NodeResultBuilder.continue(
       agentNode.id,

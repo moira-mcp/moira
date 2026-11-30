@@ -110,7 +110,7 @@ export class GraphTemplateProcessor {
    * Generic agent-output vars (steps/evidence/notes/…) match NEITHER signal, so their values
    * are neutralized to prevent template injection.
    */
-  private isTemplateFragmentVar(varName: string, context?: ExecutionContext): boolean {
+  protected isTemplateFragmentVar(varName: string, context?: ExecutionContext): boolean {
     if (fragmentVarSet(context)?.has(varName)) return true;
     return GraphTemplateProcessor.TEMPLATE_FRAGMENT_VAR.test(varName);
   }
