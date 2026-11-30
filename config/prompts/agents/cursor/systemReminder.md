@@ -36,9 +36,14 @@ CRITICALLY IMPORTANT:
 - Starting a workflow is two-phase: call `execution` with `action: "prepare"`, then call it with
   `action: "execute"` and the returned Start attempt ID. Retry that same execute call after a lost
   response; do not create a replacement preparation.
-- `ATTEMPT_OUTCOME_UNKNOWN` must not be automatically retried. Inspect its Process ID through
-  `execution` and cancel only through `cancel-execution` with the current revision when recovery
-  requires retiring it.
+- After a lost step response, you may repeat the original call once with the same Process ID,
+  Step attempt ID and exact submitted input, including any unchanged user-supplied decision.
+  Never reconstruct or invent missing input. Moira returns a saved result or resumes only when
+  it can establish safe repetition. If the exact input is unavailable, inspect the execution.
+- If the exact step submission returns `ATTEMPT_OUTCOME_UNKNOWN`, inspect
+  the Process ID through `execution` and do not repeat the mutation automatically. The lost-step
+  retry does not apply to an unknown start outcome. Use `cancel-execution` only to retire a
+  blocked owned start with its current revision.
 - IF STEP INPUT SCHEMA REQUIRES INPUT FROM USER - GATHER THE INFO, DO NOT SIMPLY CALL STEP WITH RANDOM DATA.
 
 PROHIBITED:

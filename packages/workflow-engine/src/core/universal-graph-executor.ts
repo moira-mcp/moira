@@ -5,7 +5,21 @@
 
 import { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
 import { randomUUID } from "crypto";
-import { WorkflowExecution, isStartNode, isTeleportNode } from "../types/index.js";
+import {
+  WorkflowExecution,
+  isStartNode,
+  isTeleportNode,
+  isAgentDirectiveNode,
+  inlineGlobalInputs,
+  getNextNodeId,
+  getNodeOutputScope,
+} from "../types/index.js";
+import { AgentDirectiveHandler } from "../handlers/agent-directive-handler.js";
+import {
+  EVIDENCE_BOUNDARY_KEYWORD,
+  PRESERVE_PLAN_PREFIX_KEYWORD,
+  CONTEXT_PATH_SUFFIXES_KEYWORD,
+} from "../utils/schema-validator.js";
 import type { ExecutionVisit } from "../types/base-types.js";
 import {
   IGraphExecutor,
@@ -345,6 +359,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         attemptInput,
         teleportTo,
         mutation.userId,
+        () => this.canRetryInterruptedStep(loadedExecution, graph, attemptInput, teleportTo),
       );
       if (outcome.kind === "replay") {
         mutation.onAttemptOutcome?.("safe_replay");
@@ -541,6 +556,107 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       throw error;
     } finally {
       if (!externalLease) lease?.stop();
+    }
+  }
+
+  /**
+   * Admission only: never run graph handlers here. Even a refused answer can append an error,
+   * and a seemingly ordinary presentation can read mutable notes or record missing playbooks.
+   * Restrict recovery to one validated, answer-determined edge and a local directive pause.
+   */
+  private async canRetryInterruptedStep(
+    execution: WorkflowExecution,
+    graph: WorkflowGraph,
+    input: unknown,
+    teleportTo?: string,
+  ): Promise<boolean> {
+    if (
+      teleportTo ||
+      input === null ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      execution.status !== "running" ||
+      execution.waitingForInputNodeId !== execution.currentNodeId
+    )
+      return false;
+    const node = graph.nodes.find((candidate) => candidate.id === execution.currentNodeId);
+    if (
+      !node ||
+      !isAgentDirectiveNode(node) ||
+      node.expressions?.length ||
+      node.connections.error
+    ) {
+      return false;
+    }
+    const answer = input as Record<string, unknown>;
+    const answerPath = (path: string): boolean => {
+      if (["executionId", "workflowId", "userId"].includes(path)) return true;
+      const localPath = path.startsWith(`${node.id}.`) ? path.slice(node.id.length + 1) : path;
+      return Object.hasOwn(answer, localPath.split(".")[0]);
+    };
+    const independent = (value: unknown): boolean => {
+      if (!value || typeof value !== "object") return true;
+      if (Array.isArray(value)) return value.every(independent);
+      return Object.entries(value).every(([key, entry]) =>
+        key === "contextPath" ? typeof entry === "string" && answerPath(entry) : independent(entry),
+      );
+    };
+    if (!independent(node.cases)) return false;
+    const effective = inlineGlobalInputs(node, graph.variableRegistry);
+    if (!isAgentDirectiveNode(effective)) return false;
+    // These constraints depend on previously saved data, rather than only the submitted answer.
+    const contextualKeywords = new Set([
+      "$data",
+      EVIDENCE_BOUNDARY_KEYWORD,
+      PRESERVE_PLAN_PREFIX_KEYWORD,
+      CONTEXT_PATH_SUFFIXES_KEYWORD,
+    ]);
+    const contextIndependentSchema = (value: unknown): boolean => {
+      if (!value || typeof value !== "object") return true;
+      if (Array.isArray(value)) return value.every(contextIndependentSchema);
+      return Object.entries(value).every(
+        ([key, entry]) => !contextualKeywords.has(key) && contextIndependentSchema(entry),
+      );
+    };
+    if (!contextIndependentSchema(effective.inputSchema)) return false;
+    try {
+      const context = structuredClone(execution.globalContext);
+      const result = new AgentDirectiveHandler().processAnswer(
+        effective,
+        context,
+        input,
+        graph.variableRegistry,
+      );
+      if (result.action !== "continue" || !result.outputPath || result.outputPath === "error")
+        return false;
+      const nextId = getNextNodeId(node, result.outputPath);
+      const next = graph.nodes.find((candidate) => candidate.id === nextId);
+      if (!next || !isAgentDirectiveNode(next)) return false;
+      const scope = getNodeOutputScope(node);
+      if (
+        Object.keys(answer).some(
+          (key) => !scope.globalInputs.has(key) && !scope.localOutputs.has(key),
+        )
+      ) {
+        return false;
+      }
+      context.variables[node.id] = {
+        ...((context.variables[node.id] as Record<string, unknown>) ?? {}),
+        ...answer,
+      };
+      for (const [key, value] of Object.entries(answer)) {
+        if (scope.globalInputs.has(key)) context.variables[key] = value;
+      }
+      context._templateFragmentVars = GraphTemplateProcessor.computeFragmentVars(
+        graph.variableRegistry,
+      );
+      const processor = new GraphTemplateProcessor();
+      return (
+        (await processor.canRenderLocally(next.directive, context)) &&
+        (await processor.canRenderLocally(next.completionCondition, context))
+      );
+    } catch {
+      return false;
     }
   }
 

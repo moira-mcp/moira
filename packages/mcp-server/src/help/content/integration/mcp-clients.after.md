@@ -139,22 +139,26 @@ Preparation returns a `startAttemptId` without creating an execution. Execute it
 
 Common error responses:
 
-| Error                               | Cause                             | Solution                                                |
-| ----------------------------------- | --------------------------------- | ------------------------------------------------------- |
-| `UNAUTHORIZED`                      | Invalid/expired token             | Re-authenticate                                         |
-| `NOT_FOUND`                         | Invalid workflow/process ID       | Verify IDs                                              |
-| `FORBIDDEN`                         | No access to resource             | Check permissions                                       |
-| `upgrade_required`                  | MCP catalog must be refreshed     | Reconnect using the same credential                     |
-| `VALIDATION_ERROR`                  | Invalid input                     | Check input schema                                      |
-| `ATTEMPT_PROCESSING`                | Duplicate still executing         | Retry the same attempt and input                        |
-| `ATTEMPT_STALE`                     | Presentation is no longer current | Read `current_step`; reconcile intent before submission |
-| `ATTEMPT_CONFLICT`                  | Attempt is bound to other input   | Read `current_step`; discard old input                  |
-| `ATTEMPT_INVALID_OR_EXPIRED` (step) | Attempt is unavailable            | Read `current_step`; discard attempt                    |
-| `ATTEMPT_OUTCOME_UNKNOWN`           | Effect may have occurred          | Inspect the returned Process ID                         |
+| Error                               | Cause                             | Solution                                                   |
+| ----------------------------------- | --------------------------------- | ---------------------------------------------------------- |
+| `UNAUTHORIZED`                      | Invalid/expired token             | Re-authenticate                                            |
+| `NOT_FOUND`                         | Invalid workflow/process ID       | Verify IDs                                                 |
+| `FORBIDDEN`                         | No access to resource             | Check permissions                                          |
+| `upgrade_required`                  | MCP catalog must be refreshed     | Reconnect using the same credential                        |
+| `VALIDATION_ERROR`                  | Invalid input                     | Check input schema                                         |
+| `ATTEMPT_PROCESSING`                | Duplicate still executing         | Retry the same attempt and input                           |
+| `ATTEMPT_STALE`                     | Presentation is no longer current | Read `current_step`; reconcile intent before submission    |
+| `ATTEMPT_CONFLICT`                  | Attempt is bound to other input   | Read `current_step`; discard old input                     |
+| `ATTEMPT_INVALID_OR_EXPIRED` (step) | Attempt is unavailable            | Read `current_step`; discard attempt                       |
+| `ATTEMPT_OUTCOME_UNKNOWN`           | Result is unconfirmed             | Read `current_step`; follow the conditional retry guidance |
 
 ## Self-Hosted Setup
 
-For full recovery distinctions, see [Troubleshooting](/docs/integration/troubleshooting/). A fresh presentation never authorizes carrying an old answer into another step; an unknown outcome is collected, not automatically replayed.
+For full recovery distinctions, see [Troubleshooting](/docs/integration/troubleshooting/). A fresh
+presentation never authorizes carrying an old answer into another step. If `current_step` offers
+retry of an unknown step and the original request is retained, submit that exact request once with
+the same IDs and input. Moira refuses unless safety is proven. Do not retry after that refusal,
+guess the original answer, or repeat a start with an unknown outcome.
 
 For self-hosted Moira:
 

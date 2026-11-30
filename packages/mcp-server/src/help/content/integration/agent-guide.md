@@ -405,9 +405,14 @@ not required unless the current directive requires a decision.
 For a step-level `ATTEMPT_INVALID_OR_EXPIRED` that explicitly directs you to `current_step`, use the
 same state-refresh recovery and do not reuse the unavailable attempt. An unavailable start attempt
 does not provide this recovery.
-`ATTEMPT_OUTCOME_UNKNOWN` means an external effect may have happened; inspect the returned Process
-ID through `execution` and do not automatically retry. The execution owner can retire a blocked
-execution with its current revision through
+`ATTEMPT_OUTCOME_UNKNOWN` means the result is unconfirmed. Read `current_step`. If it offers a
+same-attempt retry and you retain the original step input, submit that exact `step` request once
+with the same Process ID, Step attempt ID and input, including the original teleport target if any.
+Do not reconstruct the answer or perform the directive's work again. Moira advances only when it can
+prove repetition safe; otherwise it preserves the execution and refuses. After that refusal, do not
+retry the request or use `recover` to bypass it. An unknown start is not eligible for this step
+retry: inspect its Process ID and external effects without repeating `execute`. The execution owner
+can retire a blocked start with its current revision through
 `execution({ action: "cancel-execution", executionId, expectedRevision })`.
 
 A write made on a revision that is no longer current — a reminder, parent, context or cancellation

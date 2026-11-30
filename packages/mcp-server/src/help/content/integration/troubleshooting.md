@@ -216,8 +216,20 @@ the unavailable attempt, and continue from the returned directive and input sche
 **Cause:** Moira could not prove whether a claimed mutation and its possible external effect
 completed.
 
-**Solution:** Inspect the execution with `execution({ action: "current_step", executionId: "..." })`
-and the relevant external system. Do not automatically retry the mutation.
+**Solution:** Read `execution({ action: "current_step", executionId: "..." })`. For an unknown step,
+it returns the original Step attempt ID and conditional retry guidance. If you retain the original
+request, submit that exact `step` request once with the same Process ID, Step attempt ID, input and
+teleport target. Do not guess the answer
+or repeat the directive's work.
+
+Moira allows only a proven safe transition and returns the actual next directive on the same
+execution. Completed attempts return their stored result. If the exact request is refused because
+safety could not be established, stop retrying it: the execution and attempt remain preserved.
+Inspect the execution and relevant external system before deciding what to do next; `recover`
+does not bypass an unknown attempt.
+
+This does not permit retrying a start with an unknown outcome. Inspect its reserved Process ID and
+external effects without repeating `execute` or preparing a replacement start.
 
 ### `CURRENT_PRESENTATION_STALE`
 

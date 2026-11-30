@@ -98,10 +98,34 @@ export class GraphTemplateProcessor extends TemplateCore {
     return { text, unresolvedPlaybooks };
   }
 
+  /** Probe the actual expansion without allowing external reads or degradation writes. */
+  async canRenderLocally(directive: string, context: ExecutionContext): Promise<boolean> {
+    try {
+      // A fragment's earlier value is not persisted with legacy attempts. Never infer its
+      // historical safety from today's value. Ordinary data substitutions neutralize braces.
+      const escaped = this.escapeTemplates(directive);
+      // Deliberately admit only ordinary substitutions. Control blocks and constructed token
+      // names can expose a fragment during a later rendering pass, beyond this narrow proof.
+      if (escaped.replace(/\{\{[a-zA-Z_][a-zA-Z0-9_.-]*\}\}/gu, "").includes("{{")) {
+        return false;
+      }
+      // Only a simple slot can expand a live fragment; dotted paths always neutralize
+      // substituted braces in the canonical renderer, including a path ending in "prompt".
+      for (const match of escaped.matchAll(/\{\{([a-zA-Z_][a-zA-Z0-9_-]*)\}\}/gu)) {
+        if (this.isTemplateFragmentVar(match[1], context)) return false;
+      }
+      await this.processDirectiveAsyncInternal(directive, context, [], true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private async processDirectiveAsyncInternal(
     directive: string,
     context: ExecutionContext,
     unresolvedPlaybooks: UnresolvedPlaybookReference[],
+    localOnly = false,
   ): Promise<string> {
     if (!directive || typeof directive !== "string") {
       return directive;
@@ -120,6 +144,14 @@ export class GraphTemplateProcessor extends TemplateCore {
       // First resolve regular templates (sync) - handles {{var}}, {{path.to.value}}, conditionals
       // Use internal version to avoid double-escape handling
       processed = this.processDirectiveInternal(processed, context);
+
+      if (
+        localOnly &&
+        (/\{\{note:([a-zA-Z0-9_-]+)\}\}/u.test(processed) ||
+          collectPlaybookReferences(processed).length > 0)
+      ) {
+        throw new Error("Presentation requires external template resolution");
+      }
 
       // Then resolve note references (async) - handles {{note:KEY}}
       processed = await this.processNoteReferences(processed, context);

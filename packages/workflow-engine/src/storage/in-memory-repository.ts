@@ -1233,6 +1233,7 @@ export class InMemoryRepository implements IDataRepository {
     ownerId: string;
     now: number;
     leaseMs: number;
+    retryUnknown?: { workflowDigest: string; fence: number; expectedExecution: WorkflowExecution };
   }): Promise<ExecutionAttemptClaimResult> {
     const attempt = this.executionAttempts.get(input.attemptId);
     if (!attempt || attempt.operation !== "step" || attempt.userId !== input.userId)
@@ -1243,8 +1244,17 @@ export class InMemoryRepository implements IDataRepository {
       return { kind: "conflict" };
     if (attempt.state === "completed" && attempt.response !== null)
       return { kind: "completed", attempt: structuredClone(attempt), response: attempt.response };
-    if (!stepAttemptBindingMatches(attempt, input)) return { kind: "stale" };
-    if (attempt.state === "outcome_unknown")
+    if (attempt.state === "outcome_unknown") {
+      if (
+        attempt.executionRevision !== input.executionRevision ||
+        attempt.nodeId !== input.nodeId ||
+        attempt.workflowId !== input.workflowId
+      )
+        return { kind: "stale" };
+    } else if (!stepAttemptBindingMatches(attempt, input)) return { kind: "stale" };
+    const retry = input.retryUnknown;
+    const retrying = attempt.state === "outcome_unknown" && retry !== undefined;
+    if (attempt.state === "outcome_unknown" && !retrying)
       return { kind: "outcome_unknown", attempt: structuredClone(attempt) };
     if (attempt.state === "executing")
       return { kind: "processing", attempt: structuredClone(attempt) };
@@ -1257,6 +1267,29 @@ export class InMemoryRepository implements IDataRepository {
       execution.currentNodeId !== input.nodeId
     )
       return { kind: "stale" };
+    if (retrying) {
+      if (
+        execution.status !== retry.expectedExecution.status ||
+        (execution.waitingForInputNodeId ?? null) !==
+          (retry.expectedExecution.waitingForInputNodeId ?? null) ||
+        canonicalJson(execution.globalContext) !==
+          canonicalJson(retry.expectedExecution.globalContext)
+      )
+        return { kind: "stale" };
+      const workflow = this.workflows.get(input.workflowId);
+      if (
+        !workflow ||
+        workflow.updatedAt >= attempt.createdAt ||
+        createHash("sha256").update(canonicalJson(workflow.graph)).digest("hex") !==
+          retry.workflowDigest ||
+        attempt.workflowDigest !== retry.workflowDigest ||
+        attempt.fence !== retry.fence ||
+        attempt.inputFingerprint === null ||
+        attempt.ownerId !== null ||
+        attempt.leaseExpiresAt !== null
+      )
+        return { kind: "outcome_unknown", attempt: structuredClone(attempt) };
+    }
     attempt.state = "executing";
     attempt.inputFingerprint = input.inputFingerprint;
     attempt.ownerId = input.ownerId;
