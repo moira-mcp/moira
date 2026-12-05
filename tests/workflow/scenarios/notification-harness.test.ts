@@ -60,6 +60,20 @@ describe("the harness", () => {
     ).rejects.toThrow(/The answer for obtain-tasks \(visit 1\) was rejected/u);
   });
 
+  test("rejects a checklist task without its expected result", async () => {
+    await expect(
+      runNotificationScenario(catalogGraph("todo-list"), {
+        mockInputs: {
+          // Each task must describe its expected result.
+          "obtain-tasks": {
+            tasks: [{ action: "Do it" }],
+            progress_checklist_outcome: "One task",
+          },
+        },
+      }),
+    ).rejects.toThrow(/The answer for obtain-tasks \(visit 1\) was rejected/u);
+  });
+
   test("persists an explicit title independently and leaves already delivered unnamed headings unchanged", async () => {
     const note = "Keep the release unpublished until Friday";
     const title = "Review the release checklist";

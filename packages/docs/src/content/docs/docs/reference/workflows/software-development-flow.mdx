@@ -31,6 +31,16 @@ user channels: it completes; it ends early on the user's explicit confirmation; 
 development work while local finalization stays blocked, which is reported as such rather than as a
 complete run.
 
+## Architecture and behavior review
+
+Before choosing a design, the plan author follows a real scenario through the code, from the consumer to the components that own the state, the decision and its guarantees. This includes components that will stay unchanged. The plan identifies which responsibilities will move. When replacing a mechanism, the author explains how each significant guarantee will be preserved or why it may change. A local change can establish this with a short trace.
+
+The independent plan reviewer compares the proposed design with the simplest one that meets the requirements. If the proposal makes a consumer responsible for an internal decision, the reviewer can return the design itself for replanning. During implementation, a behavioral test must distinguish correct behavior from a plausible failure. For example, if two callers must apply the same rule, a test should fail when one caller applies it incorrectly.
+
+The architecture reviewer checks the guarantees in the original code, locates each decision in the new code and asks which callers must know the order of internal operations. Tracing a change to one rule shows which callers would also need edits. A defect in the implementation goes back for repair. A defect in the design goes back to planning.
+
+The final report gives separate verdicts on functionality and architecture for the whole original task, including how the completed units work together. A material architectural defect within that scope blocks completion even when the behavioral tests pass. The run resolves it before handing the result over for pull-request review.
+
 ## Notifications
 
 Intake persists the [task name](/docs/concepts/workflows/#execution-task-name) with fresh guards before completing. Only an authorized scope change renames it; optional `execution_note` (up to 120 characters) remains separate.

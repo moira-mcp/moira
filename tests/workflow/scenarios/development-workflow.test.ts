@@ -1262,6 +1262,7 @@ describe("software-development-flow", () => {
       expect(presentingNode(workflow, id).directive).toContain("standards/review.md");
     }
     const adequacy = presentingNode(workflow, "review-test-adequacy");
+    expect(adequacy.directive).toContain("Judge the current unit's test adequacy locally");
     expect(adequacy.directive).toContain("later completeness review owns independent unit review");
     expect(adequacy.completionCondition).not.toContain("Independent");
     expect(`${adequacy.directive} ${adequacy.completionCondition}`).not.toContain("fallback");
