@@ -23,9 +23,9 @@
   "scripts": {},
   "dependencies": {
     "@mcp-moira/shared": "*",
-    "elkjs": "^0.12.1",
-    "sharp": "^0.35.5",
-    "tar-stream": "^3.2.2"
+    "elkjs": "^0.12.2",
+    "sharp": "^0.35.6",
+    "tar-stream": "^3.3.0"
   },
   "devDependencies": {
     "@types/tar-stream": "^3.1.5"
