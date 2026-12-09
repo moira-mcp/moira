@@ -363,8 +363,8 @@ candidate deliberately. Neither one candidate nor no candidate proves which effe
 Never create a new delivery merely because collection is absent, unavailable or unconfirmed.
 
 For `COMMUNICATION_OWNER_UNAVAILABLE`, restore the selected controller or guest route rather
-than choosing a different owner. Ordinary text remains independent. A materialize archive's
-HTTP 409 `COMMUNICATION_OUTCOME_UNCONFIRMED` is collected through the same grant URL; it cannot
+than choosing a different owner. Ordinary text remains independent. Materialize archives download from the server without a paired device.
+For a grant already assigned to a controller, HTTP 409 `COMMUNICATION_OUTCOME_UNCONFIRMED` is collected through the same grant URL; it cannot
 resubmit or change owners. HTTP 422 reports an owner error and HTTP 503 an unavailable controller.
 Do not complete a workflow step without its files. A fresh `current_step` presentation is an
 explicit separate attempt; the `execution` (`materialize`) text fallback requires no file owner.

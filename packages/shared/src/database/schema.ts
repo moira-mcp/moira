@@ -1021,6 +1021,7 @@ export const workflowTokens = sqliteTable("workflow_tokens", {
   workflowVersion: text("workflow_version"),
   executionRevision: integer("execution_revision"),
   optionsJson: text("options_json"),
+  materializeTar: blob("materialize_tar", { mode: "buffer" }),
   claimId: text("claim_id"),
   claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),

@@ -13,7 +13,7 @@
 import { test, expect } from "./fixtures.js";
 import { login } from "./helpers/auth-helper.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
-import { browserPublicationOwner } from "../fixtures/browser-publication-owner.js";
+import { browserCloudUser } from "../fixtures/browser-cloud-user.js";
 import {
   deleteOwnedTestWorkflow,
   advanceWorkflowExecution,
@@ -72,10 +72,10 @@ test.describe("Degradation on the run page", () => {
   let cleanup: () => Promise<void>;
   let executionId: string;
   let workflowId: string;
-  let owner: Awaited<ReturnType<typeof browserPublicationOwner>>;
+  let owner: Awaited<ReturnType<typeof browserCloudUser>>;
 
   test.beforeAll(async () => {
-    owner = await browserPublicationOwner(3303);
+    owner = await browserCloudUser();
     const mcpResult = await createAuthenticatedMCPClient({
       email: owner.email,
       password: owner.password,

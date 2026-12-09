@@ -280,13 +280,11 @@ not ownership of the run or permission to repeat an operation. Wire details are 
 
 ## Delivery grants and owner effects
 
-Materialize grants are repeatable within their current waiting-node/time/authority binding. The first
-archive request pins the selected owner and original publication request before submission. Later
-requests collect that same publication before any rendering or reselection; a lost response is not
-permission to publish elsewhere. Definition changes do not rewrite the pinned immutable archive.
-Fresh current-step presentation creates a separate grant; context changes alone do not rewrite
-local files. Archive delivery is separate from the bounded context fallback and does not prove the
-agent read the files.
+Materialize downloads work without a paired device. During the five-minute grant, each request
+requires the same user, running execution, waiting node and context revision. The server retains
+the first tar for the grant, so concurrent requests and retries return the same bytes even after
+a source edit. A grant already assigned to a controller collects its original publication.
+Request a fresh current-step presentation to resolve edited text under a separate grant.
 The [materialize reference](../../packages/mcp-server/src/help/content/reference/materialize.md)
 owns file/path, archive and context-fallback authoring details.
 

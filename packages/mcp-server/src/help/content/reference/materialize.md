@@ -1,6 +1,6 @@
 ---
 title: Materialize Files
-description: Deliver registry-backed text through an immutable owner archive or the context fallback
+description: Download registry-backed files as a tar archive or deliver them into agent context
 ---
 
 A `materialize` node delivers workflow-authored files to the agent filesystem, keeping their rendered
@@ -68,8 +68,8 @@ mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -C '<basePath
 ```
 
 Run the emitted command exactly. The URL is an opaque bearer credential: do not reconstruct, edit,
-log, or share it. Repeating the command during its five-minute lifetime collects the original
-publication while the execution still waits on this node; it never resubmits an uncertain publication. After extraction succeeds, complete the step with `null`
+log, or share it. Repeating the command during its five-minute lifetime downloads the same archive
+while the execution still waits on this node with the same context. After extraction succeeds, complete the step with `null`
 or `{}`. No other input shape is accepted.
 
 The generated directive states the lifetime and retry behavior, warns that advancing the execution
@@ -81,24 +81,21 @@ materialized file it uses.
 
 ## Archive and path contract
 
-The first download resolves current registry defaults, own Notes and Playbooks as authorized text.
-A live paired controller encodes that text as UTF-8, streams the tar and retains its immutable
-publication. Cloud Moira does not build or spool the archive. The controller may run without a Local
-VM or enabled physical Local work; connect it before downloading.
+On the first download for a grant, the server resolves current registry defaults and authorized
+Note and Playbook references, encodes the files as UTF-8 and stores the resulting tar for that
+grant. No paired controller or Moira Local installation is required. Concurrent requests and
+retries receive the same bytes, even if a workflow author edits a source after the first download.
 
-The grant pins that controller's full user/device/generation/connection identity and an original
-`ws1-<lowercase UUID>` request ID before submission. Every repeat collects that same owner's
-receipt before rendering or resolving sources again. A later definition edit does not change the
-published bytes. A re-pairing cannot replace the pinned authority. If the original dispatch is absent
-or unconfirmed, collection does not resend or switch owners; request a fresh `current_step`
-presentation only for a separate explicit retry.
+A grant already assigned to a controller continues to read the original publication from that
+controller. Repeating the URL collects the existing operation. If its result is uncertain, use
+the same URL to check again. A fresh `current_step` presentation creates a separate grant.
 
 Archive entries contain only paths relative to `basePath`; the destination itself is not included.
 Both declared and rendered paths must be normalized, non-empty, relative, and unique. Moira rejects
 NUL characters, absolute or backslash-rooted paths, empty segments, and `.` or `..` segments.
 
 Archive delivery has no generic file-count, individual-file or aggregate-byte ceiling.
-The source owner's available storage and current authority still apply. The separate context
+Available server memory, storage and current grant authority still apply. The separate context
 fallback below refuses text sets larger than 256 KiB.
 
 Files are emitted with mode `0644`. The engine validates `basePath`, but it does not confine the
@@ -126,7 +123,7 @@ logging redacts the credential from the materialize URL.
 | Local `curl`, pipe, filesystem, or `tar` failure                                                                           | Unreachable network qualifies for the context fallback; a local filesystem or `tar` failure is a blocker the agent reports without completing the step |
 | Context delivery of a set larger than 256 KiB                                                                              | The tool answers with a named refusal and delivers no files                                                                                            |
 
-An unavailable controller returns HTTP 503 with `COMMUNICATION_OWNER_UNAVAILABLE`.
+For grants bound to an existing controller publication, an unavailable controller returns HTTP 503 with `COMMUNICATION_OWNER_UNAVAILABLE`.
 An absent, accepted or unconfirmed original receipt returns HTTP 409 with
 `COMMUNICATION_OUTCOME_UNCONFIRMED` and `request_id`; repeat the same grant to collect.
 A completed owner refusal returns HTTP 422 with its safe code and original `request_id`.

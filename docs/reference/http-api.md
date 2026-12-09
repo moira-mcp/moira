@@ -270,11 +270,13 @@ successful response finish; failed/closed responses release its reservation. The
 is a separate immutable original operation.
 
 `GET /api/public/executions/materialize/:token` returns an authorized current-node tar stream.
-Invalid/expired/lost authority is 401; unconfirmed original publication is 409 with request ID;
-owner source refusal is 422; invalid archive preparation is 400. Reuse the grant to collect the
-original publication rather than submit another action. The archive is not the bounded context
-fallback; [materialize](../../packages/mcp-server/src/help/content/reference/materialize.md) owns
-authoring/delivery rules and [workspaces](workspaces.md#recovery-and-collection) owns owner receipts.
+The server builds and stores one archive per grant. Repeat the URL to download the same bytes.
+Invalid, expired or lost authority returns 401. Invalid archive preparation returns 400.
+If a grant already points to a controller, it collects that controller's original publication.
+An unconfirmed result returns 409 with its request ID, a source refusal returns 422, and an
+unavailable controller returns 503. See [materialize](../../packages/mcp-server/src/help/content/reference/materialize.md)
+for grant validity and context delivery, and [workspaces](workspaces.md#recovery-and-collection)
+for owner receipts.
 
 Lock routes: `POST /:id/lock` accepts a nonempty reason on an owner's running unlocked run and returns
 creation PIN once; `GET /:id/locks` never returns PIN; `POST /:id/locks/:lockId/validate-pin` accepts

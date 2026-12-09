@@ -1,4 +1,5 @@
 import { Router, type Response } from "express";
+import { buffer } from "node:stream/consumers";
 import { Readable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
 import {
@@ -9,7 +10,6 @@ import {
   TokenManager,
   ValidationError,
 } from "@mcp-moira/shared";
-import { createWorkspaceRequestId } from "@mcp-moira/shared/workspace-request-id";
 import {
   authorizeMaterializeDelivery,
   DatabaseRepository,
@@ -19,10 +19,11 @@ import {
   type MaterializeExecutionSource,
   type MaterializeGrantStore,
 } from "@mcp-moira/workflow-engine";
+import { renderMaterializeTar } from "@mcp-moira/workflow-engine/materialize-tar";
 import { initializeCommunicationFileOwner } from "../services/communication-file-owner.js";
 
 type ArchiveGrantStore = MaterializeGrantStore &
-  Pick<TokenManager, "getMaterializeArchive" | "bindMaterializeArchive">;
+  Pick<TokenManager, "getMaterializeArchive" | "freezeMaterializeArchive">;
 
 const logger = createLogger({ component: "MaterializeDownload" });
 
@@ -30,6 +31,59 @@ function denyMaterialize(res: Response, reason: MaterializeDenialReason): void {
   materializeDownloadsTotal.inc({ outcome: "denied", reason });
   logger.warn("Materialize download denied", { reason });
   res.status(401).json({ error: "Invalid or expired materialize token" });
+}
+
+type LegacyArchive = Extract<
+  NonNullable<ReturnType<TokenManager["getMaterializeArchive"]>>,
+  { requestId: string }
+>;
+
+/** Collect the original operation for grants assigned before server-side archiving. */
+async function openLegacyArchive(
+  owner: CommunicationFileOwner,
+  archive: LegacyArchive,
+  userId: string,
+  res: Response,
+) {
+  const receipt = await owner.collect(userId, archive.requestId, {
+    deviceId: archive.owner.deviceId,
+  });
+  const result = communicationOwnerReceiptSchema.parse({
+    requestId: receipt.requestId,
+    state: receipt.state,
+    stages: receipt.stages,
+    outcome: receipt.outcome,
+  });
+  if (result.requestId !== archive.requestId)
+    throw new Error("Owner returned a different archive operation");
+  if (result.state !== "completed" || !result.outcome) {
+    res.status(409).json({
+      error:
+        "The original archive publication is unconfirmed. Reuse this grant to collect it; request a fresh current-step presentation for an explicit retry.",
+      code: "COMMUNICATION_OUTCOME_UNCONFIRMED",
+      request_id: archive.requestId,
+    });
+    return null;
+  }
+  if (!result.outcome.ok) {
+    res.status(422).json({
+      error: "The owner refused the archive source.",
+      code: result.outcome.error.code,
+      request_id: archive.requestId,
+    });
+    return null;
+  }
+  const file = result.outcome.result.file;
+  const reference = parseCommunicationOwnerReference(file.referenceId);
+  if (
+    reference.kind !== "controller" ||
+    reference.id !== archive.owner.deviceId ||
+    file.fileName !== "materialize.tar" ||
+    file.mimeType !== "application/x-tar"
+  )
+    throw new Error("Owner returned an invalid archive publication");
+  const opened = await owner.openPublication(userId, file.referenceId);
+  return { body: opened.body, size: file.size };
 }
 
 export function createExecutionMaterializeRoutes(
@@ -47,90 +101,38 @@ export function createExecutionMaterializeRoutes(
         return;
       }
       let archive = tokens.getMaterializeArchive(token);
-      const owner = fileOwner ?? initializeCommunicationFileOwner();
-      let receipt: Record<string, unknown>;
-      if (archive) {
-        // Existing assignments are observations, even if the first dispatch was lost.
-        receipt = await owner.collect(authorized.userId, archive.requestId, {
-          deviceId: archive.owner.deviceId,
-        });
-      } else {
+      if (!archive) {
         const delivery = await resolveMaterializeDelivery(token, tokens, repository);
         if (!delivery.authorized) {
           denyMaterialize(res, delivery.reason);
           return;
         }
-        const current = await authorizeMaterializeDelivery(token, tokens, repository);
-        if (!current.authorized || current.contextRevision !== authorized.contextRevision) {
-          denyMaterialize(res, "authorization_lost");
-          return;
-        }
-        const selected = await owner.select(current.userId);
-        const assignment = await TokenManager.write(tokens, () =>
-          tokens.bindMaterializeArchive(
+        const bytes = await buffer(await renderMaterializeTar(delivery.files));
+        archive = await TokenManager.write(tokens, () =>
+          tokens.freezeMaterializeArchive(
             token,
-            current.executionId,
-            current.nodeId,
-            current.userId,
-            current.contextRevision,
-            { owner: selected, requestId: createWorkspaceRequestId() },
+            authorized.executionId,
+            authorized.nodeId,
+            authorized.userId,
+            authorized.contextRevision,
+            bytes,
           ),
         );
-        if (!assignment) {
+        if (!archive) {
           denyMaterialize(res, "authorization_lost");
           return;
         }
-        archive = assignment.archive;
-        receipt = assignment.created
-          ? await owner.submit(
-              current.userId,
-              {
-                action: "publish",
-                requestId: archive.requestId,
-                expectedScope: archive.owner,
-                source: { type: "materialize-text-set", files: delivery.files },
-              },
-              archive.owner.deviceId,
-            )
-          : await owner.collect(current.userId, archive.requestId, {
-              deviceId: archive.owner.deviceId,
-            });
       }
-      const result = communicationOwnerReceiptSchema.parse({
-        requestId: receipt.requestId,
-        state: receipt.state,
-        stages: receipt.stages,
-        outcome: receipt.outcome,
-      });
-      if (result.requestId !== archive.requestId)
-        throw new Error("Owner returned a different archive operation");
-      if (result.state !== "completed" || !result.outcome) {
-        res.status(409).json({
-          error:
-            "The original archive publication is unconfirmed. Reuse this grant to collect it; request a fresh current-step presentation for an explicit retry.",
-          code: "COMMUNICATION_OUTCOME_UNCONFIRMED",
-          request_id: archive.requestId,
-        });
-        return;
-      }
-      if (!result.outcome.ok) {
-        res.status(422).json({
-          error: "The owner refused the archive source.",
-          code: result.outcome.error.code,
-          request_id: archive.requestId,
-        });
-        return;
-      }
-      const file = result.outcome.result.file;
-      const reference = parseCommunicationOwnerReference(file.referenceId);
-      if (
-        reference.kind !== "controller" ||
-        reference.id !== archive.owner.deviceId ||
-        file.fileName !== "materialize.tar" ||
-        file.mimeType !== "application/x-tar"
-      )
-        throw new Error("Owner returned an invalid archive publication");
-      const opened = await owner.openPublication(authorized.userId, file.referenceId);
+      const opened =
+        "bytes" in archive
+          ? { body: [archive.bytes], size: archive.bytes.length }
+          : await openLegacyArchive(
+              fileOwner ?? initializeCommunicationFileOwner(),
+              archive,
+              authorized.userId,
+              res,
+            );
+      if (!opened) return;
       const stream = Readable.from(opened.body);
       const settled = finished(stream).catch(() => undefined);
       try {
@@ -140,7 +142,7 @@ export function createExecutionMaterializeRoutes(
           return;
         }
         res.setHeader("Content-Type", "application/x-tar");
-        res.setHeader("Content-Length", file.size);
+        res.setHeader("Content-Length", opened.size);
         res.setHeader("Content-Disposition", 'attachment; filename="materialize.tar"');
         res.setHeader("Cache-Control", "no-store");
         await pipeline(stream, res);

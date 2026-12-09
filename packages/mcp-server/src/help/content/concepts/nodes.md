@@ -666,11 +666,9 @@ and completes the step the same way.
 with a string `default`; arbitrary inline text is rejected. When the step is presented, the server
 renders `basePath` and the file-path summary shown in the directive. The rendered `basePath` is part
 of the issued command. On the first archive request, cloud resolves current paths and text from registry defaults,
-own Notes and Playbooks with the bound context. A paired controller encodes UTF-8, builds the tar
-and retains its immutable publication. The grant pins that controller's full identity and original
-request ID before submission. Repeats collect the same receipt without rendering, selecting another
-owner or submitting again; later definition edits do not alter the published bytes. Re-presenting
-the step issues a new grant for a separate explicit attempt.
+own Notes and Playbooks with the bound context. The server stores the UTF-8 files in a tar archive for that grant.
+Parallel requests and retries receive identical bytes while the grant remains authorized.
+A fresh presentation issues a separate grant that can pick up edited source text.
 
 The generated POSIX command has this shape, with every argument already shell-quoted:
 
@@ -680,7 +678,7 @@ mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -C '<basePath
 
 Copy the emitted command exactly. Archive entries are relative to `basePath`; the tar never
 contains `basePath` itself. Paths must be normalized, relative, non-empty, unique after template
-rendering, and contain no empty, `.`, `..`, absolute, backslash-rooted, or NUL segments. Archive files have no generic count or byte ceiling; available owner storage and authority apply.
+rendering, and contain no empty, `.`, `..`, absolute, backslash-rooted, or NUL segments. Archive files have no generic count or byte ceiling; server storage, memory and current grant authority apply.
 
 The URL expires after five minutes and is bound to the current user, execution, and node. It can be
 downloaded repeatedly while the execution remains waiting on that node and is invalid immediately

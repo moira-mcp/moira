@@ -49,7 +49,7 @@ File reads return complete UTF-8 characters and checked references/cursors. Crea
 
 Follow the [Agent Guide](/docs/integration/agent-guide/) for prepare/execute, current Step attempt identity, exact replay, stale reconciliation, input schema and metadata revisions. Use [Troubleshooting](/docs/integration/troubleshooting/) for diagnose/recover; recovery cannot replay effects, reopen a terminal run or bypass a healthy execution's step.
 
-A step response is evidence of stored execution state, not proof that the agent performed its directive. A missing value, an empty value and a rejected answer are distinct. Materialize archive custody, owner collection, fallback and completion are specified in [Materialize](/docs/reference/materialize/). Task names and one-use progress image grants are specified in [Workflows](/docs/concepts/workflows/).
+A step response is evidence of stored execution state, not proof that the agent performed its directive. A missing value, an empty value and a rejected answer are distinct. Materialize downloads, retries, context delivery and step completion are specified in [Materialize](/docs/reference/materialize/). Task names and one-use progress image grants are specified in [Workflows](/docs/concepts/workflows/).
 
 ### Stopping an execution
 

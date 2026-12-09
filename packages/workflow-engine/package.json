@@ -14,6 +14,7 @@
     "./extensions": "./src/extensions/index.ts",
     "./extensions/contract": "./src/extensions/extension-contract.ts",
     "./progress-visual": "./src/utils/execution-progress-visual.ts",
+    "./materialize-tar": "./src/materialize/materialize-tar.mjs",
     "./process": "./src/utils/process-derivation.ts",
     "./human-gate": "./src/utils/human-gate.ts",
     "./awaiting-user": "./src/utils/awaiting-user.ts",

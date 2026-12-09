@@ -44,16 +44,16 @@ records and resources owned by the case. A cookie value is not a complete Cookie
 
 ## Prerequisite versus observed action
 
-The [browser publication owner](../fixtures/browser-publication-owner.ts) prepares the file owner
-used by [SDF progress](../e2e/sdf-progress-ui.spec.ts) and
-[materialize degradation](../e2e/run-degradation-display.spec.ts). It requires an explicitly selected
-HTTP loopback contributor backend and refuses a remote target before setup. It creates its own
-user and confirmed paired controller, then exercises the real publication, renderer and remote
-transport primitives. Its child process has private temporary state and certificate trust;
-native VM runtime, storage and guard access are refused. It does not use the installed Local owner.
-Cleanup removes only the fixture's resources and preserves both the test failure and cleanup
-failures. These cases establish owner-held PNG/materialize delivery and browser presentation,
-not physical VM behavior, vendor delivery or a native ChatGPT attachment.
+[Materialize degradation](../e2e/run-degradation-display.spec.ts) downloads its archive from
+the server using an [isolated account without paired devices](../fixtures/browser-cloud-user.ts).
+It checks the missing-playbook diagnostic on the run page.
+
+[SDF progress](../e2e/sdf-progress-ui.spec.ts) uses a [paired file owner](../fixtures/browser-publication-owner.ts)
+for PNG publication and rendering. Its child process has private temporary state and certificate
+trust, with native VM runtime, storage and guard access refused. Both fixtures require an explicitly
+selected HTTP loopback backend, own their accounts and remove their resources during cleanup.
+These browser cases cover presentation and file delivery. Physical VM operation, vendor delivery
+and native ChatGPT attachments require separate acceptance.
 
 If the case proves blocking a user through the UI, perform that action in the browser and assert
 its visible result. If it proves the login error for an already blocked user, create/block that

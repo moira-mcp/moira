@@ -893,6 +893,31 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       metadataRevision(run.globalContext),
     );
     issued.push(token);
+    const requestId = createWorkspaceRequestId();
+    const owner = await fileOwner.select(USER_ID, value.auth.deviceId);
+    db.prepare("UPDATE workflow_tokens SET options_json = ? WHERE token = ?").run(
+      JSON.stringify({
+        contextRevision: metadataRevision(run.globalContext),
+        archive: { owner, requestId },
+      }),
+      token,
+    );
+    await fileOwner.submit(
+      USER_ID,
+      {
+        action: "publish",
+        requestId,
+        expectedScope: owner,
+        source: {
+          type: "materialize-text-set",
+          files: [
+            { path: "nested/guide.md", content: "Привет мир\n" },
+            { path: "empty.txt", content: "" },
+          ],
+        },
+      },
+      owner.deviceId,
+    );
     const app = express().use(
       "/api/public/executions",
       createExecutionMaterializeRoutes(tokens, repository, fileOwner),
@@ -929,8 +954,6 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       { path: "nested/guide.md", content: "Привет мир\n" },
       { path: "empty.txt", content: "" },
     ]);
-    const assignment = tokens.getMaterializeArchive(token)!;
-    expect(assignment.owner).toEqual(await fileOwner.select(USER_ID, value.auth.deviceId));
     graph.variableRegistry!.guide.default = "changed source";
     db.prepare("UPDATE workflow SET graph = ? WHERE id = ?").run(JSON.stringify(graph), graph.id);
     const repeated = await download();
@@ -940,7 +963,8 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       { method: "POST", path: "/v1/communication" },
     ]);
     expect(calls.filter((call) => call.method === "GET")).toEqual([
-      { method: "GET", path: `/v1/communication/operations/${assignment.requestId}` },
+      { method: "GET", path: `/v1/communication/operations/${requestId}` },
+      { method: "GET", path: `/v1/communication/operations/${requestId}` },
     ]);
   });
 

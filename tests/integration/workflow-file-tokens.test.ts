@@ -573,22 +573,21 @@ describe("Workflow File Tokens", () => {
       connectionId: "620b1509-24ea-48d4-a73e-063fae51e167",
     };
     const original = { owner, requestId: "ws1-11111111-1111-4111-8111-111111111111" };
-    const bind = (candidate = original) =>
-      tokenManager.bindMaterializeArchive(
+    // Persist the assignment exactly as written by versions that published on a controller.
+    db.prepare("UPDATE workflow_tokens SET options_json = ? WHERE token = ?").run(
+      JSON.stringify({ contextRevision: revision, archive: original }),
+      token,
+    );
+    const freeze = () =>
+      tokenManager.freezeMaterializeArchive(
         token,
         "materialize-token-execution",
         "materialize",
         testUserId,
         revision,
-        candidate,
+        Buffer.from("new"),
       );
-    expect(bind()).toEqual({ created: true, archive: original });
-    expect(
-      bind({
-        owner: { ...owner, deviceGeneration: 3 },
-        requestId: "ws1-22222222-2222-4222-8222-222222222222",
-      }),
-    ).toEqual({ created: false, archive: original });
+    expect(freeze()).toEqual(original);
     expect(tokenManager.getMaterializeArchive(token)).toEqual(original);
     const stored = tokenManager.getTokenData(token)!;
     expect(JSON.parse(stored.optionsJson!)).toEqual({
@@ -609,7 +608,7 @@ describe("Workflow File Tokens", () => {
         revision,
       ),
     ).toBe(false);
-    expect(bind()).toBeNull();
+    expect(freeze()).toBeNull();
     expect(tokenManager.getMaterializeArchive(token)).toEqual(original);
     expect(tokenManager.getTokenData(token)?.used).toBe(false);
   });
@@ -656,22 +655,9 @@ describe("Workflow File Tokens", () => {
     getSqliteInstance()
       .prepare("UPDATE workflowExecution SET context = ? WHERE executionId = ?")
       .run(JSON.stringify(execution.globalContext), execution.executionId);
-    const fileOwner = communicationOwnerFixture();
-    Object.assign(fileOwner.file, { fileName: "materialize.tar", mimeType: "application/x-tar" });
-    let receipt: Record<string, unknown> = {};
-    const owner = {
-      ...fileOwner.owner,
-      async submit(...args: Parameters<typeof fileOwner.owner.submit>) {
-        receipt = await fileOwner.owner.submit(...args);
-        return receipt;
-      },
-      async collect() {
-        return receipt;
-      },
-    };
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokenManager, repository, owner),
+      createExecutionMaterializeRoutes(tokenManager, repository),
     );
     const token = tokenManager.createMaterializeToken(
       "materialize-token-execution",
@@ -681,20 +667,31 @@ describe("Workflow File Tokens", () => {
     );
     const url = `/api/public/executions/materialize/${token}`;
 
-    await request(app)
-      .get(url)
-      .expect(200)
-      .expect("Content-Type", /application\/x-tar/);
-
-    expect(fileOwner.submitted).toHaveLength(1);
-    expect(tokenManager.getMaterializeArchive(token)).toEqual({
-      requestId: fileOwner.submitted[0].requestId,
-      owner: await owner.select(testUserId),
-    });
-    await request(app)
-      .get(url)
-      .expect(200)
-      .expect("Content-Type", /application\/x-tar/);
+    const download = () =>
+      request(app)
+        .get(url)
+        .buffer(true)
+        .parse((response, callback) => {
+          const chunks: Buffer[] = [];
+          response.on("data", (chunk: Buffer) => chunks.push(chunk));
+          response.once("end", () => callback(null, Buffer.concat(chunks)));
+          response.once("error", callback);
+        })
+        .expect(200)
+        .expect("Content-Type", /application\/x-tar/);
+    const [first, concurrent] = await Promise.all([download(), download()]);
+    expect(concurrent.body).toEqual(first.body);
+    expect(
+      tokenManager.freezeMaterializeArchive(
+        token,
+        execution.executionId,
+        "materialize",
+        testUserId,
+        metadataRevision(execution.globalContext),
+        Buffer.from("late contender"),
+      ),
+    ).toEqual({ bytes: first.body });
+    expect((await download()).body).toEqual(first.body);
 
     execution.globalContext.variables.changed = true;
     await request(app).get(url).expect(401);
@@ -716,14 +713,9 @@ describe("Workflow File Tokens", () => {
          WHERE executionId = ?`,
       )
       .run("materialize-token-execution");
-    const expiring = tokenManager.createMaterializeToken(
-      "materialize-token-execution",
-      "materialize",
-      testUserId,
-    );
-    const expiry = tokenManager.getTokenData(expiring)!.expiresAt;
+    const expiry = tokenManager.getTokenData(token)!.expiresAt;
     const clock = jest.spyOn(Date, "now").mockReturnValue(expiry);
-    await request(app).get(`/api/public/executions/materialize/${expiring}`).expect(401);
+    await request(app).get(url).expect(401);
     clock.mockRestore();
   });
 

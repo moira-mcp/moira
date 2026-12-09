@@ -29,7 +29,7 @@ const materializeArchiveSchema = z
 const materializeOptionsSchema = z
   .object({
     contextRevision: z.string().min(1).optional(),
-    archive: materializeArchiveSchema.optional(),
+    archive: z.union([materializeArchiveSchema, z.literal("cloud")]).optional(),
   })
   .strict();
 
@@ -386,37 +386,42 @@ export class TokenManager {
   }
 
   getMaterializeArchive(token: string) {
-    const grant = this.validateToken(token, "materialize");
-    return grant ? (materializeOptions(grant.optionsJson).archive ?? null) : null;
+    const row = getSqliteInstance()
+      .prepare(
+        `SELECT options_json AS optionsJson, materialize_tar AS bytes FROM workflow_tokens
+                WHERE token = ? AND type = 'materialize' AND used = 0 AND expires_at > ?`,
+      )
+      .get(token, Date.now()) as { optionsJson: string | null; bytes: Buffer | null } | undefined;
+    if (!row) return null;
+    const archive = materializeOptions(row.optionsJson).archive;
+    if (archive !== "cloud") return archive ?? null;
+    if (!row.bytes) throw new DatabaseError("Materialize grant has no stored archive");
+    return { bytes: row.bytes };
   }
 
-  /** Pin only routing authority; the original owner's receipt retains the file outcome. */
-  bindMaterializeArchive(
+  /** All concurrent downloads and retries observe the first committed snapshot or legacy owner. */
+  freezeMaterializeArchive(
     token: string,
     executionId: string,
     nodeId: string,
     userId: string,
     contextRevision: string,
-    candidate: z.infer<typeof materializeArchiveSchema>,
+    bytes: Buffer,
   ) {
-    const archive = materializeArchiveSchema.parse(candidate);
-    if (archive.owner.userId !== userId) return null;
     const db = getSqliteInstance();
     return db
       .transaction(() => {
         if (!this.authorizeMaterializeToken(token, executionId, nodeId, userId, contextRevision))
           return null;
-        const grant = this.validateToken(token, "materialize");
-        if (!grant) return null;
-        const options = materializeOptions(grant.optionsJson);
-        if (options.archive) return { created: false, archive: options.archive };
+        const existing = this.getMaterializeArchive(token);
+        if (existing) return existing;
         const result = db
           .prepare(
-            `UPDATE workflow_tokens SET options_json = ?
-         WHERE token = ? AND type = 'materialize' AND options_json IS ?`,
+            `UPDATE workflow_tokens SET options_json = ?, materialize_tar = ?
+         WHERE token = ? AND type = 'materialize' AND used = 0 AND expires_at > ?`,
           )
-          .run(JSON.stringify({ ...options, contextRevision, archive }), token, grant.optionsJson);
-        return result.changes === 1 ? { created: true, archive } : null;
+          .run(JSON.stringify({ contextRevision, archive: "cloud" }), bytes, token, Date.now());
+        return result.changes === 1 ? { bytes } : null;
       })
       .immediate();
   }

@@ -951,8 +951,9 @@ reachable. The selected identity stays fixed; an unavailable route does not auth
 owner or prove that a previous submission never ran. Preserve the owner's private
 immutable files and delivery journal when updating its matched executable release.
 Workspace publications remain with their workspace owner.
-Materialize archives use the paired controller's immutable publication and original receipt;
-their separate `execution` (`materialize`) text fallback requires no file owner.
+Moira builds materialize archives on the server. Both archive downloads and the bounded
+`execution` (`materialize`) text fallback work without a paired device. A grant already bound
+to a controller still reads that controller's original publication.
 
 Ordinary text, waiting reminders and trusted lock PIN delivery continue without a file owner.
 Explicit file delivery reports an unavailable owner instead of downloading in the cloud.
