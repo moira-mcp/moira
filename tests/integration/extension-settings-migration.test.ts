@@ -80,6 +80,16 @@ describe("Migrating a database created before the extension value store", () => 
         .run();
       const schemaBefore = tableSchemas(sqlite);
       delete schemaBefore.__drizzle_migrations;
+      sqlite
+        .prepare(
+          "INSERT INTO user (id, email, handle, createdAt, updatedAt) VALUES ('old-user', 'old@example.com', 'old-user', '1', '1')",
+        )
+        .run();
+      sqlite
+        .prepare(
+          "INSERT INTO workflow_tokens (token, user_id, type, expires_at, created_at) VALUES ('old-grant', 'old-user', 'materialize', 2, 1)",
+        )
+        .run();
 
       migrate(drizzle(sqlite), { migrationsFolder: MIGRATIONS });
 
@@ -110,6 +120,20 @@ describe("Migrating a database created before the extension value store", () => 
       expect(schemaBefore.user).not.toContain("artifactMaxFileSizeMb");
       expect(schemaAfter.user).toContain(", artifactMaxFileSizeMb REAL");
       schemaAfter.user = schemaAfter.user.replace(", artifactMaxFileSizeMb REAL", "");
+      // Older grants have no captured archive. Preserve every pre-existing column and constraint.
+      expect(schemaBefore.workflow_tokens).not.toContain("materialize_tar");
+      expect(schemaAfter.workflow_tokens).toContain(", materialize_tar BLOB,");
+      schemaAfter.workflow_tokens = schemaAfter.workflow_tokens.replace(
+        ", materialize_tar BLOB,",
+        ",",
+      );
+      expect(
+        sqlite
+          .prepare(
+            "SELECT user_id, type, expires_at, materialize_tar FROM workflow_tokens WHERE token = 'old-grant'",
+          )
+          .get(),
+      ).toEqual({ user_id: "old-user", type: "materialize", expires_at: 2, materialize_tar: null });
       delete schemaBefore.workflowExecution;
       delete schemaAfter.workflowExecution;
       delete schemaBefore.workflow;
@@ -147,7 +171,7 @@ describe("Migrating a database created before the extension value store", () => 
 
       // And the store has the shape the repository writes into: the columns, their order and the
       // composite key. Asserting the schema rather than inserting a row keeps the observation
-      // meaningful on a database whose `user` table is empty.
+      // independent of values present in extension settings.
       const columns = (
         sqlite.prepare(`PRAGMA table_info(${NEW_TABLE})`).all() as Array<{
           name: string;
