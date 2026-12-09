@@ -71,11 +71,13 @@ caller-owned guide/evidence files remain distinct from the current catalog defin
 
 ## Communication, files and artifacts
 
-[Materialize degradation](e2e/run-degradation-display.spec.ts) uses an [account without paired devices](fixtures/browser-cloud-user.ts)
-to download the server archive and inspect the resulting degradation on the run page.
-[SDF progress](e2e/sdf-progress-ui.spec.ts) uses a [paired file owner](fixtures/browser-publication-owner.ts)
-for PNG publication. Both fixtures target an explicitly selected loopback backend. See the
-[browser testing guide](docs/e2e-testing.md#prerequisite-versus-observed-action) for scope and cleanup.
+[Materialize degradation](e2e/run-degradation-display.spec.ts) and [SDF progress](e2e/sdf-progress-ui.spec.ts)
+use an [account without paired devices](fixtures/browser-cloud-user.ts) on the selected loopback backend.
+The first downloads a server archive and inspects the run diagnostic. The second downloads the server PNG
+and checks its run page. [Export views](mcp-tools/progress-image-views.test.ts) exercise server-rendered
+PNG options. The [MCP client flow](integration/codespace-mcp-client-flow.test.ts) exercises an explicitly
+selected controller. See the [browser testing guide](docs/e2e-testing.md#prerequisite-versus-observed-action)
+for setup and cleanup.
 
 | Level       | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

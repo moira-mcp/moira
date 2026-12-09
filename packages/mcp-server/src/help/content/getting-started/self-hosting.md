@@ -944,7 +944,7 @@ you want to rejoin the normal release channel.
 
 ## File owners and notification images
 
-Run a paired controller for native attachment capture and workflow progress rendering.
+Run a paired controller for native attachment capture or to render a progress PNG on that device.
 Owning these communication files requires neither a Local VM nor enabled physical Local work.
 Select a returned controller reference when several active controllers are registered, even if only one is
 reachable. The selected identity stays fixed; an unavailable route does not authorize another
@@ -958,7 +958,9 @@ to a controller still reads that controller's original publication.
 Ordinary text, waiting reminders and trusted lock PIN delivery continue without a file owner.
 Explicit file delivery reports an unavailable owner instead of downloading in the cloud.
 Optional workflow progress images may be omitted while text still sends.
-`COMMUNICATION_OWNER_UNAVAILABLE` on progress mint/read is HTTP 503: restore the paired connection.
+Ordinary progress downloads render on the server. An explicit `device_id` selects a controller,
+and older grants naming a device still require it. If that device is unavailable on mint or
+download, HTTP returns 503 with `COMMUNICATION_OWNER_UNAVAILABLE`. Restore its connection.
 
 The supplied ingress streams `/api/communication/` without request/response buffering,
 temporary body files or a generic body-size ceiling. Preserve that configuration. Binary

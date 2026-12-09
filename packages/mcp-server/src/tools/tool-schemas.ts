@@ -249,7 +249,7 @@ export const getSessionInfoHandlerSchema = z.object({
     .uuid()
     .optional()
     .describe(
-      "Selected paired controller for progress-image-token; omit only when exactly one live controller is eligible",
+      "Optional paired controller for progress-image-token. Omit to render the PNG on the server.",
     ),
   action: z
     .enum([

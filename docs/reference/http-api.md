@@ -263,11 +263,13 @@ cursor facts. `statistics` is version-scoped typical timing, not proof of this r
 
 `POST /api/executions/:id/progress-image-token` accepts optional `theme=light|dark`,
 `viewportWidth` (integer 480–4096), `view=cards|process`, `hide`/`collapse` arrays of block/node IDs,
-and a device UUID. Unknown block IDs are refused. Mint requires owner-use, authored progress and a
-selected file owner; it returns a five-minute PNG URL with normalized options and version/revision
-bindings. The public `GET /api/public/execution-progress-image/:token` consumes the grant only on a
-successful response finish; failed/closed responses release its reservation. The owner publication
-is a separate immutable original operation.
+and an optional device UUID in `deviceId`. Minting requires access to the execution and authored
+progress. Unknown block IDs are refused. The response includes a five-minute PNG URL, normalized
+options and version/revision bindings. Without `deviceId`, Moira renders the image on the server.
+An explicit `deviceId` selects a paired controller. Existing grants naming a device retain it.
+The public `GET /api/public/execution-progress-image/:token` consumes the grant on successful
+response finish. A failed or closed response releases its reservation. A stale or consumed grant
+returns 401. An unavailable selected controller returns 503.
 
 `GET /api/public/executions/materialize/:token` returns an authorized current-node tar stream.
 The server builds and stores one archive per grant. Repeat the URL to download the same bytes.

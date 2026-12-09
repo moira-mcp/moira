@@ -48,10 +48,9 @@ records and resources owned by the case. A cookie value is not a complete Cookie
 the server using an [isolated account without paired devices](../fixtures/browser-cloud-user.ts).
 It checks the missing-playbook diagnostic on the run page.
 
-[SDF progress](../e2e/sdf-progress-ui.spec.ts) uses a [paired file owner](../fixtures/browser-publication-owner.ts)
-for PNG publication and rendering. Its child process has private temporary state and certificate
-trust, with native VM runtime, storage and guard access refused. Both fixtures require an explicitly
-selected HTTP loopback backend, own their accounts and remove their resources during cleanup.
+[SDF progress](../e2e/sdf-progress-ui.spec.ts) uses the same account fixture. It requests a progress
+URL through MCP, downloads the server-rendered PNG, then opens the run page and checks the progress map.
+The fixture creates an account on the explicitly selected HTTP loopback backend and removes it during cleanup.
 These browser cases cover presentation and file delivery. Physical VM operation, vendor delivery
 and native ChatGPT attachments require separate acceptance.
 

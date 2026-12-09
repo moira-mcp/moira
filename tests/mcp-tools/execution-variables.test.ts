@@ -929,20 +929,21 @@ describe("runtime execution variables", () => {
     };
     expect(noProgressHttpBody.data).toEqual(noProgressMetadata);
 
-    const imageGrant = await client.callTool({
-      name: "execution",
-      arguments: {
-        action: "progress-image-token",
-        executionId,
-        theme: "dark",
-        viewportWidth: 720,
-      },
+    const imageGrant = await callMCPTool<{ downloadUrl: string }>(client, "execution", {
+      action: "progress-image-token",
+      executionId,
+      theme: "dark",
+      viewportWidth: 720,
     });
-    expect(imageGrant.isError).toBe(true);
-    expect(imageGrant.structuredContent).toMatchObject({
-      success: false,
-      code: "COMMUNICATION_OWNER_UNAVAILABLE",
-    });
+    const imageUrl = new URL(new URL(imageGrant.downloadUrl).pathname, getTestBaseUrl());
+    const image = await fetch(imageUrl);
+    expect(image.status).toBe(200);
+    expect(
+      Buffer.from(await image.arrayBuffer())
+        .subarray(0, 8)
+        .toString("hex"),
+    ).toBe("89504e470d0a1a0a");
+    expect((await fetch(imageUrl)).status).toBe(401);
 
     const httpMint = await fetch(
       `${getTestBaseUrl()}/api/executions/${executionId}/progress-image-token`,
@@ -955,11 +956,8 @@ describe("runtime execution variables", () => {
         body: JSON.stringify({ theme: "light", viewportWidth: 600 }),
       },
     );
-    expect(httpMint.status).toBe(503);
-    expect(await httpMint.json()).toMatchObject({
-      success: false,
-      error: { code: "COMMUNICATION_OWNER_UNAVAILABLE" },
-    });
+    expect(httpMint.status).toBe(200);
+    const { data: httpGrant } = (await httpMint.json()) as { data: { downloadUrl: string } };
     const foreignHttpMint = await fetch(
       `${getTestBaseUrl()}/api/executions/${executionId}/progress-image-token`,
       {
@@ -1007,6 +1005,10 @@ describe("runtime execution variables", () => {
     expect(changedContext.metadataRevisions.context).not.toBe(
       currentContext.metadataRevisions.context,
     );
+    const staleImage = await fetch(
+      new URL(new URL(httpGrant.downloadUrl).pathname, getTestBaseUrl()),
+    );
+    expect(staleImage.status).toBe(401);
     expect(
       await callMCPToolRaw(foreignClient, "execution", {
         action: "progress-image-token",

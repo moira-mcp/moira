@@ -97,7 +97,7 @@ for its block; other blocks focus their first mapped primary node in workflow or
 skipped blocks keep summary, details, and next guidance but hide `outcome`, so an older revision
 or unit result cannot appear current during an engine-owned transition.
 
-The paired owner renders the run's progress picture as the run page's map, rasterised: the same ported
+The progress picture shows the run page's map as a PNG, with the same ported
 cards (a title band with the block's number, name, pass count and status word — `waiting for you`
 only when a person must act, `agent on the step` while the agent is on it, `completed`,
 `repeated`, `skipped` (the name struck through), `pending` —
@@ -130,17 +130,13 @@ teleport, materialize or subgraph wait is the agent's); the attached image
 shows the same state. The deprecated `telegram-notification` compatibility node supports
 the same attachment for existing provider-specific workflows.
 
-The PNG is rendered and published by a live paired controller. Select it with `device_id` on
-`execution({ action: "progress-image-token", executionId, device_id })`; omission requires exactly
-one eligible live controller. `COMMUNICATION_OWNER_UNAVAILABLE` is a coded MCP failure and HTTP
-503 on mint/public read. Restore the paired connection rather than recreating a VM.
-Ordinary progress reads and text notifications need no owner; an unavailable optional
-notification image is omitted while text is attempted independently.
+Without `device_id`, Moira renders the progress PNG on the server. An explicit `device_id` selects
+a paired controller. Existing grants that name a controller still use their original device.
+If that device is unavailable, MCP reports `COMMUNICATION_OWNER_UNAVAILABLE` and HTTP returns 503.
+See [Process view](/docs/concepts/process-view/) for the one-use URL and publication lifetimes.
 
-The one-use progress URL and the immutable owner publication have different lifetimes.
-Successful HTTP completion consumes the progress grant; rendering/stream failure releases
-its claim, and an error response finishing does not consume it. The publication supports
-repeated reads until its own expiry under current authority.
+Ordinary progress reads and text notifications work without a controller. An unavailable optional
+notification image is omitted while text delivery proceeds.
 
 Cloud notifications send the graph/run descriptor to the owner; PNG rendering uses the shipped
 owner renderer and does not require project packages.

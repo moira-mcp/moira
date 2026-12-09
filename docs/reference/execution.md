@@ -288,9 +288,10 @@ Request a fresh current-step presentation to resolve edited text under a separat
 The [materialize reference](../../packages/mcp-server/src/help/content/reference/materialize.md)
 owns file/path, archive and context-fallback authoring details.
 
-Progress-image download grants additionally bind workflow version, execution/context/task identity
-revisions, options and the selected device. They reserve one download, release failed/closed
-responses and become used on successful response finish. The owner retains the original immutable
-publication independently of that one-time HTTP grant. Neither download nor collection sends another
-notification. Workspace and communication effects retain their original operation identity and
-uncertainty; [workspaces](workspaces.md) owns that transport/custody contract.
+Moira renders a progress PNG on the server unless the caller selects a paired controller with
+`device_id`. Each grant binds the workflow version, execution revision, context, task identity
+and visual options. Before writing PNG bytes, Moira checks that the grant and run still match.
+The grant allows one successful download. A failed transfer releases the reservation for a retry.
+Explicit device grants and existing grants naming a device retain their original controller,
+which keeps the immutable publication under its own lifetime. See [workspaces](workspaces.md)
+for publication access and collection.

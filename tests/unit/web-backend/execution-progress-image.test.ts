@@ -26,6 +26,29 @@ function response(mode: "finish" | "close" | "throw") {
 }
 
 describe("progress image HTTP completion lifecycle", () => {
+  test("rejects a stale grant before writing bytes after a delayed source opens", async () => {
+    let current = true;
+    const release = jest.fn<(_token: string, _claimId: string) => boolean>(() => true);
+    const complete = jest.fn(() => true);
+    const service = {
+      redeem: async () => ({ claimId: "claim", isCurrent: async () => current }),
+      open: async () => ({
+        body: (async function* () {
+          current = false;
+          yield Buffer.from("stale image");
+        })(),
+      }),
+      release,
+      complete,
+    } as unknown as Parameters<typeof redeemProgressImage>[3];
+    const app = express();
+    app.get("/:token", (req, res, next) => redeemProgressImage(req, res, next, service));
+    const result = await request(app).get("/opaque");
+    expect(result.status).toBe(401);
+    expect(result.body.error).toContain("Invalid or expired");
+    expect(release).toHaveBeenCalledWith("opaque", "claim");
+    expect(complete).not.toHaveBeenCalled();
+  });
   test.each(["redeem", "open"] as const)(
     "an unavailable owner during %s returns operational 503 without consuming the image grant",
     async (stage) => {
@@ -81,6 +104,7 @@ describe("progress image HTTP completion lifecycle", () => {
       let state = "claimed";
       const service = {
         redeem: async () => ({
+          isCurrent: async () => true,
           referenceId: "owner-file://controller/device/token",
           claimId: "claim",
           userId: "owner",
