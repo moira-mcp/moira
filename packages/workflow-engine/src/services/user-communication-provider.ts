@@ -10,6 +10,8 @@ import {
   type CommunicationChannelAdapter,
 } from "./user-communication.js";
 
+export * from "./cloud-delivery-provider.js";
+
 const activeCommunicationChannels = new CommunicationChannelRegistry([
   new TelegramCommunicationAdapter(),
 ]);

@@ -1,13 +1,25 @@
-import { encodeReference } from "@mcp-moira/shared/workspace-references";
-import {
-  WORKSPACE_TOOL_SCHEMAS,
-  type WorkspaceToolName,
-} from "@mcp-moira/shared/workspace-tool-schemas";
+import { z } from "zod";
+import { encodeReference, isReference } from "@mcp-moira/shared/workspace-references";
+import { WORKSPACE_TOOL_SCHEMAS as ownerSchemas } from "@mcp-moira/shared/workspace-tool-schemas";
 import type { ToolDefinition } from "./tool-definitions.js";
-export {
-  WORKSPACE_TOOL_SCHEMAS,
-  type WorkspaceToolName,
-} from "@mcp-moira/shared/workspace-tool-schemas";
+
+// Cloud delivery receipts are account-scoped and never enter a workspace's tool schema.
+export const WORKSPACE_TOOL_SCHEMAS = {
+  ...ownerSchemas,
+  communication_collect: ownerSchemas.operation_get.extend({
+    reference: z.union([
+      ownerSchemas.operation_get.shape.reference,
+      z
+        .string()
+        .refine(
+          (value) => isReference(value, "cloud-delivery"),
+          "Use a returned delivery reference",
+        ),
+    ]),
+  }),
+  communication_find: ownerSchemas.operation_find.partial({ owner: true }),
+};
+export type WorkspaceToolName = keyof typeof WORKSPACE_TOOL_SCHEMAS;
 
 export const WORKSPACE_EFFECTS = new Set<WorkspaceToolName>([
   "workspace_create",
@@ -152,8 +164,16 @@ const purposes: Record<WorkspaceToolName, [string, string]> = {
     "Отправляет обычный текст в настроенные каналы пользователя без выбора credentials или получателей.",
   ],
   communication_deliver: [
-    "Deliver a required native attachment through its selected paired owner and configured channels.",
-    "Доставляет обязательное нативное вложение выбранным сопряжённым владельцем в настроенные каналы.",
+    "Send a client file through configured channels. Omit owner for cloud delivery or select a specific controller.",
+    "Отправляет файл клиента в настроенные каналы. Без owner файл доставляет сервер, при явном выборе — указанный контроллер.",
+  ],
+  communication_collect: [
+    "Read the original delivery result from its reference.",
+    "Читает исходный результат доставки по полученной ссылке.",
+  ],
+  communication_find: [
+    "Find cloud deliveries for the signed-in account. Specify an owner to search that workspace or controller.",
+    "Ищет облачные отправки текущего пользователя. Укажите владельца для поиска в рабочей среде или на контроллере.",
   ],
   communication_deliver_publication: [
     "Deliver an immutable existing owner publication without reacquiring or rewriting its bytes.",
@@ -257,6 +277,10 @@ const examples: Record<WorkspaceToolName, Record<string, unknown>> = {
   pull_request_read: { workspace: exampleWorkspace, query: { number: 42 } },
   communication_send: { message: "The report is ready." },
   communication_deliver: { file: exampleNative, kind: "document" },
+  communication_collect: {
+    reference: encodeReference("cloud-delivery", { requestId: `ws1-${exampleId}` }),
+  },
+  communication_find: { kind: "delivery" },
   communication_deliver_publication: {
     publication: `owner-file://workspace/${exampleId}/${"A".repeat(43)}`,
     kind: "document",

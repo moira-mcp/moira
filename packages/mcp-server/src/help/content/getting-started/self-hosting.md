@@ -476,14 +476,13 @@ until its physical result is known. File changes use existing confined atomic tr
 `codespace_upload` streams a required native descriptor to an explicit create path or checked replacement.
 `codespace_download` publishes the complete path without a separate stat; name and MIME are derived
 when omitted. Its immutable publication supports repeated reads until expiry under current authority.
-`communication` (`deliver_publication`) separately sends that publication, optionally to one
-configured `channel`; delivery does not consume or renew it. `communication` (`deliver`) accepts
-a native descriptor directly at the selected paired controller. Both return an original operation
-for `communication` (`collect`); collection never sends again. Workflow attachment notifications also return
-their original `operation`; internal execution/visit identities are not required for collection.
-Discovery exposes safe metadata and returned references, not full results. Explicit collection
-preserves uncertain outcomes as `unconfirmed`, including a terminal private receipt with an
-uncertain error; a confirmed refusal remains completed with `outcome.ok:false`.
+`communication` (`deliver_publication`) sends an existing publication through a configured
+channel without changing its expiry. For a native file, `communication` (`deliver`) uses the
+server by default. Pass a controller reference in `owner` to select that device explicitly.
+The returned `operation` works with `communication` (`collect`), including for attachments
+sent by a workflow node. If the reply was lost, `find` searches server deliveries for the current
+user. Supply the original owner to search its journal. Select the matching operation and inspect
+the recorded stages. Collection never sends another message.
 
 The fixed provider bootstrap installs the service and `~/.local/bin/moira-workspace` CLI in place,
 including on an existing Codespace, without recreating its disk. The CLI talks to the same private
@@ -944,20 +943,27 @@ you want to rejoin the normal release channel.
 
 ## File owners and notification images
 
-Run a paired controller for native attachment capture and workflow progress rendering.
-Owning these communication files requires neither a Local VM nor enabled physical Local work.
-Select a returned controller reference when several active controllers are registered, even if only one is
-reachable. The selected identity stays fixed; an unavailable route does not authorize another
-owner or prove that a previous submission never ran. Preserve the owner's private
-immutable files and delivery journal when updating its matched executable release.
-Workspace publications remain with their workspace owner.
-Materialize archives use the paired controller's immutable publication and original receipt;
-their separate `execution` (`materialize`) text fallback requires no file owner.
+Workflow attachments and native files sent through `communication` (`deliver`) work on the server
+without Moira Local. Explicit controller delivery uses the selected device. A published file stays
+with its original controller or workspace. Preserve that owner's immutable files and delivery
+journal when updating its executable. Restoring a disconnected device makes its original receipt
+available for collection. A Local VM is not required for controller file handling.
 
-Ordinary text, waiting reminders and trusted lock PIN delivery continue without a file owner.
-Explicit file delivery reports an unavailable owner instead of downloading in the cloud.
-Optional workflow progress images may be omitted while text still sends.
-`COMMUNICATION_OWNER_UNAVAILABLE` on progress mint/read is HTTP 503: restore the paired connection.
+Each server worker holds at most two active file deliveries, with one active delivery per user.
+Native and inline attachments have a server capture limit of 50 MiB. A channel can impose a smaller limit.
+The server stores the operation receipt and its stages. The file bytes and signed download URL
+are used for this delivery and are not saved in that receipt.
+
+Moira builds materialize archives on the server. Both archive downloads and the bounded
+`execution` (`materialize`) text fallback work without a paired device. A grant already bound
+to a controller still reads that controller's original publication.
+
+Text, waiting reminders and trusted lock PINs use their configured channels independently. If an
+optional workflow image fails before sending, the node can still deliver text. After a partial
+or uncertain send, inspect the original delivery operation.
+Ordinary progress downloads render on the server. An explicit `device_id` selects a controller,
+and older grants naming a device still require it. If that device is unavailable on mint or
+download, HTTP returns 503 with `COMMUNICATION_OWNER_UNAVAILABLE`. Restore its connection.
 
 The supplied ingress streams `/api/communication/` without request/response buffering,
 temporary body files or a generic body-size ceiling. Preserve that configuration. Binary

@@ -280,19 +280,18 @@ not ownership of the run or permission to repeat an operation. Wire details are 
 
 ## Delivery grants and owner effects
 
-Materialize grants are repeatable within their current waiting-node/time/authority binding. The first
-archive request pins the selected owner and original publication request before submission. Later
-requests collect that same publication before any rendering or reselection; a lost response is not
-permission to publish elsewhere. Definition changes do not rewrite the pinned immutable archive.
-Fresh current-step presentation creates a separate grant; context changes alone do not rewrite
-local files. Archive delivery is separate from the bounded context fallback and does not prove the
-agent read the files.
+Materialize downloads work without a paired device. During the five-minute grant, each request
+requires the same user, running execution, waiting node and context revision. The server retains
+the first tar for the grant, so concurrent requests and retries return the same bytes even after
+a source edit. A grant already assigned to a controller collects its original publication.
+Request a fresh current-step presentation to resolve edited text under a separate grant.
 The [materialize reference](../../packages/mcp-server/src/help/content/reference/materialize.md)
 owns file/path, archive and context-fallback authoring details.
 
-Progress-image download grants additionally bind workflow version, execution/context/task identity
-revisions, options and the selected device. They reserve one download, release failed/closed
-responses and become used on successful response finish. The owner retains the original immutable
-publication independently of that one-time HTTP grant. Neither download nor collection sends another
-notification. Workspace and communication effects retain their original operation identity and
-uncertainty; [workspaces](workspaces.md) owns that transport/custody contract.
+Moira renders a progress PNG on the server unless the caller selects a paired controller with
+`device_id`. Each grant binds the workflow version, execution revision, context, task identity
+and visual options. Before writing PNG bytes, Moira checks that the grant and run still match.
+The grant allows one successful download. A failed transfer releases the reservation for a retry.
+Explicit device grants and existing grants naming a device retain their original controller,
+which keeps the immutable publication under its own lifetime. See [workspaces](workspaces.md)
+for publication access and collection.

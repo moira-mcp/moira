@@ -11,6 +11,7 @@ import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
+import { createHash } from "node:crypto";
 import { startExtensionRunner, type RunningRunner } from "@mcp-moira/extension-runner";
 import {
   GraphExecutionEngine,
@@ -27,6 +28,8 @@ import {
   syncExtensionRegistryFromRunner,
 } from "@mcp-moira/workflow-engine";
 import type { ExecutionContext, IDataRepository, WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { dispatchCloudAttachment } from "../../packages/web-backend/src/services/cloud-attachment-dispatch.js";
+import { CommunicationVendorTransport } from "../../packages/web-backend/src/services/communication-owner-transport.js";
 
 const BUNDLES_DIR = path.resolve(process.cwd(), "tests/fixtures/extension-bundles");
 
@@ -80,7 +83,7 @@ afterAll(async () => {
 });
 
 describe("The runner provides what the bundle declares", () => {
-  test("the cloud runner refuses file bytes rather than retaining its buffered binary execution path", async () => {
+  test("the text delivery endpoint refuses file bytes", async () => {
     const response = await fetch(`http://127.0.0.1:${runner.port}/channels/deliver`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -101,6 +104,114 @@ describe("The runner provides what the bundle declares", () => {
     });
     expect(response.status).toBe(400);
     expect(await healthy()).toBe(true);
+  });
+  test("cloud file delivery runs the installed binary handler in the runner and journals its actual vendor operation", async () => {
+    const extensions = new ExtensionRegistry();
+    expect(extensions.replaceAll(await client.listExtensions()).rejected).toEqual([]);
+    const registry = new CommunicationChannelRegistry();
+    new ExtensionCommunicationChannelReconciler(registry).reconcile(extensions, client);
+    const settings: Record<string, unknown> = {
+      "channel-probe.enabled": true,
+      "channel-probe.destination": "recipient",
+      "channel-probe.token": "channel-secret",
+    };
+    const records: string[] = [];
+    let vendorBody = Buffer.alloc(0);
+    const transport = new CommunicationVendorTransport({
+      registry,
+      repository: {
+        getSetting: async (user: string, key: string) =>
+          user === "owner" ? settings[key] : undefined,
+      } as unknown as IDataRepository,
+      fetch: async (url, init) => {
+        records.push(String(url));
+        const chunks: Buffer[] = [];
+        for await (const chunk of init!.body as unknown as AsyncIterable<Buffer>)
+          chunks.push(chunk);
+        vendorBody = Buffer.concat(chunks);
+        expect(new Headers(init!.headers).get("authorization")).toEqual("Bearer channel-secret");
+        return new Response("accepted");
+      },
+    });
+    const bytes = Buffer.from([0, 255, 42]);
+    const result = await dispatchCloudAttachment(
+      "owner",
+      {
+        action: "deliver",
+        requestId: "ws1-c2fe6a69-74b9-4a70-a1df-38399297d9f6",
+        source: {
+          type: "inline",
+          data: bytes.toString("base64"),
+          fileName: "report.bin",
+          mimeType: "application/octet-stream",
+        },
+        channelIds: ["channel-probe.notifications"],
+        kind: "document",
+        text: "incremental",
+      },
+      { bytes, fileName: "report.bin", mimeType: "application/octet-stream" },
+      async (stage) => {
+        records.push(stage.status);
+      },
+      async (stage) => {
+        records.push(stage.status);
+      },
+      undefined,
+      transport,
+    );
+    expect(result).toMatchObject({
+      status: "delivered",
+      channels: [
+        { channelId: "channel-probe.notifications", operationId: "upload", status: "delivered" },
+      ],
+    });
+    expect(records).toEqual(["accepted", "https://allowed.example/files", "delivered"]);
+    expect(vendorBody.includes(bytes)).toBe(true);
+    expect(vendorBody.toString()).toContain('name="recipient"\r\n\r\nrecipient\r\n');
+    expect(vendorBody.toString()).toContain("first chunk received");
+  });
+  test("the binary runner deadline settles a hanging child and releases its sole extension slot", async () => {
+    const isolated = await startExtensionRunner({
+      extensionsDir: BUNDLES_DIR,
+      host: "127.0.0.1",
+      port: 0,
+      maxConcurrentPerExtension: 1,
+      binaryTimeoutMs: 2000,
+    });
+    try {
+      const binary = new HttpExtensionRunnerClient({
+        baseUrl: "http://127.0.0.1:" + isolated.port,
+      });
+      const channelId = "channel-probe.notifications";
+      const digest = (await binary.binaryArtifact(channelId)).digest;
+      const bytes = Buffer.from("deadline fixture");
+      const input = {
+        channelId,
+        digest,
+        settings: { "channel-probe.enabled": true },
+        message: { text: "hang-binary" },
+        metadata: {
+          filename: "file.bin",
+          kind: "document" as const,
+          mimeType: "application/octet-stream",
+          size: bytes.length,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        },
+      };
+      const calls: string[] = [];
+      const send = async (operation: string) => {
+        calls.push(operation);
+        return { status: "delivered" as const };
+      };
+      await expect(binary.deliverBinary(input, bytes, send)).rejects.toThrow(
+        "Binary handler failed",
+      );
+      expect(calls).toEqual([]);
+      await binary.deliverBinary({ ...input, message: { text: "caption" } }, bytes, send);
+      expect(calls).toEqual(["upload"]);
+    } finally {
+      await isolated.close();
+    }
   });
   test("declarations reach Moira as metadata and schemas", async () => {
     const extensions = await client.listExtensions();

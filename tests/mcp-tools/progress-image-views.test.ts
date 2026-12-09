@@ -1,11 +1,11 @@
 /**
- * The baked server has no paired file owner. Progress export reports that operational
- * precondition through MCP and HTTP, while authored view validation remains available.
- * Real owner-rendered PNGs and token lifetimes belong to the controller integration scenario.
+ * Cloud users can export their run through MCP or HTTP without pairing a device.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
+import sharp from "sharp";
 import {
+  callMCPTool,
   callMCPToolRaw,
   createAuthenticatedMCPClient,
   signInUser,
@@ -37,28 +37,26 @@ describe("progress image export views", () => {
     await cleanup();
   });
 
-  test("MCP reports an unavailable file owner for valid export views and still refuses invalid options", async () => {
+  test("MCP exports the selected views as PNGs and rejects invalid options", async () => {
     for (const options of [
       {},
       { view: "process" },
       { view: "process", hide: ["health", "notify-plan-approval"], collapse: ["finalize"] },
     ]) {
-      const result = await client.callTool({
-        name: "execution",
-        arguments: {
-          action: "progress-image-token",
-          executionId: run.processId,
-          viewportWidth: 960,
-          ...options,
-        },
+      const grant = await callMCPTool<{ downloadUrl: string }>(client, "execution", {
+        action: "progress-image-token",
+        executionId: run.processId,
+        viewportWidth: 960,
+        ...options,
       });
-      expect(result.isError).toBe(true);
-      expect(result.structuredContent).toMatchObject({
-        success: false,
-        code: "COMMUNICATION_OWNER_UNAVAILABLE",
-        error: expect.stringMatching(/owner.*unavailable|available.*owner/i),
-      });
-      expect(result.structuredContent).not.toHaveProperty("downloadUrl");
+      expect(grant).toMatchObject({ downloadUrl: expect.any(String), mimeType: "image/png" });
+      const url = new URL(new URL(grant.downloadUrl).pathname, getTestFetchUrl());
+      const response = await fetch(url);
+      expect(response.status).toBe(200);
+      const image = sharp(Buffer.from(await response.arrayBuffer()));
+      expect((await image.metadata()).format).toBe("png");
+      expect((await image.raw().toBuffer()).length).toBeGreaterThan(0);
+      expect((await fetch(url)).status).toBe(401);
     }
 
     const unknown = await callMCPToolRaw(client, "execution", {
@@ -76,7 +74,7 @@ describe("progress image export views", () => {
     ).rejects.toMatchObject({ code: 400 });
   });
 
-  test("HTTP distinguishes unavailable owner from invalid export parameters", async () => {
+  test("HTTP validates the requested options and returns a cloud image grant", async () => {
     const mintHttp = async (body: Record<string, unknown>) =>
       fetch(`${BASE_URL}/api/executions/${run.processId}/progress-image-token`, {
         method: "POST",
@@ -91,18 +89,15 @@ describe("progress image export views", () => {
     const unknown = await mintHttp({ hide: ["no-such-block"] });
     expect(unknown.status).toBe(400);
 
-    const unavailable = await mintHttp({
+    const exported = await mintHttp({
       view: "process",
       hide: ["health"],
       collapse: ["intake"],
     });
-    expect(unavailable.status).toBe(503);
-    expect(await unavailable.json()).toMatchObject({
-      success: false,
-      error: {
-        code: "COMMUNICATION_OWNER_UNAVAILABLE",
-        message: expect.stringMatching(/owner.*unavailable|available.*owner/i),
-      },
+    expect(exported.status).toBe(200);
+    expect(await exported.json()).toMatchObject({
+      success: true,
+      data: { downloadUrl: expect.any(String), mimeType: "image/png" },
     });
   });
 });

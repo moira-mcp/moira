@@ -52,6 +52,7 @@ export interface ReferencePayloads {
   "workspace-identity": Omit<WorkspaceReference, "generation">;
   workspace: WorkspaceReference;
   controller: ControllerReference;
+  "cloud-delivery": { requestId: string };
   target: {
     provider: WorkspaceReference["provider"];
     repositoryId: string;

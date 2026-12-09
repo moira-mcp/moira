@@ -347,24 +347,22 @@ expected-content checks. Native descriptors stream to the owner without base64. 
 `~/.local/bin/moira-workspace` CLI uses the same Unix owner without requiring a cloud connection;
 fixed bootstrap updates the service in place without replacing the VM or its disks.
 
-`communication` (`deliver`) accepts a native file at a selected controller;
-`communication` (`deliver_publication`) sends an owned `file.reference_id`. The optional `channel`
-selects a configured channel, never a recipient. Publication does not send a message, delivery
-neither consumes nor renews it, and expiry requires a separate intentional publication.
-File-capable extensions use their declared binary transport.
+For a native attachment, `communication` (`deliver`) fetches the host’s file on the server.
+If you supplied an `owner` reference, delivery uses that paired controller.
+`deliver_publication` uses the owner in the existing publication reference. Sending it
+preserves the publication and its expiry. The optional `channel` selects a configured channel.
 
-Keep the returned `operation`, including an attachment notification's workflow result.
-`communication({ action: "collect", reference })` never uploads, renders or sends again. A closed uncertain owner
-outcome projects as `unconfirmed` even if its private receipt is terminal; a confirmed refusal
-remains completed with `outcome.ok:false`. One channel can remain uncertain after another succeeded.
-Discovery returns references and safe metadata, not full outcomes; collect the selected original
-explicitly. If the first reply was lost, use `communication` (`find`) at the selected owner and choose a
-candidate deliberately. Neither one candidate nor no candidate proves which effect occurred.
-Never create a new delivery merely because collection is absent, unavailable or unconfirmed.
+Keep the `operation` returned by the tool or workflow node. Use
+`communication({ action: "collect", reference })` to read its original result.
+If you lost the first reply, `communication({ action: "find" })` searches your server deliveries.
+Supply the original `owner` for operations on a controller or workspace. Select the matching
+operation and collect its stages. A partial result can include a successful channel. An
+`unconfirmed` result means the provider may already have received the message. An empty search
+or a disconnected observer does not establish a safe retry.
 
 For `COMMUNICATION_OWNER_UNAVAILABLE`, restore the selected controller or guest route rather
-than choosing a different owner. Ordinary text remains independent. A materialize archive's
-HTTP 409 `COMMUNICATION_OUTCOME_UNCONFIRMED` is collected through the same grant URL; it cannot
+than choosing a different owner. Ordinary text remains independent. Materialize archives download from the server without a paired device.
+For a grant already assigned to a controller, HTTP 409 `COMMUNICATION_OUTCOME_UNCONFIRMED` is collected through the same grant URL; it cannot
 resubmit or change owners. HTTP 422 reports an owner error and HTTP 503 an unavailable controller.
 Do not complete a workflow step without its files. A fresh `current_step` presentation is an
 explicit separate attempt; the `execution` (`materialize`) text fallback requires no file owner.

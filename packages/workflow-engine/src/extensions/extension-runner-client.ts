@@ -78,7 +78,16 @@ export interface ExtensionCommunicationChannelRequest {
 }
 
 export interface IExtensionRunnerClient {
-  binaryArtifact?(channelId: string): Promise<{ digest: string; bytes: Uint8Array }>;
+  deliverBinary?(
+    input: import("./binary-runner-protocol.js").BinaryInvocation,
+    bytes: Buffer,
+    send: import("./binary-runner-protocol.js").BinarySend,
+    signal?: AbortSignal,
+  ): Promise<void>;
+  binaryArtifact?(
+    channelId: string,
+    signal?: AbortSignal,
+  ): Promise<{ digest: string; bytes: Uint8Array }>;
   /**
    * Execute one custom node out-of-process.
    * Implementations reject with ExtensionInvocationError; any other rejection is normalised by

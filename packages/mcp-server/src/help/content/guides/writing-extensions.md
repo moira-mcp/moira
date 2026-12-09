@@ -11,8 +11,9 @@ and pauses on the node for retry. Communication channels are transports used by 
 `user-notification` node and by Moira's own «waiting for you» notifications and reminders; they are
 not node types and never receive workflow or user identity.
 
-Extension code never runs in the Moira application processes. Ordinary node and text handlers
-run in separate runner child processes; binary handlers run beside the source at its file owner.
+Moira runs extension code outside its application processes. Server delivery invokes the installed
+extension runner for binary handlers. Device and workspace deliveries run the binary handler at
+the owner that holds the file.
 These process boundaries contain crashes but are not a hostile-code sandbox:
 administrators must install only code they trust.
 
@@ -340,38 +341,33 @@ async binaryHandler({ message, signal, services }) {
 
 The binary handler receives declared handler settings, cancellation and `message.attachment` metadata:
 `kind`, `filename`, `mimeType`, `size`, `sha256`, plus `open()` returning a
-`ReadableStream<Uint8Array>`. It runs beside the immutable source at the selected workspace
-or paired controller, not in the ordinary text runner. It receives no cloud secret or arbitrary
-authenticated fetch. Runtime values used by any declared operation as `recipient.setting` or
-`endpoint.baseUrlSetting`, and all secret aliases, are excluded both before owner export and
-before child invocation. Other declared settings, such as the enabled flag or formatting options,
+`ReadableStream<Uint8Array>`. For server delivery the runner receives the captured bytes and
+invokes the installed handler in a child process. An owner-bound delivery invokes that handler
+at the original workspace or controller. The handler receives no cloud secret or arbitrary
+authenticated fetch. Values used as `recipient.setting` or `endpoint.baseUrlSetting`, and all
+secret aliases, are excluded before invoking the child. Other declared settings, such as the enabled flag,
 remain available. The installed manifest still describes the operations; its static metadata does
 not grant outbound authority.
 
 Channel preparation checks current authority and configuration without receiving file metadata or
 message content. It returns capabilities, permitted operation identifiers and actual provider
-constraints. The owner checks its captured file's type and size and the complete selected delivery
-plan before any vendor stage. An explicitly selected unsupported channel refuses the delivery;
-implicit selection may filter unsupported channels, but no eligible channel is a failure rather
-than successful file delivery. The built-in Telegram path chooses a caption or a separate text
-stage at the owner, preserving the full message without truncation.
+constraints. The server or selected owner checks file type, size and channel capabilities.
+An explicitly selected channel must support the requested file. For implicit selection only
+eligible configured channels receive it. Telegram can send the file with a caption or follow the
+file with a separate text message when the caption limit is exceeded.
 
 `services.send` chooses a declared operation and streams that captured source. Cloud Moira
 rechecks current actor, workflow frame and configuration digest, resolves the fixed secret and
-recipient, and constructs vendor framing for the owner-selected stage. The handler cannot
+recipient, and constructs the vendor request for the selected operation. The handler cannot
 supply a URL, request headers, credentials, destination or prebuilt multipart.
 An endpoint may instead use a declared nonsecret `baseUrlSetting` plus a fixed path;
 the resolved host must still be granted. Raw mode uses the declared recipient header,
 which must not collide with authentication or framing headers. Multipart recipient, file
 and control fields must be distinct.
 
-The original owner delivery ID binds the installed bundle and channel configuration.
-Changes refuse stale delivery rather than redirecting it. After a vendor stage may have
-started, uncertain results remain uncertain; collection never repeats a stage. An observer
-disconnect is not evidence that no delivery occurred.
-
-The incoming HTTP proxy can close an observer after an idle interval between I/O events. Collect the original
-owner delivery ID after response loss; an idle disconnect does not authorize another send.
+Each delivery checks the installed bundle and channel configuration before sending. If the
+observer loses its reply, collect the original `operation` to inspect the recorded stages.
+Collection never repeats a provider request. A stage can remain unconfirmed across a disconnect.
 
 ## Trusted delivery approval
 

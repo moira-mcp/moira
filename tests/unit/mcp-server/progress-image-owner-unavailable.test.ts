@@ -11,6 +11,7 @@ import { getSessionInfo } from "../../../packages/mcp-server/src/tools/get-sessi
 import { invokeToolDefinition } from "../../../packages/mcp-server/src/tools/tool-bindings.js";
 import { TOOL_DEFINITIONS } from "../../../packages/mcp-server/src/tools/tool-definitions.js";
 import { sdfExecution, sdfWorkflow } from "../../helpers/sdf-progress-fixture.js";
+import { communicationDeviceId } from "../../fixtures/communication-owner.js";
 
 const originalDbPath = process.env.DB_PATH;
 beforeAll(() => {
@@ -41,7 +42,11 @@ async function setup(failure: Error) {
 
 test("progress mint preserves the unavailable owner code through the real MCP binding", async () => {
   const { run } = await setup(new CommunicationChannelOwnerUnavailableError());
-  const input = { action: "progress-image-token" as const, executionId: run.executionId };
+  const input = {
+    action: "progress-image-token" as const,
+    executionId: run.executionId,
+    device_id: communicationDeviceId,
+  };
   const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "execution")!;
   const result = await runWithMCPContext({ userId: run.userId }, () =>
     invokeToolDefinition(definition, input),
@@ -64,7 +69,11 @@ test("an unexpected owner failure does not become a confirmed owner-unavailable 
     }),
   );
   const result = await runWithMCPContext({ userId: run.userId }, () =>
-    getSessionInfo({ action: "progress-image-token", executionId: run.executionId }),
+    getSessionInfo({
+      action: "progress-image-token",
+      executionId: run.executionId,
+      device_id: communicationDeviceId,
+    }),
   );
   expect(result).toEqual({ success: false, error: "Progress image could not be created" });
 });

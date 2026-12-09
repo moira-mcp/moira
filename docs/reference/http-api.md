@@ -263,18 +263,22 @@ cursor facts. `statistics` is version-scoped typical timing, not proof of this r
 
 `POST /api/executions/:id/progress-image-token` accepts optional `theme=light|dark`,
 `viewportWidth` (integer 480–4096), `view=cards|process`, `hide`/`collapse` arrays of block/node IDs,
-and a device UUID. Unknown block IDs are refused. Mint requires owner-use, authored progress and a
-selected file owner; it returns a five-minute PNG URL with normalized options and version/revision
-bindings. The public `GET /api/public/execution-progress-image/:token` consumes the grant only on a
-successful response finish; failed/closed responses release its reservation. The owner publication
-is a separate immutable original operation.
+and an optional device UUID in `deviceId`. Minting requires access to the execution and authored
+progress. Unknown block IDs are refused. The response includes a five-minute PNG URL, normalized
+options and version/revision bindings. Without `deviceId`, Moira renders the image on the server.
+An explicit `deviceId` selects a paired controller. Existing grants naming a device retain it.
+The public `GET /api/public/execution-progress-image/:token` consumes the grant on successful
+response finish. A failed or closed response releases its reservation. A stale or consumed grant
+returns 401. An unavailable selected controller returns 503.
 
 `GET /api/public/executions/materialize/:token` returns an authorized current-node tar stream.
-Invalid/expired/lost authority is 401; unconfirmed original publication is 409 with request ID;
-owner source refusal is 422; invalid archive preparation is 400. Reuse the grant to collect the
-original publication rather than submit another action. The archive is not the bounded context
-fallback; [materialize](../../packages/mcp-server/src/help/content/reference/materialize.md) owns
-authoring/delivery rules and [workspaces](workspaces.md#recovery-and-collection) owns owner receipts.
+The server builds and stores one archive per grant. Repeat the URL to download the same bytes.
+Invalid, expired or lost authority returns 401. Invalid archive preparation returns 400.
+If a grant already points to a controller, it collects that controller's original publication.
+An unconfirmed result returns 409 with its request ID, a source refusal returns 422, and an
+unavailable controller returns 503. See [materialize](../../packages/mcp-server/src/help/content/reference/materialize.md)
+for grant validity and context delivery, and [workspaces](workspaces.md#recovery-and-collection)
+for owner receipts.
 
 Lock routes: `POST /:id/lock` accepts a nonempty reason on an owner's running unlocked run and returns
 creation PIN once; `GET /:id/locks` never returns PIN; `POST /:id/locks/:lockId/validate-pin` accepts

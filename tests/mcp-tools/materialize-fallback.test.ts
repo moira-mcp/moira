@@ -6,6 +6,8 @@
  */
 
 import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
+import { execFileSync } from "node:child_process";
+import { getTestFetchUrl } from "../utils/test-config.js";
 import {
   advanceWorkflowExecution,
   createAuthenticatedMCPClient,
@@ -53,6 +55,18 @@ describe("MCP materialize fallback E2E", () => {
 
   afterAll(async () => {
     await cleanup();
+  });
+
+  test("downloads the presented workflow guide without pairing a computer", async () => {
+    const path = execution.response.match(/\/api\/public\/executions\/materialize\/[\w-]+/)?.[0];
+    if (!path) throw new Error("The current step did not present an archive download");
+    const response = await fetch(new URL(path, getTestFetchUrl()));
+    expect(response.status).toBe(200);
+    const guide = execFileSync("tar", ["-xOf", "-", "workflow-guide.md"], {
+      input: Buffer.from(await response.arrayBuffer()),
+      encoding: "utf8",
+    });
+    expect(guide).toContain("# Todo List guide");
   });
 
   test("delivers the guide body in the response while the node is presented", async () => {

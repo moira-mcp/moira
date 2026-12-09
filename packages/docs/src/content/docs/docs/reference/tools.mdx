@@ -33,9 +33,9 @@ that field; it does not make the field optional for an action that requires it.
 
 `communication` (`send`) uses the authenticated user's configured channels; callers do not supply recipient credentials or arbitrary headers. Provider limits apply (ordinary Telegram text: 4096 characters).
 
-For `communication` (`deliver`), pass the host's native file descriptor and metadata unchanged. An explicitly selected registered controller is never replaced because another is available. `communication` (`deliver_publication`) addresses the owner through an existing immutable publication. Publication does not send a message; delivery neither consumes nor renews it. Reads remain subject to expiry and current authority.
+Pass the host’s native file descriptor and metadata unchanged to `communication` (`deliver`). Moira downloads the file for this delivery and sends it through the account’s configured channels. This works without Moira Local. To use a particular paired controller, pass its returned `owner` reference. To send an existing immutable publication, use `deliver_publication`. That operation stays with the publication’s owner and preserves its expiry.
 
-The owner retains bytes and the original receipt. Cloud Moira authorizes the channel and streams to its fixed vendor transport without retaining a native-file copy. The owner validates the complete file/text plan before staging; unsupported explicit kinds are refused, not silently changed. Collect the returned original operation with `communication` (`collect`). If its first reply was lost, find candidates at that owner and choose the original explicitly, even for one match. Absence or an unavailable observation does not establish that delivery never happened. See [delivery recovery](/docs/integration/troubleshooting/).
+Keep the returned `operation` and pass it to `communication` (`collect`) to read the recorded result. If the reply was lost, `communication` (`find`) searches the account’s server deliveries by default. Supply the original owner when searching for a device or workspace delivery. Choose the matching operation before collecting it. Collection never sends the file again. See [delivery recovery](/docs/integration/troubleshooting/).
 
 ### Workspace purposes and references
 
@@ -49,7 +49,7 @@ File reads return complete UTF-8 characters and checked references/cursors. Crea
 
 Follow the [Agent Guide](/docs/integration/agent-guide/) for prepare/execute, current Step attempt identity, exact replay, stale reconciliation, input schema and metadata revisions. Use [Troubleshooting](/docs/integration/troubleshooting/) for diagnose/recover; recovery cannot replay effects, reopen a terminal run or bypass a healthy execution's step.
 
-A step response is evidence of stored execution state, not proof that the agent performed its directive. A missing value, an empty value and a rejected answer are distinct. Materialize archive custody, owner collection, fallback and completion are specified in [Materialize](/docs/reference/materialize/). Task names and one-use progress image grants are specified in [Workflows](/docs/concepts/workflows/).
+A step response is evidence of stored execution state, not proof that the agent performed its directive. A missing value, an empty value and a rejected answer are distinct. Materialize downloads, retries, context delivery and step completion are specified in [Materialize](/docs/reference/materialize/). Task names and one-use progress image grants are specified in [Workflows](/docs/concepts/workflows/).
 
 ### Stopping an execution
 

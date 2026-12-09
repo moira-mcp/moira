@@ -28,7 +28,7 @@ import type {
   WorkflowExecution,
   WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { communicationOwnerFixture } from "../../fixtures/communication-owner.js";
+import { cloudDeliveryFixture } from "../../fixtures/cloud-delivery.js";
 import type { IDataRepository } from "@mcp-moira/workflow-engine";
 import type { IGraphExecutionEngine } from "@mcp-moira/workflow-engine";
 import { ServiceLogger } from "@mcp-moira/shared/logging/logger";
@@ -130,7 +130,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
     expect(notification.status).toBe(TelegramErrorType.INVALID_CHAT_ID);
   });
 
-  test("passes current progress and caption to its owner, with independent text error handling when the optional image is unavailable", async () => {
+  test("passes current progress and caption to server delivery, with independent text error handling when the optional image is unavailable", async () => {
     const sent: Array<{ caption?: string }> = [];
     const renderedFor: Array<{
       currentNodeId: string | null;
@@ -138,7 +138,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
       lastVisitNode?: string;
     }> = [];
     const pictures: string[] = [];
-    const fixture = communicationOwnerFixture(async (input) => {
+    const fixture = cloudDeliveryFixture(async (input) => {
       if (input.source.type !== "progress") throw new Error("Expected progress descriptor");
       const workflow = input.source.descriptor.graph as unknown as WorkflowGraph;
       const execution = input.source.descriptor.run as unknown as WorkflowExecution;
@@ -152,7 +152,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
         lastVisitNode: execution.visits?.at(-1)?.nodeId,
       });
     });
-    handler = new TelegramNotificationHandler(fixture.owner);
+    handler = new TelegramNotificationHandler(fixture.delivery);
     setTestClientFactory(
       () =>
         ({
@@ -272,9 +272,16 @@ describe("TelegramNotificationHandler Error Handling", () => {
         }) as any,
     );
     handler = new TelegramNotificationHandler({
-      ...fixture.owner,
-      async submit() {
-        throw new Error("Controlled owner unavailable before admission");
+      ...fixture.delivery,
+      async deliver(_userId, input) {
+        return {
+          requestId: input.requestId,
+          state: "completed",
+          outcome: {
+            ok: false,
+            error: { code: "SOURCE_REFUSED", message: "Image unavailable before admission" },
+          },
+        };
       },
     });
     const failureQueue = new AgentMessageQueue();
@@ -297,6 +304,30 @@ describe("TelegramNotificationHandler Error Handling", () => {
         .flush("test-process")
         .messages.map((message) => ("status" in message ? message.status : null)),
     ).toEqual(["attachment_unavailable", TelegramErrorType.INVALID_CHAT_ID]);
+
+    const text = jest.fn();
+    setTestClientFactory(() => ({ getDefaultChatId: () => "12345", sendMessage: text }) as any);
+    const lostReply = new TelegramNotificationHandler({
+      deliver: async () => {
+        throw new Error("Reply lost after submission");
+      },
+    });
+    const uncertain = await lostReply.execute(
+      createTelegramNode({ progressNodeId: "notify", attachProgressImage: true }),
+      createContext(),
+      new AgentMessageQueue(),
+      mockRepository,
+      mockEngine,
+      undefined,
+      undefined,
+      liveRun,
+    );
+    expect(uncertain.data).toMatchObject({
+      telegramNotificationFailed: true,
+      attachmentStatus: "unconfirmed",
+      operation: expect.any(String),
+    });
+    expect(text).not.toHaveBeenCalled();
   });
 
   /** A checklist block followed by the notification's own block, as the message tests share it. */

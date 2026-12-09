@@ -4,15 +4,7 @@ import { mkdtemp, realpath, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommunicationOwnerScope, CommunicationOwnerSubmit } from "@mcp-moira/shared";
-import {
-  AgentMessageQueue,
-  UserNotificationHandler,
-  notificationLiveRun,
-  type IDataRepository,
-  type IGraphExecutionEngine,
-  UserCommunicationService,
-  type WorkflowExecution,
-} from "@mcp-moira/workflow-engine";
+import { UserCommunicationService } from "@mcp-moira/workflow-engine";
 import { decodeReference } from "@mcp-moira/shared/workspace-references";
 import { createOwnerCommunication } from "../../../packages/workspace-service/src/owner-communication.mjs";
 import { createOwnerPublications } from "../../../packages/workspace-service/src/publications.mjs";
@@ -66,19 +58,10 @@ function fixture(statusCode: number, code: string, transportFailure = false) {
 }
 
 describe("cloud file-owner receipt boundary", () => {
-  test.each([
-    "delivered",
-    "refused",
-    "unconfirmed",
-    "malformed",
-    "optional",
-    "optional-failed",
-    "optional-thrown",
-  ] as const)(
-    "a controlled workflow delivery returns its original handle for %s and public collection does not resend",
+  test.each(["delivered", "refused", "unconfirmed", "malformed"] as const)(
+    "an explicit controller delivery retains its original handle for %s and collection does not resend",
     async (status) => {
-      const optional = status.startsWith("optional");
-      const vendorStatus = optional ? "refused" : status === "malformed" ? "delivered" : status;
+      const vendorStatus = status === "malformed" ? "delivered" : status;
       const root = await realpath(await mkdtemp(join(tmpdir(), "notification-original-")));
       const scope = {
         kind: "controller" as const,
@@ -147,84 +130,26 @@ describe("cloud file-owner receipt boundary", () => {
         workspace: () => client,
         authorizePublication: () => "user",
       });
-      const run: WorkflowExecution = {
-        executionId: "controlled-execution",
-        workflowId: "controlled-workflow",
-        userId: "user",
-        revision: 1,
-        status: "running",
-        currentNodeId: "notify",
-        waitingForInputNodeId: null,
-        createdAt: 1,
-        updatedAt: 1,
-        globalContext: {
-          executionId: "controlled-execution",
-          workflowId: "controlled-workflow",
-          userId: "user",
-          variables: {},
-          nodeStates: {},
-        },
-        visits: [],
-      };
-      const repository = {
-        getExecution: async () => run,
-        getWorkflow: async () => ({ metadata: { name: "Controlled workflow" } }),
-        getWorkflowGraph: async () => ({
-          metadata: { name: "Controlled workflow", version: "1.0.0", description: "test" },
-          progress: { nodes: [{ id: "p", label: "Progress" }] },
-          nodes: [],
-        }),
-      } as unknown as IDataRepository;
       const communication = new UserCommunicationService([]);
-      communication.deliver = async () => {
-        if (status === "optional-thrown") throw new Error("Text delivery unavailable");
-        return {
-          status: status === "optional-failed" ? "all_failed" : "delivered",
-          configuredChannels: 1,
-          eligibleChannels: 1,
-          deliveredChannels: status === "optional-failed" ? 0 : 1,
-          channels: [],
-        };
-      };
-      const handler = new UserNotificationHandler(communication, owner);
       try {
-        const result = await handler.execute(
+        const receipt = await owner.submit(
+          "user",
           {
-            id: "notify",
-            type: "user-notification",
-            message: "Original notification",
-            ...(optional
-              ? { attachProgressImage: true }
-              : {
-                  attachment: {
-                    data: Buffer.from("original bytes").toString("base64"),
-                    encoding: "base64",
-                    filename: "report.bin",
-                    mimeType: "application/octet-stream",
-                    kind: "document",
-                  },
-                }),
-            connections: { default: "end" },
+            requestId,
+            action: "deliver",
+            source: {
+              type: "inline",
+              data: Buffer.from("original bytes").toString("base64"),
+              fileName: "report.bin",
+              mimeType: "application/octet-stream",
+            },
+            kind: "document",
+            text: "Original notification",
           },
-          {
-            userId: "user",
-            executionId: run.executionId,
-            workflowId: run.workflowId,
-            variables: {},
-            nodeStates: {},
-          },
-          new AgentMessageQueue(),
-          repository,
-          {} as IGraphExecutionEngine,
-          undefined,
-          undefined,
-          notificationLiveRun({ execution: run }, [], {}, "notify"),
+          scope.deviceId,
         );
-        const reference = result.data?.operation;
-        expect(result.data).toHaveProperty("operation", expect.any(String));
-        expect(result.data).not.toHaveProperty("communicationRequestId");
-        expect(result.data).not.toHaveProperty("device_id");
-        expect(result.data).not.toHaveProperty("codespace_id");
+        const reference = receipt.operation;
+        expect(reference).toEqual(expect.any(String));
         const original = decodeReference(String(reference), "operation");
         expect(original).toMatchObject({
           owner: { kind: "controller", deviceId: scope.deviceId, connectionId: scope.connectionId },

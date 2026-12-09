@@ -53,7 +53,7 @@ An existing early responsibility resolves the canonical workspace path. If later
 adding judgment.
 
 When stable files come from workflow registry defaults, place a `materialize` node immediately after
-that owner. It supplies delivery instructions for one immutable owner archive. The agent executes the supported extraction command or the declared context fallback; returning from the node does not prove files were created.
+that owner. The node supplies a download command for a server-built archive. The agent executes the supported extraction command or the declared context fallback; returning from the node does not prove files were created.
 
 This generic declaration fragment is independent of the bundled Workflow Management Flow. It
 assumes string registry entries `workspace_process_id_file` and `workflow_reference` with stable

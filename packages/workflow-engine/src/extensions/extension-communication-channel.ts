@@ -127,10 +127,21 @@ export class ExtensionCommunicationChannelAdapter implements CommunicationChanne
     return { ...resolved, declaration: this.registered.declaration };
   }
 
-  async ownerBinaryArtifact() {
+  async ownerBinaryArtifact(signal?: AbortSignal) {
     if (!this.registered.declaration.binaryTransport || !this.client.binaryArtifact)
       throw new CommunicationChannelError("runner_incompatible");
-    return this.client.binaryArtifact(this.id);
+    return this.client.binaryArtifact(this.id, signal);
+  }
+
+  async deliverBinary(
+    input: import("./binary-runner-protocol.js").BinaryInvocation,
+    bytes: Buffer,
+    send: import("./binary-runner-protocol.js").BinarySend,
+    signal?: AbortSignal,
+  ) {
+    if (!this.client.deliverBinary || input.channelId !== this.id)
+      throw new CommunicationChannelError("runner_incompatible");
+    await this.client.deliverBinary(input, bytes, send, signal);
   }
 
   async checkRunner(signal: AbortSignal): Promise<void> {

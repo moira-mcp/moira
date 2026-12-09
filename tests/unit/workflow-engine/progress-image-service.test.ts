@@ -83,7 +83,7 @@ function fixture() {
       return "opaque";
     },
     validateToken() {
-      return claimed ? null : grant;
+      return claimed || !grant ? null : { ...grant, claimId: reserved };
     },
     reserveProgressImageToken(_token, claimId) {
       if (claimed || reserved) return false;
@@ -132,7 +132,10 @@ describe("progress image grants", () => {
       mimeType: "image/png",
     });
     const redemption = await service.redeem("opaque");
-    expect(redemption?.referenceId).toContain(`owner-file://controller/${communicationDeviceId}/`);
+    expect(redemption && "png" in redemption && redemption.png.subarray(0, 8).toString("hex")).toBe(
+      "89504e470d0a1a0a",
+    );
+    expect(JSON.parse(f.currentGrant()!.optionsJson!)).not.toHaveProperty("deviceId");
     expect(await service.redeem("opaque")).toBeNull();
     expect(await service.complete("opaque", redemption!.claimId)).toBe(true);
     expect(await service.redeem("opaque")).toBeNull();
@@ -168,6 +171,19 @@ describe("progress image grants", () => {
     ).resolves.toMatchObject({ options: { view: "cards", hide: [], collapse: [] } });
   });
 
+  test("a grant issued for a controller stays pinned to it when redeemed", async () => {
+    const f = fixture();
+    const device = communicationOwnerFixture();
+    const service = new ProgressImageService(f.repository, f.tokens, undefined, device.owner);
+    await service.mint("execution", "owner", {}, communicationDeviceId);
+    expect(JSON.parse(f.currentGrant()!.optionsJson!)).toHaveProperty(
+      "deviceId",
+      communicationDeviceId,
+    );
+    expect(await service.redeem("opaque")).toMatchObject({ referenceId: device.file.referenceId });
+    expect(device.submitted).toHaveLength(1);
+  });
+
   test("does not consume a grant when rendering fails and rejects stale revision", async () => {
     const f = fixture();
     const failing = new ProgressImageService(
@@ -178,7 +194,7 @@ describe("progress image grants", () => {
         throw new Error("render failed");
       }).owner,
     );
-    await failing.mint("execution", "owner");
+    await failing.mint("execution", "owner", {}, communicationDeviceId);
     await expect(failing.redeem("opaque")).rejects.toThrow("render failed");
     expect(f.wasClaimed()).toBe(false);
     expect(f.isReserved()).toBe(false);
@@ -228,14 +244,14 @@ describe("progress image grants", () => {
           );
       }).owner,
     );
-    await service.mint("execution", "owner");
+    await service.mint("execution", "owner", {}, communicationDeviceId);
     f.execution.taskIdentity = { title: "B", changedAt: 1, changeId: "b1" };
     f.execution.taskIdentity = { title: "A", changedAt: 1, changeId: "a2" };
     expect(await service.redeem("opaque")).toBeNull();
     expect(f.isReserved()).toBe(false);
     expect(f.wasClaimed()).toBe(false);
     expect(titles).toEqual([]);
-    await service.mint("execution", "owner");
+    await service.mint("execution", "owner", {}, communicationDeviceId);
     const redeemed = await service.redeem("opaque");
     expect(titles).toEqual(["A"]);
     expect(await service.complete("opaque", redeemed!.claimId)).toBe(true);
@@ -266,7 +282,7 @@ describe("progress image grants", () => {
             f.execution.taskIdentity = { title: "After", changedAt: 1, changeId: "after" };
         }).owner,
       );
-      await service.mint("execution", "owner");
+      await service.mint("execution", "owner", {}, communicationDeviceId);
       rename = true;
       expect(await service.redeem("opaque")).toBeNull();
       expect(f.isReserved()).toBe(false);
@@ -349,7 +365,7 @@ describe("the statistics a picture is drawn with", () => {
       owner,
       { forVersion: async () => versionStatistics("2.0.0") },
     );
-    await service.mint("execution", "owner");
+    await service.mint("execution", "owner", {}, communicationDeviceId);
     expect(await service.redeem("opaque")).not.toBeNull();
     expect(received).toEqual([versionStatistics("2.0.0")]);
   });

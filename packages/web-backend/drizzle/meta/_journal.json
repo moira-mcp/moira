@@ -505,6 +505,20 @@
       "when": 1795392000000,
       "tag": "0070_publication_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795478400000,
+      "tag": "0071_materialize_archive",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795564800000,
+      "tag": "0072_cloud_delivery",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,7 @@ const notifications = defineChannel({
     }
   },
   async binaryHandler({ message, settings, services }) {
+    if (message.text === "hang-binary") await new Promise<void>(() => {});
     if (message.text === "descendant") {
       const child = spawn(
         process.execPath,

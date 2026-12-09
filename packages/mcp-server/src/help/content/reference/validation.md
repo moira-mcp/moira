@@ -381,13 +381,12 @@ be unique. Each entry declares exactly one of:
 - `content: ""`: an empty skeleton file. Non-empty inline content is rejected.
 
 Because paths can contain templates, the same safety and collision checks run again after
-rendering against the current execution context. Archive delivery has no generic count or byte ceiling;
-the selected controller validates paths, encodes text and retains the immutable tar publication. A failure while preparing the step routes through the
-optional `connections.error`; otherwise it is raised. Every HTTP download revalidates the
-five-minute grant and its user/execution/node/context binding, including after asynchronous work.
-The first submission pins the verified controller scope and original request ID; repeats only collect
-that publication and cannot render or submit it again. A changed pairing cannot replace its scope. Context delivery revalidates the same bindings and adds one
-further bound: a set over 256 KiB in total is refused rather than truncated.
+rendering against the current execution context. A failure while preparing the step follows
+`connections.error` when configured. Every download revalidates the five-minute grant and its
+user, execution, node and context, including after asynchronous work. The server stores the
+first valid archive for that grant. Concurrent requests and retries read the same bytes.
+Archive delivery has no generic file-count or byte quota. Context delivery checks the same
+bindings and refuses a set exceeding 256 KiB in total.
 
 ## Best Practices
 

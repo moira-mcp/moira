@@ -17,6 +17,9 @@ import {
 import { ProgressStatisticsService, statisticsForRun } from "./progress-statistics-service.js";
 import { randomUUID } from "node:crypto";
 import { runPageUrl } from "../utils/notification-text.js";
+import { renderExecutionProgressImage } from "../utils/execution-progress-image.js";
+
+type ProgressImageSource = { png: Buffer } | { referenceId: string; userId: string };
 
 export interface ProgressImageGrant {
   downloadUrl: string;
@@ -102,10 +105,8 @@ export class ProgressImageService {
     const issuedAt = Date.now();
     const contextRevision = metadataRevision(execution.globalContext);
     const taskIdentityRevision = metadataRevision(execution.taskIdentity ?? null);
-    const selected = await (this.fileOwner ?? getActiveCommunicationFileOwner()).select(
-      ownerUserId,
-      deviceId,
-    );
+    if (deviceId !== undefined)
+      await (this.fileOwner ?? getActiveCommunicationFileOwner()).select(ownerUserId, deviceId);
     const issuedExecution = execution;
     const token = await TokenManager.write(this.tokens, () =>
       this.tokens.createProgressImageToken(
@@ -119,7 +120,7 @@ export class ProgressImageService {
           contextRevision,
           taskIdentity: issuedExecution.taskIdentity ?? null,
           taskIdentityRevision,
-          deviceId: selected.deviceId,
+          deviceId,
         }),
         ttlMs,
       ),
@@ -138,7 +139,9 @@ export class ProgressImageService {
 
   async redeem(
     token: string,
-  ): Promise<{ referenceId: string; claimId: string; userId: string } | null> {
+  ): Promise<
+    (ProgressImageSource & { claimId: string; isCurrent: () => Promise<boolean> }) | null
+  > {
     const grant = this.tokens.validateToken(token, "progress-image");
     if (
       !grant?.executionId ||
@@ -161,19 +164,19 @@ export class ProgressImageService {
     let options: ProgressVisualOptions;
     let contextRevision: string;
     let taskIdentityRevision: string;
-    let deviceId: string;
+    let deviceId: string | undefined;
     try {
       const stored = JSON.parse(grant.optionsJson) as {
         options: ProgressVisualOptions;
         contextRevision: string;
         taskIdentityRevision: string;
-        deviceId: string;
+        deviceId?: string;
       };
       if (
         !stored.options ||
         typeof stored.contextRevision !== "string" ||
         typeof stored.taskIdentityRevision !== "string" ||
-        typeof stored.deviceId !== "string"
+        (stored.deviceId !== undefined && (typeof stored.deviceId !== "string" || !stored.deviceId))
       )
         return null;
       contextRevision = stored.contextRevision;
@@ -205,9 +208,31 @@ export class ProgressImageService {
       return null;
     try {
       const statistics = await statisticsForRun(this.statistics, graph, execution);
-      if (!(await currentBinding())) {
+      const isCurrent = async () => {
+        const currentGraph = await this.repository.getWorkflowGraph(
+          grant.workflowId!,
+          grant.userId,
+        );
+        return (
+          !!currentGraph?.progress &&
+          currentGraph.metadata.version === grant.workflowVersion &&
+          !!(await currentBinding()) &&
+          this.tokens.validateToken(token, "progress-image")?.claimId === claimId
+        );
+      };
+      if (!(await isCurrent())) {
         await this.release(token, claimId);
         return null;
+      }
+      if (deviceId === undefined) {
+        const rendered = await renderExecutionProgressImage(graph, execution, options, statistics, {
+          runUrl: runPageUrl(execution.globalContext),
+        });
+        if (!rendered || !(await isCurrent())) {
+          await this.release(token, claimId);
+          return null;
+        }
+        return { png: rendered.buffer, claimId, isCurrent };
       }
       const digest = metadataRevision(["progress-image", token]);
       const requestId = `ws1-${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
@@ -236,13 +261,14 @@ export class ProgressImageService {
           new Error("Collect the original progress publication; its outcome is unconfirmed."),
           { code: "COMMUNICATION_OUTCOME_UNCONFIRMED", requestId, deviceId },
         );
-      if (!(await currentBinding())) {
+      if (!(await isCurrent())) {
         await this.release(token, claimId);
         return null;
       }
       return {
         referenceId: receipt.outcome.result.file.referenceId,
         claimId,
+        isCurrent,
         userId: grant.userId,
       };
     } catch (error) {
@@ -251,7 +277,10 @@ export class ProgressImageService {
     }
   }
 
-  open(redemption: { referenceId: string; userId: string }) {
+  async open(
+    redemption: ProgressImageSource,
+  ): Promise<{ body: AsyncIterable<Uint8Array> | Uint8Array[] }> {
+    if ("png" in redemption) return { body: [redemption.png] };
     return (this.fileOwner ?? getActiveCommunicationFileOwner()).openPublication(
       redemption.userId,
       redemption.referenceId,

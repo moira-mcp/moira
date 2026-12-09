@@ -1,19 +1,15 @@
 import { Buffer } from "node:buffer";
-import { createHash } from "node:crypto";
-import { Readable } from "node:stream";
 import express from "express";
 import { describe, expect, test } from "@jest/globals";
 import request from "supertest";
-import { extract, pack } from "tar-stream";
+import { extract } from "tar-stream";
 import {
   TokenManager,
   metadataRevision,
   type WorkflowToken,
   type CommunicationOwnerScope,
-  type CommunicationOwnerSubmit,
 } from "@mcp-moira/shared";
 import {
-  CommunicationChannelOwnerUnavailableError,
   type CommunicationFileOwner,
   type MaterializeFile,
   type WorkflowExecution,
@@ -21,8 +17,6 @@ import {
 } from "@mcp-moira/workflow-engine";
 import { createExecutionMaterializeRoutes } from "../../../packages/web-backend/src/routes/execution-materialize.js";
 import { setupErrorMiddleware } from "../../../packages/web-backend/src/middleware/error-middleware.js";
-import { LiveCommunicationFileOwner } from "../../../packages/web-backend/src/services/communication-file-owner.js";
-import type { WorkspaceClient } from "../../../packages/web-backend/src/services/workspace-router.js";
 
 const grant: WorkflowToken = {
   token: "grant",
@@ -90,18 +84,20 @@ function graphWithFiles(source: string, files: MaterializeFile[]): WorkflowGraph
   };
 }
 
-async function firstTarEntry(buffer: Buffer): Promise<{ name: string; content: string }> {
+async function tarEntries(buffer: Buffer): Promise<Array<{ name: string; content: string }>> {
   const parser = extract();
+  const entries: Array<{ name: string; content: string }> = [];
   return new Promise((resolve, reject) => {
-    parser.once("entry", (header, stream) => {
+    parser.on("entry", (header, stream, next) => {
       const chunks: Buffer[] = [];
       stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-      stream.once("end", () =>
-        resolve({ name: header.name, content: Buffer.concat(chunks).toString("utf8") }),
-      );
+      stream.once("end", () => {
+        entries.push({ name: header.name, content: Buffer.concat(chunks).toString("utf8") });
+        next();
+      });
       stream.once("error", reject);
-      stream.resume();
     });
+    parser.once("finish", () => resolve(entries));
     parser.once("error", reject);
     parser.end(buffer);
   });
@@ -128,83 +124,20 @@ const ownerScope: Extract<CommunicationOwnerScope, { kind: "controller" }> = {
   deviceGeneration: 2,
   connectionId: "620b1509-24ea-48d4-a73e-063fae51e167",
 };
-function archiveStore(authorize = () => true, validate = () => grant as WorkflowToken | null) {
-  let archive: { owner: typeof ownerScope; requestId: string } | null = null;
+type Archive = ReturnType<TokenManager["getMaterializeArchive"]>;
+function archiveStore(
+  authorize = () => true,
+  validate = () => grant as WorkflowToken | null,
+  archive: Archive = null,
+) {
   return {
     validateToken: validate,
     authorizeMaterializeToken: authorize,
     getMaterializeArchive: () => archive,
-    bindMaterializeArchive(
-      _token: string,
-      _execution: string,
-      _node: string,
-      _user: string,
-      _revision: string,
-      candidate: NonNullable<typeof archive>,
-    ) {
-      if (archive) return { created: false, archive };
-      archive = candidate;
-      return { created: true, archive };
+    freezeMaterializeArchive(...args: Parameters<TokenManager["freezeMaterializeArchive"]>) {
+      return (archive ??= { bytes: args[5] });
     },
   };
-}
-/** Test-only owner boundary: production archive construction is exercised at the actual controller. */
-function archiveOwner(waitForCollection = false) {
-  const submitted: CommunicationOwnerSubmit[] = [];
-  const collected: string[] = [];
-  let bytes = Buffer.alloc(0);
-  let receipt: Record<string, unknown> | undefined;
-  let collectedFirst!: () => void;
-  const firstCollection = new Promise<void>((resolve) => {
-    collectedFirst = resolve;
-  });
-  const owner: CommunicationFileOwner = {
-    async select() {
-      return ownerScope;
-    },
-    async submit(_userId, input) {
-      submitted.push(input);
-      if (input.source.type !== "materialize-text-set") throw new Error("wrong source contract");
-      if (waitForCollection) await firstCollection;
-      const tar = pack();
-      for (const file of input.source.files) tar.entry({ name: file.path }, file.content);
-      tar.finalize();
-      const chunks: Buffer[] = [];
-      for await (const chunk of tar) chunks.push(Buffer.from(chunk));
-      bytes = Buffer.concat(chunks);
-      receipt = {
-        requestId: input.requestId,
-        state: "completed",
-        outcome: {
-          ok: true,
-          result: {
-            file: {
-              referenceId: `owner-file://controller/${ownerScope.deviceId}/${"a".repeat(43)}`,
-              uri: `https://moira.test/api/communication/files/${ownerScope.deviceId}/${"a".repeat(43)}`,
-              fileName: "materialize.tar",
-              mimeType: "application/x-tar",
-              size: bytes.length,
-              sha256: createHash("sha256").update(bytes).digest("hex"),
-              expiresAt: Date.now() + 60000,
-            },
-          },
-        },
-      };
-      return receipt;
-    },
-    async collect(_userId, requestId) {
-      collected.push(requestId);
-      collectedFirst();
-      return receipt ?? { requestId, state: "absent" };
-    },
-    async openPublication() {
-      return {
-        headers: { "content-type": "application/x-tar", "content-length": String(bytes.length) },
-        body: Readable.from([bytes]),
-      };
-    },
-  };
-  return { owner, submitted, collected };
 }
 
 describe("GET /api/public/executions/materialize/:token", () => {
@@ -236,90 +169,51 @@ describe("GET /api/public/executions/materialize/:token", () => {
     "$name refuses before assignment and the corrected definition can reuse the same grant",
     async (scenario) => {
       const tokens = archiveStore();
-      const f = archiveOwner();
-      const dispatched: string[] = [];
-      const client: WorkspaceClient = {
-        async json(user, _id, input) {
-          dispatched.push(input.method);
-          expect(input.method).toBe("POST");
-          expect(input.path).toBe("/v1/communication");
-          return f.owner.submit(user, input.body as CommunicationOwnerSubmit);
-        },
-        async request(user) {
-          const opened = await f.owner.openPublication(user, "unused-fixture-reference");
-          return { statusCode: 200, headers: opened.headers, body: Readable.from(opened.body) };
-        },
-      };
-      // The real cloud adapter validates the finished source before its HTTP
-      // client. The existing archive fixture stands only for that remote owner.
-      const observed = { ...ownerScope, status: "active", owner: { state: "available" } };
-      const owner = new LiveCommunicationFileOwner({
-        devices: () =>
-          ({
-            listRegistered: () => ({ devices: [observed] }),
-            getDeviceIdentity: () => observed,
-          }) as never,
-        controller: () => client,
-        workspace: () => client,
-        authorizePublication: () => ownerScope.userId,
-      });
       let definition = graphWithFiles(scenario.source, scenario.files as MaterializeFile[]);
       const app = express().use(
         "/api/public/executions",
-        createExecutionMaterializeRoutes(
-          tokens,
-          {
-            getExecution: async () => execution,
-            getWorkflowGraph: async () => definition,
-          },
-          owner,
-        ),
+        createExecutionMaterializeRoutes(tokens, {
+          getExecution: async () => execution,
+          getWorkflowGraph: async () => definition,
+        }),
       );
       app.use(setupErrorMiddleware());
       const refused = await request(app).get("/api/public/executions/materialize/grant");
       expect(refused.status).toBe(400);
       expect(refused.body).toEqual({ error: "Materialize archive could not be generated" });
       expect(tokens.getMaterializeArchive()).toBeNull();
-      expect(dispatched).toEqual([]);
-      expect(f.submitted).toEqual([]);
       definition = graph("corrected {{name}}");
       const successful = await request(app)
         .get("/api/public/executions/materialize/grant")
         .buffer(true)
         .parse(binaryParser as unknown as (str: string) => unknown);
       expect(successful.status).toBe(200);
-      expect(await firstTarEntry(successful.body as Buffer)).toEqual({
-        name: "result.md",
-        content: "corrected runtime",
-      });
-      expect(dispatched).toEqual(["POST"]);
-      expect(f.submitted).toHaveLength(1);
-      expect(tokens.getMaterializeArchive()).toEqual({
-        owner: ownerScope,
-        requestId: f.submitted[0].requestId,
-      });
+      expect(await tarEntries(successful.body as Buffer)).toEqual([
+        {
+          name: "result.md",
+          content: "corrected runtime",
+        },
+      ]);
     },
   );
 
   test("a bound but absent original publication is collected without another render or submit", async () => {
-    const tokens = archiveStore();
     const requestId = "ws1-11111111-1111-4111-8111-111111111111";
-    tokens.bindMaterializeArchive(
-      "grant",
-      execution.executionId,
-      "materialize",
-      "user-1",
-      metadataRevision(execution.globalContext),
-      { owner: ownerScope, requestId },
-    );
-    const f = archiveOwner();
-    const owner = {
-      ...f.owner,
-      async select(): Promise<typeof ownerScope> {
+    const tokens = archiveStore(undefined, undefined, { owner: ownerScope, requestId });
+    const collected: string[] = [];
+    const owner: CommunicationFileOwner = {
+      async collect(_user, id) {
+        collected.push(id);
+        return { requestId: id, state: "absent" };
+      },
+      async select() {
         throw new Error("cannot reassign original");
       },
-      async submit(): Promise<Record<string, unknown>> {
+      async submit() {
         throw new Error("cannot resubmit original");
+      },
+      async openPublication() {
+        throw new Error("absent publication");
       },
     };
     const app = express().use(
@@ -344,8 +238,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
         request_id: requestId,
       });
     }
-    expect(f.collected).toEqual([requestId, requestId]);
-    expect(f.submitted).toEqual([]);
+    expect(collected).toEqual([requestId, requestId]);
   });
 
   test("context changed across asynchronous resolution refuses before assigning an owner effect", async () => {
@@ -356,71 +249,37 @@ describe("GET /api/public/executions/materialize/:token", () => {
       () => ({ ...grant, optionsJson: JSON.stringify({ contextRevision: revision }) }),
     );
     let graphReads = 0;
-    const f = archiveOwner();
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(
-        tokens,
-        {
-          getExecution: async () => structuredClone(current),
-          getWorkflowGraph: async () => {
-            await Promise.resolve();
-            if (++graphReads === 2)
-              current = {
-                ...current,
-                globalContext: {
-                  ...current.globalContext,
-                  variables: { ...current.globalContext.variables, changed: true },
-                },
-              };
-            return graph("content");
-          },
+      createExecutionMaterializeRoutes(tokens, {
+        getExecution: async () => structuredClone(current),
+        getWorkflowGraph: async () => {
+          await Promise.resolve();
+          if (++graphReads === 2)
+            current = {
+              ...current,
+              globalContext: {
+                ...current.globalContext,
+                variables: { ...current.globalContext.variables, changed: true },
+              },
+            };
+          return graph("content");
         },
-        f.owner,
-      ),
+      }),
     );
     const result = await request(app).get("/api/public/executions/materialize/grant");
     expect(result.status).toBe(401);
     expect(tokens.getMaterializeArchive()).toBeNull();
-    expect(f.submitted).toEqual([]);
   });
 
-  test("an unavailable controller is operational 503 and leaves the grant unassigned", async () => {
+  test("concurrent readers download the same server archive and later reads do not rerender changed text", async () => {
     const tokens = archiveStore();
-    const f = archiveOwner();
-    const app = express().use(
-      "/api/public/executions",
-      createExecutionMaterializeRoutes(
-        tokens,
-        {
-          getExecution: async () => execution,
-          getWorkflowGraph: async () => graph("content"),
-        },
-        {
-          ...f.owner,
-          async select() {
-            throw new CommunicationChannelOwnerUnavailableError();
-          },
-        },
-      ),
-    );
-    app.use(setupErrorMiddleware());
-    const result = await request(app).get("/api/public/executions/materialize/grant");
-    expect(result.status).toBe(503);
-    expect(result.body.error.code).toBe("COMMUNICATION_OWNER_UNAVAILABLE");
-    expect(tokens.getMaterializeArchive()).toBeNull();
-    expect(f.submitted).toEqual([]);
-  });
-
-  test("concurrent readers share one original publication and later reads do not rerender changed text", async () => {
-    const tokens = archiveStore();
-    const fileOwner = archiveOwner(true);
     let arrivals = 0;
     let releaseBoth!: () => void;
     const bothArrived = new Promise<void>((resolve) => {
       releaseBoth = resolve;
     });
-    let currentDefinition = graph("fresh definition for {{name}}");
+    let currentDefinition = graph("📘 Инструкция для {{name}}");
     const repository = {
       getExecution: async () => {
         arrivals++;
@@ -432,7 +291,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
     };
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, repository, fileOwner.owner),
+      createExecutionMaterializeRoutes(tokens, repository),
     );
 
     const responses = await Promise.all([
@@ -445,22 +304,21 @@ describe("GET /api/public/executions/materialize/:token", () => {
         .buffer(true)
         .parse(binaryParser as unknown as (str: string) => unknown),
     ]);
-    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
-    const successful = responses.find((response) => response.status === 200)!;
-    for (const response of [successful]) {
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const [successful, concurrent] = responses;
+    expect(concurrent.body).toEqual(successful.body);
+    for (const response of responses) {
       expect(response.headers["content-type"]).toContain("application/x-tar");
       expect(response.headers["content-disposition"]).toBe(
         'attachment; filename="materialize.tar"',
       );
-      expect(await firstTarEntry(response.body as Buffer)).toEqual({
-        name: "result.md",
-        content: "fresh definition for runtime",
-      });
+      expect(await tarEntries(response.body as Buffer)).toEqual([
+        {
+          name: "result.md",
+          content: "📘 Инструкция для runtime",
+        },
+      ]);
     }
-    expect(fileOwner.submitted).toHaveLength(1);
-    expect(fileOwner.collected).toHaveLength(1);
-    expect(fileOwner.collected[0]).toBe(fileOwner.submitted[0].requestId);
-    expect(fileOwner.submitted[0].expectedScope).toEqual(ownerScope);
     currentDefinition = graph("changed definition for {{name}}");
     const repeated = await request(app)
       .get("/api/public/executions/materialize/grant")
@@ -468,11 +326,6 @@ describe("GET /api/public/executions/materialize/:token", () => {
       .parse(binaryParser as unknown as (str: string) => unknown);
     expect(repeated.status).toBe(200);
     expect(repeated.body).toEqual(successful.body);
-    expect(fileOwner.submitted).toHaveLength(1);
-    expect(fileOwner.collected).toEqual([
-      fileOwner.submitted[0].requestId,
-      fileOwner.submitted[0].requestId,
-    ]);
   });
 
   test("publishes sets above the former count, individual and aggregate archive caps", async () => {
@@ -481,29 +334,22 @@ describe("GET /api/public/executions/materialize/:token", () => {
       index < 11 ? { path: `${index}.txt`, from: "source" } : { path: `${index}.txt`, content: "" },
     );
     const tokens = archiveStore();
-    const fileOwner = archiveOwner();
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(
-        tokens,
-        {
-          getExecution: async () => execution,
-          getWorkflowGraph: async () => graphWithFiles(content, files),
-        },
-        fileOwner.owner,
-      ),
+      createExecutionMaterializeRoutes(tokens, {
+        getExecution: async () => execution,
+        getWorkflowGraph: async () => graphWithFiles(content, files),
+      }),
     );
     const response = await request(app)
       .get("/api/public/executions/materialize/grant")
       .buffer(true)
       .parse(binaryParser as unknown as (str: string) => unknown);
     expect(response.status).toBe(200);
-    expect(fileOwner.submitted).toHaveLength(1);
-    const source = fileOwner.submitted[0].source;
-    expect(source.type).toBe("materialize-text-set");
-    if (source.type !== "materialize-text-set") throw new Error("wrong source");
-    expect(source.files).toHaveLength(101);
-    expect(source.files[10].content).toBe(content);
+    const entries = await tarEntries(response.body as Buffer);
+    expect(entries).toHaveLength(101);
+    expect(entries[10]).toEqual({ name: "10.txt", content });
+    expect(entries[100]).toEqual({ name: "100.txt", content: "" });
     expect((response.body as Buffer).length).toBeGreaterThan(10 * 1024 * 1024);
   });
 
@@ -521,7 +367,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
     };
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, repository, archiveOwner().owner),
+      createExecutionMaterializeRoutes(tokens, repository),
     );
 
     const response = await request(app).get("/api/public/executions/materialize/grant");
@@ -622,7 +468,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
       };
       const app = express().use(
         "/api/public/executions",
-        createExecutionMaterializeRoutes(tokens, repository, archiveOwner().owner),
+        createExecutionMaterializeRoutes(tokens, repository),
       );
       const response = await request(app).get("/api/public/executions/materialize/grant");
       expect(response.status).toBe(scenario.expectedStatus);
@@ -645,10 +491,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
       res.status(500).json({ error: "Internal server error" });
     };
     const app = express()
-      .use(
-        "/api/public/executions",
-        createExecutionMaterializeRoutes(tokens, repository, archiveOwner().owner),
-      )
+      .use("/api/public/executions", createExecutionMaterializeRoutes(tokens, repository))
       .use(boundary);
 
     const response = await request(app).get("/api/public/executions/materialize/grant");

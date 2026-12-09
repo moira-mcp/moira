@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { WORKSPACE_REQUEST_ID_PATTERN } from "./codespaces/workspace-request-id.mjs";
 
+/** Maximum captured file size for an in-memory server delivery. */
+export const CLOUD_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
+/** Maximum elapsed time for one cloud provider/runner dispatch, after file capture. */
+export const CLOUD_ATTACHMENT_TIMEOUT_MS = 5 * 60_000;
+
 const generation = z.number().int().positive().safe();
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const requestId = z.string().regex(WORKSPACE_REQUEST_ID_PATTERN);

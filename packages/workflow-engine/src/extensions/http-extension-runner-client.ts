@@ -19,6 +19,17 @@ import {
 import type { ExtensionManifest } from "./extension-contract.js";
 import { EXTENSION_API_VERSION, EXTENSION_RUNNER_API_VERSION } from "./extension-contract.js";
 import { fetchWork } from "@mcp-moira/shared/http/work-fetch";
+import {
+  OWNER_STREAM_CONTENT_TYPE,
+  encodeOwnerFrame,
+} from "@mcp-moira/shared/http/owner-stream-frame";
+import {
+  binaryEventSchema,
+  type BinaryInvocation,
+  type BinarySend,
+} from "./binary-runner-protocol.js";
+import { Readable } from "node:stream";
+import { CLOUD_ATTACHMENT_TIMEOUT_MS } from "@mcp-moira/shared/communication-owner-protocol";
 
 export interface HttpExtensionRunnerClientOptions {
   /** Base URL of the runner service, for example `http://moira-extension-runner:9110`. */
@@ -107,10 +118,14 @@ export class HttpExtensionRunnerClient implements IExtensionRunnerClient {
     return { ready: response.ok, body };
   }
 
-  async binaryArtifact(channelId: string): Promise<{ digest: string; bytes: Uint8Array }> {
-    const response = await this.requestWithDeadline(
-      `/channels/${encodeURIComponent(channelId)}/binary-artifact`,
-    );
+  async binaryArtifact(
+    channelId: string,
+    signal?: AbortSignal,
+  ): Promise<{ digest: string; bytes: Uint8Array }> {
+    const path = `/channels/${encodeURIComponent(channelId)}/binary-artifact`;
+    const response = signal
+      ? await this.request(path, { method: "GET", signal, redirect: "error" })
+      : await this.requestWithDeadline(path);
     const digest = response.headers.get("x-moira-artifact-digest");
     if (!response.ok || !digest || !/^[a-f0-9]{64}$/.test(digest))
       throw new ExtensionInvocationError(
@@ -118,6 +133,66 @@ export class HttpExtensionRunnerClient implements IExtensionRunnerClient {
         "Installed extension has no portable binary artifact",
       );
     return { digest, bytes: new Uint8Array(await response.arrayBuffer()) };
+  }
+
+  async deliverBinary(
+    input: BinaryInvocation,
+    bytes: Buffer,
+    send: BinarySend,
+    callerSignal?: AbortSignal,
+  ) {
+    const abort = new AbortController();
+    const signal = AbortSignal.any([
+      abort.signal,
+      callerSignal ?? AbortSignal.timeout(CLOUD_ATTACHMENT_TIMEOUT_MS),
+    ]);
+    const frame = encodeOwnerFrame(input, Readable.from([bytes]));
+    try {
+      const response = await this.request(
+        "/channels/binary/" + encodeURIComponent(input.channelId),
+        {
+          method: "POST",
+          headers: {
+            "content-type": OWNER_STREAM_CONTENT_TYPE,
+            "content-length": String(frame.prefixLength + bytes.length),
+          },
+          body: Readable.toWeb(Readable.from(frame.body)) as ReadableStream<Uint8Array>,
+          duplex: "half",
+          signal,
+          redirect: "error",
+        } as RequestInit & { duplex: "half" },
+      );
+      if (!response.ok || !response.body) throw new Error("Binary runner unavailable");
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("Binary runner disconnected");
+        pending += value;
+        let newline;
+        while ((newline = pending.indexOf("\n")) >= 0) {
+          if (newline > 64 * 1024) throw new Error("Invalid binary runner event");
+          const event = binaryEventSchema.parse(JSON.parse(pending.slice(0, newline)));
+          pending = pending.slice(newline + 1);
+          if (event.type === "end") {
+            if (!event.ok) throw new Error("Binary handler failed");
+            return;
+          }
+          const result = await send(event.operationId, event.controls, signal);
+          const ack = await this.request("/channels/binary/ack/" + event.id, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(result),
+            signal,
+            redirect: "error",
+          });
+          if (!ack.ok) throw new Error("Binary handler acknowledgement lost");
+        }
+        if (pending.length > 64 * 1024) throw new Error("Invalid binary runner event");
+      }
+    } finally {
+      abort.abort();
+    }
   }
 
   async invoke(request: ExtensionInvocationRequest): Promise<ExtensionInvocationResult> {
@@ -268,7 +343,8 @@ export class HttpExtensionRunnerClient implements IExtensionRunnerClient {
 
   private async request(pathname: string, init: RequestInit): Promise<Response> {
     const url = new URL(pathname, this.options.baseUrl).toString();
-    if (pathname === "/channels/deliver") return fetchWork(url, init, this.fetchImpl);
+    if (pathname === "/channels/deliver" || pathname.startsWith("/channels/binary/"))
+      return fetchWork(url, init, this.fetchImpl);
     return this.fetchImpl(url, init);
   }
 }

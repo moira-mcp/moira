@@ -7,3 +7,4 @@ export * from "./extension-registry-provider.js";
 export * from "./node-type-classification.js";
 export * from "./http-extension-runner-client.js";
 export * from "./extension-settings.js";
+export * from "./binary-runner-protocol.js";

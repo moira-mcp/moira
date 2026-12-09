@@ -29,6 +29,7 @@ import {
 } from "@mcp-moira/workflow-engine/extensions/contract";
 import { fetchWork } from "@mcp-moira/shared/http/work-fetch";
 
+type VendorInput = Omit<CommunicationOwnerSend, "scope">;
 type ExtensionConfiguration = Awaited<
   ReturnType<ExtensionCommunicationChannelAdapter["resolveBinaryConfiguration"]>
 >;
@@ -44,20 +45,14 @@ type Channel = {
 );
 
 /** Only current account/actor authentication and installed channel configuration enter this edge. */
-export class CommunicationOwnerTransport {
+export class CommunicationVendorTransport {
   constructor(
-    private readonly dependencies: {
-      authenticate(bearer: string): Promise<void> | void;
-      authorize(bearer: string, scope: CommunicationOwnerScope): Promise<string> | string;
+    protected readonly dependencies: {
       repository?: IDataRepository;
       registry?: CommunicationChannelRegistry;
       fetch?: typeof fetch;
-    },
+    } = {},
   ) {}
-
-  async authenticate(bearer: string): Promise<void> {
-    await this.dependencies.authenticate(bearer);
-  }
 
   private get registry() {
     return this.dependencies.registry ?? getActiveCommunicationChannelRegistry();
@@ -66,7 +61,8 @@ export class CommunicationOwnerTransport {
     return this.dependencies.repository ?? new DatabaseRepository();
   }
 
-  private async channel(userId: string, channelId: string): Promise<Channel> {
+  async channel(userId: string, channelId: string, signal?: AbortSignal): Promise<Channel> {
+    signal?.throwIfAborted();
     const adapter = this.registry.get(channelId);
     if (!adapter) throw new Error("channel_unavailable");
     const configuration = { get: <T>(key: string) => this.repository.getSetting<T>(userId, key) };
@@ -106,7 +102,7 @@ export class CommunicationOwnerTransport {
     if (!(adapter instanceof ExtensionCommunicationChannelAdapter))
       throw new Error("channel_unsupported");
     const resolved = await adapter.resolveBinaryConfiguration(configuration);
-    const artifact = await adapter.ownerBinaryArtifact();
+    const artifact = await adapter.ownerBinaryArtifact(signal);
     return {
       kind: "extension",
       adapter,
@@ -137,7 +133,7 @@ export class CommunicationOwnerTransport {
     return createHash("sha256").update(canonicalJson(input)).digest("hex");
   }
 
-  private async frame(userId: string, frame: CommunicationOwnerPrepare["workflowFrame"]) {
+  async frame(userId: string, frame: CommunicationOwnerPrepare["workflowFrame"]) {
     if (!frame) return;
     const current = await this.repository.getExecution(frame.executionId);
     if (
@@ -150,52 +146,40 @@ export class CommunicationOwnerTransport {
       throw new Error("workflow_frame_changed");
   }
 
-  async prepare(bearer: string, value: unknown) {
-    const input = communicationOwnerPrepareSchema.parse(value);
-    const userId = await this.dependencies.authorize(bearer, input.scope);
+  async channels(
+    userId: string,
+    input: Pick<CommunicationOwnerPrepare, "channelIds" | "workflowFrame">,
+    unavailable?: (channelId: string) => void,
+    signal?: AbortSignal,
+  ) {
     await this.frame(userId, input.workflowFrame);
     const ids = input.channelIds ?? this.registry.list().map((adapter) => adapter.id);
     const channels: CommunicationOwnerChannel[] = [];
     for (const id of new Set(ids)) {
       try {
-        const channel = await this.channel(userId, id);
+        const channel = await this.channel(userId, id, signal);
         channels.push(channel.public);
       } catch (error) {
+        signal?.throwIfAborted();
+        if (input.channelIds) throw new Error("channel_unavailable");
         if (
-          input.channelIds ||
-          !(error instanceof Error) ||
-          !["channel_unavailable", "configuration_changed"].includes(error.message)
+          error instanceof Error &&
+          ["channel_unavailable", "configuration_changed"].includes(error.message)
         )
-          throw new Error("channel_unavailable");
+          continue;
+        if (!unavailable) throw new Error("channel_unavailable");
+        unavailable(id);
       }
     }
-    // Configuration resolution yields. Revocation cannot hand a stale actor a new descriptor.
-    await this.dependencies.authorize(bearer, input.scope);
-    await this.frame(userId, input.workflowFrame);
-    return { channels };
+    return channels;
   }
 
-  async artifact(
-    bearer: string,
-    scope: CommunicationOwnerScope,
-    channelId: string,
-    digest: string,
-  ) {
-    const userId = await this.dependencies.authorize(bearer, scope);
-    const channel = await this.channel(userId, channelId);
-    if (channel.kind !== "extension" || channel.public.bundleDigest !== digest)
-      throw new Error("channel_changed");
-    const artifact = await channel.adapter.ownerBinaryArtifact();
-    await this.dependencies.authorize(bearer, scope);
-    if (artifact.digest !== digest) throw new Error("channel_changed");
-    return artifact.bytes;
-  }
-
-  async send(
-    bearer: string,
-    value: unknown,
+  async sendVendor(
+    userId: string,
+    input: VendorInput,
     source: AsyncIterable<Uint8Array>,
     signal?: AbortSignal,
+    authorize?: () => Promise<unknown>,
   ): Promise<CommunicationVendorResult> {
     let dispatched = false;
     let complete = false;
@@ -204,24 +188,21 @@ export class CommunicationOwnerTransport {
     const abort = () => outbound.abort();
     signal?.addEventListener("abort", abort, { once: true });
     try {
-      const input = communicationOwnerSendSchema.parse(value);
-      const userId = await this.dependencies.authorize(bearer, input.scope);
-      const channel = await this.channel(userId, input.channelId);
+      const channel = await this.channel(userId, input.channelId, authorize ? undefined : signal);
       if (
         channel.public.authorityDigest !== input.authorityDigest ||
         channel.public.bundleDigest !== input.bundleDigest
       )
         return { status: "refused", reason: "channel_changed" };
       const plan = this.plan(channel, input);
-      await this.dependencies.authorize(bearer, input.scope);
+      await authorize?.();
       await this.frame(userId, input.workflowFrame);
       signal?.throwIfAborted();
-      const authority = this.dependencies.authorize;
       body = (async function* () {
         if (plan.prefix) yield plan.prefix;
         for await (const bytes of source) {
           signal?.throwIfAborted();
-          await authority(bearer, input.scope);
+          await authorize?.();
           yield bytes;
         }
         complete = true;
@@ -288,7 +269,7 @@ export class CommunicationOwnerTransport {
     }
   }
 
-  private plan(channel: Channel, input: CommunicationOwnerSend) {
+  private plan(channel: Channel, input: VendorInput) {
     let url: string,
       method: "POST" | "PUT" = "POST";
     const headers: Record<string, string> = {};
@@ -394,7 +375,7 @@ export class CommunicationOwnerTransport {
     return { url, method, headers, prefix, suffix };
   }
 
-  private telegramFile(input: CommunicationOwnerSend) {
+  private telegramFile(input: VendorInput) {
     if (input.kind === "image" && !["image/png", "image/jpeg"].includes(input.file.mimeType))
       throw new Error("invalid_image_type");
     // Validate the selected owner-prepared stage at the fixed vendor edge.
@@ -405,5 +386,63 @@ export class CommunicationOwnerTransport {
       input.text.length > TELEGRAM_TEXT_MAX_LENGTH
     )
       throw new Error("provider_attachment_limit");
+  }
+}
+
+export class CommunicationOwnerTransport extends CommunicationVendorTransport {
+  constructor(
+    private readonly authority: {
+      authenticate(bearer: string): Promise<void> | void;
+      authorize(bearer: string, scope: CommunicationOwnerScope): Promise<string> | string;
+      repository?: IDataRepository;
+      registry?: CommunicationChannelRegistry;
+      fetch?: typeof fetch;
+    },
+  ) {
+    super(authority);
+  }
+
+  async authenticate(bearer: string) {
+    await this.authority.authenticate(bearer);
+  }
+
+  async prepare(bearer: string, value: unknown) {
+    const input = communicationOwnerPrepareSchema.parse(value);
+    const userId = await this.authority.authorize(bearer, input.scope);
+    const channels = await this.channels(userId, input);
+    await this.authority.authorize(bearer, input.scope);
+    await this.frame(userId, input.workflowFrame);
+    return { channels };
+  }
+
+  async artifact(
+    bearer: string,
+    scope: CommunicationOwnerScope,
+    channelId: string,
+    digest: string,
+  ) {
+    const userId = await this.authority.authorize(bearer, scope);
+    const channel = await this.channel(userId, channelId);
+    if (channel.kind !== "extension" || channel.public.bundleDigest !== digest)
+      throw new Error("channel_changed");
+    const artifact = await channel.adapter.ownerBinaryArtifact();
+    await this.authority.authorize(bearer, scope);
+    if (artifact.digest !== digest) throw new Error("channel_changed");
+    return artifact.bytes;
+  }
+
+  async send(
+    bearer: string,
+    value: unknown,
+    source: AsyncIterable<Uint8Array>,
+    signal?: AbortSignal,
+  ): Promise<CommunicationVendorResult> {
+    try {
+      const input = communicationOwnerSendSchema.parse(value);
+      const authorize = async () => this.authority.authorize(bearer, input.scope);
+      return await this.sendVendor(await authorize(), input, source, signal, authorize);
+    } catch {
+      return { status: "refused", reason: "delivery_not_admitted" };
+    }
   }
 }

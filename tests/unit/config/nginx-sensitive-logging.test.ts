@@ -70,7 +70,7 @@ describe("nginx configuration", () => {
   );
 
   test.each(configs)(
-    "%s streams materialize owner archives without disk buffering or capability-path logging",
+    "%s streams materialize archives without disk buffering or capability-path logging",
     (config) => {
       const source = readFileSync(resolve(process.cwd(), "config", config), "utf8");
       const location = source.match(

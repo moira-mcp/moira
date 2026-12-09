@@ -14,7 +14,7 @@ import {
   startWorkflowExecutionState,
 } from "../utils/mcp-auth.js";
 import { login } from "./helpers/auth-helper.js";
-import { browserPublicationOwner } from "../fixtures/browser-publication-owner.js";
+import { browserCloudUser } from "../fixtures/browser-cloud-user.js";
 import { systemCatalogGraph } from "../helpers/catalog-graphs.js";
 
 const BASE_URL = getTestBaseUrl();
@@ -23,7 +23,7 @@ const BASE_URL = getTestBaseUrl();
 const DURATION = /^\d+\s(s|min|h|с|мин|ч)\b/;
 
 test("renders live SDF progress in the image endpoint and on the run page", async ({ page }) => {
-  const owner = await browserPublicationOwner(3304);
+  const owner = await browserCloudUser();
   let authenticated: Awaited<ReturnType<typeof createAuthenticatedMCPClient>> | undefined;
   const errors: unknown[] = [];
 
@@ -58,17 +58,16 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
     const liveResponse = await fetch(`${BASE_URL}${new URL(liveImage.downloadUrl).pathname}`);
     expect(liveResponse.status).toBe(200);
     expect(liveResponse.headers.get("content-type")).toMatch(/^image\/png\b/);
-    expect(
-      Buffer.from(await liveResponse.arrayBuffer())
-        .subarray(0, 8)
-        .toString("hex"),
-    ).toBe("89504e470d0a1a0a");
+    const png = Buffer.from(await liveResponse.arrayBuffer());
+    expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    await test.info().attach("cloud-progress.png", { body: png, contentType: "image/png" });
 
     // Answer the intake step through MCP, so the block has a measured pass behind it.
     await advanceWorkflowExecution(authenticated.client, run, {
       workspace_path: "./moira-ws/sdf-e2e",
       operating_mode: "autonomous",
       visual_validation_preference: "disabled",
+      goal_summary: "Check the progress report for a cloud workflow user",
       progress_intake_outcome: "Task and repository context captured",
     });
 
