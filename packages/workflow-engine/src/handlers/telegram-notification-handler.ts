@@ -26,12 +26,12 @@ import {
 import { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
 import { createLogger, type WorkflowLogger } from "@mcp-moira/shared/logging/logger";
 import { InternalError } from "@mcp-moira/shared/errors";
-import { communicationOwnerReceiptSchema } from "@mcp-moira/shared/communication-owner-protocol";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
 import {
-  getActiveCommunicationFileOwner,
-  type CommunicationFileOwner,
+  getActiveCloudDelivery,
+  type CloudDelivery,
 } from "../services/user-communication-provider.js";
+import { deliverNotificationAttachment } from "../services/notification-attachment.js";
 import { withInFlightPause } from "../utils/execution-visits.js";
 import { textEscaper, type NotificationFormat } from "../utils/notification-text.js";
 import {
@@ -53,7 +53,7 @@ export class TelegramNotificationHandler implements INodeHandler {
   private templateProcessor: GraphTemplateProcessor;
   private logger: WorkflowLogger;
 
-  constructor(private readonly fileOwner?: CommunicationFileOwner) {
+  constructor(private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver">) {
     this.templateProcessor = new GraphTemplateProcessor();
     this.logger = createLogger({ component: "TelegramNotificationHandler" });
 
@@ -98,6 +98,7 @@ export class TelegramNotificationHandler implements INodeHandler {
       parseMode: telegramNode.parseMode,
     });
 
+    const attachment: { operation?: string; attachmentStatus?: string } = {};
     try {
       // Send telegram notification
       const notificationSent = await this.sendNotification(
@@ -105,6 +106,7 @@ export class TelegramNotificationHandler implements INodeHandler {
         context,
         messageQueue,
         repository,
+        attachment,
         liveRun,
       );
 
@@ -127,11 +129,13 @@ export class TelegramNotificationHandler implements INodeHandler {
       // IMMEDIATELY continue to next node - no agent interaction needed
       return NodeResultBuilder.continue(telegramNode.id, "default", {
         telegramNotificationSent: notificationSent,
+        ...attachment,
         notificationTimestamp: Date.now(),
         executionTime,
       });
     } catch (error) {
-      return this.handleError(telegramNode, context, error, timer.elapsed(), messageQueue);
+      const failure = this.handleError(telegramNode, context, error, timer.elapsed(), messageQueue);
+      return { ...failure, data: { ...failure.data, ...attachment } };
     }
   }
 
@@ -148,6 +152,7 @@ export class TelegramNotificationHandler implements INodeHandler {
     context: ExecutionContext,
     messageQueue: AgentMessageQueue,
     repository: IDataRepository,
+    attachment: { operation?: string; attachmentStatus?: string },
     liveRun?: () => WorkflowExecution,
   ): Promise<boolean> {
     // Load telegram settings from repository (per-user)
@@ -239,7 +244,7 @@ export class TelegramNotificationHandler implements INodeHandler {
     // Send message via HTTP client
     if (node.attachProgressImage) {
       try {
-        // A binary owner cannot override the configured channel destination or keyboard.
+        // The channel's file transport uses its configured destination and has no keyboard.
         if (targetChatId !== defaultChatId || node.replyMarkup)
           throw new Error("binary_destination_unavailable");
         const requestId = await notificationDeliveryRequestId(repository, node.id, liveRun);
@@ -252,38 +257,53 @@ export class TelegramNotificationHandler implements INodeHandler {
         );
         const current = prepared.frame;
         if (!current.graph?.progress || !current.run) throw new Error("progress_unavailable");
-        const raw = await (this.fileOwner ?? getActiveCommunicationFileOwner()).submit(userId, {
-          action: "deliver",
-          requestId,
-          source: {
-            type: "progress",
-            descriptor: {
-              kind: "steps",
-              graph: current.graph as unknown as Record<string, unknown>,
-              run: withInFlightPause(current.graph, current.run, node.id) as unknown as Record<
-                string,
-                unknown
-              >,
-              renderContext: { runUrl: current.url },
+        const delivery = await deliverNotificationAttachment(
+          this.attachmentDelivery ?? getActiveCloudDelivery(),
+          userId,
+          {
+            action: "deliver",
+            requestId,
+            source: {
+              type: "progress",
+              descriptor: {
+                kind: "steps",
+                graph: current.graph as unknown as Record<string, unknown>,
+                run: withInFlightPause(current.graph, current.run, node.id) as unknown as Record<
+                  string,
+                  unknown
+                >,
+                renderContext: { runUrl: current.url },
+              },
+            },
+            channelIds: ["telegram"],
+            kind: "image",
+            text: frameNotification(current, body, { format, limit: TELEGRAM_CAPTION_MAX_LENGTH }),
+            format,
+            silent: node.disableNotification,
+            workflowFrame: {
+              executionId: context.executionId,
+              workflowId: context.workflowId,
+              revision: current.run.revision,
+              taskIdentityRevision: metadataRevision(current.run.taskIdentity ?? null),
             },
           },
-          channelIds: ["telegram"],
-          kind: "image",
-          text: frameNotification(current, body, { format, limit: TELEGRAM_CAPTION_MAX_LENGTH }),
-          format,
-          silent: node.disableNotification,
-          workflowFrame: {
-            executionId: context.executionId,
-            workflowId: context.workflowId,
-            revision: current.run.revision,
-            taskIdentityRevision: metadataRevision(current.run.taskIdentity ?? null),
-          },
-        });
-        const receipt = communicationOwnerReceiptSchema.passthrough().parse(raw);
-        if (receipt.outcome?.ok && receipt.outcome.result.status === "delivered") return true;
+        );
+        attachment.operation = delivery.operation;
+        attachment.attachmentStatus = delivery.status;
+        if (delivery.status === "delivered") return true;
+        if (delivery.status === "no_configured_channels") return false;
       } catch {
-        /* Optional binary work cannot prevent the independent text notification. */
+        attachment.attachmentStatus = "unavailable";
       }
+      if (
+        attachment.attachmentStatus === "unconfirmed" ||
+        attachment.attachmentStatus === "partial"
+      )
+        throw new Error(
+          "Telegram attachment delivery is " +
+            attachment.attachmentStatus +
+            ". Collect the original operation.",
+        );
       messageQueue.addNotification(
         node.id,
         "Optional progress image unavailable; the text notification is sent independently.",

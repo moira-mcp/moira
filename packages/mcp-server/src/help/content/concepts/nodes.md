@@ -517,30 +517,23 @@ the plan takes the room left, and an over-long message is cut at a line with `�
 link previews are off for every message.
 
 An explicit `attachment` and an enabled `attachProgressImage` are mutually exclusive.
-File handling and progress rendering run at the selected file owner: an enrolled workspace
-service or a paired controller. Filenames must be safe basenames and MIME types must have a
-valid `type/subtype` form. The owner retains an immutable source, the original delivery receipt
-and per-channel stages; Telegram's own image/document limits still apply.
+Moira prepares both sources on the server. An inline attachment requires a safe base filename,
+a MIME type in `type/subtype` form and base64 content. The server renders a progress image from
+the current run. Only configured channels supporting the requested file kind are eligible.
+Provider limits still apply.
 
-An explicit attachment that cannot be delivered follows the node's authored error/default
-policy; text delivery cannot silently stand in for its success. For optional
-`attachProgressImage`, unavailable rendering or an unavailable owner omits the picture and
-still attempts the ordinary text notification independently. Text, waiting reminders and
-trusted lock PIN delivery do not require a file owner.
+An explicit attachment follows the node’s authored error/default path on failure. For an optional
+progress image, Moira can send the ordinary text after a preparation failure or a confirmed refusal
+before delivery. A partial or unconfirmed delivery retains its original operation. Sending the text
+again in that case could duplicate a message already received.
 
-The result exposes `attachmentStatus` and, when the original owner is known, an `operation`
-reference. Pass that reference unchanged to `communication` (`collect`) to inspect an uncertain delivery.
-If the first reply was lost, use `communication` (`find`) to discover original candidates and choose
-explicitly. Do not rerun a workflow visit to resend it: a new visit is a distinct intent.
-Collection cannot send again, and current execution and task-name bindings are rechecked
-before vendor delivery.
-
-The node result is stored under its node ID. Ordinary text reports `userNotificationStatus` as
-`delivered`, `partial`, `no_configured_channels`, or `all_failed`, with counts and sanitized
-per-channel status/reason values. Successful owner delivery reports `delivered` or
-`no_configured_channels`; `channels` contains the original per-operation delivery stages.
-Only configured channels supporting the requested file kind are selected. Results and errors
-do not contain credentials, recipients, message bodies or attachment bytes.
+The result is stored under the node ID. Ordinary text reports `userNotificationStatus` as
+`delivered`, `partial`, `no_configured_channels` or `all_failed`. File results also expose
+`attachmentStatus` and the recorded delivery stages. An uncertain submission reports `unconfirmed`.
+After submission, pass its `operation` reference unchanged to `communication` (`collect`).
+If the reply was lost, `communication` (`find`) searches the user’s server deliveries. Choose
+the original operation and collect it. A new workflow visit is a separate delivery intent.
+Results omit credentials, recipients, message content and file bytes.
 
 ### Deprecated Telegram-specific node
 
@@ -548,6 +541,9 @@ do not contain credentials, recipients, message bodies or attachment bytes.
 and an authored `chatId` keeps its exact provider-specific recipient meaning. New ordinary
 notifications should use `user-notification`; changing an explicit legacy recipient to generic
 fan-out requires an intentional workflow migration.
+
+With `attachProgressImage`, a nondefault chat or a reply keyboard uses the ordinary text message
+so the intended chat and keyboard are preserved.
 
 ## Teleport Node
 

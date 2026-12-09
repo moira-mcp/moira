@@ -7,6 +7,7 @@ import {
 } from "@mcp-moira/shared";
 import {
   CommunicationChannelOwnerUnavailableError,
+  setActiveCloudDelivery,
   setActiveCommunicationFileOwner,
   type CommunicationFileOwner,
 } from "@mcp-moira/workflow-engine";
@@ -15,6 +16,7 @@ import { getControllerClient, getWorkspaceClient } from "./workspace-client.js";
 import { authorizeWorkspacePublication } from "./workspace-services.js";
 import type { WorkspaceClient } from "./workspace-router.js";
 import { encodeReference } from "@mcp-moira/shared/workspace-references";
+import { ServerCloudDelivery } from "./cloud-delivery.js";
 
 function ownerFailure(
   error: unknown,
@@ -256,6 +258,7 @@ export function initializeCommunicationFileOwner() {
   if (!service) {
     service = new LiveCommunicationFileOwner();
     setActiveCommunicationFileOwner(service);
+    setActiveCloudDelivery(new ServerCloudDelivery());
   }
   return service;
 }

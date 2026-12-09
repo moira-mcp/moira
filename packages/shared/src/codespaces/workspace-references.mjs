@@ -1,4 +1,5 @@
 /** Returned addresses and captured preconditions. These values never grant authority. */
+import { WORKSPACE_REQUEST_ID_PATTERN } from "./workspace-request-id.mjs";
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
 const request = /^(?:ws1-)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -90,6 +91,7 @@ const schemas = {
       generation: integer,
     }),
   controller,
+  "cloud-delivery": (value) => object(value, { requestId: matches(WORKSPACE_REQUEST_ID_PATTERN) }),
   target: (value) =>
     object(value, {
       provider,

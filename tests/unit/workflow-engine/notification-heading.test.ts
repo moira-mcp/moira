@@ -32,7 +32,7 @@ import {
 import { UniversalGraphExecutor } from "../../../packages/workflow-engine/src/core/universal-graph-executor.js";
 import { InMemoryRepository } from "../../../packages/workflow-engine/src/storage/in-memory-repository.js";
 import { metadataRevision } from "@mcp-moira/shared";
-import { communicationOwnerFixture } from "../../fixtures/communication-owner.js";
+import { cloudDeliveryFixture } from "../../fixtures/cloud-delivery.js";
 import {
   notificationLiveRun,
   notificationDeliveryRequestId,
@@ -155,15 +155,21 @@ describe("current identity at notification delivery", () => {
           key === "telegram.bot_token" ? "123:token" : key === "telegram.chat_id" ? "42" : null,
       } as unknown as IDataRepository;
       const delivered: Array<{ text: string; picture?: string }> = [];
-      const fileOwner = communicationOwnerFixture((input) => {
+      const attachment = cloudDeliveryFixture((input) => {
         if (input.action !== "deliver" || input.source.type !== "progress")
           throw new Error("unexpected source");
         const run = input.source.descriptor.run as unknown as WorkflowExecution;
         expect(run.globalContext.variables.tasks).toEqual([{ title: "Unsaved plan" }]);
         if (phase === "render" || phase === "availability") {
           rename();
-          // The actual fixed transport rechecks this workflow frame before vendor dispatch.
-          throw new Error("workflow_frame_changed");
+          return {
+            requestId: input.requestId,
+            state: "completed",
+            outcome: {
+              ok: false,
+              error: { code: "COMMUNICATION_DELIVERY_REFUSED", message: "workflow_frame_changed" },
+            },
+          };
         }
         delivered.push({ text: input.text, picture: run.taskIdentity!.title });
       });
@@ -200,8 +206,8 @@ describe("current identity at notification delivery", () => {
       try {
         const handler =
           kind === "user"
-            ? new UserNotificationHandler(communication, fileOwner.owner)
-            : new TelegramNotificationHandler(fileOwner.owner);
+            ? new UserNotificationHandler(communication, attachment.delivery)
+            : new TelegramNotificationHandler(attachment.delivery);
         await handler.execute(
           node as never,
           context,

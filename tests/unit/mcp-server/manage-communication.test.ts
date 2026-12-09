@@ -77,6 +77,7 @@ test("an unavailable selected controller refuses before a new delivery identity 
   const result = await value.execute(
     "communication_deliver",
     {
+      owner: encodeReference("controller", { deviceId, connectionId }),
       file: { file_id: "file_Example", download_url: "https://files.oaiusercontent.com/private" },
       kind: "document",
     },
@@ -104,13 +105,73 @@ test("lost delivery reply keeps one internally minted operation and collection c
     requestId: expect.stringMatching(/^ws1-/),
   });
   expect(value.submissions()).toBe(1);
-  const collected = await value.execute("operation_get", { reference: operation }, "owner");
+  const collected = await value.execute("communication_collect", { reference: operation }, "owner");
   expect(collected.isError).toBe(true);
   expect(value.submissions()).toBe(1);
   expect(value.collections()).toBe(1);
   expect(JSON.stringify(collected)).not.toMatch(
     /never delivered|no delivery was admitted|state.*absent/,
   );
+});
+test("after a lost cloud reply the original is discoverable and collection never resends", async () => {
+  const value = fixture(false);
+  let original = "";
+  let sends = 0;
+  value.dependencies.cloudDelivery = {
+    async deliver(user, input) {
+      expect(user).toBe("owner");
+      expect(input.source).toMatchObject({ type: "native", file: { fileId: "file_Example" } });
+      original = input.requestId;
+      sends++;
+      throw new Error("reply lost");
+    },
+    async find(user) {
+      expect(user).toBe("owner");
+      return {
+        operations: [
+          {
+            requestId: original,
+            kind: "delivery",
+            state: "completed",
+            createdAt: 1,
+            description: "Deliver document",
+          },
+        ],
+      };
+    },
+    async collect(user, requestId) {
+      expect(user).toBe("owner");
+      expect(requestId).toBe(original);
+      return {
+        requestId,
+        state: "completed",
+        outcome: { ok: true, result: { status: "delivered", channels: [] } },
+      };
+    },
+  };
+  const result = await value.execute(
+    "communication_deliver",
+    {
+      kind: "document",
+      file: { file_id: "file_Example", download_url: "https://files.oaiusercontent.com/private" },
+    },
+    "owner",
+  );
+  const reference = encodeReference("cloud-delivery", { requestId: original });
+  expect(result.structuredContent).toMatchObject({ operation: reference });
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).not.toContain("private");
+  expect((await value.execute("communication_find", {}, "owner")).structuredContent).toMatchObject({
+    operations: [{ operation: reference }],
+  });
+  expect(
+    (await value.execute("communication_collect", { reference }, "owner")).structuredContent,
+  ).toMatchObject({
+    state: "completed",
+    outcome: { ok: true, result: { status: "delivered" } },
+  });
+  expect(sends).toBe(1);
+  expect(value.submissions()).toBe(0);
 });
 test("a changed explicit controller connection cannot silently select a new owner", async () => {
   const value = fixture();

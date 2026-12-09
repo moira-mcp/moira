@@ -89,6 +89,9 @@ export function createWorkspaceToolHandler(
 ) {
   return async (name: WorkspaceToolName, raw: unknown, userId: string): Promise<CallToolResult> => {
     const request = WORKSPACE_TOOL_SCHEMAS[name].parse(raw) as Record<string, unknown>;
+    if (name === "communication_collect" && !isReference(request.reference, "cloud-delivery"))
+      name = "operation_get";
+    if (name === "communication_find" && request.owner !== undefined) name = "operation_find";
     if (name.startsWith("communication_"))
       return executeCommunicationPurpose(name, request, userId, services, communication);
     let operation: string | undefined;

@@ -28,7 +28,7 @@ export function encodeOwnerFrame(control, source) {
 }
 
 /** Read only the declared JSON prefix; even a coalesced file remainder stays opaque. */
-export async function readOwnerFrame(request) {
+export async function readOwnerFrame(request, maxControlBytes = 0xffffffff) {
   const iterator = request.iterator({ destroyOnReturn: false });
   let chunk = Buffer.alloc(0),
     offset = 0,
@@ -52,7 +52,7 @@ export async function readOwnerFrame(request) {
       read += part.length;
     }
     const length = header.readUInt32BE();
-    if (!length) throw invalid();
+    if (!length || length > maxControlBytes) throw invalid();
     metadata = Readable.from(
       (async function* () {
         for (let remaining = length; remaining;) {

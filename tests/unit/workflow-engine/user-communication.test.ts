@@ -29,7 +29,7 @@ import type {
   UserNotificationNode,
   WorkflowExecution,
   WorkflowGraph,
-  CommunicationFileOwner,
+  CloudDelivery,
 } from "@mcp-moira/workflow-engine";
 
 const repository = {} as IDataRepository;
@@ -677,7 +677,7 @@ describe("UserNotificationHandler", () => {
     }
   });
 
-  test("hands the current progress descriptor to its owner and preserves partial text delivery when the optional image is unavailable", async () => {
+  test("hands the current progress descriptor to server delivery and preserves partial text delivery when the optional image is refused", async () => {
     const deliver = jest.fn<UserCommunicationService["deliver"]>(async () => ({
       status: "partial" as const,
       configuredChannels: 2,
@@ -696,16 +696,7 @@ describe("UserNotificationHandler", () => {
     const handler = new UserNotificationHandler(
       { deliver } as unknown as UserCommunicationService,
       {
-        select: async () => {
-          throw new Error("unused selection");
-        },
-        collect: async () => {
-          throw new Error("unused collection");
-        },
-        openPublication: async () => {
-          throw new Error("unused publication");
-        },
-        async submit(_userId, input) {
+        async deliver(_userId, input) {
           if (input.source.type !== "progress") throw new Error("Expected progress source");
           const workflow = input.source.descriptor.graph as unknown as WorkflowGraph;
           const execution = input.source.descriptor.run as unknown as WorkflowExecution;
@@ -719,9 +710,16 @@ describe("UserNotificationHandler", () => {
             waitingOn: execution.waitingForInputNodeId ?? null,
             lastVisitNode: execution.visits?.at(-1)?.nodeId,
           });
-          throw new Error("Controlled unavailable owner; no image delivery admitted");
+          return {
+            requestId: input.requestId,
+            state: "completed",
+            outcome: {
+              ok: false,
+              error: { code: "SOURCE_REFUSED", message: "Image unavailable before admission" },
+            },
+          };
         },
-      } satisfies CommunicationFileOwner,
+      } satisfies Pick<CloudDelivery, "deliver">,
     );
     const node: UserNotificationNode = {
       type: "user-notification",
@@ -781,7 +779,7 @@ describe("UserNotificationHandler", () => {
       userNotificationStatus: "partial",
       configuredChannels: 2,
       deliveredChannels: 1,
-      attachmentStatus: "unavailable",
+      attachmentStatus: "refused",
     });
     expect(deliver).toHaveBeenCalledWith(
       expect.objectContaining({

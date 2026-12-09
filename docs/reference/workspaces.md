@@ -151,7 +151,11 @@ Publications retain their original workspace/controller via `owner-file://…` a
 
 ## Communication boundary
 
-Text `communication` (`send`) does not require a file owner. Native delivery selects a controller explicitly or the sole eligible registered controller; publication delivery keeps the original owner. Neither route availability nor a new source owner can resolve an earlier uncertain send. Returned operation collection never reacquires input, reuploads an accepted file or repeats vendor stages.
+Use `communication` with `send` for text or `deliver` for a file supplied by the MCP client. With no `owner`, Moira downloads the file and sends it through the account's configured channels. Workflow nodes also deliver their inline attachments and progress pictures through the server. An explicit controller selection sends the client file through that controller. For a file already published by a workspace or controller, use `deliver_publication` with the original publication reference.
+
+The server validates the native download source, temporarily holds the attachment in memory, and records the result for the sending account. The maximum cloud attachment size is 50 MiB, subject to the selected channel's limits. Each server process can hold two deliveries at once, one per account. Native download bodies allow five minutes between chunks. The provider call has a separate five-minute deadline after capture. Installed binary channel handlers execute in the extension runner.
+
+Keep the returned `operation` and use `communication` with `collect` to read it. If the first response was lost, use `find` without an owner to search your cloud deliveries. Supply the original owner to search its own deliveries. Collection reads the existing result, including any stages where the provider's response was lost. Submitting another delivery creates a separate send.
 
 Private `/api/communication/owner/prepare`, `/send` and `/artifacts/:channelId/:digest` authenticate with the actor's device/workspace credential, not browser/MCP credentials. Scope is the strict controller or workspace union in [communication-owner-protocol.ts](../../packages/shared/src/communication-owner-protocol.ts). Authentication precedes preparation JSON/framed metadata; current full scope/channel authority is rechecked after asynchronous configuration and before vendor submission.
 

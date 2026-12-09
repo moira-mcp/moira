@@ -10,6 +10,7 @@ import * as http from "http";
 import Ajv, { type ValidateFunction } from "ajv";
 import { scanExtensionBundles, type BundleScanResult } from "./bundle-loader.js";
 import { ExtensionHost } from "./extension-host.js";
+import { BinaryChannelEndpoint } from "./binary-channel-endpoint.js";
 import { compileBinaryExtensionArtifact, type BinaryExtensionArtifact } from "./binary-artifact.js";
 import {
   EXTENSION_RUNNER_API_VERSION,
@@ -27,6 +28,7 @@ export interface RunnerOptions {
   host?: string;
   maxConcurrentPerExtension?: number;
   maxQueuedPerExtension?: number;
+  binaryTimeoutMs?: number;
   execArgv?: string[];
   log?: (message: string, fields?: Record<string, unknown>) => void;
 }
@@ -297,6 +299,18 @@ function readBody(
 /** Start the service. Returns once it is listening. */
 export async function startExtensionRunner(options: RunnerOptions): Promise<RunningRunner> {
   const service = new ExtensionRunnerService(options);
+  const binary = new BinaryChannelEndpoint(
+    (id) => service.binaryArtifact(id),
+    new Map(
+      service.scan.bundles.flatMap(({ manifest }) =>
+        (manifest.communicationChannels ?? [])
+          .filter((channel) => channel.binaryTransport)
+          .map((channel) => [channel.id, manifest.name] as const),
+      ),
+    ),
+    options.maxConcurrentPerExtension ?? 4,
+    options.binaryTimeoutMs,
+  );
 
   const server = http.createServer((request, response) => {
     const send = (status: number, body: unknown) => {
@@ -309,6 +323,22 @@ export async function startExtensionRunner(options: RunnerOptions): Promise<Runn
     };
 
     const url = new URL(request.url ?? "/", "http://runner.local");
+    const binaryChannel = /^\/channels\/binary\/([^/]+)$/.exec(url.pathname);
+    if (request.method === "POST" && binaryChannel) {
+      void binary.run(request, response, binaryChannel[1]!);
+      return;
+    }
+    const acknowledgement = /^\/channels\/binary\/ack\/([a-f0-9-]{36})$/.exec(url.pathname);
+    if (request.method === "POST" && acknowledgement) {
+      void readBody(request, 2048)
+        .then((raw) => {
+          response
+            .writeHead(binary.acknowledge(acknowledgement[1]!, JSON.parse(raw)) ? 204 : 404)
+            .end();
+        })
+        .catch(() => response.writeHead(400).end());
+      return;
+    }
 
     const artifactPath = /^\/channels\/([^/]+)\/binary-artifact$/.exec(url.pathname);
     if (request.method === "GET" && artifactPath) {
@@ -452,6 +482,7 @@ export async function startExtensionRunner(options: RunnerOptions): Promise<Runn
     port,
     scan: service.scan,
     async close() {
+      binary.close();
       service.stopAll();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

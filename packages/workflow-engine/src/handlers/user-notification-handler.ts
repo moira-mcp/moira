@@ -1,10 +1,6 @@
 import { createLogger, type WorkflowLogger } from "@mcp-moira/shared/logging/logger";
 import { InternalError } from "@mcp-moira/shared/errors";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
-import {
-  communicationOwnerReceiptSchema,
-  type CommunicationOwnerSubmit,
-} from "@mcp-moira/shared/communication-owner-protocol";
 import type { INodeHandler } from "../interfaces/core-interfaces.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { IGraphExecutionEngine } from "../interfaces/graph-execution-engine.js";
@@ -20,9 +16,11 @@ import { NodeResultBuilder, type NodeExecutionResult } from "../types/node-execu
 import type { AgentMessageQueue } from "../services/agent-message-queue.js";
 import {
   getActiveUserCommunicationService,
-  getActiveCommunicationFileOwner,
-  type CommunicationFileOwner,
+  getActiveCloudDelivery,
+  type CloudDelivery,
+  type CloudDeliveryInput,
 } from "../services/user-communication-provider.js";
+import { deliverNotificationAttachment } from "../services/notification-attachment.js";
 import type { UserCommunicationService } from "../services/user-communication.js";
 import { withInFlightPause } from "../utils/execution-visits.js";
 import { textEscaper } from "../utils/notification-text.js";
@@ -40,7 +38,7 @@ export class UserNotificationHandler implements INodeHandler {
 
   constructor(
     private readonly communication: UserCommunicationService = getActiveUserCommunicationService(),
-    private readonly fileOwner?: CommunicationFileOwner,
+    private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver">,
   ) {}
 
   getNodeType(): string {
@@ -100,7 +98,7 @@ export class UserNotificationHandler implements INodeHandler {
             liveRun,
           );
           const current = prepared.frame;
-          let source: CommunicationOwnerSubmit["source"];
+          let source: CloudDeliveryInput["source"];
           if (node.attachment)
             source = {
               type: "inline",
@@ -123,7 +121,8 @@ export class UserNotificationHandler implements INodeHandler {
               },
             };
           }
-          const raw = await (this.fileOwner ?? getActiveCommunicationFileOwner()).submit(
+          const delivery = await deliverNotificationAttachment(
+            this.attachmentDelivery ?? getActiveCloudDelivery(),
             context.userId,
             {
               action: "deliver",
@@ -143,31 +142,46 @@ export class UserNotificationHandler implements INodeHandler {
                 : undefined,
             },
           );
-          operation = typeof raw.operation === "string" ? raw.operation : undefined;
-          const receipt = communicationOwnerReceiptSchema.passthrough().parse(raw);
-          if (receipt.outcome?.ok) {
-            const delivery = receipt.outcome.result;
-            return NodeResultBuilder.continue(node.id, "default", {
-              userNotificationStatus: delivery.status,
-              configuredChannels: delivery.channels?.length ?? 0,
-              deliveredChannels:
-                delivery.channels?.filter((stage) => stage.status === "delivered").length ?? 0,
-              channels: delivery.channels ?? [],
-              ...(operation ? { operation } : {}),
-              attachmentStatus:
-                delivery.status === "no_configured_channels" ? "not_delivered" : "delivered",
-              notificationTimestamp: Date.now(),
-              executionTime: timer.elapsed(),
-            });
+          operation = delivery.operation;
+          attachmentStatus = delivery.status;
+          if (
+            delivery.status !== "refused" &&
+            !(node.attachProgressImage && delivery.status === "no_configured_channels")
+          ) {
+            const channels = new Set(delivery.stages.map((stage) => stage.channelId));
+            const delivered = new Set(
+              delivery.stages
+                .filter((stage) => stage.status === "delivered")
+                .map((stage) => stage.channelId),
+            );
+            if (delivery.status === "unconfirmed")
+              messageQueue.addNotification(
+                node.id,
+                "Attachment delivery is unconfirmed. Collect the original operation.",
+                "delivery_unconfirmed",
+              );
+            else if (delivery.status === "no_configured_channels")
+              messageQueue.addNotification(
+                node.id,
+                "User notifications are not configured. Configure a communication channel in Settings.",
+                "configuration_error",
+              );
+            return NodeResultBuilder.continue(
+              node.id,
+              delivery.status === "unconfirmed" && node.connections.error ? "error" : "default",
+              {
+                userNotificationStatus: delivery.status,
+                configuredChannels: channels.size,
+                deliveredChannels: delivered.size,
+                channels: delivery.stages,
+                operation,
+                attachmentStatus:
+                  delivery.status === "no_configured_channels" ? "not_delivered" : delivery.status,
+                notificationTimestamp: Date.now(),
+                executionTime: timer.elapsed(),
+              },
+            );
           }
-          const outcomeError =
-            receipt.outcome && "error" in receipt.outcome ? receipt.outcome.error : undefined;
-          attachmentStatus =
-            receipt.state === "accepted" ||
-            receipt.state === "unconfirmed" ||
-            outcomeError?.code === "WORKSPACE_OUTCOME_UNCONFIRMED"
-              ? "unconfirmed"
-              : "refused";
         } catch {
           attachmentStatus = "unavailable";
         }

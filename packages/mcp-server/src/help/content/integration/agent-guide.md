@@ -11,21 +11,21 @@ This guide explains how AI agents use MCP Moira tools to execute workflows.
 
 Workflow and delivery tools include:
 
-| Tool                                    | Purpose                                                  |
-| --------------------------------------- | -------------------------------------------------------- |
-| `workflow` (`list`)                     | List available workflows                                 |
-| `execution` (`prepare`, `execute`)      | Prepare or execute a start                               |
-| `execution` (`step`)                    | Advance workflow with input                              |
-| `workflow`                              | CRUD operations on workflows                             |
-| `execution`                             | User info and execution state                            |
-| `settings`                              | User settings                                            |
-| `communication` (`send`)                | Text through configured user channels                    |
-| `communication` (`deliver`)             | Native attachment through its owner                      |
-| `communication` (`deliver_publication`) | Existing immutable owner publication                     |
-| `collect` in the originating group      | Inspect an original operation by its returned reference  |
-| `find` in the originating group         | Discover original owner operations and choose explicitly |
-| `workflow`                              | Upload/download tokens                                   |
-| `help`                                  | Documentation                                            |
+| Tool                                    | Purpose                                                    |
+| --------------------------------------- | ---------------------------------------------------------- |
+| `workflow` (`list`)                     | List available workflows                                   |
+| `execution` (`prepare`, `execute`)      | Prepare or execute a start                                 |
+| `execution` (`step`)                    | Advance workflow with input                                |
+| `workflow`                              | CRUD operations on workflows                               |
+| `execution`                             | User info and execution state                              |
+| `settings`                              | User settings                                              |
+| `communication` (`send`)                | Text through configured user channels                      |
+| `communication` (`deliver`)             | Send a native file via the server or a selected controller |
+| `communication` (`deliver_publication`) | Existing immutable owner publication                       |
+| `collect` in the originating group      | Inspect an original operation by its returned reference    |
+| `find` in the originating group         | Find recorded operations and choose the matching one       |
+| `workflow`                              | Upload/download tokens                                     |
+| `help`                                  | Documentation                                              |
 
 ## Basic Workflow Execution
 

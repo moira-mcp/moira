@@ -64,24 +64,38 @@ describe("MCP communication tool", () => {
     expect(await response.json()).toMatchObject({ error: { code: -32602 } });
   });
 
-  test("native delivery without a paired owner refuses before admission without fabricating an operation", async () => {
+  test("without Local a refused cloud source leaves an account-scoped, collectible receipt", async () => {
     const result = await callMCPTool(clients[0]!.client, "communication", {
       action: "deliver",
       kind: "document",
       message: "Report",
       file: {
         file_id: "file_CommunicationFixture",
-        download_url: "https://files.oaiusercontent.com/no-controller-source",
+        download_url: "http://example.invalid/private-source",
         file_name: "report.bin",
         mime_type: "application/octet-stream",
         size_bytes: 3,
       },
     });
     expect(result).toMatchObject({
-      error: { code: "COMMUNICATION_OWNER_UNAVAILABLE" },
+      state: "completed",
+      outcome: { ok: false, error: { code: "SOURCE_REFUSED" } },
+      operation: expect.any(String),
     });
-    expect(result).not.toHaveProperty("operation");
-    expect(JSON.stringify(result)).not.toContain("download_url");
+    expect(JSON.stringify(result)).not.toContain("private-source");
+    const reference = result.operation;
+    const find = { action: "find", query: "report.bin" };
+    expect(await callMCPTool(clients[0]!.client, "communication", find)).toMatchObject({
+      operations: [{ operation: reference }],
+    });
+    expect(await callMCPTool(clients[1]!.client, "communication", find)).toMatchObject({
+      operations: [],
+    });
+    const collect = { action: "collect", reference };
+    expect(await callMCPTool(clients[0]!.client, "communication", collect)).toEqual(result);
+    expect(await callMCPTool(clients[1]!.client, "communication", collect)).toMatchObject({
+      state: "absent",
+    });
   });
 
   test("raw request IDs cannot collect a delivery or create an upload grant", async () => {

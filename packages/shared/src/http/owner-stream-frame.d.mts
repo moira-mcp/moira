@@ -8,7 +8,10 @@ export function encodeOwnerFrame(
   prefixLength: number;
   body: AsyncIterable<Uint8Array>;
 };
-export function readOwnerFrame(request: Readable): Promise<{
+export function readOwnerFrame(
+  request: Readable,
+  maxControlBytes?: number,
+): Promise<{
   control: unknown;
   body: Readable;
   prefixLength: number;

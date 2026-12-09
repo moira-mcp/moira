@@ -11,6 +11,11 @@
 # authority of this work, so an installation running the published Moira image also needs this
 # checkout to enable extensions — the administrator documentation says so.
 
+FROM node:24-alpine AS process-helper
+RUN apk add --no-cache build-base
+COPY packages/local/src/process-group-helper.c /tmp/process-group-helper.c
+RUN cc -std=c11 -O2 -Wall -Wextra -Werror /tmp/process-group-helper.c -o /tmp/process-group-helper
+
 FROM node:24-alpine AS base
 
 WORKDIR /app
@@ -33,6 +38,8 @@ COPY packages/shared/ ./packages/shared/
 COPY packages/workflow-engine/ ./packages/workflow-engine/
 COPY packages/extension-sdk/ ./packages/extension-sdk/
 COPY packages/extension-runner/ ./packages/extension-runner/
+COPY packages/workspace-service/src/extension-owner.mjs ./packages/workspace-service/src/
+COPY --from=process-helper /tmp/process-group-helper ./packages/local/dist/process-group-helper
 
 # Where bundles are mounted, read-only, and where the service listens. Both are overridable, and the
 # defaults are what the compose profile relies on.

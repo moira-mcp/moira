@@ -135,11 +135,9 @@ a paired controller. Existing grants that name a controller still use their orig
 If that device is unavailable, MCP reports `COMMUNICATION_OWNER_UNAVAILABLE` and HTTP returns 503.
 See [Process view](/docs/concepts/process-view/) for the one-use URL and publication lifetimes.
 
-Ordinary progress reads and text notifications work without a controller. An unavailable optional
-notification image is omitted while text delivery proceeds.
-
-Cloud notifications send the graph/run descriptor to the owner; PNG rendering uses the shipped
-owner renderer and does not require project packages.
+Moira renders a notification’s steps image on the server from the current workflow and run.
+If image preparation fails before delivery, the notification can still send text.
+After a partial or unconfirmed send, collect the original operation to inspect its outcome.
 
 The flow page (see the _Reading and editing a flow_ guide) shows the derived process of the
 definition itself and lets its owner edit it in place. On the run page (see the _Reading a run_

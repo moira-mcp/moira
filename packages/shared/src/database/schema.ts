@@ -1003,6 +1003,22 @@ export const auditLog = sqliteTable(
   }),
 );
 
+/** Receipt and redacted discovery metadata for attachments sent by the server. */
+export const cloudDelivery = sqliteTable(
+  "cloudDelivery",
+  {
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    requestId: text("requestId").notNull(),
+    inputDigest: text("inputDigest").notNull(),
+    createdAt: integer("createdAt").notNull(),
+    description: text("description").notNull(),
+    receipt: text("receipt").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.requestId] })],
+);
+
 // ===== Workflow File Tokens =====
 // Temporary tokens for file upload/download
 // Used by web-backend and mcp-server for file transfers

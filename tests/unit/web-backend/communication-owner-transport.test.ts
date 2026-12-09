@@ -7,6 +7,7 @@ import express from "express";
 import request from "supertest";
 import { createCommunicationOwnerRoutes } from "../../../packages/web-backend/src/routes/communication-owner.js";
 import { CommunicationOwnerTransport } from "../../../packages/web-backend/src/services/communication-owner-transport.js";
+import { dispatchCloudAttachment } from "../../../packages/web-backend/src/services/cloud-attachment-dispatch.js";
 import {
   TelegramCommunicationAdapter,
   CommunicationChannelRegistry,
@@ -78,6 +79,54 @@ async function sendInput(
 }
 
 describe("fixed owner communication transport", () => {
+  test("cancelling an admitted cloud vendor request aborts it and retains an unconfirmed stage", async () => {
+    const controller = new AbortController();
+    const stages: string[] = [];
+    const f = fixture(async (_url, init) => {
+      stages.push("vendor");
+      const signal = init!.signal!;
+      return new Promise<never>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            stages.push("aborted");
+            reject(signal.reason);
+          },
+          { once: true },
+        );
+        controller.abort();
+      });
+    });
+    const result = await dispatchCloudAttachment(
+      "owner",
+      {
+        action: "deliver",
+        requestId: input.requestId,
+        source: {
+          type: "inline",
+          data: "YWJj",
+          fileName: "report.bin",
+          mimeType: "application/octet-stream",
+        },
+        kind: "document",
+        text: "Report",
+      },
+      { fileName: "report.bin", mimeType: "application/octet-stream", bytes: Buffer.from("abc") },
+      async (stage) => {
+        stages.push(stage.status);
+      },
+      async (stage) => {
+        stages.push(stage.status);
+      },
+      controller.signal,
+      f.service,
+    );
+    expect(stages).toEqual(["accepted", "vendor", "aborted", "unconfirmed"]);
+    expect(result).toMatchObject({
+      status: "unconfirmed",
+      channels: [{ channelId: "telegram", status: "unconfirmed" }],
+    });
+  });
   test("installed transport-role settings remain at the broker while legitimate handler settings cross preparation", async () => {
     const manifest = JSON.parse(
       readFileSync(

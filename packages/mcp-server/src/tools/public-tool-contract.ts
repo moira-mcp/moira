@@ -16,7 +16,7 @@ import {
   stepSchema,
   tokenSchema,
 } from "./tool-schemas.js";
-import { WORKSPACE_TOOL_SCHEMAS } from "@mcp-moira/shared/workspace-tool-schemas";
+import { WORKSPACE_TOOL_SCHEMAS } from "./workspace-tool-contract.js";
 
 /** JSON values must be present; null, false, zero and empty strings are values. */
 const presentValue = z.unknown().refine((value) => value !== undefined, "Value must be present");
@@ -298,8 +298,8 @@ export const WORKSPACE_PUBLIC_ACTIONS = {
     send: "communication_send",
     deliver: "communication_deliver",
     deliver_publication: "communication_deliver_publication",
-    collect: "operation_get",
-    find: "operation_find",
+    collect: "communication_collect",
+    find: "communication_find",
   },
 } as const;
 export const WORKSPACE_PUBLIC_SINGLETONS = {

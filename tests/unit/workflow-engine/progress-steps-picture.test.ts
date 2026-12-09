@@ -26,11 +26,12 @@ import {
   type ProgressStepsModel,
   type ProgressStepsText,
   type UserCommunicationService,
+  type CloudDelivery,
   type WorkflowExecution,
   type WorkflowGraph,
   notificationLiveRun,
 } from "@mcp-moira/workflow-engine";
-import { communicationOwnerFixture } from "../../fixtures/communication-owner.js";
+import { cloudDeliveryFixture } from "../../fixtures/cloud-delivery.js";
 
 /** Every text of a picture is at least this many CSS pixels when a 390 px wide phone shows it. */
 const LEGIBLE_PX = 11;
@@ -276,8 +277,85 @@ describe("state", () => {
   });
 });
 
-describe("the notification hands the steps picture to its owner", () => {
-  test("the owner receives the live plan descriptor at phone width and density", async () => {
+describe("the notification hands the steps picture to server delivery", () => {
+  test.each(["lost-reply", "partial", "inline"] as const)(
+    "keeps the original cloud delivery handle for %s without sending independent text",
+    async (scenario) => {
+      const graph = longFlow();
+      const live = run(graph, [{ seq: 0, nodeId: "start", exitKey: "default", changes: {} }]);
+      const repository = {
+        getWorkflow: async () => ({ metadata: graph.metadata }),
+        getWorkflowGraph: async () => graph,
+        getExecution: async () => live,
+      } as unknown as IDataRepository;
+      const text = jest.fn<UserCommunicationService["deliver"]>();
+      const send = jest.fn<CloudDelivery["deliver"]>(async (_userId, input) => {
+        if (scenario === "lost-reply") throw new Error("Provider reply was lost");
+        const status = scenario === "partial" ? "partial" : "delivered";
+        const channels = [{ channelId: "telegram", status: "delivered" as const }];
+        return {
+          requestId: input.requestId,
+          state: "completed",
+          outcome: { ok: true, result: { status, channels } },
+        };
+      });
+      const handler = new UserNotificationHandler(
+        { deliver: text } as unknown as UserCommunicationService,
+        { deliver: send },
+      );
+      const result = await handler.execute(
+        {
+          type: "user-notification",
+          id: "notify",
+          message: "Ready",
+          connections: { default: "end", error: "failed" },
+          ...(scenario === "inline"
+            ? {
+                attachment: {
+                  data: "{{report}}",
+                  encoding: "base64" as const,
+                  filename: "report.txt",
+                  mimeType: "text/plain",
+                  kind: "document" as const,
+                },
+              }
+            : { attachProgressImage: true }),
+        },
+        {
+          userId: live.userId,
+          executionId: live.executionId,
+          workflowId: live.workflowId,
+          nodeStates: {},
+          variables: { report: "b2s=" },
+        },
+        new AgentMessageQueue(),
+        repository,
+        {} as IGraphExecutionEngine,
+        undefined,
+        undefined,
+        notificationLiveRun({ execution: live }, [], {}, "notify"),
+      );
+      expect(send).toHaveBeenCalledTimes(1);
+      if (scenario === "inline")
+        expect(send.mock.calls[0][1].source).toMatchObject({
+          type: "inline",
+          data: "b2s=",
+          fileName: "report.txt",
+        });
+      expect(text).not.toHaveBeenCalled();
+      expect(result.data).toMatchObject({
+        operation: expect.any(String),
+        attachmentStatus:
+          scenario === "lost-reply"
+            ? "unconfirmed"
+            : scenario === "inline"
+              ? "delivered"
+              : "partial",
+      });
+      expect(result.outputPath).toBe(scenario === "lost-reply" ? "error" : "default");
+    },
+  );
+  test("server delivery receives the live plan descriptor at phone width and density", async () => {
     const graph = {
       ...longFlow(),
       nodes: [
@@ -299,8 +377,8 @@ describe("the notification hands the steps picture to its owner", () => {
     });
     const pictures: ProgressStepsModel[] = [];
     const widths: number[] = [];
-    const fixture = communicationOwnerFixture(async (input) => {
-      if (input.source.type !== "progress") throw new Error("Expected owner progress descriptor");
+    const fixture = cloudDeliveryFixture(async (input) => {
+      if (input.source.type !== "progress") throw new Error("Expected progress descriptor");
       const descriptor = input.source.descriptor;
       const ownerGraph = descriptor.graph as unknown as WorkflowGraph;
       const ownerRun = descriptor.run as unknown as WorkflowExecution;
@@ -316,7 +394,7 @@ describe("the notification hands the steps picture to its owner", () => {
     }));
     const handler = new UserNotificationHandler(
       { deliver: text } as unknown as UserCommunicationService,
-      fixture.owner,
+      fixture.delivery,
     );
     const repository = {
       getWorkflow: async () => ({ metadata: graph.metadata }),
@@ -350,7 +428,7 @@ describe("the notification hands the steps picture to its owner", () => {
   test("an unsaved live run keeps its text without claiming restart-safe image delivery", async () => {
     const graph = longFlow();
     const live = run(graph, [{ seq: 0, nodeId: "start", exitKey: "default", changes: {} }]);
-    const fixture = communicationOwnerFixture();
+    const fixture = cloudDeliveryFixture();
     const text = jest.fn<UserCommunicationService["deliver"]>(async () => ({
       status: "delivered",
       configuredChannels: 1,
@@ -359,7 +437,7 @@ describe("the notification hands the steps picture to its owner", () => {
     }));
     const handler = new UserNotificationHandler(
       { deliver: text } as unknown as UserCommunicationService,
-      fixture.owner,
+      fixture.delivery,
     );
     const repository = {
       getWorkflow: async () => ({ metadata: graph.metadata }),
@@ -397,7 +475,7 @@ describe("the notification hands the steps picture to its owner", () => {
     expect(text.mock.calls[0][0]).not.toHaveProperty("attachment");
   });
 
-  test("the deprecated Telegram node hands the same phone-sized picture to its owner", async () => {
+  test("the deprecated Telegram node hands the same phone-sized picture to server delivery", async () => {
     const graph = {
       ...longFlow(),
       nodes: [
@@ -415,8 +493,8 @@ describe("the notification hands the steps picture to its owner", () => {
     } as unknown as WorkflowGraph;
     const live = run(graph, [{ seq: 0, nodeId: "start", exitKey: "default", changes: {} }]);
     const widths: number[] = [];
-    const fixture = communicationOwnerFixture(async (input) => {
-      if (input.source.type !== "progress") throw new Error("Expected owner progress descriptor");
+    const fixture = cloudDeliveryFixture(async (input) => {
+      if (input.source.type !== "progress") throw new Error("Expected progress descriptor");
       const { graph: ownerGraph, run: ownerRun } = input.source.descriptor;
       const image = await renderExecutionProgressStepsImage(
         ownerGraph as unknown as WorkflowGraph,
@@ -434,7 +512,7 @@ describe("the notification hands the steps picture to its owner", () => {
         getWorkflowGraph: async () => graph,
         getExecution: async () => live,
       } as unknown as IDataRepository;
-      const result = await new TelegramNotificationHandler(fixture.owner).execute(
+      const result = await new TelegramNotificationHandler(fixture.delivery).execute(
         graph.nodes[1] as never,
         {
           variables: {},
