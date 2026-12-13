@@ -2,8 +2,8 @@
   "id": "93609982-70c9-4089-b8c9-19815d8da87b",
   "metadata": {
     "name": "Todo List",
-    "version": "3.11.1",
-    "description": "Executes a finite caller-owned checklist sequentially with minimal orchestration. It materializes one canonical domain-neutral guide before intake, requires every substantive agent responsibility to read it, and keeps checklist, evidence, progress, revision and authority rules in one source without suppressing requested inventories, metrics or log analysis. It accepts an already supplied typed task list or gathers one bounded list, separates content ownership from dependency ordering, derives total and one-based cursor in the engine, projects exactly the current task, advances only after concise verified evidence, and asks for no approval between items. A guarded mid-run revision preserves completed positions and resumes from an explicit task number while the engine recomputes derived state. Todo List intentionally has no plan-design review, per-item retry budget, recovery protocol, aggregate result report or final semantic reviewer. Choose it when the caller already knows the checklist and needs durable cursor progress; use Quick Task when a bounded task needs planning and independent review, Robust Task for retry/recovery and critical work, or Software Development Flow for repository implementation.",
+    "version": "3.12.1",
+    "description": "Executes a finite caller-owned checklist sequentially with minimal orchestration. It materializes one canonical domain-neutral guide before intake, requires every substantive agent responsibility to read it, and keeps checklist, evidence, progress, revision and authority rules in one source without suppressing requested inventories, metrics or log analysis. It accepts an already supplied typed task list or gathers one bounded list, separates content ownership from dependency ordering, derives total and one-based cursor in the engine, projects exactly the current task, advances only after concise verified evidence, and asks for no approval between items. A guarded mid-run revision preserves completed positions and continues at the engine's current position after checking the reason for changing unfinished work. When an item uses a child result, the executor checks its actual scope and limitations before advancing. Todo List intentionally has no plan-design review, per-item retry budget, recovery protocol, aggregate result report or final semantic reviewer. Choose it when the caller already knows the checklist and needs durable cursor progress. Use Quick Task when a bounded task needs planning and independent review, Robust Task for retry/recovery and critical work, or Software Development Flow for repository implementation.",
     "tags": [
       "чеклист",
       "задачи",
@@ -180,41 +180,57 @@
     {
       "id": "teleport-revise-tasks",
       "type": "teleport",
-      "hint": "Jump here when the checklist itself no longer describes the work that must happen: remaining tasks turned out wrong, obsolete, missing, or in the wrong order. Not for a task that is merely hard, blocked, or failing — report that blocker to the user and stay on the task.",
-      "directive": "Read `./moira-ws/todo-list-{{executionId}}/workflow-guide.md`. You jumped here because the authoritative checklist no longer matches the work that must happen. Return the complete corrected `tasks` array and `resume_from_task`, the first position that still requires execution.\n\nKeep the completed positional prefix unchanged in meaning and change only unfinished work. Do not use this jump to escape a task that is merely hard, blocked, or failing.\n\nAtomically replace `progress_checklist_outcome` with a bounded synopsis of the corrected checklist and replace `progress_execution_outcome` with only the latest completed-task outcome that remains true for the preserved prefix, or `Pending` when none remains. Do not predict unfinished work.\n\nIf this authorized revision changes the actual task scope, update this run's persisted task name through the guide's execution task naming contract with fresh guards before completing the revision. Reordering or tactics alone retain the name; naming grants no new scope authority.",
-      "completionCondition": "A guide-compliant corrected checklist preserves the completed positional prefix, returns the explicit resume position, and atomically replaces both bounded progress outcomes with only current truth. The persisted execution name accurately reflects any authorized actual task scope change under the guide's guarded contract.",
+      "hint": "Jump here when the checklist itself no longer describes the work that must happen: remaining tasks turned out wrong, obsolete, missing, or in the wrong order. Not for a task that is merely hard, blocked, or failing — report that blocker to the user and stay on the task. Use only after the checklist has been accepted. Before then, adjust the request at intake.",
+      "directive": "If there is no accepted checklist yet, return only {} to resume ordinary setup. Otherwise read `./moira-ws/todo-list-{{executionId}}/workflow-guide.md` and inspect this run's current checklist and position via execution_context. On resumption verify the guide against workflow_guide from the active definition using workflow action get-variable. Preserve the earlier guide and use the applicable edition. Hold on an unresolved mismatch.\n\nFollow Revise by positional identity. To abandon a mistaken jump without changing anything, return only {}. For an actual revision, return the whole corrected tasks array, progress_checklist_outcome with the basis and scope of the change, and progress_execution_outcome with the latest completed outcome still true or Pending. Keep the completed positional prefix unchanged in meaning and wording. Omit resume_from_task. The engine retains its own position even if a legacy client supplies that field.\n\nIf this authorized revision changes the actual task scope, update this run's persisted task name through the guide's execution task naming contract with fresh guards before completing the revision. Reordering or tactics alone retain the name. Naming grants no new scope authority.",
+      "completionCondition": "Either the jump was abandoned without mutation, or the authorized revision preserves completed work exactly, accounts for outstanding obligations and updates both synopses and any changed task name.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
-        "required": [
-          "progress_checklist_outcome",
-          "progress_execution_outcome",
-          "resume_from_task",
-          "tasks"
-        ],
+        "properties": {
+          "resume_from_task": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 101,
+            "description": "Legacy input accepted until the next breaking checklist contract. Ignored. Omit this field."
+          }
+        },
         "globalInputs": [
           "progress_checklist_outcome",
           "progress_execution_outcome",
-          "resume_from_task",
           "tasks"
-        ]
+        ],
+        "oneOf": [
+          {
+            "maxProperties": 0
+          },
+          {
+            "required": [
+              "progress_checklist_outcome",
+              "progress_execution_outcome",
+              "tasks"
+            ]
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "tasks",
+          "boundaryContextProperty": "projection_index"
+        }
       },
       "connections": {
-        "success": "derive-revised-plan-state"
+        "success": "check-revision-basis"
       },
       "progressNodeId": "work",
       "progressActiveLabel": "Revise checklist",
       "progressActiveContent": {
         "summary": "Correct the remaining checklist while preserving completed positions",
-        "next": "Resume from the first task that still requires work, or finish if none remains"
+        "next": "Resume the current task, finish a shortened list or return to intake if no list exists"
       },
       "connectionLabels": {
         "success": {
-          "label": "checklist revised",
+          "label": "check the current position",
           "cycle": {
-            "cause": "The remaining checklist changed, so the plan state is derived again from the revised list.",
-            "exit": "The revised checklist is exhausted."
+            "cause": "A revision changed the remaining tasks or the executor left revision without making a change, possibly before intake.",
+            "exit": "Resume with an accepted list at the current position, or finish when no work remains."
           }
         }
       }
@@ -223,8 +239,7 @@
       "id": "derive-revised-plan-state",
       "type": "expression",
       "expressions": [
-        "total_tasks = tasks.length",
-        "current_task = resume_from_task"
+        "total_tasks = tasks.length"
       ],
       "connections": {
         "default": "check-tasks-remaining"
@@ -254,6 +269,35 @@
       "message": "🏁 *All tasks done.*",
       "connections": {
         "default": "end"
+      }
+    },
+    {
+      "type": "condition",
+      "id": "check-revision-basis",
+      "progressNodeId": "prepare",
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "current_task"
+            }
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "derive-revised-plan-state",
+        "default": "materialize-workflow-guide"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "return to checklist intake",
+          "cycle": {
+            "cause": "The jump preceded acceptance of a checklist.",
+            "exit": "The guide is delivered and the complete assignment is accepted."
+          }
+        }
       }
     }
   ],
@@ -316,12 +360,6 @@
       "minLength": 1,
       "maxLength": 1000
     },
-    "resume_from_task": {
-      "type": "integer",
-      "description": "Position to continue from after a checklist revision",
-      "minimum": 1,
-      "maximum": 101
-    },
     "progress_checklist_outcome": {
       "type": "string",
       "description": "Current bounded semantic outcome projected into Todo List progress",
@@ -340,7 +378,7 @@
       "type": "string",
       "description": "Canonical domain-neutral Todo List checklist, evidence, revision, record-boundary, and authority guide.",
       "minLength": 1,
-      "default": "# Todo List guide\n\nThese rules define outcomes for a general Todo List run. A rule that does not apply to the current task is already satisfied and requires no artifact or evidence of inapplicability.\n\n## Preserve content while ordering work\n\nA caller-supplied schema-valid checklist keeps every item, its wording, and its scope; nothing is dropped or added. The executor may reorder unfinished items so each prerequisite exists before its consumer, must expose that reordering before work starts, and must report a real dependency cycle instead of silently choosing an invalid order. Content and order are separate responsibilities: freezing written order can execute work before its prerequisites, while rewriting content silently changes the caller's request.\n\nA remark that governs several items remains a constraint on those items rather than becoming decorative work of its own. When no ready checklist exists, create the complete bounded checklist once without executing it. Each item carries enough goal, applicable constraint, and observable expected result to be executable on its own, but does not repeat unrelated shared doctrine; unconditional redundancy creates drifting copies and turns the checklist into the deliverable.\n\n## Complete and evidence the real task\n\nPerform the projected task under its actual requirements and verify the expected result before reporting success. Evidence names the concrete observation that distinguishes completion from a plausible incomplete state; a success-shaped acknowledgement without that observation can advance the cursor while the work remains undone. A blocked or incomplete task remains current and is reported truthfully rather than submitted as success.\n\n## Keep process records useful\n\nChecklist items contain the work, its applicable constraints, and its expected result. Evidence contains the result and distinguishing observation. Progress contains only the bounded current synopsis needed by the user. Exclude tool transcripts, copied raw output, search history, timings, hashes, decorative command/file/action inventories, activity diaries, and nonfunctional volume counts because they do not help a later reader execute, route, or judge the task.\n\nAn inventory, metric, test count, log analysis, or similar material remains valid when it is the requested domain result. Only incidental process narration about producing it is excluded; otherwise an anti-noise rule would silently narrow the caller's task.\n\n## Revise by positional identity\n\nUse checklist revision only when the checklist itself no longer describes the required remaining work, never to escape a task that is merely hard, blocked, or failing. Preserve completed items at their original positions and unchanged in meaning, change only the unfinished tail, and return the first position that still requires execution. Position is task identity; changing the completed prefix or restarting it loses reliable knowledge of what has already happened.\n\nReplace checklist and progress state atomically with the new truth, retaining only a latest completed outcome that remains true. The engine derives totals, projection indices, and cursors from the checklist and resume position; parallel IDs, counts, statuses, result codes, or histories can disagree with the route and make resumption ambiguous.\n\n## Preserve authority\n\nThe originating request is the authority ceiling. Checklist acquisition, autonomous execution, or tool availability does not authorize unrelated publication, destructive action, environment change, deployment, or version-control work. This prevents a convenient tool or a broad task description from becoming permission for a different external effect.\n\n## Execution task name\n\nA run has one persisted human task name, independent of its workflow name, current item and arbitrary execution note. At the first evidence-bearing intake, actually establish that name before completing the intake. Read execution({ action: \"execution_context\", executionId }) for this process, then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with its revision and metadataRevisions.taskIdentity. Use trimmed nonempty text of at most 500 characters without forbidden control characters. The authenticated execution owner may name an active run; finished runs refuse mutation. On stale guards, reread authoritative context and reconcile the actual task before retrying; never bypass continuation guards.\n\nThe server owns taskIdentity, its change time and change token. Naming preserves the presented Step attempt and step revision, the person's question, context, parent and reminder revisions. An identical normalized name changes neither metadata revision, activity nor events; a real rename contributes activity. Do not create a title variable, parse a note, or return a competing name in node output.\n\nWhen an authorized actual task scope changes, its requirements or revision owner updates the same persisted name with fresh guards before completing that changed contract. Reordering, implementation tactics and ordinary progress alone retain the name. The name never grants authority to change scope. Producers and reviewers apply this contract to the actual intake and scope-changing responsibilities, rather than merely suggesting a future API call.\n\nCanonical headings prefer explicit task identity, then the resolved authored progress title, then this execution's own workflow name. Notes never supply headings and remain arbitrary separately inspectable text. Older runs without identity keep that truthful fallback. Notifications and progress consume the same identity; sent messages retain their historical name.\n"
+      "default": "# Todo List guide\n\nThese rules define outcomes for a general Todo List run. A rule that does not apply to the current task is already satisfied and requires no artifact or evidence of inapplicability.\n\n## Preserve content while ordering work\n\nA caller-supplied schema-valid checklist keeps every item, its wording, and its scope; nothing is dropped or added. The executor may reorder unfinished items so each prerequisite exists before its consumer, must expose that reordering before work starts, and must report a real dependency cycle instead of silently choosing an invalid order. Content and order are separate responsibilities: freezing written order can execute work before its prerequisites, while rewriting content silently changes the caller's request.\n\nA remark that governs several items remains a constraint on those items rather than becoming decorative work of its own. When no ready checklist exists, create the complete bounded checklist once without executing it. Each item carries enough goal, applicable constraint, and observable expected result to be executable on its own, but does not repeat unrelated shared doctrine; unconditional redundancy creates drifting copies and turns the checklist into the deliverable.\n\n## Complete and evidence the real task\n\nPerform the projected task under its actual requirements and verify the expected result before reporting success. Evidence names the concrete observation that distinguishes completion from a plausible incomplete state; a success-shaped acknowledgement without that observation can advance the cursor while the work remains undone. A blocked or incomplete task remains current and is reported truthfully rather than submitted as success.\n\nKeep ordinary items short. A blank answer, whitespace or an unsupported claim cannot establish the expected result. The executor checks the evidence itself before submitting the answer.\n\n## When another run contributes\n\nUse this only for an item that delegates or consumes work. Before starting a child, check the parent's linked work and the source of the assignment. Keep the confirmed child execution ID, purpose and target edition with the existing task materials so a resumed executor can find them. On interruption inspect the actual parent and child contexts, latest confirmed transition and outstanding work. Continue the matching active child or collect its result. A missing reply or ambiguous match is a reason to reconcile the original request, never to launch a duplicate. An unrelated or historical run is not permission to resume it.\n\nCheck what the child was asked to deliver, the edition it actually examined, its status, concrete result, evidence, limitations and any unresolved decision. Read the primary result at the address the child provides. A run can finish while its work remains limited, disputed or stopped. If the task asks for an assessment, a negative conclusion may fulfill that request. If the task requires acceptance, the same conclusion leaves it open. Keep the actual conclusion in the task evidence and pass its limits to affected work. Refer to the authoritative result in its permitted location. Never forward a whole execution context or put private details in the visible checklist or synopsis.\n\n## Keep process records useful\n\nChecklist items contain the work, its applicable constraints, and its expected result. Evidence contains the result and distinguishing observation. Progress contains only the bounded current synopsis needed by the user. Exclude tool transcripts, copied raw output, search history, timings, hashes, decorative command/file/action inventories, activity diaries, and nonfunctional volume counts because they do not help a later reader execute, route, or judge the task.\n\nAn inventory, metric, test count, log analysis, or similar material remains valid when it is the requested domain result. Only incidental process narration about producing it is excluded; otherwise an anti-noise rule would silently narrow the caller's task.\n\n## Revise by positional identity\n\nUse checklist revision only when the checklist itself no longer describes the required remaining work, never to escape a task that is merely hard, blocked, or failing. Position is task identity. Preserve the exact completed items in place, including the expected results. The engine retains the current position. Change only unfinished work. If an earlier result needs another check, add that obligation to the remaining work and hold its dependents. Keep the historical decision with the evidence for its edition.\n\nVerify the reason and authority for every removal or replacement. Reconcile any in-flight child, outstanding effects, reminders and affected decisions first. A checklist edit does not stop a child or revoke its actions. Preserve unaffected work. Do not lose an open obligation by shortening the list. Record the basis in the assignment materials and describe the authorized change in the checklist synopsis. Carry forward only a still-valid completed outcome. Use Pending when none applies.\n\nIf all remaining items were legitimately withdrawn after some work was completed, retain the completed prefix alone. If the whole assignment is cancelled before any completion, record the reason in the execution note and use stop-execution with this execution's current revision. Verify the stop. Never submit an empty list or acknowledge invented work.\n\n## Preserve authority\n\nThe originating request is the authority ceiling. Checklist acquisition, autonomous execution, or tool availability does not authorize unrelated publication, destructive action, environment change, deployment, or version-control work. This prevents a convenient tool or a broad task description from becoming permission for a different external effect.\n\nFor every item, whether carried out directly or delegated, check for external effects. Before each external action, recheck the current decision, exact target and authority for that action. Include any delivery triggered automatically by the action. For example, when a product decision is required, successful technical checks and limited product evidence leave even a pull request on hold. A complete current decision allows the separate authorization check. It cannot grant that authority. Reconcile any earlier operation before attempting another.\n\nIf only the person can resolve a missing decision, keep the item open and use execution action await-user with the choices, consequences and a recommendation.\n\n## Execution task name\n\nA run has one persisted human task name, independent of its workflow name, current item and arbitrary execution note. At the first evidence-bearing intake, actually establish that name before completing the intake. Read execution({ action: \"execution_context\", executionId }) for this process, then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with its revision and metadataRevisions.taskIdentity. Use trimmed nonempty text of at most 500 characters without forbidden control characters. The authenticated execution owner may name an active run; finished runs refuse mutation. On stale guards, reread authoritative context and reconcile the actual task before retrying; never bypass continuation guards.\n\nThe server owns taskIdentity, its change time and change token. Naming preserves the presented Step attempt and step revision, the person's question, context, parent and reminder revisions. An identical normalized name changes neither metadata revision, activity nor events; a real rename contributes activity. Do not create a title variable, parse a note, or return a competing name in node output.\n\nWhen an authorized actual task scope changes, its requirements or revision owner updates the same persisted name with fresh guards before completing that changed contract. Reordering, implementation tactics and ordinary progress alone retain the name. The name never grants authority to change scope. Producers and reviewers apply this contract to the actual intake and scope-changing responsibilities, rather than merely suggesting a future API call.\n\nCanonical headings prefer explicit task identity, then the resolved authored progress title, then this execution's own workflow name. Notes never supply headings and remain arbitrary separately inspectable text. Older runs without identity keep that truthful fallback. Notifications and progress consume the same identity; sent messages retain their historical name.\n"
     }
   },
   "progress": {

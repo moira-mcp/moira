@@ -137,7 +137,7 @@ describe("process derivation from the authored graph", () => {
   test.each([
     [
       "todo-list",
-      { blocks: 3, transitions: 5, cycles: 2, order: ["checklist", "prepare", "work"] },
+      { blocks: 3, transitions: 6, cycles: 3, order: ["checklist", "prepare", "work"] },
     ],
     [
       "robust-task",

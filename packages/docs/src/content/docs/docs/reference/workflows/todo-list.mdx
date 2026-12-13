@@ -12,7 +12,7 @@ mcp__moira__execution({ action: "prepare", workflowId: "moira/todo-list", parent
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-The first step obtains 1–100 tasks. If the current user or caller context already contains a
+After guide delivery, intake obtains 1–100 tasks. If the current user or caller context already contains a
 schema-valid ready list, its content stays the author's: every item is submitted with its wording
 and scope unchanged, nothing is dropped, and no unrequested work is added. The order is the
 executor's: items are placed where their prerequisites already hold, a remark that governs the whole
@@ -38,14 +38,24 @@ Todo List owns a one-based cursor. It projects the current task, tells the agent
 
 ```json
 {
-  "evidence": "The focused test command passed.",
-  "progress_execution_outcome": "The affected test suite passed"
+  "evidence": "The export test produced a CSV with the requested column names and order.",
+  "progress_execution_outcome": "The CSV export passed the column check"
 }
 ```
 
-Both strings are non-empty and at most 500 characters. `evidence` is the concrete acknowledgement for the current step, remains node-local, and is not copied into a workflow-global array or terminal report. `progress_execution_outcome` replaces the latest confirmed Work synopsis for presentation; it is not evidence and never advances the cursor by itself.
+Both strings accept 1–500 characters. Give a concrete observation in `evidence`. It belongs to this task and is not accumulated into a report. `progress_execution_outcome` replaces the latest display summary. The executor checks whether the evidence is meaningful. Schema validation alone can accept whitespace.
 
 If the task is incomplete or blocked, the agent must not call `execution` with `action: "step"`. It reports the verified blocker to the user, so the cursor stays on the current task. A schema-valid acknowledgement advances the cursor exactly once. Exhausting the ordered array completes the workflow.
+
+### Checking a child result
+
+Before delegating, check for existing work. Keep the confirmed child execution ID, purpose and target edition with the assignment. If a reply is lost, inspect the linked run and its last confirmed step before taking further action. Collect the existing result or continue the matching active child. If you cannot identify the original operation, keep the item open.
+
+Read the primary evidence for the actual edition. An assessment of a draft can satisfy “get a review” even if the reviewer rejects it. It cannot satisfy “obtain approval for the final edition”. Record the actual conclusion and pass its limits to dependent work. Keep private details out of the visible checklist and summaries.
+
+### Checking authority for an action
+
+Before an external action, check the current decision, destination and permission for every effect, including automatic publication. This applies to direct and delegated work. If only the owner can decide, keep the task open and use `execution` with `action: "await-user"` to explain the options and recommendation.
 
 ## Execution progress
 
@@ -59,28 +69,33 @@ When the checklist itself turns out wrong — remaining tasks are obsolete, miss
 mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-revise-tasks" })
 ```
 
-This is a jump target: no step leads into it, so a revision is always a deliberate decision. It is not an escape from a task that is merely hard, blocked, or failing — that case stays with the rule above.
+Use the current attempt ID and omit `input` on the jump. If the task is simply hard or blocked, keep it current. At the revision step, send `{}` to leave the checklist unchanged. If you jumped before intake, that response returns to guide delivery and intake.
 
-The revision step asks for the complete corrected checklist and the position to continue from:
+For a change, verify the authority for removing or replacing work. Check open child assignments, reminders and earlier effects. Editing a list does not cancel them. Submit the full revised list and both summaries together. In this example the first item is copied exactly from the accepted list.
 
 ```json
 {
   "tasks": [
-    { "action": "…already executed, unchanged…", "expected_result": "…" },
+    { "action": "Check the service configuration", "expected_result": "The invalid setting is identified" },
     { "action": "Repair the configuration the first task revealed as wrong", "expected_result": "The service starts with the corrected configuration" }
   ],
-  "resume_from_task": 2,
-  "progress_checklist_outcome": "The corrected list contains the preserved prefix and two remaining tasks",
-  "progress_execution_outcome": "The first task remains verified"
+  "progress_checklist_outcome": "The owner requested a repair after the configuration check",
+  "progress_execution_outcome": "The initial check identified an invalid port"
 }
 ```
 
-Already executed tasks keep their original positions, because position is task identity and the run resumes by position. Everything before `resume_from_task` is treated as done and is not executed again. The workflow recomputes the total from the submitted array — the agent never supplies counts or cursor arithmetic — and continues through the ordinary cursor check, so a position past the end of the new list simply completes the run.
+The engine protects completed actions and their expected results in their original positions. Add any recheck to the unfinished work. The engine recalculates the total and retains the current position. Omit `resume_from_task`. Older callers may supply it until the next breaking change to this contract. Its value has no effect on the cursor.
+
+After the first of three tasks, a revision keeping all three resumes on task two. With authorization to withdraw both remaining tasks, submit only the unchanged first task. The run finishes with one completed item. If the whole assignment is cancelled before any completion, record the reason in the execution note, use `stop-execution` with the current revision and reason, and verify the stop. Never submit an empty list.
+
+### Resuming after a definition change
+
+Check the current step and guide before continuing. A compatible task can keep its attempt while the previously downloaded guide remains unchanged. Compare it with the current `workflow_guide` using `workflow({ action: "get-variable", workflowId: "moira/todo-list", variableName: "workflow_guide" })`. Preserve the earlier guide and use the applicable text. For a blocked revision, diagnose the change before any authorized recovery on the same execution. Recheck the list and use the newly presented attempt ID.
 
 ## Supplying an existing checklist
 
 A caller starts Todo as a child workflow and includes its schema-valid ready task array in the
-child's task context. The first Todo step then submits that array through the ordinary `execution`
+child's task context. Todo intake then submits that array through the ordinary `execution`
 call with `action: "step"`, as part of `input`:
 
 ```json
@@ -115,13 +130,12 @@ name and the run's task, linked to the run page:
 
 The messages are in English.
 
-The flow has no user gate, so nothing asks the reader to act. Because the flow notifies, starting
-it for a user with no configured channel is refused with an instruction; an agent that wants to run
-without notifications prepares the start again with `skipNotificationCheck: true`. Child runs
-notify like top-level runs.
+There is no routine approval between items. Starting the flow for a user with no configured channel is refused
+with instructions. To run without ordinary notifications, the agent can prepare again
+with `skipNotificationCheck: true`. Child runs notify like top-level runs.
 
 ## Completion contract
 
-Todo List completes with an empty terminal output: `{}`. Completion means every supplied checklist item received a schema-valid acknowledgement after the agent performed and checked it. Per-item evidence remains in the execution interaction history; it is not promised as an accumulated output API.
+Normal completion means the current list is exhausted. An explicit stop is distinct. Check the stop reason and displayed status before relying on a completed run.
 
-A subgraph caller that needs domain data must produce and persist that data itself. The Todo `success` connection only indicates that the checklist reached its End node.
+Todo List has no domain report. The empty `finalOutput` list makes the engine copy context variables into the internal `end` record. Never forward that entire record or infer approval from it. A caller that needs domain data should keep its own result and map only the necessary, authorized fields.

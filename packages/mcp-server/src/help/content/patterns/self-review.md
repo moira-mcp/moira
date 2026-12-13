@@ -13,7 +13,7 @@ A workflow that produces a deliverable from explicit requirements should verify 
 4. **Return the complete summary atomically.** The same action returns `coverage_report_path`, `total_requirements`, and `requirements_gaps_count`. JSON Schema validates their shape; another agent or graph recount does not repeat the domain judgment.
 5. **Route gaps back to implementation.** Zero gaps proceeds to delivery. A nonzero count enters the workflow's fix or replan branch.
 
-Todo List is a generic sequential checklist and has an empty terminal result. Do not use it as a transport for coverage classifications, outcomes, or counters.
+Todo List manages an ordered checklist. Its internal end record may contain context variables. It provides no coverage report. Do not use it as a transport for coverage classifications, outcomes, or counters.
 
 ## Variable registry
 

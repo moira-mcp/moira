@@ -749,6 +749,115 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(continued.taskIdentity).toEqual(renamed.taskIdentity);
   });
 
+  const draft = {
+    evidence: "The draft lists CSV export and matches the release manifest",
+    progress_execution_outcome: "Release notes drafted",
+  };
+
+  async function atFirstTask(version: string) {
+    const run = await atIntake(earlierGraph("todo-list", version));
+    await rename(run.executionId, "Prepare release notes");
+    await run.advance(intake);
+    return run;
+  }
+
+  test("the original 3.11.1 task attempt still advances exactly once after a catalog update", async () => {
+    const run = await atFirstTask("3.11.1");
+    const { executionId, repository } = run;
+    const current = currentGraph("todo-list");
+    await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({ continuable: true, causes: [] });
+    await run.advance(draft);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "3.11.1",
+      currentNodeId: "execute-task",
+      globalContext: {
+        variables: { tasks, current_task: 2, current_task_action: tasks[1].action },
+      },
+    });
+  });
+
+  test("a 3.11.1 revision rejects the stale answer and resumes the revised second task after recovery", async () => {
+    const run = await atFirstTask("3.11.1");
+    const { executionId, repository, guidePath } = run;
+    await run.advance(draft);
+    const original = await run.advance(undefined, "teleport-revise-tasks");
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("teleport-revise-tasks");
+    expect(paused.globalContext.variables).toMatchObject({ tasks, current_task: 2 });
+    const current = currentGraph("todo-list");
+    await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.inputSchema"]),
+        }),
+      ]),
+    });
+    const check = { action: "Check CSV examples", expected_result: "Examples match the export" };
+    const revision = {
+      tasks: [tasks[0], check, tasks[1]],
+      progress_checklist_outcome: "The owner requires a CSV example check before review",
+      progress_execution_outcome: draft.progress_execution_outcome,
+    };
+    await expect(run.advance({ ...revision, resume_from_task: 2 })).rejects.toThrow(
+      "ATTEMPT_STALE",
+    );
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+
+    // Recovery does not refresh files already delivered to the caller.
+    const guide = await requestContext.run({ userId: USER_ID }, () =>
+      manageWorkflow({
+        action: "get-variable",
+        workflowId: paused.workflowId,
+        variableName: "workflow_guide",
+      }),
+    );
+    expect(guide.success).toBe(true);
+    const { value } = guide.data as { value: string };
+    expect(value).toBe(current.variableRegistry!.workflow_guide.default);
+    const recovery = await session({
+      action: "recover",
+      executionId,
+      nodeId: "teleport-revise-tasks",
+      variableValues: { workflow_guide: value },
+    });
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "teleport-revise-tasks" });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(attemptId(presentation)).not.toBe(attemptId(original));
+    const oldGuide = readFileSync(guidePath, "utf8");
+    expect(oldGuide).toBe(paused.globalContext.variables.workflow_guide);
+    expect(oldGuide).not.toBe(value);
+    record(dirname(guidePath), "workflow-guide-3.11.1.md", oldGuide);
+    record(dirname(guidePath), "workflow-guide.md", value);
+
+    const next = await run.engine.executor.executeStep(executionId, revision, undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(presentation),
+    });
+    expect(next).toContain(check.action);
+    expect(next).toContain(check.expected_result);
+    const continued = (await repository.getExecution(executionId))!;
+    expect(continued).toMatchObject({
+      executionId,
+      workflowVersion: "3.11.1",
+      currentNodeId: "execute-task",
+      taskIdentity: paused.taskIdentity,
+    });
+    expect(continued.globalContext.variables).toMatchObject({
+      ...revision,
+      workflow_guide: value,
+      current_task: 2,
+      total_tasks: 3,
+    });
+  });
+
   test("a changed real3.10 intake is diagnosed and recovered with current guide on the same execution", async () => {
     const old = earlierGraph("todo-list");
     expect(old.metadata.version).toBe("3.10.0");
