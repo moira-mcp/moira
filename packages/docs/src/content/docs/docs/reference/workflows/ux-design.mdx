@@ -5,14 +5,15 @@ description: Reviewed, execution-bound UX specification with traceable decisions
 
 import { Aside } from '@astrojs/starlight/components';
 
-UX Design turns supplied requirements and authorized project evidence into an implementation-ready
-interaction and interface specification. It preserves the design contract, package, future
-validation plan, independent review, and repair record in one execution-bound local workspace.
+Start UX Design when you need a reviewable specification of how people will use an interface.
+Bring the request and any authorized sources. The workflow clarifies missing decisions, describes
+the interaction and prepares a plan for testing it. The caller receives the scope and limits of
+the exact edition that passed review.
 
 <Aside type="caution">
-  This workflow specifies UX; it does not implement UI, create a graphical prototype, run user
-  research or usability tests, certify WCAG conformance, change version control, publish, notify, or
-  deploy.
+  Implementation, graphical prototypes, user studies, usability tests and accessibility
+  certification require separate work. UX Design has no authority to change version control,
+  publish, notify or deploy.
 </Aside>
 
 ## Start
@@ -27,11 +28,10 @@ child.
 
 ## When to choose it
 
-Choose UX Design when the desired deliverable is a reviewed UX/UI specification: user flows,
-information architecture, screen and state behavior, layout hierarchy, interactions, microcopy,
-responsive behavior, accessibility intent, and a prototype specification.
+Use it to specify user journeys, screen states, information hierarchy, interactions, microcopy,
+responsive behavior, accessibility goals and the behavior of a future prototype.
 
-Choose a neighboring workflow when the primary outcome differs:
+Choose a neighboring workflow for a different primary outcome.
 
 | Need | Workflow |
 | --- | --- |
@@ -43,90 +43,113 @@ Choose a neighboring workflow when the primary outcome differs:
 
 ## Inputs and contract
 
-The workflow derives a bounded design contract from the triggering request and authorized primary
-project sources. It records:
+The agent checks that the files belong to this execution and are available locally. A transfer
+grant or content in a message alone cannot establish that. The agent reads the original request,
+decisions from the discussion and authorized project sources to establish the design contract.
 
-- the design goal, scope, exclusions, deliverables, and observable success criteria;
-- the primary users and usage context, jobs to be done, pain points, and relevant edge cases;
+- the design goal, scope, exclusions, deliverables, and observable success criteria
+- the primary users and usage context, jobs to be done, pain points, and relevant edge cases
 - technical, business, brand, content, privacy, platform, localization, and accessibility
-  constraints;
-- supplied evidence and provenance, hypotheses, assumptions, unknowns, and limitations;
-- known design-system components and patterns, plus the workflow's authority boundary;
+  constraints
+- supplied evidence and provenance, hypotheses, assumptions, unknowns, and limitations
+- known design-system components and patterns, plus the workflow's authority boundary
 - `autonomous` or `interactive` operating mode.
 
-An agent asks only for a material unknown it cannot discover from authorized context. Starting the
-workflow grants write access only to its own workspace; tool availability does not expand authority.
+A missing material decision, including an unresolved operating mode, goes to one clarification.
+An unambiguous autonomous parent can supply the mode. Keep work inside the authorized directory.
+When resuming, check the execution ID, prior decisions and current `design_standard` with
+`workflow` action `get-variable`. Preserve existing files. Restore verified guidance only when
+authorized. If the files or their ownership cannot be confirmed, withhold the package.
 
 ## Process and quality gates
 
+This diagram shows the main path and returns. A blocker at any stage ends without a package.
+
 ```mermaid
 flowchart TD
-    A[Materialize workspace] --> B[Capture design contract]
-    B -->|ready| C[Synthesize package and validation plan]
-    B -->|blocked or abort| T[Truthful terminal]
-    C -->|reviewable| D[Independent review]
-    C -->|blocked| T
-    D -->|zero findings| E{Operating mode}
-    D -->|findings| F[Repair earliest affected artifact]
-    D -->|reviewer unavailable| T
+    A[Check local files and inputs] --> B[Capture the contract]
+    A -->|missing decision| Q[Ask for clarification]
+    Q -->|answer| B
+    B --> C[Write specification and validation plan]
+    C --> D[Independent review]
+    D -->|findings| F[Correct the cause]
+    F -->|contract changed| C
     F -->|contained| D
-    F -->|contract-reaching| C
-    F -->|unchanged or blocked| T
-    E -->|autonomous| G[Deliver complete or reviewed-limited]
-    E -->|interactive| H[Accept, revise, or abort]
+    D -->|zero findings| E{Mode}
+    E -->|autonomous| G[Verify the edition]
+    E -->|interactive| H[Verify and present]
+    H -->|accept| G
     H -->|revise| I[Apply feedback]
+    I -->|contract changed| C
     I -->|contained| D
-    I -->|contract-reaching| C
-    I -->|blocked| T
+    G -->|verified| V[Deliver with scope and limits]
+    G -->|stale| X[Stop without a package]
+    H -->|abort or stale| X
 ```
 
-Synthesis covers every applicable state family: entry, success, empty, loading, validation, error,
-recovery, permission, and responsive behavior. A state family may be omitted only with an
-evidence-backed applicability reason. Every material decision traces to a user need, constraint,
+Cover applicable states including entry, success, empty, loading, validation, error,
+recovery, permission, and responsive behavior. Explain any exclusions using evidence. Every material decision traces to a user need, constraint,
 evidence item, or explicit hypothesis and records meaningful alternatives.
 
 Existing design-system components and universal project primitives are preferred. Each proposed
 new component or pattern must document its demonstrated need, considered alternatives, integration
 consequences, and why existing primitives are insufficient.
 
-One genuinely independent reviewer context is recorded and reused for the initial review and every
-rereview. Only an exact zero current blocking-finding count can proceed to delivery. A confirmed
-finding is repaired at its earliest source; a contained package repair returns directly to the same
-reviewer, while a changed contract reruns synthesis. An unchanged, unauthorized, or impossible
-repair terminates truthfully instead of creating an unbounded loop.
+One independent reviewer reads the original request, primary evidence and current files.
+An omission from the contract cannot cancel a requirement. Correct the earliest affected
+source. A change to the contract, evidence, scope, authority or criteria requires fresh synthesis.
+A contained change to the specification or validation plan goes directly to the same reviewer.
+Preserve the previous review and stop if that reviewer is no longer available.
+
+For a material change to the agreed process or contract, use `revise-design-process` only after
+the contract, mode and both output paths are established. Preserve superseded decisions and
+record which dependent work needs reconsideration. The workflow returns to synthesis and review.
 
 ## Durable artifacts
 
-The workspace is `./moira-ws/ux-design-<execution-id>` and contains exactly these files:
+Check the following files in `./moira-ws/ux-design-<execution-id>`.
 
 | File | Purpose |
 | --- | --- |
 | `process-id.txt` | Correlates the directory with the current Moira execution |
 | `design-standard.md` | Stable evidence, completeness, review, authority, and delivery rules |
-| `design-contract.md` | Sole detailed authority for the design goal and constraints |
+| `design-contract.md` | Original request, design decisions, constraints and their sources |
 | `design-package.md` | Current complete UX specification and downstream handoff |
 | `validation-plan.md` | Future evaluation methods, signals, decision criteria, and limits |
-| `design-review.md` | Stable reviewer address and complete current blocking-finding set |
+| `design-review.md` | Reviewer identity, findings and file digests for a clean edition |
 | `repair-account.md` | Reproduced findings or feedback, actual changes, checks, and repair reach |
 
-The terminal output is bounded to the workspace path, truthful outcome, exact current-execution
-paths for `design-package.md` and `validation-plan.md`, and a short result summary. The engine rejects
-otherwise well-formed artifact paths that point to another execution.
+Read the actual terminal result. With a reviewed package, use `design_package_path` and
+`validation_plan_path` for this execution. The engine rejects paths for another execution.
+The legacy `workspace_path` can contain an unresolved template. Locate the report beside
+the two named files. The result also includes `operating_mode` and `reviewed_spec` with
+`kind: specification-only`, the reviewed scope and any limitations.
+
+Before presenting, applying feedback or delivering, check the latest review visit in `progress`
+and `execution_context`. It must have completed with zero findings on the current edition.
+Compare the SHA-256 of `design-review.md` with that decision's `review_sha256`, then compare
+the files with their digests in the report. Repeat these checks as the recipient before use.
+A matching older package and report can belong to a superseded decision. Withhold the package
+if the latest decision, current sources or file identity cannot be verified.
 
 ## Operating modes and outcomes
 
-`autonomous` mode skips only the final human acceptance wait. Contract capture, synthesis,
-independent exact-zero review, repair, limitations, and authority gates remain unchanged.
+In `autonomous` mode the workflow skips the final human wait. Independent review remains
+mandatory. Automatic completion records no human consent.
 
-`interactive` mode presents the clean reviewed package for an explicit `accept`, `revise`, or
-`abort` decision. Applied feedback always returns through the same reviewer. Feedback that is
-already satisfied, unsupported, unauthorized, or unsafe ends as `feedback-blocked` without claiming
-a change.
+In `interactive` mode the owner can accept the presented edition, request changes or abort.
+An acceptance applies only to the edition shown. After a change, the same reviewer checks
+the result again. Already satisfied, unsupported, unauthorized or unsafe feedback leads to
+`feedback-blocked`.
 
-Successful delivery distinguishes `accepted` from `reviewed-limited`. A limited result is usable
-only when every remaining limitation is explicit, bounded, compatible with the contract, and has
-passed independent review. Workspace, intake, synthesis, review-context, repair, and feedback
-failures each have a distinct blocker outcome; explicit cancellation remains `aborted`.
+A complete specification returns `accepted` with an empty limitations list. A usable specification
+with explicit, bounded restrictions compatible with the contract returns `reviewed-limited`
+with a nonempty list. Check each restriction before depending on the result.
+
+The other exits return only `outcome` and `result_summary`. Read the reason for
+`workspace-blocked`, `intake-blocked`, `design-blocked`, `review-blocked`, `repair-blocked`
+or `feedback-blocked`. A stale edition at presentation or delivery leads to `review-blocked`.
+Explicit cancellation returns `aborted`.
 
 ## Validation-plan boundary
 

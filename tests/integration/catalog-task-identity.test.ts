@@ -1959,6 +1959,131 @@ describe("prd-creation continuation from 2.2.0", () => {
   });
 });
 
+describe("ux-design continuation from 2.2.0", () => {
+  test("a changed intake needs recovery and a current standard while a description edit keeps the new attempt usable", async () => {
+    const slug = "ux-design";
+    const run = await start(earlierGraph(slug, "2.2.0"));
+    const { executionId, repository, callerRoot } = run;
+    const workspace = `./moira-ws/ux-design-${executionId}`;
+    const directory = join(callerRoot, workspace);
+    const files = await run.deliverFiles();
+    const standard = join(directory, "design-standard.md");
+    const processPath = join(directory, "process-id.txt");
+    expect(files.get("process-id.txt")).toBe(processPath);
+    expect(readFileSync(processPath, "utf8")).toBe(executionId);
+    expect(files.get("design-standard.md")).toBe(standard);
+    const oldStandard = readFileSync(standard, "utf8");
+    const original = await run.advance({});
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("capture-design-contract");
+    expect(paused.globalContext.variables.design_standard).toBe(oldStandard);
+
+    const request = record(
+      callerRoot,
+      "request.md",
+      "Specify a keyboard-accessible retry after a library search fails. Preserve the query. Work autonomously on local specifications only.\n",
+    );
+    const contract = record(
+      directory,
+      "design-contract.md",
+      "From request.md, a reader must be able to retry a failed search without retyping the query or using a mouse. Autonomous local specification and future validation plan only.\n",
+    );
+    expect(files.get("design-contract.md")).toBe(contract);
+    const sources = snapshot([request, ...files.values()]);
+    const intake = {
+      operating_mode: "autonomous",
+      design_package_path: workspace + "/design-package.md",
+      validation_plan_path: workspace + "/validation-plan.md",
+      intake_status: "ready",
+      intake_summary: "Specify a keyboard retry that keeps the library search query.",
+    };
+    expect(files.get("design-package.md")).toBe(join(callerRoot, intake.design_package_path));
+    expect(files.get("validation-plan.md")).toBe(join(callerRoot, intake.validation_plan_path));
+    const current = { ...currentGraph(slug), id: paused.workflowId };
+    await repository.saveWorkflow(current, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.directive"]),
+        }),
+      ]),
+    });
+    await expect(run.advance(intake)).rejects.toThrow("ATTEMPT_STALE");
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+
+    const recovery = await session({ action: "recover", executionId, nodeId: "inspect-inputs" });
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "inspect-inputs" });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(attemptId(presentation)).not.toBe(attemptId(original));
+    expect(presentation).toContain("update-task-title");
+    expect((await repository.getExecution(executionId))!.globalContext).toEqual(
+      paused.globalContext,
+    );
+    retained(sources);
+
+    // Recovery leaves the caller's files in place. Refresh only the standard, keeping its
+    // original bytes and the contract already written before the interruption.
+    const named = await rename(executionId, "Specify library search retry");
+    const result = await requestContext.run({ userId: USER_ID }, () =>
+      manageWorkflow({
+        action: "get-variable",
+        workflowId: paused.workflowId,
+        variableName: "design_standard",
+      }),
+    );
+    expect(result.success).toBe(true);
+    const { value } = result.data as { value: string };
+    expect(value).toBe(current.variableRegistry!.design_standard.default);
+    expect(value).not.toBe(oldStandard);
+    sources.set(record(directory, "2.2.0/design-standard.md", oldStandard), oldStandard);
+    sources.set(record(directory, "design-standard.md", value), value);
+    const capture = await run.engine.executor.executeStep(
+      executionId,
+      { input_status: "ready" },
+      undefined,
+      { userId: USER_ID, attemptId: attemptId(presentation) },
+    );
+    expect((await repository.getExecution(executionId))?.currentNodeId).toBe(
+      "capture-design-contract",
+    );
+
+    const description = "Specify local interactions and plan their future evaluation.";
+    await repository.saveWorkflow(
+      { ...current, metadata: { ...current.metadata, description } },
+      USER_ID,
+    );
+    const edited = await repository.getWorkflowGraph(paused.workflowId, USER_ID);
+    expect(edited?.metadata.description).toBe(description);
+    const compatible = await session({ action: "diagnose", executionId });
+    expect(compatible.data).toMatchObject({ continuable: true, causes: [] });
+    await run.engine.executor.executeStep(executionId, intake, undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(capture),
+    });
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "2.2.0",
+      currentNodeId: "create-design-package",
+      taskIdentity: named.taskIdentity,
+      note: paused.note,
+      globalContext: {
+        variables: {
+          design_standard: oldStandard,
+          operating_mode: intake.operating_mode,
+          design_package_path: intake.design_package_path,
+          validation_plan_path: intake.validation_plan_path,
+          "capture-design-contract": { intake_summary: intake.intake_summary },
+        },
+      },
+    });
+    retained(sources);
+  });
+});
+
 describe("verified-research storage and continuation from 4.1.0", () => {
   const slug = "verified-research";
   const contract = {
