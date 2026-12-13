@@ -28,6 +28,15 @@ const wmf = systemCatalogGraph("workflow-management-flow", "public");
 const directive = (id: string): string =>
   (wmf.nodes.find((node) => node.id === id) as { directive: string }).directive;
 
+const render = (id: string, variables: Record<string, unknown>): string =>
+  new GraphTemplateProcessor().processDirective(directive(id), {
+    executionId: "wmf-tier-check",
+    workflowId: wmf.id ?? "workflow-management-flow",
+    userId: "tier-check",
+    variables: { workspace_path: "./moira-ws/tier-check", ...variables },
+    nodeStates: {},
+  });
+
 async function materialized(): Promise<Map<string, string>> {
   const node = wmf.nodes.find(
     (candidate) => candidate.id === "materialize-workspace-bootstrap",
@@ -179,17 +188,8 @@ function acceptsAnswer(nodeId: string, answer: Record<string, unknown>): boolean
   const node = wmf.nodes.find((candidate) => candidate.id === nodeId)!;
   const schema = (inlineGlobalInputs(node, wmf.variableRegistry) as AgentDirectiveNode)
     .inputSchema as Record<string, unknown>;
-  return SchemaValidator.validate({ ...PENDING_BY_NODE[nodeId], ...answer }, schema).isValid;
+  return SchemaValidator.validate(answer, schema).isValid;
 }
-
-/**
- * The value the light review's handshake requires from each side, filled in when a check is about
- * something else; the handshake's own test passes the field explicitly.
- */
-const PENDING_BY_NODE: Record<string, Record<string, string>> = {
-  "review-workflow-minimum": { light_repair_pending: "" },
-  "fix-light-review-findings": { light_repair_pending: "yes" },
-};
 
 describe("the level only rises during a create run", () => {
   test("the requirements owner sets any level", () => {
@@ -212,6 +212,7 @@ describe("the level only rises during a create run", () => {
     (id, outcome) => {
       const escalate = (complexity_tier: string) => ({
         [outcome]: "escalate",
+        light_repair_pending: "",
         complexity_tier,
         escalation_reason: "It needs a review-and-redo loop",
         ...RESETS,
@@ -220,27 +221,21 @@ describe("the level only rises during a create run", () => {
       expect(acceptsAnswer(id, escalate("standard"))).toBe(true);
       expect(acceptsAnswer(id, escalate("complex"))).toBe(true);
       expect(acceptsAnswer(id, escalate("simple"))).toBe(false);
-      // Not even alongside an ordinary answer.
-      const ordinary = id === "review-workflow-minimum" ? "pass" : "changed";
-      expect(
-        acceptsAnswer(id, {
-          [outcome]: ordinary,
-          complexity_tier: "simple",
-          progress_review_outcome: "Done",
-        }),
-      ).toBe(false);
+      const stale = { ...escalate("standard"), light_repair_pending: "yes" };
+      expect(acceptsAnswer(id, stale)).toBe(false);
     },
   );
 
   test.each([
-    ["review-workflow-minimum", { light_review_outcome: "pass" }],
-    ["review-workflow-minimum", { light_review_outcome: "repair" }],
-    ["fix-light-review-findings", { repair_outcome: "changed" }],
+    ["review-workflow-minimum", { light_review_outcome: "pass", light_repair_pending: "" }],
+    ["review-workflow-minimum", { light_review_outcome: "repair", light_repair_pending: "" }],
+    ["fix-light-review-findings", { repair_outcome: "changed", light_repair_pending: "yes" }],
     ["review-workflow-quality", { quality_review_outcome: "pass" }],
     ["review-workflow-quality", { quality_review_outcome: "repair" }],
   ])("%s changes neither the level nor its reason without escalating (%o)", (id, outcome) => {
     const ordinary = { ...outcome, progress_review_outcome: "Done" };
     expect(acceptsAnswer(id, ordinary)).toBe(true);
+    expect(acceptsAnswer(id, { ...ordinary, complexity_tier: "simple" })).toBe(false);
     expect(acceptsAnswer(id, { ...ordinary, complexity_tier: "complex" })).toBe(false);
     expect(acceptsAnswer(id, { ...ordinary, escalation_reason: "It grew" })).toBe(false);
   });
@@ -322,8 +317,12 @@ describe("the create owners carry the level", () => {
       expect(text).toContain(
         "on the `simple` level, `{{#eq action_type 'create'}}workflow-requirements.md{{else}}edit-requirements.md{{/eq}}`",
       );
+      expect(render(id, { action_type: "edit", complexity_tier: "simple" })).toContain(
+        "on `simple` for this build: no edit plan, no independent plan review, no plan approval, no full antipattern audit",
+      );
+      expect(text).toContain("since this build follows the requirements directly");
       expect(text).toContain(
-        "no edit plan, no independent plan review, no plan approval, no full antipattern audit",
+        "its `complexity:` tag records the final level, not the history of earlier checks",
       );
     },
   );
@@ -352,18 +351,10 @@ describe("the create owners carry the level", () => {
 });
 
 describe("a return to design after a build", () => {
-  const rendered = (id: string, variables: Record<string, unknown>): string =>
-    new GraphTemplateProcessor().processDirective(directive(id), {
-      executionId: "wmf-tier-check",
-      workflowId: wmf.id ?? "workflow-management-flow",
-      userId: "tier-check",
-      variables: { workspace_path: "./moira-ws/tier-check", ...variables },
-      nodeStates: {},
-    });
   const built = { workflow_artifact_path: "./moira-ws/tier-check/workflow.json" };
 
   test("without a raise, design reads the built workflow and claims no raise", () => {
-    const text = rendered("design-workflow-structure", { ...built, complexity_tier: "standard" });
+    const text = render("design-workflow-structure", { ...built, complexity_tier: "standard" });
     expect(text).toContain("A workflow was already built at `./moira-ws/tier-check/workflow.json`");
     expect(text).not.toMatch(/raised/u);
   });
@@ -371,7 +362,7 @@ describe("a return to design after a build", () => {
   test.each(["design-workflow-structure", "report-final-result"])(
     "after a raise, %s states the raised level and the reason the review gave",
     (id) => {
-      const text = rendered(id, {
+      const text = render(id, {
         ...built,
         complexity_tier: "complex",
         escalation_reason: "the flow has to call a sub-process",
@@ -385,7 +376,7 @@ describe("a return to design after a build", () => {
   test.each(["approve-structure", "present-edit-plan", "user-final-review"])(
     "in an interactive run, %s tells the person why the process grew and what it costs",
     (id) => {
-      const raised = rendered(id, {
+      const raised = render(id, {
         ...built,
         complexity_tier: "standard",
         escalation_reason: "the check must be redone until it passes",
@@ -394,7 +385,7 @@ describe("a return to design after a build", () => {
         "tell the person in plain words that the level was raised to `standard` during this run, and the review gave this reason: “the check must be redone until it passes”",
       );
       expect(raised).toContain("what it costs");
-      expect(rendered(id, { ...built, complexity_tier: "standard" })).not.toMatch(/raised/u);
+      expect(render(id, { ...built, complexity_tier: "standard" })).not.toMatch(/raised/u);
     },
   );
 });
@@ -437,7 +428,9 @@ describe("an edit starts from the level recorded on the flow", () => {
     const text = directive("gather-edit-requirements");
     expect(text).toContain("Read the level recorded on the flow from its `metadata.tags`");
     expect(text).toContain("return it as `recorded_tier`, or `none`");
-    expect(text).toContain("never ran the responsibilities its level skips");
+    expect(text).toContain(
+      "a tag below `complex` does not establish that the higher-level responsibilities ran for this edition",
+    );
     expect(text).toContain("those responsibilities run over the whole flow");
     expect(text).toContain("A flow without a level tag has an unknown history");
     expect(text).toContain(
@@ -452,30 +445,25 @@ describe("an edit starts from the level recorded on the flow", () => {
     );
   });
 
-  test("a simple edit is applied from the edit requirements, without an edit plan", () => {
-    expect(directive("apply-workflow-changes")).toContain(
-      "On the `simple` level no edit plan exists: apply the changes `{{workspace_path}}/edit-requirements.md` asks for directly.",
-    );
+  test.each([
+    ["create-workflow-json", "build from `workflow-requirements.md` and the starting shape"],
+    [
+      "apply-workflow-changes",
+      "apply the changes `{{workspace_path}}/edit-requirements.md` asks for directly",
+    ],
+  ])("on simple, %s builds directly from the requirements", (id, instruction) => {
+    const simple = directive(id).split("On the `simple` level ")[1];
+    expect(simple).toContain(instruction);
   });
 
   test.each([
     ["create", "workflow-requirements.md", "structure design"],
     ["edit", "edit-requirements.md", "the raised level's audit decision and the edit plan"],
   ])("on %s, the light review reads %s and a raise continues into %s", (action, file, next) => {
-    const text = new GraphTemplateProcessor().processDirective(
-      directive("review-workflow-minimum"),
-      {
-        executionId: "wmf-tier-check",
-        workflowId: wmf.id ?? "workflow-management-flow",
-        userId: "tier-check",
-        variables: {
-          workspace_path: "./moira-ws/tier-check",
-          workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
-          action_type: action,
-        },
-        nodeStates: {},
-      },
-    );
+    const text = render("review-workflow-minimum", {
+      workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
+      action_type: action,
+    });
     expect(text).toContain(`then read \`./moira-ws/tier-check/${file}\``);
     expect(text).toContain(`the run then continues into ${next} from the current requirements`);
   });
@@ -483,9 +471,15 @@ describe("an edit starts from the level recorded on the flow", () => {
 
 describe("the person can ask for a simpler process where they are present", () => {
   const LOWER = { lowering_request: "Please keep it simple", escalation_reason: "" };
-  const gates: Array<[string, Record<string, unknown>]> = [
-    ["approve-structure", { structure_approved: "yes" }],
-    ["present-edit-plan", { plan_approval: "yes" }],
+  const revision = {
+    progress_requirements_outcome: "Requirements updated after lowering",
+    progress_design_outcome: "Plan revised for the lower level",
+  };
+  const plan = { ...revision, planned_changes: [{ title: "List the items" }] };
+  const scope = { additional_edit_scope: "none" };
+  const gates: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+    ["approve-structure", { structure_approved: "yes" }, plan],
+    ["present-edit-plan", { plan_approval: "yes" }, { ...plan, ...scope }],
     [
       "user-final-review",
       {
@@ -493,23 +487,22 @@ describe("the person can ask for a simpler process where they are present", () =
         final_feedback: "Drop the extra checks",
         progress_delivery_outcome: "Awaiting revision",
       },
+      {},
     ],
   ];
 
-  // The approval gates build next, so a lowering there returns the lowered plan; the final review's
-  // rejection goes on to the requirement revision, which writes it.
-  const loweredPlan = (id: string) =>
-    id === "user-final-review" ? {} : { planned_changes: [{ title: "List the items" }] };
-
-  test.each(gates)("%s lowers only with the person's recorded request", (id, ordinary) => {
-    const lower = { ...LOWER, ...loweredPlan(id) };
+  test.each(gates)("%s lowers only with the person's recorded request", (id, ordinary, changes) => {
+    const lower = { ...LOWER, ...changes };
     expect(acceptsAnswer(id, ordinary)).toBe(true);
     expect(acceptsAnswer(id, { ...ordinary, ...lower, complexity_tier: "simple" })).toBe(true);
     expect(acceptsAnswer(id, { ...ordinary, ...lower, complexity_tier: "standard" })).toBe(true);
     // No level without the request, no request without a level, never up to complex, and a
     // lowering clears any earlier raise reason.
     expect(acceptsAnswer(id, { ...ordinary, complexity_tier: "simple" })).toBe(false);
-    expect(acceptsAnswer(id, { ...ordinary, lowering_request: "Simpler please" })).toBe(false);
+    expect(
+      acceptsAnswer(id, { ...ordinary, ...lower, lowering_request: "", complexity_tier: "simple" }),
+    ).toBe(false);
+    expect(acceptsAnswer(id, { ...ordinary, ...lower })).toBe(false);
     expect(acceptsAnswer(id, { ...ordinary, ...lower, complexity_tier: "complex" })).toBe(false);
     expect(
       acceptsAnswer(id, {
@@ -521,20 +514,35 @@ describe("the person can ask for a simpler process where they are present", () =
     ).toBe(false);
   });
 
-  test.each(["approve-structure", "present-edit-plan"])(
-    "%s refuses a lowering without the lowered plan",
-    (id) => {
-      const ordinary = gates.find(([gate]) => gate === id)![1];
-      expect(
-        acceptsAnswer(id, {
-          ...ordinary,
-          lowering_request: "Please keep it simple",
-          escalation_reason: "",
-          complexity_tier: "simple",
-        }),
-      ).toBe(false);
-    },
-  );
+  test.each([
+    ["approve-structure", { structure_approved: "yes" }],
+    ["present-edit-plan", { plan_approval: "yes", ...scope }],
+  ])("%s requires the new plan and both revised outcomes on lowering", (id, answer) => {
+    const lowered = { ...answer, ...LOWER, complexity_tier: "simple" };
+    expect(acceptsAnswer(id, { ...lowered, ...revision })).toBe(false);
+    for (const field of Object.keys(revision)) {
+      const incomplete: Record<string, unknown> = { ...lowered, ...plan };
+      delete incomplete[field];
+      expect(acceptsAnswer(id, incomplete)).toBe(false);
+    }
+  });
+
+  test("lowering an edit requires the remaining audit scope even on rejection", () => {
+    const id = "present-edit-plan";
+    const rejection = { plan_approval: "no", user_feedback: "Keep the title fix only" };
+    const lowered = {
+      ...rejection,
+      ...LOWER,
+      ...revision,
+      planned_changes: [{ title: "Fix the title" }],
+      complexity_tier: "simple",
+    };
+    expect(acceptsAnswer(id, { ...lowered, additional_edit_scope: "Fix the title" })).toBe(true);
+    expect(acceptsAnswer(id, { ...lowered, ...scope })).toBe(true);
+    expect(acceptsAnswer(id, lowered)).toBe(false);
+    expect(acceptsAnswer(id, { ...lowered, additional_edit_scope: " " })).toBe(false);
+    expect(acceptsAnswer(id, { ...rejection, ...scope })).toBe(false);
+  });
 
   test("after a lowering, the final review names what ran before it and what the lower level skipped", () => {
     expect(directive("user-final-review")).toContain(
@@ -543,13 +551,14 @@ describe("the person can ask for a simpler process where they are present", () =
   });
 
   test("the final review lowers only together with a rejection, so the rebuild re-records the tag", () => {
+    const approved = {
+      work_approved: "yes",
+      delivery_predecided: false,
+      progress_delivery_outcome: "Accepted",
+    };
+    expect(acceptsAnswer("user-final-review", approved)).toBe(true);
     expect(
-      acceptsAnswer("user-final-review", {
-        work_approved: "yes",
-        progress_delivery_outcome: "Accepted",
-        ...LOWER,
-        complexity_tier: "simple",
-      }),
+      acceptsAnswer("user-final-review", { ...approved, ...LOWER, complexity_tier: "simple" }),
     ).toBe(false);
   });
 
@@ -573,6 +582,21 @@ describe("the person can ask for a simpler process where they are present", () =
     );
   });
 
+  test.each([
+    ["revise-create-requirements", "approve-structure", "structure_feedback"],
+    ["revise-edit-requirements", "present-edit-plan", "user_feedback"],
+  ])("%s distinguishes a rejected proposal from earlier final feedback", (id, gate, field) => {
+    const text = render(id, {
+      complexity_tier: "simple",
+      [gate]: { [field]: "Remove the optional report" },
+      "user-final-review": { final_feedback: "Add the optional report" },
+    });
+    expect(text).toContain(`When arriving directly from ${gate}, apply the person's feedback`);
+    expect(text).toContain("Proposal feedback on record: Remove the optional report");
+    expect(text).toContain("Result feedback on record: Add the optional report");
+    expect(text).toContain("Use only the decision for this return");
+  });
+
   test.each(["audit-complete-workflow", "review-workflow-design", "fix-edit-plan"])(
     "after a raise, %s works on the workflow as it now stands",
     (id) => {
@@ -585,14 +609,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
   const condition = (id: string): string =>
     (wmf.nodes.find((node) => node.id === id) as { completionCondition: string })
       .completionCondition;
-  const render = (id: string, variables: Record<string, unknown>): string =>
-    new GraphTemplateProcessor().processDirective(directive(id), {
-      executionId: "wmf-tier-check",
-      workflowId: wmf.id ?? "workflow-management-flow",
-      userId: "tier-check",
-      variables: { workspace_path: "./moira-ws/tier-check", ...variables },
-      nodeStates: {},
-    });
 
   test.each([
     ["audit-complete-workflow", "the workflow as it now stands"],
@@ -662,19 +678,27 @@ describe("the flow's own texts agree with its routes on every level", () => {
   });
 
   test.each(["user-final-review", "report-final-result"])(
-    "on a standard edit, %s names the full antipattern audit only when it did not run",
+    "%s checks the edition's audit history even after an earlier refusal",
     (id) => {
-      const standardEdit = (answer: string) =>
-        render(id, {
-          action_type: "edit",
-          complexity_tier: "standard",
-          "ask-full-antipattern-audit": { full_antipattern_audit: answer },
-        });
-      expect(standardEdit("no")).toContain(
-        "the full antipattern audit of the whole workflow did not run",
-      );
-      expect(standardEdit("yes")).not.toContain(
-        "full antipattern audit of the whole workflow did not run",
+      const standardEdit = { action_type: "edit", complexity_tier: "standard" };
+      const declined = { "ask-full-antipattern-audit": { full_antipattern_audit: "no" } };
+      // An audit can finish without adding repairs. Its result survives a return to standard.
+      const completed = { "audit-complete-workflow": { additional_edit_scope: "none" } };
+      const checkRoute =
+        "Check the actual route and report whether the full antipattern audit ran on this edition";
+      expect(render(id, { ...standardEdit, ...declined })).toContain(checkRoute);
+      const superseded = render(id, { ...standardEdit, ...declined, ...completed });
+      expect(superseded).toContain(checkRoute);
+      expect(superseded).toContain("earlier decision superseded by a mandatory audit");
+      expect(superseded).not.toContain("full antipattern audit of the whole workflow did not run");
+      const agreed = render(id, {
+        ...standardEdit,
+        "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
+        ...completed,
+      });
+      expect(agreed).not.toContain("full antipattern audit of the whole workflow did not run");
+      expect(render(id, { action_type: "create", complexity_tier: "standard" })).not.toContain(
+        checkRoute,
       );
     },
   );
@@ -707,14 +731,14 @@ describe("the flow's own texts agree with its routes on every level", () => {
     expect(afterRepair("changed")).toContain("check the changed workflow again from the start");
     // A repair answer the light review already weighed stays in the run's context. After a rebuild
     // the light review reviews a new workflow, so an old dispute or change is not mentioned.
-    for (const stale of ["not_reproduced", "changed"]) {
+    for (const stale of ["not_reproduced", "changed", "escalate"]) {
       const rebuilt = afterRepair(stale, "");
       expect(rebuilt).not.toContain("could not reproduce");
       expect(rebuilt).not.toContain("check the changed workflow again");
     }
   });
 
-  test("a repair answer is pending for the light review exactly until the light review answers", () => {
+  test("an ordinary repair stays pending until the light review answers", () => {
     expect(
       acceptsAnswer("review-workflow-minimum", {
         light_review_outcome: "pass",
@@ -754,6 +778,7 @@ describe("the flow's own texts agree with its routes on every level", () => {
   test("the light repair reports a finding it cannot reproduce with its reason, never with a level", () => {
     const answer = {
       repair_outcome: "not_reproduced",
+      light_repair_pending: "yes",
       progress_review_outcome: "Finding not reproduced",
     };
     expect(acceptsAnswer("fix-light-review-findings", answer)).toBe(false);
@@ -762,6 +787,9 @@ describe("the flow's own texts agree with its routes on every level", () => {
       not_reproduced_reason: "The route ends at `end`; traced on the schema",
     };
     expect(acceptsAnswer("fix-light-review-findings", withReason)).toBe(true);
+    expect(
+      acceptsAnswer("fix-light-review-findings", { ...withReason, light_repair_pending: "" }),
+    ).toBe(false);
     expect(
       acceptsAnswer("fix-light-review-findings", { ...withReason, complexity_tier: "complex" }),
     ).toBe(false);

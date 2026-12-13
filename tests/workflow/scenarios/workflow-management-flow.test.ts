@@ -34,6 +34,23 @@ function useScenarioMaterializeGrant(engine: GraphExecutionEngine): void {
   );
 }
 
+const NO_EXTRA_SCOPE = { additional_edit_scope: "none" };
+const APPROVED = { work_approved: "yes", delivery_predecided: false };
+const NO_UPLOAD = { upload_confirmed: false, upload_method: "none", upload_success: "declined" };
+const UPLOAD = { upload_confirmed: true, upload_method: "standard", upload_success: "pending" };
+const NO_SYNC = { sync_authorized: false, repository_result: "not_requested" };
+const SYNC = { sync_authorized: true, repository_result: "authorized" };
+
+function deliveryInputs(): Record<string, MockInput> {
+  return {
+    "user-final-review": APPROVED,
+    "ask-upload": { ...NO_UPLOAD, ...NO_SYNC },
+    "save-workflow-to-target": { upload_success: "yes" },
+    "handle-upload-error": { error_action: "retry" },
+    "sync-local-file": { repository_result: "synced" },
+  };
+}
+
 function createInputs(name: string): Record<string, MockInput> {
   const workspace = `./moira-ws/workflow-management-flow-${name}-create`;
   return {
@@ -50,7 +67,7 @@ function createInputs(name: string): Record<string, MockInput> {
       root_cause_class: "design contract defect",
       changed_knowledge: "The design contract now distinguishes the required behavior",
     },
-    "reassess-design-contract": {},
+    "reassess-design-contract": NO_EXTRA_SCOPE,
     "approve-structure": { structure_approved: "yes" },
     "refine-structure": {},
     "create-workflow-json": { workflow_artifact_path: `${workspace}/workflow.json` },
@@ -60,12 +77,8 @@ function createInputs(name: string): Record<string, MockInput> {
       root_cause_class: "workflow artifact defect",
       changed_knowledge: "The relevant workflow behavior changed and was structurally validated",
     },
-    "user-final-review": { work_approved: "yes" },
     "revise-create-requirements": {},
-    "ask-upload": { upload_confirmed: false },
-    "save-workflow-to-target": { upload_success: "yes" },
-    "handle-upload-error": { error_action: "retry" },
-    "sync-local-file": {},
+    ...deliveryInputs(),
   };
 }
 
@@ -82,6 +95,7 @@ function editInputs(name: string, localPath = `workflows/${name}.json`): Record<
     "prepare-edit-workflow": {
       local_workflow_path: localPath,
       workflow_artifact_path: `${workspace}/workflow.json`,
+      escalation_reason: "",
     },
     "gather-edit-requirements": { recorded_tier: "none", complexity_tier: "standard" },
     "ask-full-antipattern-audit": { full_antipattern_audit: "no" },
@@ -93,9 +107,9 @@ function editInputs(name: string, localPath = `workflows/${name}.json`): Record<
       root_cause_class: "edit design contract defect",
       changed_knowledge: "The edit contract now supplies discriminating acceptance evidence",
     },
-    "reassess-design-contract": {},
+    "reassess-design-contract": NO_EXTRA_SCOPE,
     "present-edit-plan": { plan_approval: "yes" },
-    "revise-edit-plan": {},
+    "revise-edit-plan": NO_EXTRA_SCOPE,
     "apply-workflow-changes": {},
     "review-workflow-quality": { quality_review_outcome: "pass" },
     "fix-quality-issues": {
@@ -103,12 +117,8 @@ function editInputs(name: string, localPath = `workflows/${name}.json`): Record<
       root_cause_class: "workflow artifact defect",
       changed_knowledge: "The relevant workflow behavior changed and was structurally validated",
     },
-    "user-final-review": { work_approved: "yes" },
-    "revise-edit-requirements": {},
-    "ask-upload": { upload_confirmed: false },
-    "save-workflow-to-target": { upload_success: "yes" },
-    "handle-upload-error": { error_action: "retry" },
-    "sync-local-file": {},
+    "revise-edit-requirements": NO_EXTRA_SCOPE,
+    ...deliveryInputs(),
   };
 }
 
@@ -117,6 +127,14 @@ function progressOutputsFor(
   nodeId: string,
   input: Record<string, unknown>,
 ): Record<string, string> {
+  if (["approve-structure", "present-edit-plan"].includes(nodeId)) {
+    return input.lowering_request
+      ? {
+          progress_requirements_outcome: "The owner requested the simple level",
+          progress_design_outcome: "The higher-level design was set aside",
+        }
+      : {};
+  }
   const node = workflow.nodes.find((candidate) => candidate.id === nodeId) as
     { progressNodeId?: string; inputSchema?: { globalInputs?: string[] } } | undefined;
   const globals = node?.inputSchema?.globalInputs ?? [];
@@ -134,19 +152,14 @@ function progressOutputsFor(
               : "Server upload is not authorized; local result remains accepted",
           ];
         }
-        if (nodeId === "save-workflow-to-target") {
-          return [
-            name,
-            input.upload_success === "yes"
-              ? "Authorized server upload completed"
-              : "Authorized server upload failed; recovery decision required",
-          ];
+        if (nodeId === "save-workflow-to-target" || nodeId === "reconcile-upload") {
+          return [name, `Server upload confirmed: ${String(input.upload_success)}`];
         }
         if (nodeId === "handle-upload-error") {
           return [name, `Upload recovery selected: ${String(input.error_action)}`];
         }
         if (nodeId === "sync-local-file") {
-          return [name, "Accepted workflow synchronized to its repository target"];
+          return [name, `Repository synchronization: ${String(input.repository_result)}`];
         }
         if (nodeId === "user-final-review") {
           return [
@@ -168,6 +181,7 @@ const PLAN_WRITERS = new Set([
   "gather-edit-requirements",
   "revise-create-requirements",
   "revise-edit-requirements",
+  "reassess-design-contract",
   "design-workflow-structure",
   "refine-structure",
   "create-edit-plan",
@@ -185,14 +199,25 @@ const DECISIONS = new Set(["ask-full-antipattern-audit", "ask-upload", "handle-u
 function readerOutputsFor(nodeId: string, input: Record<string, unknown>): Record<string, unknown> {
   return {
     ...(nodeId === "get-action-type" ? { execution_note: "Build the release checklist" } : {}),
-    ...(PLAN_WRITERS.has(nodeId) && input.repair_outcome !== "reassess"
+    ...(nodeId === "teleport-revise-process" ? { light_repair_pending: "" } : {}),
+    ...(nodeId === "teleport-revise-process" || nodeId === "reassess-design-contract"
+      ? { revision_base: "current" }
+      : {}),
+    ...(PLAN_WRITERS.has(nodeId) &&
+    input.repair_outcome !== "reassess" &&
+    (!["approve-structure", "present-edit-plan"].includes(nodeId) || input.lowering_request)
       ? { planned_changes: PLANNED_CHANGES }
       : {}),
     ...(DECISIONS.has(nodeId) ? { decision_summary: "Decided on the evidence at hand" } : {}),
     ...(nodeId === "ask-upload"
-      ? { workflow_name: "Release checklist", workflow_version: "1.0.0" }
+      ? {
+          workflow_name: "Release checklist",
+          workflow_version: "1.0.0",
+          delivery_ref: "delivery/decision.md",
+        }
       : {}),
-    ...(nodeId === "save-workflow-to-target" && input.upload_success === "no"
+    ...((nodeId === "save-workflow-to-target" || nodeId === "reconcile-upload") &&
+    input.upload_success === "no"
       ? { failure_summary: "The server refused the upload" }
       : {}),
   };
@@ -301,6 +326,24 @@ const LOWER_TO_SIMPLE = {
   escalation_reason: "",
 };
 
+const DISPUTED_REASON = "Every route from start reaches end in the schema output";
+const WRONG_TARGET = "workflows/archived-checklist.json";
+const CORRECT_TARGET = "workflows/current-checklist.json";
+const CORRECT_ARTIFACT = "./moira-ws/workflow-management-flow-correct-source-edit/workflow.json";
+const replacementSources = [
+  {
+    local_workflow_path: WRONG_TARGET,
+    workflow_artifact_path: "./moira-ws/workflow-management-flow-correct-source-edit/archived.json",
+    escalation_reason: "",
+  },
+  {
+    local_workflow_path: CORRECT_TARGET,
+    workflow_artifact_path: CORRECT_ARTIFACT,
+    escalation_reason: "",
+  },
+];
+const OLD_ESCALATION = "The archived checklist requires a second approval loop";
+
 /** The design responsibilities the simple level skips on create. */
 const DESIGN_PATH = ["design-workflow-structure", "review-workflow-design", "approve-structure"];
 
@@ -310,7 +353,351 @@ function routeVisits(result: ScenarioResult): string[] {
   );
 }
 
+// The runner jumps from an open wait, before the paused directive has supplied its answer.
+const earlyRevisions: Array<{
+  pause: string;
+  visitNumber?: number;
+  inputs: Record<string, MockInput>;
+  resume: string[];
+}> = [
+  {
+    pause: "prepare-edit-workflow",
+    inputs: editInputs("source-missing"),
+    resume: ["prepare-edit-workflow", "gather-edit-requirements"],
+  },
+  {
+    pause: "gather-workflow-requirements",
+    inputs: createInputs("create-requirements-missing"),
+    resume: ["gather-workflow-requirements", "design-workflow-structure"],
+  },
+  {
+    pause: "gather-edit-requirements",
+    inputs: editInputs("edit-requirements-missing"),
+    resume: ["gather-edit-requirements", "notify-audit-question"],
+  },
+  {
+    pause: "gather-edit-requirements",
+    // The first wait and its answer are two visits. Interrupt the wait for the new source.
+    visitNumber: 3,
+    inputs: {
+      ...editInputs("correct-source"),
+      "prepare-edit-workflow": replacementSources,
+      "gather-edit-requirements": [
+        { recorded_tier: "standard", complexity_tier: "standard" },
+        { recorded_tier: "complex", complexity_tier: "complex" },
+      ],
+      "review-workflow-design": [
+        { design_review_outcome: "replan" },
+        { design_review_outcome: "pass" },
+      ],
+      "reassess-design-contract": ({ variables }) => {
+        expect(variables["ask-full-antipattern-audit"]).toMatchObject({
+          full_antipattern_audit: "no",
+        });
+        return { ...NO_EXTRA_SCOPE, revision_base: "source" };
+      },
+      "audit-complete-workflow": ({ variables }) => {
+        expect(variables).toMatchObject({
+          local_workflow_path: CORRECT_TARGET,
+          complexity_tier: "complex",
+        });
+        return NO_EXTRA_SCOPE;
+      },
+    },
+    resume: ["gather-edit-requirements", "audit-complete-workflow", "create-edit-plan"],
+  },
+  {
+    pause: "ask-full-antipattern-audit",
+    inputs: editInputs("audit-undecided"),
+    resume: ["notify-audit-question", "ask-full-antipattern-audit", "create-edit-plan"],
+  },
+  {
+    pause: "ask-full-antipattern-audit",
+    inputs: autonomous(editInputs("autonomous-undecided")),
+    resume: ["ask-full-antipattern-audit", "notify-audit-skipped", "create-edit-plan"],
+  },
+  {
+    pause: "ask-full-antipattern-audit",
+    inputs: {
+      ...editInputs("audit-predecided"),
+      "gather-edit-requirements": {
+        recorded_tier: "standard",
+        complexity_tier: "standard",
+        audit_predecided: true,
+      },
+    },
+    resume: ["ask-full-antipattern-audit", "create-edit-plan"],
+  },
+  {
+    pause: "audit-complete-workflow",
+    inputs: {
+      ...editInputs("audit-consented"),
+      "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
+    },
+    resume: ["audit-complete-workflow", "create-edit-plan"],
+  },
+  {
+    pause: "audit-complete-workflow",
+    inputs: {
+      ...editInputs("audit-mandatory"),
+      "gather-edit-requirements": { recorded_tier: "complex", complexity_tier: "complex" },
+    },
+    resume: ["audit-complete-workflow", "create-edit-plan"],
+  },
+];
+
+const withdrawalRoutes = [
+  "revise-edit-plan",
+  "revise-edit-requirements",
+  "reassess-design-contract",
+  "teleport-revise-process",
+];
+
+function withdrawalScenario(owner: string): TestScenario {
+  const kept = "Check the release date";
+  const withdrawn = "Add the release notes";
+  const both = {
+    additional_edit_scope: `${kept}. ${withdrawn}`,
+    planned_changes: [{ title: kept }, { title: withdrawn }],
+  };
+  const remaining = { additional_edit_scope: kept, planned_changes: [{ title: kept }] };
+  const triggers: Record<string, Record<string, MockInput>> = {
+    "revise-edit-plan": {
+      "present-edit-plan": [
+        { plan_approval: "no", user_feedback: "Drop the release notes" },
+        { plan_approval: "yes" },
+      ],
+    },
+    "revise-edit-requirements": {
+      "user-final-review": ({ variables, visitCount }) => {
+        expect(variables).toMatchObject(
+          visitCount === 0 ? { ...both, planned_done: 2 } : { ...remaining, planned_done: 1 },
+        );
+        return visitCount === 0
+          ? { work_approved: "no", final_feedback: "Drop the release notes" }
+          : APPROVED;
+      },
+    },
+    "reassess-design-contract": {
+      "review-workflow-quality": [
+        { quality_review_outcome: "replan" },
+        { quality_review_outcome: "pass" },
+      ],
+    },
+  };
+  return scenario(
+    `withdraw one audit item at ${owner}`,
+    {
+      ...editInputs(owner),
+      "gather-edit-requirements": {
+        recorded_tier: "standard",
+        complexity_tier: "standard",
+        planned_changes: both.planned_changes,
+      },
+      "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
+      "audit-complete-workflow": { additional_edit_scope: both.additional_edit_scope },
+      "create-edit-plan": ({ variables, directive, visitCount }) => {
+        const current = visitCount === 0 ? both : remaining;
+        expect(variables).toMatchObject({ ...current, planned_done: 0 });
+        expect(directive).toContain(current.additional_edit_scope);
+        expect(directive?.includes(withdrawn)).toBe(visitCount === 0);
+        return { planned_changes: current.planned_changes };
+      },
+      ...triggers[owner],
+      [owner]: ({ variables }: MockInputContext) => {
+        expect(variables).toMatchObject({
+          ...both,
+          planned_done:
+            owner === "revise-edit-plan" || owner === "revise-edit-requirements" ? 0 : 2,
+        });
+        return remaining;
+      },
+      "apply-workflow-changes": ({ variables, visitCount }) => {
+        const current = owner === "revise-edit-plan" || visitCount > 0 ? remaining : both;
+        expect(variables).toMatchObject({ ...current, planned_done: 0 });
+        return {};
+      },
+    },
+    ["audit-complete-workflow", owner, "apply-workflow-changes", "end"],
+    [],
+    {
+      teleportAfter:
+        owner === "teleport-revise-process"
+          ? { afterNode: "review-workflow-quality", teleportTo: owner }
+          : undefined,
+      contextContains: { ...remaining, planned_done: 1 },
+    },
+  );
+}
+
+const earlyScenarios = earlyRevisions.map(({ pause, visitNumber, inputs, resume }) =>
+  scenario(
+    `revise at ${pause} and resume via ${resume.join(" → ")}`,
+    { ...inputs, "teleport-revise-process": NO_EXTRA_SCOPE },
+    ["teleport-revise-process", "route-action-after-reassessment", "end"],
+    [],
+    { teleportAfter: { afterNode: pause, visitNumber, teleportTo: "teleport-revise-process" } },
+  ),
+);
+
+// These controlled answers exercise the route and the caller's terminal projection.
+// No request is sent to a server and no repository file is written.
+const deliveryCases = [
+  {
+    item: scenario(
+      "knowing the project path authorizes neither operation",
+      editInputs("checklist"),
+      ["end"],
+      ["save-workflow-to-target", "sync-local-file"],
+    ),
+    outcome: { ...NO_UPLOAD, ...NO_SYNC },
+  },
+  {
+    item: scenario(
+      "a predecided server refusal still permits the authorized project update",
+      {
+        ...editInputs("checklist"),
+        "user-final-review": { work_approved: "yes", delivery_predecided: true },
+        "ask-upload": { ...NO_UPLOAD, ...SYNC },
+      },
+      ["ask-upload", "sync-local-file", "end"],
+      ["notify-upload-question", "save-workflow-to-target"],
+    ),
+    outcome: { ...NO_UPLOAD, sync_authorized: true, repository_result: "synced" },
+  },
+  ...[true, false].map((sync) => ({
+    item: scenario(
+      `cancel after a refusal with project authorization ${sync}`,
+      {
+        ...editInputs("checklist"),
+        "ask-upload": { ...UPLOAD, ...(sync ? SYNC : NO_SYNC) },
+        "save-workflow-to-target": { upload_success: "no", upload_error: "Unauthorized" },
+        "handle-upload-error": { error_action: "cancel", repository_result: "cancelled" },
+      },
+      ["end-cancelled"],
+      ["route-local-sync", "sync-local-file", "end"],
+    ),
+    outcome: {
+      ...UPLOAD,
+      upload_success: "no",
+      sync_authorized: sync,
+      repository_result: "cancelled",
+    },
+  })),
+  ...["failed", "unknown", "withheld"].map((project) => ({
+    item: scenario(
+      `a confirmed upload survives project status ${project}`,
+      {
+        ...editInputs("checklist"),
+        "ask-upload": { ...UPLOAD, ...SYNC },
+        "sync-local-file": { repository_result: project },
+      },
+      ["save-workflow-to-target", "sync-local-file", "end"],
+    ),
+    outcome: {
+      ...UPLOAD,
+      upload_success: "yes",
+      sync_authorized: true,
+      repository_result: project,
+    },
+  })),
+  ...["yes", "unknown"].map((confirmation) => ({
+    item: scenario(
+      `after losing the reply, reconciliation returns ${confirmation} without a second save`,
+      {
+        ...(confirmation === "unknown"
+          ? autonomous(editInputs("checklist"))
+          : editInputs("checklist")),
+        "ask-upload": { ...UPLOAD, ...SYNC },
+        "save-workflow-to-target": { upload_success: "unknown" },
+        "reconcile-upload": { upload_success: confirmation },
+      },
+      ["reconcile-upload", "sync-local-file", "end"],
+      ["notify-upload-error", "handle-upload-error"],
+    ),
+    outcome: {
+      ...UPLOAD,
+      upload_success: confirmation,
+      sync_authorized: true,
+      repository_result: "synced",
+    },
+  })),
+];
+
+const initialFailure = {
+  upload_success: "no",
+  upload_error: "HTTP 503 during maintenance",
+  failure_summary: "The service is temporarily unavailable",
+};
+const confirmedFailure = {
+  upload_success: "no",
+  upload_error: "HTTP 409 for a newer revision",
+  failure_summary: "Someone saved a newer revision",
+};
+
+function reconciledRefusal(mode: "interactive" | "autonomous") {
+  const inputs = editInputs("checklist");
+  return scenario(
+    `${mode} recovery sees the fresh refusal after a lost reply`,
+    {
+      ...(mode === "autonomous" ? autonomous(inputs) : inputs),
+      "ask-upload": { ...UPLOAD, ...NO_SYNC },
+      "save-workflow-to-target": [initialFailure, { upload_success: "unknown" }],
+      "reconcile-upload": confirmedFailure,
+      "handle-upload-error": ({ variables, directive, visitCount }) => {
+        const cause = [initialFailure, confirmedFailure][visitCount];
+        expect(variables).toMatchObject(cause);
+        expect(directive).toContain(cause.upload_error);
+        return { error_action: visitCount === 0 ? "retry" : "skip" };
+      },
+    },
+    ["reconcile-upload", "handle-upload-error", "end"],
+    mode === "autonomous" ? ["notify-upload-error"] : [],
+    { contextContains: confirmedFailure },
+  );
+}
+
+const changedAuditChoices = [
+  { before: "no", after: "yes" },
+  { before: "yes", after: "no" },
+].map(({ before, after }) =>
+  scenario(
+    `a standard edit changes its audit decision from ${before} to ${after}`,
+    {
+      ...editInputs("audit-choice"),
+      "ask-full-antipattern-audit": [
+        { full_antipattern_audit: before },
+        { full_antipattern_audit: after },
+      ],
+      "audit-complete-workflow": { additional_edit_scope: "Verify the release window" },
+      "teleport-revise-process": { ...NO_EXTRA_SCOPE, revision_base: "audit" },
+      "create-edit-plan": ({ variables, directive, visitCount }) => {
+        const choice = [before, after][visitCount];
+        expect(variables["ask-full-antipattern-audit"]).toMatchObject({
+          full_antipattern_audit: choice,
+        });
+        expect(directive?.includes("Verify the release window")).toBe(choice === "yes");
+        return {};
+      },
+    },
+    ["teleport-revise-process", "audit-complete-workflow", "end"],
+    [],
+    {
+      teleportAfter: {
+        afterNode: "review-workflow-quality",
+        teleportTo: "teleport-revise-process",
+      },
+    },
+  ),
+);
+
 const scenarios: TestScenario[] = [
+  ...earlyScenarios,
+  ...changedAuditChoices,
+  ...withdrawalRoutes.map(withdrawalScenario),
+  ...deliveryCases.map(({ item }) => item),
+  reconciledRefusal("interactive"),
+  reconciledRefusal("autonomous"),
   scenario(
     "simple create, interactive: build, light review and final review without design",
     simpleInputs("simple-interactive"),
@@ -380,7 +767,7 @@ const scenarios: TestScenario[] = [
       "fix-light-review-findings": [
         { repair_outcome: "changed", light_repair_pending: "yes" },
         {
-          light_repair_pending: "yes",
+          light_repair_pending: "",
           repair_outcome: "escalate",
           complexity_tier: "complex",
           escalation_reason: "The flow has to call a sub-process",
@@ -389,7 +776,7 @@ const scenarios: TestScenario[] = [
     },
     ["fix-light-review-findings", "design-workflow-structure", "review-workflow-quality", "end"],
     [],
-    { contextContains: { complexity_tier: "complex" } },
+    { contextContains: { complexity_tier: "complex", light_repair_pending: "" } },
   ),
   scenario(
     "a standard workflow the quality review finds needs the complex level is designed again",
@@ -414,7 +801,7 @@ const scenarios: TestScenario[] = [
       ...simpleInputs("simple-revision"),
       "user-final-review": [
         { work_approved: "no", final_feedback: "Add a step that tells the teammate who to ask" },
-        { work_approved: "yes" },
+        APPROVED,
       ],
     },
     ["revise-create-requirements", "create-workflow-json", "review-workflow-minimum", "end"],
@@ -423,7 +810,7 @@ const scenarios: TestScenario[] = [
   ),
   scenario(
     "a process revision during a simple create rebuilds from the corrected requirements without design",
-    { ...simpleInputs("simple-process-revision"), "teleport-revise-process": {} },
+    { ...simpleInputs("simple-process-revision"), "teleport-revise-process": NO_EXTRA_SCOPE },
     [
       "create-workflow-json",
       "teleport-revise-process",
@@ -466,7 +853,7 @@ const scenarios: TestScenario[] = [
       ...simpleEditInputs("simple-edit-revision"),
       "user-final-review": [
         { work_approved: "no", final_feedback: "Also remind the teammate to book the laptop" },
-        { work_approved: "yes" },
+        APPROVED,
       ],
     },
     ["revise-edit-requirements", "apply-workflow-changes", "review-workflow-minimum", "end"],
@@ -498,6 +885,31 @@ const scenarios: TestScenario[] = [
     { contextContains: { complexity_tier: "standard" } },
   ),
   scenario(
+    "a standard edit raised from simple uses the audit decision supplied with the request",
+    {
+      ...simpleEditInputs("simple-edit-predecided"),
+      "gather-edit-requirements": {
+        recorded_tier: "simple",
+        complexity_tier: "simple",
+        audit_predecided: true,
+      },
+      "review-workflow-minimum": {
+        light_repair_pending: "",
+        light_review_outcome: "escalate",
+        complexity_tier: "standard",
+        escalation_reason: "The change adds a review-and-redo loop",
+      },
+      "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
+    },
+    [
+      "route-after-level-raise",
+      "ask-full-antipattern-audit",
+      "audit-complete-workflow",
+      "present-edit-plan",
+    ],
+    ["notify-audit-question", "notify-audit-chosen"],
+  ),
+  scenario(
     "an autonomous simple edit raised to standard decides the audit itself, without the question",
     {
       ...autonomous(simpleEditInputs("simple-edit-escalation-autonomous")),
@@ -525,7 +937,7 @@ const scenarios: TestScenario[] = [
       ...simpleEditInputs("simple-edit-raised-complex"),
       "review-workflow-minimum": [{ light_repair_pending: "", light_review_outcome: "repair" }],
       "fix-light-review-findings": {
-        light_repair_pending: "yes",
+        light_repair_pending: "",
         repair_outcome: "escalate",
         complexity_tier: "complex",
         escalation_reason: "The change needs a sub-process and a lock",
@@ -544,7 +956,10 @@ const scenarios: TestScenario[] = [
   ),
   scenario(
     "a process revision during a simple edit applies the corrected requirements without a plan",
-    { ...simpleEditInputs("simple-edit-process-revision"), "teleport-revise-process": {} },
+    {
+      ...simpleEditInputs("simple-edit-process-revision"),
+      "teleport-revise-process": NO_EXTRA_SCOPE,
+    },
     [
       "teleport-revise-process",
       "route-action-after-reassessment",
@@ -570,17 +985,53 @@ const scenarios: TestScenario[] = [
     { contextContains: { complexity_tier: "simple", escalation_reason: "" } },
   ),
   scenario(
-    "a person who asks for a simpler process at plan approval gets the simple change",
+    "a rejected structure lowered to simple returns to requirements before building",
     {
-      ...editInputs("lowered-at-plan"),
-      "present-edit-plan": {
-        plan_approval: "no",
-        user_feedback: "This is too much for a small change",
+      ...createInputs("rejected-structure"),
+      "approve-structure": {
+        structure_approved: "no",
+        structure_feedback: "Drop the optional report",
         ...LOWER_TO_SIMPLE,
       },
       "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "pass" },
     },
+    [
+      "approve-structure",
+      "revise-create-requirements",
+      "create-workflow-json",
+      "review-workflow-minimum",
+    ],
+    ["refine-structure", "review-workflow-quality"],
+  ),
+  scenario(
+    "a person who asks for a simpler process at plan approval gets the simple change",
+    {
+      ...editInputs("lowered-at-plan"),
+      "present-edit-plan": { plan_approval: "yes", ...LOWER_TO_SIMPLE, ...NO_EXTRA_SCOPE },
+      "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "pass" },
+    },
     ["present-edit-plan", "apply-workflow-changes", "review-workflow-minimum", "end"],
+    ["revise-edit-requirements", "revise-edit-plan", "review-workflow-quality"],
+  ),
+  scenario(
+    "a rejected plan lowered to simple returns to requirements before applying the edit",
+    {
+      ...editInputs("rejected-plan"),
+      "present-edit-plan": {
+        plan_approval: "no",
+        user_feedback: "This is too much for a small change",
+        ...LOWER_TO_SIMPLE,
+        ...NO_EXTRA_SCOPE,
+      },
+      "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "pass" },
+    },
+    [
+      "present-edit-plan",
+      "revise-edit-requirements",
+      "apply-workflow-changes",
+      "review-workflow-minimum",
+      "end",
+    ],
     ["revise-edit-plan", "review-workflow-quality"],
     { contextContains: { complexity_tier: "simple" } },
   ),
@@ -590,7 +1041,7 @@ const scenarios: TestScenario[] = [
       ...editInputs("lowered-at-final-review"),
       "user-final-review": [
         { work_approved: "no", final_feedback: "Drop the extra checks", ...LOWER_TO_SIMPLE },
-        { work_approved: "yes" },
+        APPROVED,
       ],
       "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "pass" },
     },
@@ -599,19 +1050,57 @@ const scenarios: TestScenario[] = [
     { contextContains: { complexity_tier: "simple" } },
   ),
   scenario(
+    "a new build after a process revision does not inherit the disputed finding",
+    {
+      ...simpleInputs("dispute-before-revision"),
+      "review-workflow-minimum": ({ variables, directive, visitCount }) => {
+        expect(variables.light_repair_pending).toBe("");
+        expect(directive).not.toContain(DISPUTED_REASON);
+        return {
+          light_repair_pending: "",
+          light_review_outcome: visitCount === 0 ? "repair" : "pass",
+        };
+      },
+      "fix-light-review-findings": {
+        light_repair_pending: "yes",
+        repair_outcome: "not_reproduced",
+        not_reproduced_reason: DISPUTED_REASON,
+      },
+      "teleport-revise-process": ({ variables }) => {
+        expect(variables.light_repair_pending).toBe("yes");
+        expect(variables["fix-light-review-findings"]).toMatchObject({
+          not_reproduced_reason: DISPUTED_REASON,
+        });
+        return NO_EXTRA_SCOPE;
+      },
+    },
+    ["fix-light-review-findings", "teleport-revise-process", "user-final-review", "end"],
+    DESIGN_PATH,
+    {
+      // Jump after the repair has answered, while its follow-up review is still waiting.
+      teleportAfter: {
+        afterNode: "fix-light-review-findings",
+        visitNumber: 2,
+        teleportTo: "teleport-revise-process",
+      },
+    },
+  ),
+  scenario(
     "a light-review finding the repair cannot reproduce twice ends as an open point, not a loop",
     {
       ...simpleInputs("simple-disputed-finding"),
-      "review-workflow-minimum": [
-        { light_repair_pending: "", light_review_outcome: "repair" },
-        { light_repair_pending: "", light_review_outcome: "repair" },
-        { light_repair_pending: "", light_review_outcome: "pass" },
-      ],
+      "review-workflow-minimum": ({ directive, visitCount }) => {
+        expect(directive?.includes(DISPUTED_REASON)).toBe(visitCount === 1);
+        return {
+          light_repair_pending: "",
+          light_review_outcome: visitCount < 2 ? "repair" : "pass",
+        };
+      },
       "fix-light-review-findings": [
         {
           light_repair_pending: "yes",
           repair_outcome: "not_reproduced",
-          not_reproduced_reason: "Every route from start reaches end in the schema output",
+          not_reproduced_reason: DISPUTED_REASON,
         },
         {
           light_repair_pending: "yes",
@@ -651,7 +1140,7 @@ const scenarios: TestScenario[] = [
       ],
       "user-final-review": [
         { work_approved: "no", final_feedback: "Clarify the completion contract" },
-        { work_approved: "yes" },
+        APPROVED,
       ],
     },
     ["refine-structure", "fix-quality-issues", "revise-create-requirements", "end"],
@@ -674,8 +1163,9 @@ const scenarios: TestScenario[] = [
       ],
       "user-final-review": [
         { work_approved: "no", final_feedback: "Repair the remaining edit defect" },
-        { work_approved: "yes" },
+        APPROVED,
       ],
+      "ask-upload": { ...NO_UPLOAD, ...SYNC },
     },
     [
       "audit-complete-workflow",
@@ -768,31 +1258,35 @@ const scenarios: TestScenario[] = [
     ["sync-local-file"],
   ),
   scenario(
-    "upload succeeds then synchronizes a real local target",
+    "authorized upload and synchronization visit both delivery steps",
     {
       ...editInputs("upload-success"),
-      "ask-upload": { upload_confirmed: true, upload_method: "standard" },
+      "ask-upload": { ...UPLOAD, ...SYNC },
     },
     ["save-workflow-to-target", "sync-local-file", "end"],
+    [],
+    { contextContains: { upload_success: "yes", repository_result: "synced" } },
   ),
   scenario(
     "upload failure retries with an explicitly chosen method",
     {
       ...createInputs("upload-retry"),
-      "ask-upload": { upload_confirmed: true, upload_method: "standard" },
+      "ask-upload": { ...UPLOAD, ...NO_SYNC },
       "save-workflow-to-target": [
         { upload_success: "no", upload_error: "Conflict" },
         { upload_success: "yes" },
       ],
-      "handle-upload-error": { error_action: "admin_override" },
+      "handle-upload-error": { error_action: "admin_override", upload_method: "admin_override" },
     },
     ["handle-upload-error", "save-workflow-to-target", "end"],
+    [],
+    { contextContains: { upload_method: "admin_override", upload_success: "yes" } },
   ),
   scenario(
     "upload failure can skip",
     {
       ...createInputs("upload-skip"),
-      "ask-upload": { upload_confirmed: true, upload_method: "standard" },
+      "ask-upload": { ...UPLOAD, ...NO_SYNC },
       "save-workflow-to-target": { upload_success: "no", upload_error: "Unavailable" },
       "handle-upload-error": { error_action: "skip" },
     },
@@ -810,6 +1304,7 @@ const scenarios: TestScenario[] = [
       ...autonomous(editInputs("autonomous-edit")),
       "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
       "audit-complete-workflow": { additional_edit_scope: "Repair the confirmed blocking finding" },
+      "ask-upload": { ...NO_UPLOAD, ...SYNC },
     },
     [
       "audit-complete-workflow",
@@ -825,7 +1320,7 @@ const scenarios: TestScenario[] = [
     "autonomous edit skips the audit and saves the upload, announcing each decision after it",
     {
       ...autonomous(editInputs("autonomous-edit-save")),
-      "ask-upload": { upload_confirmed: true, upload_method: "standard" },
+      "ask-upload": { ...UPLOAD, ...NO_SYNC },
     },
     [
       "ask-full-antipattern-audit",
@@ -836,13 +1331,18 @@ const scenarios: TestScenario[] = [
       "save-workflow-to-target",
       "end",
     ],
-    ["notify-audit-question", "notify-upload-question", "audit-complete-workflow"],
+    [
+      "notify-audit-question",
+      "notify-upload-question",
+      "audit-complete-workflow",
+      "sync-local-file",
+    ],
   ),
   scenario(
     "autonomous upload failure is decided without asking: a retry, then a skip",
     {
       ...autonomous(createInputs("autonomous-upload-error")),
-      "ask-upload": { upload_confirmed: true, upload_method: "standard" },
+      "ask-upload": { ...UPLOAD, ...NO_SYNC },
       "save-workflow-to-target": [
         { upload_success: "no", upload_error: "Service unavailable" },
         { upload_success: "no", upload_error: "Service unavailable" },
@@ -860,10 +1360,75 @@ const scenarios: TestScenario[] = [
     ["notify-upload-error"],
   ),
   scenario(
+    "a stale audit is repeated before the replacement plan is written",
+    {
+      ...editInputs("audit-revision"),
+      "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
+      "audit-complete-workflow": [
+        { additional_edit_scope: "Check the release date" },
+        { additional_edit_scope: "Check the new release window" },
+      ],
+      "create-edit-plan": ({ directive, visitCount }) => {
+        expect(directive).toContain(
+          ["Check the release date", "Check the new release window"][visitCount],
+        );
+        return {};
+      },
+      "review-workflow-design": [
+        { design_review_outcome: "replan" },
+        { design_review_outcome: "pass" },
+      ],
+      "reassess-design-contract": { ...NO_EXTRA_SCOPE, revision_base: "audit" },
+    },
+    ["reassess-design-contract", "audit-complete-workflow", "create-edit-plan", "end"],
+    [],
+    { contextContains: { additional_edit_scope: "Check the new release window" } },
+  ),
+  scenario(
+    "a replacement source reaches synchronization only at its newly confirmed target",
+    {
+      ...simpleEditInputs("correct-source"),
+      "prepare-edit-workflow": replacementSources,
+      "review-workflow-minimum": [
+        {
+          light_repair_pending: "",
+          light_review_outcome: "escalate",
+          complexity_tier: "standard",
+          escalation_reason: OLD_ESCALATION,
+        },
+        { light_repair_pending: "", light_review_outcome: "pass" },
+      ],
+      "user-final-review": ({ variables, directive, visitCount }) => {
+        expect(variables.complexity_tier).toBe(["standard", "simple"][visitCount]);
+        expect(directive?.includes(OLD_ESCALATION)).toBe(visitCount === 0);
+        expect(variables.escalation_reason).toBe([OLD_ESCALATION, ""][visitCount]);
+        return APPROVED;
+      },
+      "teleport-revise-process": ({ variables }) => {
+        expect(variables.local_workflow_path).toBe(WRONG_TARGET);
+        return { ...NO_EXTRA_SCOPE, revision_base: "source" };
+      },
+      "ask-upload": ({ variables }) => {
+        expect(variables.local_workflow_path).toBe(CORRECT_TARGET);
+        return { ...NO_UPLOAD, ...SYNC };
+      },
+      "sync-local-file": ({ variables, directive }) => {
+        expect(variables.local_workflow_path).toBe(CORRECT_TARGET);
+        expect(directive).toContain(CORRECT_TARGET);
+        expect(directive).toContain(CORRECT_ARTIFACT);
+        expect(directive).not.toContain(WRONG_TARGET);
+        return { repository_result: "synced" };
+      },
+    },
+    ["route-after-level-raise", "teleport-revise-process", "sync-local-file", "end"],
+    ["save-workflow-to-target"],
+    { teleportAfter: { afterNode: "ask-upload", teleportTo: "teleport-revise-process" } },
+  ),
+  scenario(
     "process revision teleport re-enters the ordinary analysis and plan contract",
     {
       ...editInputs("revise-process"),
-      "teleport-revise-process": {},
+      "teleport-revise-process": NO_EXTRA_SCOPE,
     },
     [
       "teleport-revise-process",
@@ -878,15 +1443,42 @@ const scenarios: TestScenario[] = [
     },
   ),
   scenario(
-    "upload failure can cancel",
+    "without a synchronization target, reconsider both decisions before either write",
     {
-      ...createInputs("upload-cancel"),
-      "ask-upload": { upload_confirmed: true, upload_method: "standard" },
-      "save-workflow-to-target": { upload_success: "no", upload_error: "Unauthorized" },
-      "handle-upload-error": { error_action: "cancel" },
+      ...editInputs("missing-target", ""),
+      "ask-upload": [
+        { ...UPLOAD, ...SYNC },
+        { ...NO_UPLOAD, ...NO_SYNC },
+      ],
     },
-    ["end-cancelled"],
-    ["end"],
+    ["route-local-sync", "end"],
+    ["save-workflow-to-target", "sync-local-file"],
+    { contextContains: { ...NO_UPLOAD, ...NO_SYNC } },
+  ),
+  scenario(
+    "a retry preserves the explicit decision to save a separate copy",
+    {
+      ...editInputs("copy-retry"),
+      "ask-upload": { ...UPLOAD, ...NO_SYNC },
+      "save-workflow-to-target": ({ variables, directive, visitCount }) => {
+        const method = ["standard", "copy_new", "copy_new"][visitCount];
+        expect(variables.upload_method).toBe(method);
+        // The list of supported flags mentions every method, even when the choice is stale.
+        expect(directive).toContain(`using ${method}.`);
+        return [
+          { upload_success: "no", upload_error: "Access denied" },
+          initialFailure,
+          { upload_success: "yes" },
+        ][visitCount];
+      },
+      "handle-upload-error": [
+        { error_action: "copy_new", upload_method: "copy_new" },
+        { error_action: "retry" },
+      ],
+    },
+    ["handle-upload-error", "end"],
+    ["sync-local-file"],
+    { contextContains: { upload_method: "copy_new", upload_success: "yes" } },
   ),
 ];
 
@@ -898,7 +1490,7 @@ describe("workflow-management-flow", () => {
   });
 
   test("keeps shared gates and routes each local answer on its owning directive", () => {
-    expect(workflow.metadata.version).toBe("6.19.3");
+    expect(workflow.metadata.version).toBe("7.0.3");
     expect(
       workflow.nodes.filter((node) => node.type === "condition").map((node) => node.id),
     ).toEqual([
@@ -974,7 +1566,7 @@ describe("workflow-management-flow", () => {
         [
           eq("gather-edit-requirements.complexity_tier", "simple", "simple"),
           eq("gather-edit-requirements.complexity_tier", "complex", "complex"),
-          { when: autonomous, output: "autonomous" },
+          { output: "autonomous" },
         ],
         {
           success: "notify-audit-question",
@@ -1035,11 +1627,13 @@ describe("workflow-management-flow", () => {
       [
         "approve-structure",
         [
+          { output: "lower-rejected" },
           eq("complexity_tier", "simple", "simple"),
           eq("approve-structure.structure_approved", "yes", "approved"),
         ],
         {
           success: "refine-structure",
+          "lower-rejected": "revise-create-requirements",
           simple: "start-create-build",
           approved: "create-workflow-json",
         },
@@ -1047,11 +1641,13 @@ describe("workflow-management-flow", () => {
       [
         "present-edit-plan",
         [
+          { output: "lower-rejected" },
           eq("complexity_tier", "simple", "simple"),
           eq("present-edit-plan.plan_approval", "yes", "approved"),
         ],
         {
           success: "revise-edit-plan",
+          "lower-rejected": "revise-edit-requirements",
           simple: "start-edit-build",
           approved: "apply-workflow-changes",
         },
@@ -1077,12 +1673,17 @@ describe("workflow-management-flow", () => {
       ],
       [
         "user-final-review",
-        [eq("user-final-review.work_approved", "yes", "approved")],
-        { success: "route-final-feedback-action", approved: "notify-upload-question" },
+        [{ output: "resolved" }, eq("user-final-review.work_approved", "yes", "approved")],
+        {
+          success: "route-final-feedback-action",
+          approved: "notify-upload-question",
+          resolved: "ask-upload",
+        },
       ],
       [
         "ask-upload",
         [
+          { output: "no-target" },
           inAutonomous(eq("ask-upload.upload_confirmed", true, ""), "autonomous-save"),
           { when: autonomous, output: "autonomous-keep" },
           eq("ask-upload.upload_confirmed", true, "confirmed"),
@@ -1090,6 +1691,7 @@ describe("workflow-management-flow", () => {
         {
           success: "route-local-sync",
           confirmed: "save-workflow-to-target",
+          "no-target": "ask-upload",
           "autonomous-save": "notify-upload-saving",
           "autonomous-keep": "notify-upload-not-saving",
         },
@@ -1097,13 +1699,24 @@ describe("workflow-management-flow", () => {
       [
         "save-workflow-to-target",
         [
+          { output: "unknown" },
           eq("save-workflow-to-target.upload_success", "yes", "uploaded"),
           { when: autonomous, output: "autonomous" },
         ],
         {
           success: "notify-upload-error",
+          unknown: "reconcile-upload",
           uploaded: "route-local-sync",
           autonomous: "handle-upload-error",
+        },
+      ],
+      [
+        "reconcile-upload",
+        [{ output: "autonomous" }, { output: "failed" }],
+        {
+          success: "route-local-sync",
+          autonomous: "handle-upload-error",
+          failed: "notify-upload-error",
         },
       ],
       [
@@ -1131,13 +1744,13 @@ describe("workflow-management-flow", () => {
       });
     }
     // A raise continues by action and level: a new workflow is designed again, an edit raised to
-    // complex is audited in full, and an edit raised to standard gets the audit question.
+    // complex is audited in full, and standard edits use the current audit decision.
     expect(workflow.nodes.find((node) => node.id === "route-after-level-raise")).toMatchObject({
       type: "condition",
       cases: [
         eq("get-action-type.action_type", "create", "true"),
         eq("complexity_tier", "complex", "audit"),
-        { when: autonomous, output: "autonomous" },
+        { output: "autonomous" },
       ],
       connections: {
         true: "design-workflow-structure",
@@ -1146,27 +1759,18 @@ describe("workflow-management-flow", () => {
         default: "notify-audit-question",
       },
     });
-    // The shared reassessment router: a revised simple create builds again, any other create is
-    // designed again, and an edit is planned again.
+    // The early revision scenarios exercise the prerequisites on each return path.
     expect(
       workflow.nodes.find((node) => node.id === "route-action-after-reassessment"),
     ).toMatchObject({
       type: "condition",
-      cases: [
-        {
-          when: {
-            operator: "and",
-            conditions: [
-              eq("get-action-type.action_type", "create", "").when,
-              eq("complexity_tier", "simple", "").when,
-            ],
-          },
-          output: "simple",
-        },
-        eq("complexity_tier", "simple", "simple-edit"),
-        eq("get-action-type.action_type", "create", "true"),
-      ],
       connections: {
+        source: "prepare-edit-workflow",
+        "requirements-create": "gather-workflow-requirements",
+        "requirements-edit": "gather-edit-requirements",
+        audit: "audit-complete-workflow",
+        choose: "ask-full-antipattern-audit",
+        question: "notify-audit-question",
         true: "design-workflow-structure",
         simple: "start-create-build",
         "simple-edit": "start-edit-build",
@@ -1191,6 +1795,138 @@ describe("workflow-management-flow", () => {
           .join("\n\n"),
       );
     }
+    const resultFor = (name: string) => results.find((result) => result.scenario === name)!;
+    const changedSource = resultFor(
+      "a replacement source reaches synchronization only at its newly confirmed target",
+    );
+    expect(changedSource.inputSubmissionCounts).toMatchObject({
+      "prepare-edit-workflow": 2,
+      "gather-edit-requirements": 2,
+      "user-final-review": 2,
+      "sync-local-file": 1,
+    });
+    expect(changedSource.finalContext.end).toMatchObject({
+      local_workflow_path: CORRECT_TARGET,
+      workflow_artifact_path: CORRECT_ARTIFACT,
+      complexity_tier: "simple",
+      repository_result: "synced",
+    });
+    const repeatedAudit = resultFor(
+      "a stale audit is repeated before the replacement plan is written",
+    );
+    expect(repeatedAudit.inputSubmissionCounts).toMatchObject({
+      "audit-complete-workflow": 2,
+      "create-edit-plan": 2,
+    });
+    for (const result of [
+      repeatedAudit,
+      ...changedAuditChoices.map(({ name }) => resultFor(name)),
+    ]) {
+      expect(
+        result.visits
+          .filter(
+            ({ nodeId, waited }) =>
+              !waited && ["notify-audit-question", "ask-full-antipattern-audit"].includes(nodeId),
+          )
+          .map(({ nodeId }) => nodeId),
+      ).toEqual([
+        "notify-audit-question",
+        "ask-full-antipattern-audit",
+        "ask-full-antipattern-audit",
+      ]);
+    }
+    for (const { name } of changedAuditChoices) {
+      const result = resultFor(name);
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "audit-complete-workflow": 1,
+        "create-edit-plan": 2,
+      });
+    }
+    const revisedDispute = resultFor(
+      "a new build after a process revision does not inherit the disputed finding",
+    );
+    expect(revisedDispute.inputSubmissionCounts).toMatchObject({
+      "create-workflow-json": 2,
+      "review-workflow-minimum": 2,
+      "fix-light-review-findings": 1,
+    });
+    for (const [index, { pause, resume }] of earlyRevisions.entries()) {
+      const { visits } = resultFor(earlyScenarios[index].name);
+      const jump = visits.findIndex(({ nodeId }) => nodeId === "teleport-revise-process");
+      expect(visits[jump - 1]).toMatchObject({ nodeId: pause, waited: true });
+      const router = visits.findIndex(
+        ({ nodeId }, position) => position > jump && nodeId === "route-action-after-reassessment",
+      );
+      expect(
+        visits
+          .slice(router + 1)
+          .filter(({ waited }) => !waited)
+          .slice(0, resume.length)
+          .map(({ nodeId }) => nodeId),
+      ).toEqual(resume);
+    }
+
+    for (const owner of withdrawalRoutes) {
+      const result = resultFor(`withdraw one audit item at ${owner}`);
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "audit-complete-workflow": 1,
+        "ask-full-antipattern-audit": 1,
+        "create-edit-plan": owner === "revise-edit-plan" ? 1 : 2,
+        "apply-workflow-changes": owner === "revise-edit-plan" ? 1 : 2,
+      });
+    }
+    const unchanged = resultFor(
+      "process revision teleport re-enters the ordinary analysis and plan contract",
+    );
+    const revisedRoute = routeVisits(unchanged);
+    const resumedAt = revisedRoute.indexOf("teleport-revise-process") + 1;
+    expect(unchanged.inputSubmissionCounts["ask-full-antipattern-audit"]).toBe(1);
+    expect(revisedRoute.slice(resumedAt, resumedAt + 2)).toEqual([
+      "route-action-after-reassessment",
+      "create-edit-plan",
+    ]);
+
+    for (const { item, outcome } of deliveryCases) {
+      const result = resultFor(item.name);
+      const end = outcome.repository_result === "cancelled" ? "end-cancelled" : "end";
+      expect(result.finalContext[end]).toEqual({
+        action_type: "edit",
+        workflow_artifact_path: "./moira-ws/workflow-management-flow-checklist-edit/workflow.json",
+        workflow_name: "Release checklist",
+        workflow_version: "1.0.0",
+        complexity_tier: "standard",
+        delivery_ref: "delivery/decision.md",
+        local_workflow_path: "workflows/checklist.json",
+        ...outcome,
+      });
+      expect(result.inputSubmissionCounts["save-workflow-to-target"] ?? 0).toBe(
+        outcome.upload_confirmed ? 1 : 0,
+      );
+    }
+    for (const mode of ["interactive", "autonomous"]) {
+      const result = resultFor(`${mode} recovery sees the fresh refusal after a lost reply`);
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "save-workflow-to-target": 2,
+        "reconcile-upload": 1,
+        "handle-upload-error": 2,
+      });
+      expect(result.visits.filter(({ nodeId }) => nodeId === "notify-upload-error")).toHaveLength(
+        mode === "interactive" ? 2 : 0,
+      );
+      expect(result.finalContext.end).toMatchObject({
+        upload_success: "no",
+        repository_result: "not_requested",
+      });
+    }
+    const missingTarget = resultFor(
+      "without a synchronization target, reconsider both decisions before either write",
+    );
+    expect(
+      missingTarget.visits
+        .filter(({ nodeId, waited }) => nodeId === "ask-upload" && !waited)
+        .map(({ exitKey }) => exitKey),
+    ).toEqual(["no-target", "success"]);
+
     const directTransitions: Record<string, [string, string]> = {
       "repairable create design returns with changed knowledge": [
         "fix-create-design",

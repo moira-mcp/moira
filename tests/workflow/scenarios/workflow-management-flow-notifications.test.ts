@@ -2,9 +2,9 @@
  * What a person receives from a Workflow Management Flow run, at the simple, standard and complex levels, for
  * a new workflow and an edit, in both operating modes: the plan when the build starts (to approve,
  * in an interactive run at the standard level), the questions an interactive run asks, one message
- * after each decision an autonomous run takes, and the finish — created or updated, name and
- * version, saved to the catalogue or not, or cancelled — with the planned stages or changes and
- * their state. Every text is headed by the flow and the task, linked to the run, with nothing
+ * after each decision an autonomous run takes, and the finish — reviewed file, name and
+ * version, separate catalogue and project outcomes, or cancellation — with the current plan and
+ * its state. Every text is headed by the flow and the task, linked to the run, with nothing
  * internal in it.
  */
 
@@ -30,6 +30,42 @@ const runScenario = (scenario: NotificationScenario) =>
     taskTitle: { atNode: "get-action-type", title: taskTitle },
   });
 const stages = [{ title: "Collect the release items" }, { title: "Check each item" }];
+const approved = { work_approved: "yes", delivery_predecided: false };
+const raiseToStandard = {
+  light_repair_pending: "",
+  light_review_outcome: "escalate",
+  complexity_tier: "standard",
+  escalation_reason: "A new approval route needs review",
+};
+const reviseCurrent = {
+  revision_base: "current",
+  light_repair_pending: "",
+  additional_edit_scope: "none",
+};
+const projectTarget = {
+  escalation_reason: "",
+  local_workflow_path: "workflows/release-checklist.json",
+  workflow_artifact_path: "./moira-ws/release-checklist/workflow.json",
+};
+const projectUpdate = { sync_authorized: true, repository_result: "authorized" };
+const declinedUpload = {
+  workflow_name: "Release checklist",
+  workflow_version: "1.2.0",
+  delivery_ref: "./moira-ws/release-checklist/delivery.md",
+  upload_confirmed: false,
+  upload_method: "none",
+  upload_success: "declined",
+  sync_authorized: false,
+  repository_result: "not_requested",
+  decision_summary: "No upload was authorized for this run",
+};
+const authorizedUpload = {
+  ...declinedUpload,
+  upload_confirmed: true,
+  upload_method: "standard",
+  upload_success: "pending",
+  decision_summary: "The task asked for the new workflow to be published",
+};
 const QUESTION = /\b(?:choose|approve|reject)\b|\?/iu;
 
 type Answer = Record<string, unknown>;
@@ -37,6 +73,9 @@ type Mode = "interactive" | "autonomous";
 
 /** Every step's own progress outcomes, which the flow requires beside the step's answer. */
 function withProgress(nodeId: string, answer: Answer): Answer {
+  if (["approve-structure", "present-edit-plan"].includes(nodeId) && !answer.lowering_request) {
+    return answer;
+  }
   const target = workflow.nodes.find((candidate) => candidate.id === nodeId) as
     { inputSchema?: { globalInputs?: string[] } } | undefined;
   const progress = (target?.inputSchema?.globalInputs ?? []).filter((name) =>
@@ -74,6 +113,7 @@ function answers(
       ...(action === "edit" ? { workflow_identity: "release-checklist", offline_mode: false } : {}),
     },
     "prepare-edit-workflow": {
+      escalation_reason: "",
       local_workflow_path: "",
       workflow_artifact_path: `${workspace}/workflow.json`,
     },
@@ -97,14 +137,9 @@ function answers(
     "apply-workflow-changes": {},
     "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "pass" },
     "review-workflow-quality": { quality_review_outcome: "pass" },
-    "user-final-review": { work_approved: "yes" },
+    "user-final-review": approved,
     "report-final-result": {},
-    "ask-upload": {
-      upload_confirmed: false,
-      decision_summary: "No upload was authorized for this run",
-      workflow_name: "Release checklist",
-      workflow_version: "1.2.0",
-    },
+    "ask-upload": declinedUpload,
     ...extra,
   });
 }
@@ -136,7 +171,11 @@ const GATES = new Set([
 const gateMarks = (run: NotificationScenarioResult, nodeId: string) =>
   run.pauses.filter((pause) => pause.nodeId === nodeId).map((pause) => pause.gateWaiting);
 
-function expectClean(run: NotificationScenarioResult, mode: Mode) {
+function expectClean(
+  run: NotificationScenarioResult,
+  mode: Mode,
+  resolvedVisit: Record<string, number> = {},
+) {
   expect(run.taskIdentity?.title).toBe(taskTitle);
   expect(run.note).toBe(note);
   for (const { text } of run.notifications) {
@@ -148,11 +187,13 @@ function expectClean(run: NotificationScenarioResult, mode: Mode) {
   expect(
     run.notifications.filter((message) => QUESTION.test(message.text)).map((m) => m.nodeId),
   ).toEqual(mode === "autonomous" ? [] : sent.filter((id) => ASKING.has(id)));
-  // An interactive run waits for the person at every decision step, and each question ends by
-  // saying so; an autonomous run decides every step it enters and never waits for the person.
+  // Only an open decision needs the person, even in an interactive run.
   const atGates = run.pauses.filter((pause) => GATES.has(pause.nodeId));
   expect(atGates.map((pause) => [pause.nodeId, pause.gateWaiting])).toEqual(
-    atGates.map((pause) => [pause.nodeId, mode === "interactive"]),
+    atGates.map(({ nodeId, visit }) => [
+      nodeId,
+      mode === "interactive" && resolvedVisit[nodeId] !== visit,
+    ]),
   );
   if (mode === "autonomous") expect(run.pauses.filter((pause) => pause.gateWaiting)).toEqual([]);
   for (const message of run.notifications.filter((m) => ASKING.has(m.nodeId))) {
@@ -269,6 +310,9 @@ describe("Workflow Management Flow notifications", () => {
       // edit, and answers them without the person.
       if (mode === "autonomous") {
         expect(gateMarks(run, "ask-upload")).toEqual([false]);
+        expect(text(run, "notify-upload-not-saving")).toContain(
+          "🔁 *Decision* — keeping this revision off the server. No upload was authorized for this run",
+        );
         if (action === "edit" && tier === "standard") {
           expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false]);
         }
@@ -277,11 +321,8 @@ describe("Workflow Management Flow notifications", () => {
       const plan = run.notifications.find((message) => PLAN_READY.has(message.nodeId))!;
       expect(plan.text).toContain(LIST_PENDING);
       const finish = text(run, "notify-finished");
-      expect(finish).toMatch(
-        new RegExp(
-          `🏁 \\*Workflow ${action === "create" ? "created" : "updated"}\\* — “Release checklist” version 1\\.2\\.0, not saved to the catalogue\\.`,
-          "u",
-        ),
+      expect(finish).toContain(
+        `🏁 *Workflow ready* — “Release checklist” version 1.2.0, no server save requested for this revision.\n\nNo project update requested.`,
       );
       expect(finish).toContain(LIST_DONE);
     },
@@ -296,12 +337,109 @@ describe("Workflow Management Flow notifications", () => {
       "approve it and the workflow is built, or reject it with feedback and the structure is revised",
     );
     expect(approval).toContain(LIST_PENDING);
-    expect(text(run, "notify-final-review")).toContain(
-      "approve it and it goes on to saving, or ask for changes",
-    );
+    const review = text(run, "notify-final-review");
+    expect(review).toContain("approve it and review the delivery choices, or ask for changes");
+    expect(review).toContain("📝 2/2");
+    expect(review).not.toContain(stages[0].title);
     expect(text(run, "notify-upload-question")).toContain(
-      "Choose how to save it, or not to save it.",
+      "💾 *Delivery choices* — keep any decisions already made. A server save under the same id can replace your own workflow. A separate copy leaves the original intact. Replacing another owner’s workflow requires administrator rights. A project update overwrites an existing project file.\n\nChoose only the remaining operations and their targets.",
     );
+  });
+
+  test.each([
+    [false, "No project update requested."],
+    [true, "Project copy updated."],
+  ] as const)(
+    "known audit and delivery choices skip both questions with project permission %s",
+    async (sync, projectOutcome) => {
+      const run = await runScenario({
+        mockInputs: answers("edit", "interactive", "standard", {
+          "prepare-edit-workflow": projectTarget,
+          "gather-edit-requirements": {
+            recorded_tier: "standard",
+            complexity_tier: "standard",
+            audit_predecided: true,
+          },
+          "user-final-review": { ...approved, delivery_predecided: true },
+          "ask-upload": sync ? { ...declinedUpload, ...projectUpdate } : declinedUpload,
+          "sync-local-file": { repository_result: "synced" },
+        }),
+      });
+      expect(ids(run)).toEqual([
+        "notify-edit-plan-approval",
+        "notify-final-review",
+        "notify-finished",
+      ]);
+      expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false]);
+      expect(gateMarks(run, "ask-upload")).toEqual([false]);
+      expect(
+        run.route.filter((id) => ["save-workflow-to-target", "sync-local-file"].includes(id)),
+      ).toEqual(sync ? ["sync-local-file"] : []);
+      expect(text(run, "notify-finished")).toContain(
+        `no server save requested for this revision.\n\n${projectOutcome}`,
+      );
+      expectClean(run, "interactive", { "ask-full-antipattern-audit": 1, "ask-upload": 1 });
+    },
+  );
+
+  test("raising a simple edit honors the audit decision and still asks about delivery", async () => {
+    const run = await runScenario({
+      mockInputs: answers("edit", "interactive", "simple", {
+        "gather-edit-requirements": {
+          recorded_tier: "simple",
+          complexity_tier: "simple",
+          planned_changes: stages,
+          audit_predecided: true,
+        },
+        "review-workflow-minimum": raiseToStandard,
+        "ask-full-antipattern-audit": {
+          full_antipattern_audit: "yes",
+          decision_summary: "The person requested a full audit",
+        },
+      }),
+    });
+    expect(ids(run)).toEqual([
+      "notify-edit-started",
+      "notify-edit-plan-approval",
+      "notify-final-review",
+      "notify-upload-question",
+      "notify-finished",
+    ]);
+    expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false]);
+    expect(run.route).toContain("audit-complete-workflow");
+    expect(gateMarks(run, "ask-upload")).toEqual([true]);
+    expectClean(run, "interactive", { "ask-full-antipattern-audit": 1 });
+  });
+
+  test("returning to standard reuses the person's earlier refusal of the audit", async () => {
+    const run = await runScenario({
+      mockInputs: answers("edit", "interactive", "standard", {
+        "present-edit-plan": [
+          {
+            plan_approval: "yes",
+            lowering_request: "Apply this as a simple edit",
+            complexity_tier: "simple",
+            escalation_reason: "",
+            planned_changes: stages,
+            additional_edit_scope: "none",
+          },
+          { plan_approval: "yes" },
+        ],
+        "review-workflow-minimum": raiseToStandard,
+      }),
+    });
+    expect(ids(run)).toEqual([
+      "notify-audit-question",
+      "notify-edit-plan-approval",
+      "notify-edit-started",
+      "notify-edit-plan-approval",
+      "notify-final-review",
+      "notify-upload-question",
+      "notify-finished",
+    ]);
+    expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([true, false]);
+    expect(run.route).not.toContain("audit-complete-workflow");
+    expectClean(run, "interactive", { "ask-full-antipattern-audit": 2 });
   });
 
   test("a plan revised after the person rejects the result is announced again with nothing done", async () => {
@@ -310,7 +448,7 @@ describe("Workflow Management Flow notifications", () => {
       mockInputs: answers("create", "interactive", "simple", {
         "user-final-review": [
           { work_approved: "no", final_feedback: "Add a publishing step" },
-          { work_approved: "yes" },
+          approved,
         ],
         "revise-create-requirements": { planned_changes: revised },
       }),
@@ -337,7 +475,7 @@ describe("Workflow Management Flow notifications", () => {
       mockInputs: answers("create", "interactive", "standard", {
         "user-final-review": [
           { work_approved: "no", final_feedback: "Replace the check with a sign-off" },
-          { work_approved: "yes" },
+          approved,
         ],
         "revise-create-requirements": { planned_changes: redesigned },
         "design-workflow-structure": [{ planned_changes: stages }, { planned_changes: redesigned }],
@@ -358,7 +496,7 @@ describe("Workflow Management Flow notifications", () => {
     const corrected = [{ title: "Collect the release items" }, { title: "Tag the release" }];
     const run = await runScenario({
       mockInputs: answers("create", "interactive", "simple", {
-        "teleport-revise-process": { planned_changes: corrected },
+        "teleport-revise-process": { ...reviseCurrent, planned_changes: corrected },
       }),
       teleportAt: {
         node: "review-workflow-minimum",
@@ -388,6 +526,7 @@ describe("Workflow Management Flow notifications", () => {
           escalation_reason: "",
           planned_changes: lowered,
         },
+        "revise-create-requirements": { planned_changes: lowered },
       }),
     });
     expect(ids(run).slice(0, 2)).toEqual(["notify-structure-approval", "notify-create-started"]);
@@ -412,38 +551,38 @@ describe("Workflow Management Flow notifications", () => {
     ).rejects.toThrow(/The answer for approve-structure \(visit 1\) was rejected/u);
   });
 
-  test("a run that saved, was revised and then not saved ends saying it is not in the catalogue", async () => {
-    const workspace = "./moira-ws/workflow-management-flow-edit-saved-then-revised";
+  test("after a save and a revision, the finish reports only the current choices and plan", async () => {
+    const remaining = [stages[0]];
     const run = await runScenario({
       mockInputs: answers("edit", "interactive", "simple", {
-        "prepare-edit-workflow": {
-          local_workflow_path: "workflows/release-checklist.json",
-          workflow_artifact_path: `${workspace}/workflow.json`,
-        },
+        "prepare-edit-workflow": projectTarget,
         "ask-upload": [
+          { ...authorizedUpload, ...projectUpdate },
           {
-            upload_confirmed: true,
-            upload_method: "standard",
-            decision_summary: "The person chose to save it",
-            workflow_name: "Release checklist",
-            workflow_version: "1.2.0",
-          },
-          {
-            upload_confirmed: false,
+            ...declinedUpload,
             decision_summary: "The person keeps the revised version local",
-            workflow_name: "Release checklist",
             workflow_version: "1.3.0",
+            delivery_ref: "./moira-ws/release-checklist/revised.md",
           },
         ],
         "save-workflow-to-target": { upload_success: "yes" },
-        "sync-local-file": {},
-        "teleport-revise-process": { planned_changes: stages },
+        "teleport-revise-process": { ...reviseCurrent, planned_changes: remaining },
       }),
       teleportAt: { node: "sync-local-file", visit: 1, teleportTo: "teleport-revise-process" },
     });
+    expect(gateMarks(run, "ask-upload")).toEqual([true, true]);
+    const starts = run.notifications.filter((message) => message.nodeId === "notify-edit-started");
+    expect(starts).toHaveLength(2);
+    expect(starts[0].text).toContain(LIST_PENDING);
+    expect(starts[1].text).toContain("📝 0/1\n○ 1. Collect the release items");
+    for (const message of run.notifications.slice(run.notifications.indexOf(starts[1]))) {
+      expect(message.text).not.toContain(stages[1].title);
+    }
     expect(text(run, "notify-finished")).toContain(
-      "“Release checklist” version 1.3.0, not saved to the catalogue.",
+      "“Release checklist” version 1.3.0, no server save requested for this revision.\n\nNo project update requested.",
     );
+    expect(text(run, "notify-finished")).toContain("📝 1/1\n✓ 1. Collect the release items");
+    expectClean(run, "interactive");
   });
 
   test.each([
@@ -466,7 +605,7 @@ describe("Workflow Management Flow notifications", () => {
         run.route.indexOf(nodeId),
       );
       expect(text(run, nodeId)).toContain(
-        `🔁 *Decided for you* — ${words}. The flow was imported from an unknown source`,
+        `🔁 *Decision* — ${words}. The flow was imported from an unknown source`,
       );
       expectClean(run, "autonomous");
     },
@@ -475,22 +614,16 @@ describe("Workflow Management Flow notifications", () => {
   test("an autonomous upload the task authorized is announced, and the finish says it is in the catalogue", async () => {
     const run = await runScenario({
       mockInputs: answers("create", "autonomous", "standard", {
-        "ask-upload": {
-          upload_confirmed: true,
-          upload_method: "standard",
-          decision_summary: "The task asked for the new workflow to be published",
-          workflow_name: "Release checklist",
-          workflow_version: "1.2.0",
-        },
+        "ask-upload": authorizedUpload,
         "save-workflow-to-target": { upload_success: "yes" },
       }),
     });
     expect(ids(run)).toEqual(["notify-create-started", "notify-upload-saving", "notify-finished"]);
     expect(text(run, "notify-upload-saving")).toContain(
-      "saving the workflow to your catalogue. The task asked for the new workflow to be published",
+      "🔁 *Decision* — saving the workflow on the server. The task asked for the new workflow to be published",
     );
     expect(text(run, "notify-finished")).toContain(
-      "“Release checklist” version 1.2.0, saved to your workflow catalogue.",
+      "“Release checklist” version 1.2.0, a new workflow was saved on the server.\n\nNo project update requested.",
     );
     expectClean(run, "autonomous");
   });
@@ -498,33 +631,156 @@ describe("Workflow Management Flow notifications", () => {
   const failedUpload = {
     upload_success: "no",
     upload_error: "HTTP 503 from /api/workflows/5727de67",
-    failure_summary: "The server was unavailable",
+    failure_summary: "The server was unavailable.",
   };
+
+  test.each([
+    ["copy_new", "saving a separate copy", "a separate copy was saved. The original is unchanged."],
+    [
+      "admin_override",
+      "replacing the other owner's workflow",
+      "the other owner's workflow was replaced.",
+    ],
+  ] as const)(
+    "reports the actual %s operation on an edit, including after a method change",
+    async (method, intent, result) => {
+      for (const recovery of [false, true]) {
+        const permission = "The owner authorized this operation";
+        const saved = { upload_success: "yes" };
+        const run = await runScenario({
+          mockInputs: answers("edit", "autonomous", "simple", {
+            "ask-upload": {
+              ...authorizedUpload,
+              upload_method: recovery ? "standard" : method,
+              decision_summary: permission,
+            },
+            "save-workflow-to-target": recovery ? [failedUpload, saved] : saved,
+            "handle-upload-error": {
+              error_action: method,
+              upload_method: method,
+              decision_summary: permission,
+            },
+          }),
+        });
+        expect(text(run, "notify-upload-saving")).toContain(
+          recovery ? "saving the workflow on the server" : intent,
+        );
+        if (recovery) expect(ids(run)).toContain("notify-upload-retrying");
+        expect(text(run, "notify-finished")).toContain(`version 1.2.0, ${result}`);
+        expectClean(run, "autonomous");
+      }
+    },
+  );
+
+  test.each(["interactive", "autonomous"] as const)(
+    "%s recovery and delivery report the new refusal after a lost reply",
+    async (mode) => {
+      const refusal = {
+        upload_success: "no",
+        upload_error: "HTTP 403 from /api/workflows/5727de67",
+        failure_summary: "Permission to save this workflow was denied.",
+      };
+      const failures: unknown[][] = [];
+      const run = await runScenario({
+        mockInputs: answers("edit", mode, "simple", {
+          "prepare-edit-workflow": projectTarget,
+          "ask-upload": { ...authorizedUpload, ...projectUpdate },
+          "save-workflow-to-target": [failedUpload, { upload_success: "unknown" }],
+          "reconcile-upload": refusal,
+          "handle-upload-error": ({ variables, visit }) => {
+            failures.push([variables.upload_error, variables.failure_summary]);
+            return visit === 1
+              ? { error_action: "retry", decision_summary: "A single retry was authorized" }
+              : { error_action: "skip", decision_summary: "Keep the approved project copy" };
+          },
+          "sync-local-file": { repository_result: "synced" },
+        }),
+      });
+      expect(failures).toEqual([
+        [failedUpload.upload_error, failedUpload.failure_summary],
+        [refusal.upload_error, refusal.failure_summary],
+      ]);
+      const questions = run.notifications.filter((m) => m.nodeId === "notify-upload-error");
+      expect(questions.map((m) => m.text)).toEqual(
+        mode === "interactive"
+          ? [failedUpload, refusal].map(({ failure_summary }) =>
+              expect.stringContaining(
+                `⚠️ *Saving the workflow failed* — ${failure_summary}\n\nChoose`,
+              ),
+            )
+          : [],
+      );
+      const finish = text(run, "notify-finished");
+      expect(finish).toContain(
+        `server save failed. ${refusal.failure_summary}\n\nProject copy updated.`,
+      );
+      expect(finish).not.toContain(failedUpload.failure_summary);
+      expectClean(run, mode);
+    },
+  );
+
+  test.each([
+    ["yes", "failed", "the existing workflow was updated on the server.", "Project update failed."],
+    [
+      "yes",
+      "unknown",
+      "the existing workflow was updated on the server.",
+      "Project update unconfirmed.",
+    ],
+    [
+      "yes",
+      "withheld",
+      "the existing workflow was updated on the server.",
+      "Project update withheld.",
+    ],
+    [
+      "unknown",
+      "synced",
+      "server save unconfirmed. Verify the original request before any further save.",
+      "Project copy updated.",
+    ],
+  ] as const)(
+    "the finish distinguishes a %s server result from a %s project update",
+    async (server, project, serverOutcome, projectOutcome) => {
+      const run = await runScenario({
+        mockInputs: answers("edit", "autonomous", "simple", {
+          "prepare-edit-workflow": projectTarget,
+          "ask-upload": { ...authorizedUpload, ...projectUpdate },
+          "save-workflow-to-target": { upload_success: "unknown" },
+          "reconcile-upload": { upload_success: server },
+          "sync-local-file": { repository_result: project },
+        }),
+      });
+      expect(
+        run.route.filter((id) => ["save-workflow-to-target", "reconcile-upload"].includes(id)),
+      ).toEqual(["save-workflow-to-target", "reconcile-upload"]);
+      expect(ids(run)).toEqual(["notify-edit-started", "notify-upload-saving", "notify-finished"]);
+      expect(text(run, "notify-finished")).toContain(
+        `“Release checklist” version 1.2.0, ${serverOutcome}\n\n${projectOutcome}`,
+      );
+      expectClean(run, "autonomous");
+    },
+  );
 
   test("interactive: a failed upload asks with the reason and the choices; cancelling ends the run cancelled", async () => {
     const run = await runScenario({
       mockInputs: answers("create", "interactive", "simple", {
-        "ask-upload": {
-          upload_confirmed: true,
-          upload_method: "standard",
-          decision_summary: "The person chose to save it",
-          workflow_name: "Release checklist",
-          workflow_version: "1.2.0",
-        },
+        "ask-upload": authorizedUpload,
         "save-workflow-to-target": failedUpload,
         "handle-upload-error": {
           error_action: "cancel",
-          decision_summary: "The person cancelled because the server is down",
+          repository_result: "cancelled",
+          decision_summary: "The person cancelled because the server is down.",
         },
       }),
     });
     expect(ids(run).slice(-2)).toEqual(["notify-upload-error", "notify-cancelled"]);
     expect(text(run, "notify-upload-error")).toContain(
-      "⚠️ *Saving the workflow failed* — The server was unavailable\n\nChoose: try again, keep it unsaved, or cancel. When the workflow belongs to someone else, you can instead save a separate copy, or replace the original if you have administrator rights.",
+      "⚠️ *Saving the workflow failed* — The server was unavailable.\n\nChoose: try again, skip the server save, or cancel. When the workflow belongs to someone else, you can instead save a separate copy, or replace the original if you have administrator rights.",
     );
     const cancelled = text(run, "notify-cancelled");
     expect(cancelled).toContain(
-      "⏹ *Cancelled* — “Release checklist” version 1.2.0 was built but not saved: The server was unavailable",
+      "⏹ *Cancelled* — “Release checklist” version 1.2.0 remains in the workspace. The server save failed. The server was unavailable. The person cancelled because the server is down. No further project update will run.",
     );
     expect(cancelled).toContain(LIST_DONE);
     expect(gateMarks(run, "handle-upload-error")).toEqual([true]);
@@ -540,16 +796,14 @@ describe("Workflow Management Flow notifications", () => {
     async (action, words) => {
       const run = await runScenario({
         mockInputs: answers("create", "autonomous", "simple", {
-          "ask-upload": {
-            upload_confirmed: true,
-            upload_method: "standard",
-            decision_summary: "The task asked for it to be published",
-            workflow_name: "Release checklist",
-            workflow_version: "1.2.0",
-          },
+          "ask-upload": authorizedUpload,
           "save-workflow-to-target": [failedUpload, failedUpload],
           "handle-upload-error": [
-            { error_action: action, decision_summary: "The task authorized this method" },
+            {
+              error_action: action,
+              ...(action === "retry" ? {} : { upload_method: action }),
+              decision_summary: "The task authorized this method",
+            },
             { error_action: "skip", decision_summary: "The server stays unavailable" },
           ],
         }),
@@ -562,12 +816,14 @@ describe("Workflow Management Flow notifications", () => {
         "notify-finished",
       ]);
       expect(text(run, "notify-upload-retrying")).toContain(
-        `🔁 *Decided for you* — ${words}. The task authorized this method`,
+        `🔁 *Decision* — ${words}. The task authorized this method`,
       );
       expect(text(run, "notify-upload-skipped")).toContain(
-        "keeping the workflow unsaved. The server stays unavailable",
+        "🔁 *Decision* — skipping the server save. The server stays unavailable",
       );
-      expect(text(run, "notify-finished")).toContain("not saved to the catalogue.");
+      expect(text(run, "notify-finished")).toContain(
+        "server save failed. The server was unavailable.\n\nNo project update requested.",
+      );
       expect(gateMarks(run, "handle-upload-error")).toEqual([false, false]);
       expectClean(run, "autonomous");
     },
@@ -586,6 +842,7 @@ describe("Workflow Management Flow notifications", () => {
     ["design-workflow-structure", "planned_changes", "create", "standard"],
     ["create-edit-plan", "planned_changes", "edit", "standard"],
     ["ask-full-antipattern-audit", "decision_summary", "edit", "standard"],
+    ["user-final-review", "delivery_predecided", "edit", "simple"],
     ["ask-upload", "decision_summary", "create", "simple"],
     ["ask-upload", "workflow_version", "create", "simple"],
   ] as const)("%s refuses an answer without %s (%s, %s)", async (nodeId, field, action, tier) => {
@@ -598,15 +855,7 @@ describe("Workflow Management Flow notifications", () => {
   });
 
   test("a failed upload is refused without its reason, and an autonomous error decision without its summary", async () => {
-    const upload = {
-      "ask-upload": {
-        upload_confirmed: true,
-        upload_method: "standard",
-        decision_summary: "Authorized",
-        workflow_name: "Release checklist",
-        workflow_version: "1.2.0",
-      },
-    };
+    const upload = { "ask-upload": authorizedUpload };
     const { failure_summary: _reason, ...failedWithoutReason } = failedUpload;
     await expect(
       runScenario({

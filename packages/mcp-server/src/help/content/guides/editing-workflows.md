@@ -32,11 +32,12 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" });
 ```
 
-Select "edit" when prompted for action.
+Choose `edit` and identify the workflow. State any restrictions on server access and where you
+want the result saved.
 
 :::tip
-Use workflow-management-flow for complex edits. It reviews the design before mutation, validates
-the resulting graph, and independently reviews the completed workflow.
+For a complex edit, ask for the full path. It includes a whole-workflow audit, independent review
+of the plan before editing, validation of the resulting graph and independent review of the result.
 :::
 
 ### Via the Workflow CLI
@@ -179,31 +180,38 @@ meaning, or claim that a structurally visible route is semantically correct.
 
 ### How workflow-management-flow handles edits
 
-For an edit, the management workflow loads the complete current workflow and records the edit
-requirements, analysis, plan, and review reports in its workspace. Their contents stay in files;
-the graph carries only small values that affect routing.
+The agent preserves the complete source versions in the workspace and records which one it uses
+and why. With a local-only or offline instruction, it uses only local sources. Saving to a server
+then requires new permission for that server.
 
-The initial choice also records whether server access is allowed. An explicit local-only or
-offline instruction is reused without asking again and prevents the edit path from downloading or
-comparing a server definition.
+The agent uses your stated mode for the run, infers it when unambiguous (for example, from an
+autonomous parent run), or asks once. In `interactive` mode you approve the edit plan when there
+is one and review the result. In `autonomous` mode the agent skips those approvals and reports
+the result. In either mode, it reuses decisions that still apply and explains the options and its
+recommendation when only you can resolve a remaining question.
 
-The same first step records the operating mode. In `interactive` mode every approval stays as it
-is: design, plan, and result are confirmed by you. In `autonomous` mode the workflow routes around
-those three approvals and delivers a single final report at the end instead. The agent reuses a
-mode you already stated, infers an unambiguous one — including a run started as a child of an
-already autonomous process — and asks once only when the mode is neither stated nor derivable.
+#### Scope and review
 
-Autonomy removes waiting for a person, not authority. Uploading still requires an explicit
-decision, and in autonomous mode an upload without prior authorization resolves to "no" instead of
-escalating to a non-standard method. Writing the edited definition back to its already resolved
-local target is the requested work of the run, so it needs no separate approval in either mode.
+The agent starts from the workflow's `complexity:` tag. Without one it assesses the workflow and
+your request. The tag records the final level, not which checks ran on a particular revision.
 
-Before planning, the workflow decides whether to audit the whole source workflow against the known
-anti-pattern catalog. In interactive mode it asks, reports concrete existing findings, and asks
-which of them should join the edit scope. In autonomous mode the agent makes both choices itself
-from the requested change and the available evidence, and leaves the findings it did not take in
-the audit report. When the audit is skipped, the analysis remains limited to the requested change
-and its necessary dependencies.
+- **Simple** edits follow the current requirements directly, with no separate plan or full audit.
+  A light review checks the result against those requirements and reports open questions.
+- **Standard** edits include a plan and full quality review. A separate audit of the whole source
+  for known defects is optional. Without it, analysis covers the change and its dependencies.
+- **Complex** edits require that audit before planning, even if you declined it at a lower level.
+
+In interactive mode you decide whether to run an optional audit and which confirmed fixes to
+include. In autonomous mode the agent resolves open choices from the evidence, including fixes
+that block the requested outcome or are safe and directly related. Other findings stay in the
+audit report. A review can raise the level for the whole workflow. Only your explicit request in
+interactive mode can lower it.
+
+If you change the assignment, the agent updates the requirements, keeps unaffected decisions
+and checks the result against the preserved source to remove withdrawn changes, even from an
+earlier build. Changing the list of fixes alone leaves the audit decision intact. Changing that
+decision reopens it before planning. A different source or destination requires fresh comparison
+and a check of the requirements and level. An interrupted check resumes before dependent work.
 
 The plan describes outcomes, affected contracts, invariants, acceptance criteria, evidence methods,
 and risks. Before it requires a validation or proof mechanism, it must identify the required state,
@@ -212,14 +220,47 @@ criterion is revised instead of being replaced with a surrogate signal. The plan
 an exhaustive file list, exact commands, pseudocode, or a fixed sequence of local edits unless an
 external contract requires them.
 
-Create and edit use the same independent pre-mutation design review. Reviews record detailed
-findings in a stable workspace file and return only `pass`, `repair`, or `replan` for routing.
-`repair` is reserved for a confirmed defect owned by the reviewed artifact; an invalid criterion,
-evidence model, requirement interpretation, plan, or process returns to its earliest contract owner.
-After a real repair, the reviewer receives the bounded root class and changed knowledge. A repeated
-same-root finding without stronger evidence and validation-only work both trigger reassessment rather
-than another validation layer. Structural validation remains the responsibility of the node that
-creates or changes the workflow and uses Moira's official validator.
+At standard and complex levels, the plan receives independent review before editing and the
+complete workflow receives independent review after validation. Each review covers a fixed
+revision and stays open until a reviewer who neither wrote nor repaired it is available. The agent records
+findings in the workspace. Confirmed defects in the work go back for repair and review. A flawed
+requirement interpretation, criterion or check goes back to the step that defined it. Repeating
+a finding without stronger evidence or changing only the checks calls for reassessment. Earlier
+findings count only if they apply to this revision. At every level the agent making the change
+validates the file with the official CLI.
+
+#### Saving the reviewed file
+
+Approving the result or identifying a project file grants no write permission. You can keep the
+reviewed file in the workspace, authorize an update to one existing project file, authorize a
+server save, or authorize both. For example, “Update the project file only” leaves the server
+unchanged. The agent checks the target and preserves its identity during synchronization.
+In autonomous mode it skips any write your request does not authorize.
+
+Before requesting an upload URL with `workflow({ action: "upload" })`, verify the account, owner,
+target and authorized visibility. POST the reviewed JSON as the `workflow` file in a multipart
+form. Set `visibility` explicitly to `public` or `private`, preserving existing visibility unless
+you have permission to change it. Omitting the field selects `private` even on update, regardless
+of the value in the file.
+
+- `standard` uses neither special flag. For an edit, confirm the ID targets your existing workflow.
+- `copy_new` requires explicit permission for a separate copy. Use only `forceNew=true`. The server
+  ignores the file ID but can still reject a conflicting public slug.
+- `admin_override` requires administrator rights and explicit permission to replace another owner's
+  workflow. Use only `adminOverride=true`. A public slug can take precedence over the file ID.
+  Resolve any conflict before sending.
+
+Read the completed run's `execution_context` and check the actual ending (`end` or `end-cancelled`).
+Use `delivery_ref` to find the record of this revision and its operations. Compare the permissions
+(`upload_confirmed`, `sync_authorized`) and selected `upload_method` with the actual outcomes
+(`upload_success`, `repository_result`). For a server save, verify ID, owner, slug, visibility, version and full
+definition against the authorized request. For a copy, also verify the original is unchanged.
+
+If a reply is lost, check the original operation and destination without writing. An unresolved
+result (`unknown`) blocks retries and dependent updates. Reuse a verified success. Retry only
+after confirming no write occurred and identifying a reason to expect success. Keep the last
+authorized method across interruptions. Skipping a failed upload allows a separately authorized
+project update. Cancelling stops remaining writes and leaves completed ones in place.
 
 ## Change Types
 
@@ -373,14 +414,13 @@ tool exists, and nothing in the definition says so. The workflow JSON is the art
 
 ## Reconciling Repository and Server Copies
 
-A bundled workflow exists twice: as a file in the repository and as a catalog entry on the instance
-that serves it. Before editing, resolve which identities refer to the same workflow — the public
-`owner/slug`, the internal UUID, and any local path — and compare the two definitions rather than
-assuming they match.
+A bundled workflow can have a repository file and a server catalog entry. For an offline edit,
+use only local sources. When server access is allowed, match the public `owner/slug`, internal
+UUID and local path, then compare the complete definitions. Request a one-time URL and download
+the file from that URL.
 
-```bash
-# Fetch the served definition through a one-time download token
-mcp__moira__workflow({ action: "download", workflowId: "moira/quick-task" })
+```typescript
+mcp__moira__workflow({ action: "download", workflowId: "moira/quick-task" });
 ```
 
 When the two differ, decide the baseline deliberately: which definition the requested change actually
