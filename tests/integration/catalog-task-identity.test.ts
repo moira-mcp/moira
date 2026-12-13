@@ -167,6 +167,13 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
     join(process.cwd(), "agent_temp_files_local/task-identity-caller-"),
   );
   callerWorkspaces.push(callerRoot);
+  async function deliverToContext() {
+    // The documented fallback uses the real grant and delivery service without an HTTP listener.
+    const result = await session({ action: "materialize", executionId });
+    expect(result.success).toBe(true);
+    const { files } = result.data as { files: Array<{ path: string; content: string }> };
+    return files;
+  }
   async function deliverFiles() {
     const execution = (await repository.getExecution(executionId))!;
     const graph = (await repository.getWorkflowGraph(execution.workflowId, USER_ID))!;
@@ -178,10 +185,7 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
       graph.variableRegistry,
       execution.globalContext,
     );
-    // The documented fallback uses the real grant and delivery service without an HTTP listener.
-    const result = await session({ action: "materialize", executionId });
-    expect(result.success).toBe(true);
-    const { files } = result.data as { files: Array<{ path: string; content: string }> };
+    const files = await deliverToContext();
     const written = new Map<string, string>();
     for (const file of files) {
       const path = join(callerRoot, basePath, file.path);
@@ -213,6 +217,7 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
     presentation,
     present,
     advance,
+    deliverToContext,
     deliverFiles,
     callerRoot,
   };
@@ -1856,6 +1861,227 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     expect(continued.note).toBe(paused.note);
     expect(continued.visits?.filter((visit) => visit.nodeId === "close-step")).toHaveLength(1);
     retained(completed);
+  });
+});
+
+describe("verified-research storage and continuation from 4.1.0", () => {
+  const slug = "verified-research";
+  const contract = {
+    operating_mode: "autonomous",
+    research_question: "Does the museum offer guided tours on weekdays?",
+    research_use: "Decide whether to plan a weekday visit",
+    research_scope: ["Current public timetable", "No group bookings"],
+    output_language: "English",
+    target_audience: "Trip planners",
+    confidentiality_ceiling: "Use only the public museum website. No personal data.",
+  };
+
+  test("a stale intake is refused and recovery delivers only the current blocker on the same run", async () => {
+    const run = await start(earlierGraph(slug, "4.1.0"));
+    const { executionId, repository } = run;
+    const request = record(
+      run.callerRoot,
+      "request.md",
+      "Autonomously check weekday attendance for the Cedar pilot using only its signed register. Use the access decision in permission.txt.\n",
+    );
+    const permission = record(
+      run.callerRoot,
+      "permission.txt",
+      "The sole permitted register requires consent that has not been granted.\n",
+    );
+    const sources = snapshot([request, permission]);
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("intake");
+    await repository.saveWorkflow({ ...currentGraph(slug), id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.inputSchema"]),
+          added: expect.arrayContaining(["registry.terminal_reason"]),
+        }),
+      ]),
+    });
+    const blocked = { intake_outcome: "blocked", operating_mode: "autonomous" };
+    await expect(run.advance({ ...blocked, blocker_reason: "Access unavailable" })).rejects.toThrow(
+      "ATTEMPT_STALE",
+    );
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+
+    const recovery = await session({ action: "recover", executionId, nodeId: "intake" });
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "intake" });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(attemptId(presentation)).not.toBe(attemptId(run.presentation));
+    expect(presentation).toContain("update-task-title");
+    expect(presentation).toContain("expectedTaskIdentityRevision");
+    expect((await repository.getExecution(executionId))!.globalContext).toEqual(
+      paused.globalContext,
+    );
+    retained(sources);
+    const named = await rename(executionId, "Check weekday attendance");
+    await run.engine.executor.executeStep(
+      executionId,
+      { ...blocked, terminal_reason: readFileSync(permission, "utf8").trim() },
+      undefined,
+      { userId: USER_ID, attemptId: attemptId(presentation) },
+    );
+    const finished = (await repository.getExecution(executionId))!;
+    expect(finished).toMatchObject({
+      executionId,
+      workflowVersion: "4.1.0",
+      status: "completed",
+      taskIdentity: named.taskIdentity,
+      note: paused.note,
+    });
+    expect(finished.globalContext.variables["end-intake-blocked"]).toEqual({
+      terminal_status: "blocked",
+      terminal_reason: "The sole permitted register requires consent that has not been granted.",
+    });
+  });
+
+  test("the original workspace attempt delivers this run's files and carries its contract into framing", async () => {
+    const run = await start(earlierGraph(slug, "4.1.0"));
+    const { executionId, repository } = run;
+    await run.advance({ intake_outcome: "actionable", ...contract });
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("materialize-workspace");
+    expect(paused.globalContext.variables).toMatchObject(contract);
+    await repository.saveWorkflow({ ...currentGraph(slug), id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({ continuable: true, causes: [] });
+    const delivered = await run.deliverFiles();
+    const workspace = `./moira-ws/verified-research-${executionId}`;
+    const processPath = join(run.callerRoot, workspace, "process-id.txt");
+    expect(delivered.get("process-id.txt")).toBe(processPath);
+    expect(readFileSync(processPath, "utf8")).toBe(executionId);
+    await run.advance({});
+    expect((await repository.getExecution(executionId))?.currentNodeId).toBe("set-scope-initial");
+    const framing = await run.advance({ storage_mode: "workspace" });
+    expect(framing).toContain(workspace);
+    expect(framing).toContain(contract.research_question);
+    expect(framing).toContain(contract.confidentiality_ceiling);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "4.1.0",
+      currentNodeId: "frame-research",
+      globalContext: {
+        variables: { ...contract, storage_mode: "workspace", framing_scope: "initial" },
+      },
+    });
+    expect(readFileSync(processPath, "utf8")).toBe(executionId);
+  });
+
+  async function deliveredWithoutWriting(ceiling = contract.confidentiality_ceiling) {
+    const notifications: string[] = [];
+    const run = await start(currentGraph(slug), notifications);
+    const { executionId, repository } = run;
+    await rename(executionId, "Check weekday tour availability");
+    await run.advance({
+      intake_outcome: "actionable",
+      ...contract,
+      confidentiality_ceiling: ceiling,
+    });
+    const workspace = `./moira-ws/verified-research-${executionId}`;
+    const directory = join(run.callerRoot, workspace);
+    const files = await run.deliverToContext();
+    expect(Object.fromEntries(files.map(({ path, content }) => [path, content]))).toEqual({
+      "process-id.txt": executionId,
+      "framing.md": "",
+      "framing-policy-review.md": "",
+      "source-register.md": "",
+      "readings.md": "",
+      "alternative-views.md": "",
+      "answer.md": "",
+      "limitations.md": "",
+      "package-validation.md": "",
+      "semantic-review.md": "",
+      "contract-review.md": "",
+      "contract-review-findings.md": "",
+      "repair-account.md": "",
+      "final-report.md": "",
+    });
+    expect(existsSync(join(directory, "process-id.txt"))).toBe(false);
+    expect(existsSync(directory)).toBe(false);
+    const decision = await run.advance({});
+    expect((await repository.getExecution(executionId))?.currentNodeId).toBe("set-scope-initial");
+    return { ...run, notifications, workspace, directory, decision };
+  }
+
+  test("context delivery with no writable disk and no permission for memory stops before framing", async () => {
+    const ceiling = "Local files only. No retention in conversation.";
+    const run = await deliveredWithoutWriting(ceiling);
+    expect(run.decision).toContain(ceiling);
+    await run.advance({ storage_unavailable: true });
+    const finished = (await run.repository.getExecution(run.executionId))!;
+    const route = finished.visits?.map((visit) => visit.nodeId) ?? [];
+    expect(route.slice(route.indexOf("set-scope-initial"))).toEqual([
+      "set-scope-initial",
+      "storage-refused",
+      "end-intake-blocked",
+    ]);
+    expect(finished.status).toBe("completed");
+    expect(finished.globalContext.variables.storage_selected).toBe(false);
+    expect(finished.globalContext.variables["end-intake-blocked"]).toStrictEqual({
+      terminal_status: "blocked",
+      terminal_reason:
+        "No workspace was established and private retention in the working conversation is not authorized.",
+    });
+    expect(run.notifications).toEqual([]);
+    expect(existsSync(run.directory)).toBe(false);
+  });
+
+  test("context delivery without disk writes produces a reviewed but storage-limited answer", async () => {
+    const run = await deliveredWithoutWriting();
+    const { executionId, repository, notifications, workspace, directory } = run;
+    const storage = {
+      storage_mode: "memory",
+      storage_limitation: "This host can receive files in context but cannot write them to disk.",
+    };
+    const framing = await run.advance(storage);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      currentNodeId: "frame-research",
+      globalContext: { variables: { ...contract, ...storage, framing_scope: "initial" } },
+    });
+    expect(framing).toContain("authorized working conversation");
+    expect(framing).not.toContain(workspace);
+
+    // The timetable and review outcomes are fixtures. No external source is contacted.
+    await run.advance({
+      framing_outcome: "ready",
+      source_policy: "Read the museum's public tour timetable without signing in.",
+    });
+    await run.advance({ policy_review_outcome: "pass", current_findings: "" });
+    await run.advance({ evidence_status: "ready" });
+    await run.advance({ synthesis_outcome: "ready" });
+    const summaries = {
+      answer_summary: "The public timetable lists guided tours on Wednesdays.",
+      limitation_summary: "The timetable excludes group bookings.",
+    };
+    await run.advance({ completion_outcome: "ready", ...summaries });
+    await run.advance({ validation_outcome: "pass", current_findings: "" });
+    const report = await run.advance({ review_outcome: "pass", current_findings: "" });
+    expect(report).toContain(storage.storage_limitation);
+    expect(report).not.toContain(workspace);
+    const result = {
+      terminal_status: "limited",
+      terminal_reason: "The report is available only in the working conversation.",
+    };
+    await run.advance(result);
+    const finished = (await repository.getExecution(executionId))!;
+    expect(finished.status).toBe("completed");
+    expect(finished.globalContext.variables["end-limited"]).toStrictEqual({
+      ...summaries,
+      ...result,
+      storage_limitation: storage.storage_limitation,
+      review_status: "accepted",
+      notification_status: "delivered",
+    });
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).not.toContain(workspace);
+    expect(existsSync(directory)).toBe(false);
   });
 });
 

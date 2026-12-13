@@ -1,28 +1,22 @@
 /** Contract and route scenarios for moira/verified-research. */
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
 import {
   GraphExecutionEngine,
   GraphValidator,
   MaterializeHandler,
-  type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
+import { catalogGraph } from "../../helpers/catalog-graphs.js";
+import { runNotificationScenario } from "../../helpers/notification-scenario.js";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import {
   runScenario,
   type MockInput,
+  type MockInputContext,
   type ScenarioResult,
   type TestScenario,
 } from "../../helpers/scenario-runner.js";
 
-const entry = findCatalogEntryBySlug("verified-research")!;
-const workflow = (): WorkflowGraph => structuredClone(entry.graph) as unknown as WorkflowGraph;
+const workflow = () => catalogGraph("verified-research");
 const workspace = (executionId: string) => `./moira-ws/verified-research-${executionId}`;
-
-function node(graph: WorkflowGraph, id: string): any {
-  const found = graph.nodes.find((candidate) => candidate.id === id);
-  expect(found).toBeDefined();
-  return found;
-}
 
 const contract = {
   output_language: "English",
@@ -30,91 +24,129 @@ const contract = {
   confidentiality_ceiling: "Public sources only; no personal data; licences permitting quotation.",
 };
 
+const actionable = {
+  intake_outcome: "actionable",
+  research_question: "Which API rate-limiting approach fits a multi-region service?",
+  research_use: "Choose a production architecture with explicit trade-offs.",
+  research_scope: ["HTTP APIs", "multi-region consistency", "current primary sources"],
+  operating_mode: "autonomous",
+  ...contract,
+};
+const interactive = { ...actionable, operating_mode: "interactive" };
+const clarify = {
+  intake_outcome: "clarify",
+  clarification_request: "Which jurisdiction controls applicability?",
+  operating_mode: "interactive",
+};
+const clarified = {
+  clarification_outcome: "ready",
+  research_question: actionable.research_question,
+  research_use: actionable.research_use,
+  research_scope: ["HTTP APIs", "multi-region consistency", "EU"],
+  ...contract,
+};
+
 const sourcePlan =
   "Vendor documentation, RFCs and public engineering posts, fetched read-only without credentials.";
 
-function terminal(status: "complete" | "limited" | "blocked" | "aborted"): MockInput {
-  return ({ executionId }) =>
-    status === "complete"
-      ? {
-          artifact_path: `${workspace(executionId)}/final-report.md`,
-          terminal_status: status,
-        }
-      : {
-          artifact_path: `${workspace(executionId)}/final-report.md`,
-          terminal_status: status,
-          terminal_reason: `The run ended ${status} for a recorded reason.`,
-        };
+const exhaustedReason = "The repair budget was exhausted without independent acceptance.";
+const evidenceLimit = "The register does not cover cross-region latency.";
+const unavailableReviewer = "An independent source reviewer is unavailable.";
+
+function terminal(status: "complete" | "limited" | "blocked" | "aborted", reason?: string) {
+  return ({ executionId, variables }: Pick<MockInputContext, "executionId" | "variables">) => ({
+    ...(variables.storage_mode === "workspace"
+      ? { artifact_path: `${workspace(executionId)}/final-report.md` }
+      : {}),
+    terminal_status: status,
+    ...(status === "complete" ? {} : { terminal_reason: reason ?? variables.terminal_reason }),
+  });
 }
 
-const readyCompletion = {
-  completion_outcome: "ready",
-  answer_summary: "The bounded answer is supported by the current evidence register.",
-  limitation_summary: "Material uncertainty and applicability limits remain explicit.",
+const summaries = {
+  answer_summary: "A regional token bucket can enforce per-region quotas.",
+  limitation_summary: "Regional quotas do not guarantee a precise global limit.",
+};
+const readyCompletion = { completion_outcome: "ready", ...summaries };
+const policyPass = { policy_review_outcome: "pass", current_findings: "" };
+const packagePass = { validation_outcome: "pass", current_findings: "" };
+const packageRepair = { validation_outcome: "package_repair", current_findings: "" };
+const reviewPass = { review_outcome: "pass", current_findings: "" };
+const answerFinding = { review_outcome: "repair", repair_owner: "answer", current_findings: "" };
+const evidenceFinding = {
+  review_outcome: "repair",
+  repair_owner: "evidence",
+  current_findings: "",
+};
+const contractPass = { contract_review_outcome: "pass", current_findings: "" };
+
+const defaults = {
+  intake: actionable,
+  "clarify-question": clarified,
+  "materialize-workspace": {},
+  "set-scope-initial": { storage_mode: "workspace" },
+  "fallback-to-memory": { memory_permitted: true },
+  "frame-research": { framing_outcome: "ready", source_policy: sourcePlan },
+  "review-source-policy": policyPass,
+  "ask-review-limit": { limit_decision: "finish" },
+  "research-evidence": { evidence_status: "ready" },
+  "synthesize-answer": { synthesis_outcome: "ready" },
+  "package-completion": readyCompletion,
+  "validate-package": packagePass,
+  "semantic-review": reviewPass,
+  "repair-answer": {
+    repair_outcome: "changed",
+    changed_knowledge: "The answer now separates inference from sourced facts.",
+  },
+  "repair-evidence": {
+    repair_outcome: "changed",
+    changed_knowledge: "The source register now links every material claim to a reading.",
+  },
+  "reassess-contract": {
+    reassessment_outcome: "corrected",
+    changed_knowledge: "The criterion now has a discriminating observation.",
+  },
+  "corrected-contract-review": contractPass,
+  "interactive-acceptance": { user_decision: "accept" },
+  "finalize-result": terminal("complete"),
+  "finalize-limited": terminal("limited", evidenceLimit),
+  "finalize-blocked": terminal("blocked"),
+  "finalize-review-exhausted": terminal("limited", exhaustedReason),
+  "finalize-aborted": terminal("aborted", "The user chose to stop."),
+  "revise-process": { revision_reason: "The evidence criterion cannot distinguish states." },
 };
 
 function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockInput> {
-  return {
-    intake: {
-      intake_outcome: "actionable",
-      research_question: "Which API rate-limiting approach fits a multi-region service?",
-      research_use: "Choose a production architecture with explicit trade-offs.",
-      research_scope: ["HTTP APIs", "multi-region consistency", "current primary sources"],
-      operating_mode: "autonomous",
-      ...contract,
-    },
-    "clarify-question": {
-      clarification_outcome: "ready",
-      research_question: "Which API rate-limiting approach fits a multi-region service?",
-      research_use: "Choose a production architecture with explicit trade-offs.",
-      research_scope: ["HTTP APIs", "multi-region consistency"],
-      ...contract,
-    },
-    "materialize-workspace": {},
-    "frame-research": { framing_outcome: "ready", source_policy: sourcePlan },
-    "review-source-policy": { policy_review_outcome: "pass" },
-    "ask-review-limit": { limit_decision: "finish" },
-    "research-evidence": { evidence_status: "ready" },
-    "synthesize-answer": { synthesis_outcome: "ready" },
-    "package-completion": readyCompletion,
-    "validate-package": { validation_outcome: "pass" },
-    "semantic-review": { review_outcome: "pass" },
-    "repair-answer": {
-      repair_outcome: "changed",
-      changed_knowledge: "The answer now separates inference from sourced facts.",
-    },
-    "repair-evidence": {
-      repair_outcome: "changed",
-      changed_knowledge: "The source register now links every material claim to a reading.",
-    },
-    "reassess-contract": {
-      reassessment_outcome: "corrected",
-      changed_knowledge: "The criterion now has a discriminating observation.",
-    },
-    "corrected-contract-review": { contract_review_outcome: "pass" },
-    "interactive-acceptance": { user_decision: "accept" },
-    "finalize-result": terminal("complete"),
-    "finalize-limited": terminal("limited"),
-    "finalize-blocked": terminal("blocked"),
-    "finalize-review-exhausted": ({ executionId }) => ({
-      artifact_path: `${workspace(executionId)}/final-report.md`,
-      terminal_status: "limited",
-      terminal_reason: "The repair budget was exhausted without independent acceptance.",
-    }),
-    "finalize-aborted": terminal("aborted"),
-    "revise-process": { revision_reason: "The evidence criterion cannot distinguish states." },
-    ...overrides,
-  };
+  return { ...defaults, ...overrides };
 }
 
-type NotificationMode = "default" | "error";
+const notifications = {
+  delivered: {
+    outputPath: "default",
+    data: { deliveredChannels: 1, userNotificationStatus: "delivered" },
+  },
+  unsent: {
+    outputPath: "default",
+    data: { deliveredChannels: 0, userNotificationStatus: "no_configured_channels" },
+  },
+  error: { outputPath: "error", data: { reason: "delivery_failed" } },
+};
+type NotificationMode = keyof typeof notifications;
 
-function configureMaterialize(
+function configureHandlers(
   engine: GraphExecutionEngine,
   error = false,
-  notification: NotificationMode = "default",
+  notification: NotificationMode = "unsent",
 ): void {
-  const handlers = (engine as unknown as { nodeHandlers: Map<string, any> }).nodeHandlers;
+  const handlers = (engine as unknown as { nodeHandlers: Map<string, unknown> }).nodeHandlers;
+  handlers.set("user-notification", {
+    getNodeType: () => "user-notification",
+    execute: async (current: { id: string }) => ({
+      nodeId: current.id,
+      action: "continue",
+      ...notifications[notification],
+    }),
+  });
   if (error) {
     handlers.set("materialize", {
       getNodeType: () => "materialize",
@@ -134,26 +166,15 @@ function configureMaterialize(
       () => "https://moira.example",
     ),
   );
-  if (notification === "error") {
-    handlers.set("user-notification", {
-      getNodeType: () => "user-notification",
-      execute: async (current: { id: string }) => ({
-        nodeId: current.id,
-        action: "continue",
-        outputPath: "error",
-        data: { reason: "delivery_failed" },
-      }),
-    });
-  }
 }
 
 async function run(
   scenario: TestScenario,
   materializeError = false,
-  notification: NotificationMode = "default",
+  notification: NotificationMode = "unsent",
 ): Promise<ScenarioResult> {
   return runScenario(workflow(), scenario, {
-    engineSetup: (engine) => configureMaterialize(engine, materializeError, notification),
+    engineSetup: (engine) => configureHandlers(engine, materializeError, notification),
   });
 }
 
@@ -167,7 +188,7 @@ describe("verified-research", () => {
     expect(graph.nodes.some((candidate) => candidate.type === "telegram-notification")).toBe(false);
   });
 
-  test.each([
+  test.each<[string, string, MockInput, Record<string, MockInput>]>([
     [
       "autonomous clarification",
       "intake",
@@ -178,7 +199,162 @@ describe("verified-research", () => {
       },
       {},
     ],
+    [
+      "storage declaration at a blocked intake",
+      "intake",
+      {
+        intake_outcome: "blocked",
+        operating_mode: "autonomous",
+        terminal_reason: "No consent.",
+        without_workspace: true,
+      },
+      {},
+    ],
+    [
+      "storage refusal cannot select a workspace",
+      "set-scope-initial",
+      { storage_unavailable: true, storage_mode: "workspace" },
+      {},
+    ],
+    [
+      "storage refusal cannot imply retention",
+      "set-scope-initial",
+      { storage_unavailable: true, storage_limitation: "Work in memory." },
+      {},
+    ],
+    [
+      "false refusal does not establish a location",
+      "set-scope-initial",
+      { storage_unavailable: false },
+      {},
+    ],
+    ["context delivery alone cannot select storage", "set-scope-initial", {}, {}],
+    ["memory without a storage limitation", "set-scope-initial", { storage_mode: "memory" }, {}],
+    [
+      "blank storage limitation",
+      "set-scope-initial",
+      { storage_mode: "memory", storage_limitation: "   " },
+      {},
+    ],
+    [
+      "workspace with a contradictory storage limit",
+      "set-scope-initial",
+      { storage_mode: "workspace", storage_limitation: "No disk." },
+      {},
+    ],
     ["actionable intake without question", "intake", { intake_outcome: "actionable" }, {}],
+    [
+      "blocked intake without a reason",
+      "intake",
+      { intake_outcome: "blocked", operating_mode: "autonomous" },
+      {},
+    ],
+    [
+      "blocked intake with a blank reason",
+      "intake",
+      { intake_outcome: "blocked", operating_mode: "autonomous", terminal_reason: "   " },
+      {},
+    ],
+    [
+      "blocked intake with a draft question",
+      "intake",
+      {
+        intake_outcome: "blocked",
+        operating_mode: "interactive",
+        terminal_reason: "No authority.",
+        research_question: "Draft?",
+      },
+      {},
+    ],
+    ["actionable intake with a blocker", "intake", { ...actionable, terminal_reason: "No." }, {}],
+    ["clarification request with a blocker", "intake", { ...clarify, terminal_reason: "No." }, {}],
+    [
+      "actionable intake without an access boundary",
+      "intake",
+      { ...actionable, confidentiality_ceiling: "   " },
+      {},
+    ],
+    [
+      "blocked clarification with a blank reason",
+      "clarify-question",
+      { clarification_outcome: "blocked", terminal_reason: "   " },
+      { intake: clarify },
+    ],
+    [
+      "blocked clarification with a partial contract",
+      "clarify-question",
+      { clarification_outcome: "blocked", terminal_reason: "No authority.", ...contract },
+      { intake: clarify },
+    ],
+    [
+      "ready clarification with a blocker",
+      "clarify-question",
+      { ...clarified, terminal_reason: "No authority." },
+      { intake: clarify },
+    ],
+    [
+      "policy passed with a violation",
+      "review-source-policy",
+      { ...policyPass, policy_violation: "Requires credentials." },
+      {},
+    ],
+    [
+      "policy repair without a violation",
+      "review-source-policy",
+      { policy_review_outcome: "repair", current_findings: "" },
+      {},
+    ],
+    [
+      "policy repair with a terminal blocker",
+      "review-source-policy",
+      {
+        policy_review_outcome: "repair",
+        current_findings: "",
+        policy_violation: "Requires credentials.",
+        terminal_reason: "No source permitted.",
+      },
+      {},
+    ],
+    [
+      "policy blocked without a reason",
+      "review-source-policy",
+      {
+        policy_review_outcome: "blocked",
+        current_findings: "",
+        policy_violation: "Requires credentials.",
+      },
+      {},
+    ],
+    [
+      "rework without a request",
+      "interactive-acceptance",
+      { user_decision: "rework", rework_owner: "answer" },
+      { intake: interactive },
+    ],
+    [
+      "rework with a blank request",
+      "interactive-acceptance",
+      { user_decision: "rework", rework_owner: "answer", rework_request: "   " },
+      { intake: interactive },
+    ],
+    [
+      "rework without an owner",
+      "interactive-acceptance",
+      { user_decision: "rework", rework_request: "Clarify the latency assumption." },
+      { intake: interactive },
+    ],
+    [
+      "acceptance with a rework request",
+      "interactive-acceptance",
+      { user_decision: "accept", rework_request: "Clarify the latency assumption." },
+      { intake: interactive },
+    ],
+    [
+      "abort with a rework owner",
+      "interactive-acceptance",
+      { user_decision: "abort", rework_owner: "answer" },
+      { intake: interactive },
+    ],
     [
       "usable evidence with blocker",
       "research-evidence",
@@ -191,13 +367,18 @@ describe("verified-research", () => {
       { evidence_status: "blocked", outcome_reason: "contradictory" },
       {},
     ],
-    ["semantic repair without owner", "semantic-review", { review_outcome: "repair" }, {}],
+    [
+      "semantic repair without owner",
+      "semantic-review",
+      { review_outcome: "repair", current_findings: "" },
+      {},
+    ],
     [
       "changed answer without knowledge",
       "repair-answer",
       { repair_outcome: "changed" },
       {
-        "validate-package": { validation_outcome: "package_repair" },
+        "validate-package": packageRepair,
       },
     ],
     [
@@ -231,71 +412,288 @@ describe("verified-research", () => {
     [
       "contract blocked without reason",
       "corrected-contract-review",
-      { contract_review_outcome: "blocked" },
+      { contract_review_outcome: "blocked", current_findings: "" },
       { "frame-research": { framing_outcome: "replan", outcome_reason: "Invalid." } },
     ],
-  ])("rejects a contradictory strict response: %s", async (_name, target, invalid, setup) => {
+  ])("rejects a contradictory strict response: %s", async (name, target, invalid, setup) => {
     const result = await run({
-      name: String(_name),
-      mockInputs: inputs({ ...(setup as Record<string, MockInput>), [String(target)]: invalid }),
+      name,
+      mockInputs: inputs({ ...setup, [target]: invalid }),
       expect: { status: "failed" },
     });
     expect(result.status).toBe("failed");
-    expect(result.error).toContain(`Input validation failed for node '${String(target)}'`);
+    expect(result.error).toContain(`Input validation failed for node '${target}'`);
   });
 
-  test("covers every ordinary node and branch with truthful terminal classes", async () => {
+  test("a second policy refusal cannot reuse the previous finding in memory", async () => {
+    const firstFinding = "The vendor benchmark requires an account.";
+    const result = await run(
+      {
+        name: "replacement source rejected without current findings",
+        mockInputs: inputs({
+          "frame-research": [
+            { framing_outcome: "ready", source_policy: "Account-only vendor benchmark." },
+            { framing_outcome: "ready", source_policy: "Public archive of the benchmark." },
+          ],
+          "review-source-policy": [
+            {
+              policy_review_outcome: "repair",
+              policy_violation: firstFinding,
+              current_findings: firstFinding,
+            },
+            {
+              policy_review_outcome: "blocked",
+              policy_violation: "The archive licence prohibits quotation.",
+              terminal_reason: "No permitted source remains.",
+            },
+          ],
+        }),
+        expect: { status: "failed" },
+      },
+      true,
+    );
+    expect(result.inputSubmissionCounts["review-source-policy"]).toBe(2);
+    expect(result.error).toContain("Input validation failed for node 'review-source-policy'");
+    expect(result.visitedNodes).not.toContain("research-evidence");
+  });
+
+  test("review receives both summaries again after an overstatement is corrected", async () => {
+    const draft = {
+      completion_outcome: "ready",
+      answer_summary: "A regional token bucket enforces a global limit.",
+      limitation_summary: "All regions share the same quota.",
+    };
+    const presented: Array<string | undefined> = [];
+    const result = await run({
+      name: "repair an overstatement",
+      mockInputs: inputs({
+        "package-completion": [draft, readyCompletion],
+        "semantic-review": ({ directive, visitCount }) => {
+          presented.push(directive);
+          return visitCount === 0 ? answerFinding : reviewPass;
+        },
+      }),
+      expect: { status: "completed", reaches: ["repair-answer", "end"] },
+    });
+    expect(result.passed).toBe(true);
+    expect(presented).toHaveLength(2);
+    expect(presented[0]).toContain(draft.answer_summary);
+    expect(presented[0]).toContain(draft.limitation_summary);
+    expect(presented[1]).toContain(summaries.answer_summary);
+    expect(presented[1]).toContain(summaries.limitation_summary);
+    expect(result.finalContext.end).toMatchObject({ ...summaries, review_status: "accepted" });
+  });
+
+  test.each([
+    { mode: "workspace", missingStorage: false },
+    { mode: "memory", missingStorage: true },
+  ])(
+    "$mode gives the report owner the applicable delivery instruction",
+    async ({ missingStorage }) => {
+      const prompts: string[] = [];
+      const result = await run(
+        {
+          name: "deliver a limited answer",
+          mockInputs: inputs({
+            "research-evidence": { evidence_status: "limited" },
+            "finalize-limited": (context) => {
+              prompts.push(context.directive ?? "");
+              return terminal("limited", evidenceLimit)(context);
+            },
+          }),
+          expect: { status: "completed", reaches: ["end-limited"] },
+        },
+        missingStorage,
+      );
+      expect(result.passed).toBe(true);
+      expect(prompts).toHaveLength(1);
+      expect(prompts[0].includes("write final-report.md")).toBe(!missingStorage);
+      expect(prompts[0].includes("./moira-ws/verified-research-")).toBe(!missingStorage);
+      expect(prompts[0].includes("omit artifact_path")).toBe(missingStorage);
+      expect(prompts[0].includes("No writable workspace")).toBe(missingStorage);
+    },
+  );
+
+  test("memory rework retains each request at its own acceptance visit", async () => {
+    const first = "Correct the date of the quota change.";
+    const second = "Show the quota limits in a table.";
+    const result = await run(
+      {
+        name: "two requests for the same owner without a workspace",
+        mockInputs: inputs({
+          intake: interactive,
+          "interactive-acceptance": [
+            { user_decision: "rework", rework_owner: "answer", rework_request: first },
+            { user_decision: "rework", rework_owner: "answer", rework_request: second },
+            { user_decision: "accept" },
+          ],
+          "finalize-limited": terminal("limited", "No writable workspace."),
+        }),
+        expect: { status: "completed", reaches: ["fallback-to-memory", "end-limited"] },
+      },
+      true,
+    );
+    expect(result.passed).toBe(true);
+    expect(
+      result.visits
+        .filter(({ nodeId, waited }) => nodeId === "interactive-acceptance" && !waited)
+        .map(({ changes }) => changes["interactive-acceptance.rework_request"]),
+    ).toEqual([first, second, undefined]);
+    expect(result.inputSubmissionCounts["synthesize-answer"]).toBe(3);
+  });
+
+  test.each([
+    {
+      mode: "interactive",
+      overrides: { intake: clarify, "research-evidence": { evidence_status: "limited" } },
+      waits: ["clarify-question", "interactive-acceptance"],
+      wording: "passed independent review with limits",
+    },
+    {
+      mode: "interactive at the limit",
+      overrides: { intake: interactive, "semantic-review": answerFinding },
+      waits: ["ask-review-limit"],
+      wording: "Independent review did not accept the answer",
+    },
+    {
+      mode: "autonomous at the limit",
+      overrides: { "semantic-review": answerFinding },
+      waits: [],
+      wording: "Independent review did not accept the answer",
+    },
+  ])(
+    "$mode sends only the review disposition and marks actual waits",
+    async ({ overrides, waits, wording }) => {
+      const run = await runNotificationScenario(workflow(), {
+        taskTitle: { atNode: "intake", title: "Check quota options" },
+        mockInputs: { ...defaults, ...overrides },
+      });
+      expect(run.pauses.filter((pause) => pause.gateWaiting).map((pause) => pause.nodeId)).toEqual(
+        waits,
+      );
+      expect(run.notifications).toHaveLength(1);
+      const message = run.notifications[0].text;
+      expect(message).toContain(wording);
+      expect(message).toContain("Check quota options");
+      expect(message).not.toContain(clarify.clarification_request);
+      expect(message).not.toContain(actionable.research_question);
+      expect(message).not.toContain(summaries.answer_summary);
+      expect(message).not.toContain(summaries.limitation_summary);
+      expect(message).not.toContain(sourcePlan);
+      expect(run.variables["end-limited"]).toMatchObject({ notification_status: "delivered" });
+    },
+  );
+
+  describe("ordinary routes", () => {
     const cases: Array<{
       name: string;
       overrides?: Record<string, MockInput>;
       materializeError?: boolean;
       notification?: NotificationMode;
+      initialVariables?: TestScenario["initialVariables"];
       teleportAfter?: TestScenario["teleportAfter"];
       reaches?: string[];
       avoids?: string[];
       contextContains?: Record<string, unknown>;
     }> = [
-      { name: "autonomous complete", reaches: ["end"], avoids: ["interactive-acceptance"] },
+      {
+        name: "autonomous complete",
+        notification: "delivered",
+        reaches: ["notify-delivered", "end"],
+        avoids: ["interactive-acceptance"],
+      },
       {
         name: "interactive clarification and acceptance",
-        overrides: {
-          intake: {
-            intake_outcome: "clarify",
-            clarification_request: "Which jurisdiction controls applicability?",
-            operating_mode: "interactive",
-          },
-        },
+        overrides: { intake: clarify },
         reaches: ["clarify-question", "interactive-acceptance", "end"],
       },
       {
         name: "interactive clarification remains blocked",
         overrides: {
-          intake: {
-            intake_outcome: "clarify",
-            clarification_request: "Which jurisdiction?",
-            operating_mode: "interactive",
-          },
+          intake: clarify,
           "clarify-question": {
             clarification_outcome: "blocked",
-            blocker_reason: "The required jurisdiction was not supplied.",
+            terminal_reason: "The required jurisdiction was not supplied.",
           },
         },
         reaches: ["end-intake-blocked"],
+        avoids: ["materialize-workspace", "research-evidence"],
       },
       {
         name: "intake blocked",
         overrides: {
           intake: {
             intake_outcome: "blocked",
-            blocker_reason: "No research question was supplied.",
+            terminal_reason: "No research question was supplied.",
             operating_mode: "autonomous",
           },
         },
         reaches: ["end-intake-blocked"],
+        avoids: ["clarify-question", "materialize-workspace", "research-evidence"],
+      },
+      {
+        name: "known storage constraint at intake",
+        overrides: {
+          intake: { ...actionable, without_workspace: true },
+          "finalize-limited": terminal("limited", "No writable workspace."),
+        },
+        avoids: ["materialize-workspace", "set-scope-initial", "end"],
+        reaches: ["use-permitted-memory", "frame-research", "end-limited"],
+        contextContains: { storage_mode: "memory", terminal_status: "limited" },
+      },
+      {
+        name: "known storage constraint after clarification",
+        overrides: {
+          intake: clarify,
+          "clarify-question": { ...clarified, without_workspace: true },
+          "finalize-limited": terminal("limited", "No writable workspace."),
+        },
+        avoids: ["materialize-workspace", "set-scope-initial", "end"],
+        reaches: ["use-permitted-memory", "interactive-acceptance", "end-limited"],
+        contextContains: { storage_mode: "memory", terminal_status: "limited" },
+      },
+      {
+        name: "file delivery failed without authority for in-memory retention",
+        materializeError: true,
+        overrides: {
+          intake: {
+            ...actionable,
+            confidentiality_ceiling: "Local files only. No retention in conversation.",
+          },
+          "fallback-to-memory": { memory_permitted: false },
+        },
+        reaches: ["end-intake-blocked"],
+        avoids: ["frame-research", "research-evidence", "reassess-contract"],
+        contextContains: {
+          "end-intake-blocked": {
+            terminal_status: "blocked",
+            terminal_reason:
+              "No workspace was established and private retention in the working conversation is not authorized.",
+          },
+        },
+      },
+      {
+        name: "early jump cannot use unconfirmed storage after delivery failure",
+        materializeError: true,
+        teleportAfter: { afterNode: "fallback-to-memory", teleportTo: "revise-process" },
+        reaches: ["revise-process", "end-intake-blocked"],
+        avoids: ["frame-research", "reassess-contract"],
+        contextContains: { terminal_status: "blocked" },
+      },
+      {
+        name: "neither form of retention is available after delivery",
+        overrides: {
+          intake: { ...actionable, confidentiality_ceiling: "Local files only." },
+          "set-scope-initial": { storage_unavailable: true },
+        },
+        reaches: ["materialize-workspace", "storage-refused", "end-intake-blocked"],
+        avoids: ["frame-research", "research-evidence", "notify-result-ready"],
+        contextContains: { storage_selected: false, terminal_status: "blocked" },
       },
       {
         name: "no workspace continues from memory with a limited result",
         materializeError: true,
+        overrides: { "finalize-limited": terminal("limited", "No writable workspace.") },
         reaches: ["fallback-to-memory", "finalize-limited", "end-limited"],
         contextContains: { storage_mode: "memory", terminal_status: "limited" },
       },
@@ -389,10 +787,7 @@ describe("verified-research", () => {
         name: "deterministic package repair",
         overrides: {
           "package-completion": [readyCompletion, readyCompletion],
-          "validate-package": [
-            { validation_outcome: "package_repair" },
-            { validation_outcome: "pass" },
-          ],
+          "validate-package": [packageRepair, packagePass],
         },
         reaches: ["repair-answer", "package-completion", "end"],
       },
@@ -403,8 +798,8 @@ describe("verified-research", () => {
           "synthesize-answer": [{ synthesis_outcome: "ready" }, { synthesis_outcome: "ready" }],
           "package-completion": [readyCompletion, readyCompletion],
           "validate-package": [
-            { validation_outcome: "evidence_repair" },
-            { validation_outcome: "pass" },
+            { validation_outcome: "evidence_repair", current_findings: "" },
+            packagePass,
           ],
         },
         reaches: ["repair-evidence", "research-evidence", "end"],
@@ -412,7 +807,7 @@ describe("verified-research", () => {
       {
         name: "validation replan",
         overrides: {
-          "validate-package": [{ validation_outcome: "replan" }, { validation_outcome: "pass" }],
+          "validate-package": [{ validation_outcome: "replan", current_findings: "" }, packagePass],
         },
         reaches: ["reassess-contract", "end"],
       },
@@ -421,6 +816,7 @@ describe("verified-research", () => {
         overrides: {
           "validate-package": {
             validation_outcome: "blocked",
+            current_findings: "",
             terminal_reason: "Required parser is unavailable.",
           },
         },
@@ -430,11 +826,7 @@ describe("verified-research", () => {
         name: "semantic answer repair",
         overrides: {
           "package-completion": [readyCompletion, readyCompletion],
-          "validate-package": [{ validation_outcome: "pass" }, { validation_outcome: "pass" }],
-          "semantic-review": [
-            { review_outcome: "repair", repair_owner: "answer" },
-            { review_outcome: "pass" },
-          ],
+          "semantic-review": [answerFinding, reviewPass],
         },
         reaches: ["repair-answer", "end"],
       },
@@ -444,18 +836,14 @@ describe("verified-research", () => {
           "research-evidence": [{ evidence_status: "ready" }, { evidence_status: "ready" }],
           "synthesize-answer": [{ synthesis_outcome: "ready" }, { synthesis_outcome: "ready" }],
           "package-completion": [readyCompletion, readyCompletion],
-          "validate-package": [{ validation_outcome: "pass" }, { validation_outcome: "pass" }],
-          "semantic-review": [
-            { review_outcome: "repair", repair_owner: "evidence" },
-            { review_outcome: "pass" },
-          ],
+          "semantic-review": [evidenceFinding, reviewPass],
         },
         reaches: ["repair-evidence", "research-evidence", "end"],
       },
       {
         name: "semantic replan",
         overrides: {
-          "semantic-review": [{ review_outcome: "replan" }, { review_outcome: "pass" }],
+          "semantic-review": [{ review_outcome: "replan", current_findings: "" }, reviewPass],
         },
         reaches: ["reassess-contract", "corrected-contract-review", "end"],
       },
@@ -464,6 +852,7 @@ describe("verified-research", () => {
         overrides: {
           "semantic-review": {
             review_outcome: "blocked",
+            current_findings: "",
             terminal_reason: "Independent reviewer unavailable.",
           },
         },
@@ -472,10 +861,7 @@ describe("verified-research", () => {
       {
         name: "answer repair reassess",
         overrides: {
-          "validate-package": [
-            { validation_outcome: "package_repair" },
-            { validation_outcome: "pass" },
-          ],
+          "validate-package": [packageRepair, packagePass],
           "repair-answer": { repair_outcome: "reassess" },
         },
         reaches: ["reassess-contract", "end"],
@@ -483,7 +869,7 @@ describe("verified-research", () => {
       {
         name: "answer repair blocked",
         overrides: {
-          "validate-package": { validation_outcome: "package_repair" },
+          "validate-package": packageRepair,
           "repair-answer": { repair_outcome: "blocked", terminal_reason: "Repair unavailable." },
         },
         reaches: ["end-blocked"],
@@ -491,10 +877,7 @@ describe("verified-research", () => {
       {
         name: "evidence repair reassess",
         overrides: {
-          "semantic-review": [
-            { review_outcome: "repair", repair_owner: "evidence" },
-            { review_outcome: "pass" },
-          ],
+          "semantic-review": [evidenceFinding, reviewPass],
           "repair-evidence": { repair_outcome: "reassess" },
         },
         reaches: ["reassess-contract", "end"],
@@ -502,7 +885,7 @@ describe("verified-research", () => {
       {
         name: "evidence repair blocked",
         overrides: {
-          "semantic-review": { review_outcome: "repair", repair_owner: "evidence" },
+          "semantic-review": evidenceFinding,
           "repair-evidence": {
             repair_outcome: "blocked",
             terminal_reason: "Evidence prerequisite unavailable.",
@@ -518,8 +901,8 @@ describe("verified-research", () => {
             { framing_outcome: "ready", source_policy: sourcePlan },
           ],
           "corrected-contract-review": [
-            { contract_review_outcome: "repair" },
-            { contract_review_outcome: "pass" },
+            { contract_review_outcome: "repair", current_findings: "" },
+            contractPass,
           ],
         },
         reaches: ["corrected-contract-review", "reassess-contract", "end"],
@@ -532,8 +915,8 @@ describe("verified-research", () => {
             { framing_outcome: "ready", source_policy: sourcePlan },
           ],
           "corrected-contract-review": [
-            { contract_review_outcome: "replan" },
-            { contract_review_outcome: "pass" },
+            { contract_review_outcome: "replan", current_findings: "" },
+            contractPass,
           ],
         },
         reaches: ["corrected-contract-review", "reassess-contract", "end"],
@@ -544,6 +927,7 @@ describe("verified-research", () => {
           "frame-research": { framing_outcome: "replan", outcome_reason: "Contract invalid." },
           "corrected-contract-review": {
             contract_review_outcome: "blocked",
+            current_findings: "",
             terminal_reason: "Independent contract review unavailable.",
           },
         },
@@ -563,25 +947,13 @@ describe("verified-research", () => {
       ...(["framing", "evidence", "answer", "contract"] as const).map((owner) => ({
         name: `interactive rework to ${owner}`,
         overrides: {
-          intake: {
-            intake_outcome: "actionable",
-            research_question: "Which rate-limiting design fits?",
-            research_use: "Choose an architecture.",
-            research_scope: ["HTTP APIs"],
-            operating_mode: "interactive",
-            ...contract,
-          },
-          "frame-research": [
-            { framing_outcome: "ready", source_policy: sourcePlan },
-            { framing_outcome: "ready", source_policy: sourcePlan },
-          ],
-          "research-evidence": [{ evidence_status: "ready" }, { evidence_status: "ready" }],
-          "synthesize-answer": [{ synthesis_outcome: "ready" }, { synthesis_outcome: "ready" }],
-          "package-completion": [readyCompletion, readyCompletion],
-          "validate-package": [{ validation_outcome: "pass" }, { validation_outcome: "pass" }],
-          "semantic-review": [{ review_outcome: "pass" }, { review_outcome: "pass" }],
+          intake: interactive,
           "interactive-acceptance": [
-            { user_decision: "rework", rework_owner: owner },
+            {
+              user_decision: "rework",
+              rework_owner: owner,
+              rework_request: "Account for cross-region latency under partial connectivity.",
+            },
             { user_decision: "accept" },
           ],
         },
@@ -590,14 +962,7 @@ describe("verified-research", () => {
       {
         name: "interactive abort",
         overrides: {
-          intake: {
-            intake_outcome: "actionable",
-            research_question: "Which rate-limiting design fits?",
-            research_use: "Choose an architecture.",
-            research_scope: ["HTTP APIs"],
-            operating_mode: "interactive",
-            ...contract,
-          },
+          intake: interactive,
           "interactive-acceptance": { user_decision: "abort" },
         },
         reaches: ["end-aborted"],
@@ -606,15 +971,16 @@ describe("verified-research", () => {
         name: "planned sources outside the ceiling return to framing",
         overrides: {
           "frame-research": [
-            { framing_outcome: "ready", source_policy: sourcePlan },
+            { framing_outcome: "ready", source_policy: "Account-only vendor benchmark." },
             { framing_outcome: "ready", source_policy: sourcePlan },
           ],
           "review-source-policy": [
             {
               policy_review_outcome: "repair",
+              current_findings: "",
               policy_violation: "One planned source requires an account and personal data.",
             },
-            { policy_review_outcome: "pass" },
+            policyPass,
           ],
         },
         reaches: ["review-source-policy", "set-scope-policy", "frame-research", "end"],
@@ -624,6 +990,7 @@ describe("verified-research", () => {
         overrides: {
           "review-source-policy": {
             policy_review_outcome: "blocked",
+            current_findings: "",
             policy_violation: "Every usable source requires licensed redistribution.",
             terminal_reason: "The question cannot be answered within the declared ceiling.",
           },
@@ -632,44 +999,101 @@ describe("verified-research", () => {
         avoids: ["research-evidence"],
       },
       {
-        name: "autonomous run finishes when the repair budget is exhausted",
+        name: "source policy cannot be checked independently",
         overrides: {
-          "package-completion": Array(5).fill(readyCompletion),
-          "validate-package": Array(5).fill({ validation_outcome: "pass" }),
-          "semantic-review": Array(5).fill({ review_outcome: "repair", repair_owner: "answer" }),
+          "review-source-policy": {
+            policy_review_outcome: "blocked",
+            current_findings: "",
+            terminal_reason: unavailableReviewer,
+          },
         },
-        reaches: ["increment-review-round", "finalize-review-exhausted", "end-limited"],
-        avoids: ["ask-review-limit", "finalize-result"],
-        contextContains: { terminal_status: "limited" },
+        reaches: ["end-blocked"],
+        avoids: ["research-evidence"],
+      },
+      {
+        name: "renewed source plan is rejected before more evidence is gathered",
+        overrides: {
+          "semantic-review": evidenceFinding,
+          "repair-evidence": {
+            repair_outcome: "changed",
+            changed_knowledge: "Only the restricted benchmark includes latency data.",
+            source_policy: "Account-only vendor benchmark.",
+          },
+          "review-source-policy": [
+            policyPass,
+            {
+              policy_review_outcome: "blocked",
+              current_findings: "",
+              policy_violation: "The benchmark requires an account.",
+              terminal_reason: "No public benchmark covers latency.",
+            },
+          ],
+        },
+        reaches: ["repair-evidence", "end-blocked"],
+      },
+      {
+        name: "autonomous run finishes when the repair budget is exhausted",
+        overrides: { "semantic-review": answerFinding },
+        reaches: ["finalize-review-exhausted", "end-limited"],
+        avoids: ["ask-review-limit", "finalize-result", "interactive-acceptance"],
       },
       {
         name: "interactive run keeps repairing once and then finishes",
+        notification: "error",
         overrides: {
-          intake: {
-            intake_outcome: "actionable",
-            research_question: "Which rate-limiting design fits?",
-            research_use: "Choose an architecture.",
-            research_scope: ["HTTP APIs"],
-            operating_mode: "interactive",
-            ...contract,
-          },
-          "frame-research": Array(3).fill({
-            framing_outcome: "ready",
-            source_policy: sourcePlan,
-          }),
-          "review-source-policy": Array(3).fill({ policy_review_outcome: "pass" }),
-          "package-completion": Array(9).fill(readyCompletion),
-          "validate-package": Array(9).fill({ validation_outcome: "pass" }),
-          "semantic-review": Array(9).fill({ review_outcome: "repair", repair_owner: "answer" }),
+          intake: interactive,
+          "semantic-review": answerFinding,
           "ask-review-limit": [{ limit_decision: "continue" }, { limit_decision: "finish" }],
         },
         reaches: ["ask-review-limit", "reset-review-round-limit", "finalize-review-exhausted"],
+        avoids: ["interactive-acceptance"],
+      },
+      {
+        name: "one review repair remains available after package repair",
+        initialVariables: { max_review_rounds: 1 },
+        overrides: {
+          "validate-package": [packageRepair, packagePass, packagePass],
+          "semantic-review": evidenceFinding,
+        },
+        reaches: ["finalize-review-exhausted", "end-limited"],
+        avoids: ["ask-review-limit"],
       },
       {
         name: "failed notification keeps the result",
         notification: "error",
         reaches: ["notify-result-ready", "notify-failed", "end"],
         contextContains: { notification_status: "failed", terminal_status: "complete" },
+      },
+      {
+        name: "revision before storage selection",
+        teleportAfter: { afterNode: "set-scope-initial", teleportTo: "revise-process" },
+        reaches: ["revise-process", "end-intake-blocked"],
+        avoids: ["frame-research", "reassess-contract", "research-evidence"],
+        contextContains: {
+          "end-intake-blocked": {
+            terminal_status: "blocked",
+            terminal_reason: "Research revision requires a verified storage decision.",
+          },
+        },
+      },
+      {
+        name: "revision after context-only delivery",
+        overrides: {
+          "set-scope-initial": {
+            storage_mode: "memory",
+            storage_limitation: "No writable workspace.",
+          },
+          "finalize-limited": terminal("limited", "No writable workspace."),
+        },
+        teleportAfter: { afterNode: "frame-research", teleportTo: "revise-process" },
+        reaches: [
+          "revise-process",
+          "reassess-contract",
+          "corrected-contract-review",
+          "end-limited",
+        ],
+        avoids: ["end-intake-blocked", "finalize-result"],
+        contextContains: { storage_mode: "memory", terminal_status: "limited" },
       },
       {
         name: "guarded process revision",
@@ -685,28 +1109,185 @@ describe("verified-research", () => {
     ];
 
     const results: ScenarioResult[] = [];
-    for (const current of cases) {
-      results.push(
-        await run(
-          {
-            name: current.name,
-            mockInputs: inputs(current.overrides),
-            teleportAfter: current.teleportAfter,
-            expect: {
-              status: "completed",
-              reaches: current.reaches,
-              avoids: current.avoids,
-              contextContains: current.contextContains,
+    const resultFor = (name: string) => results.find((result) => result.scenario === name)!;
+    beforeAll(async () => {
+      for (const current of cases) {
+        results.push(
+          await run(
+            {
+              name: current.name,
+              mockInputs: inputs(current.overrides),
+              initialVariables: current.initialVariables,
+              teleportAfter: current.teleportAfter,
+              expect: {
+                status: "completed",
+                reaches: current.reaches,
+                avoids: current.avoids,
+                contextContains: current.contextContains,
+              },
             },
-          },
-          current.materializeError,
-          current.notification,
+            current.materializeError,
+            current.notification,
+          ),
+        );
+      }
+    });
+
+    test("covers every ordinary node and branch", () => {
+      expect(
+        results
+          .filter((result) => !result.passed)
+          .map(({ scenario, error, failedExpectations }) => ({
+            scenario,
+            error,
+            failedExpectations,
+          })),
+      ).toEqual([]);
+      const coverage = calculateCoverage(workflow(), results, { includeGapAnalysis: true });
+      expect(coverage.nodeCoverage).toBe(100);
+      expect(coverage.branchCoverage).toBe(100);
+    });
+
+    test.each([
+      ["intake blocked", "No research question was supplied."],
+      ["interactive clarification remains blocked", "The required jurisdiction was not supplied."],
+    ])("%s exposes only its own reason and status", (name, reason) => {
+      expect(resultFor(name).finalContext["end-intake-blocked"]).toStrictEqual({
+        terminal_status: "blocked",
+        terminal_reason: reason,
+      });
+    });
+
+    test("missing source reviewer blocks collection without inventing a violation", () => {
+      const result = resultFor("source policy cannot be checked independently");
+      expect(result.finalContext["end-blocked"]).toMatchObject({
+        terminal_status: "blocked",
+        terminal_reason: unavailableReviewer,
+      });
+      expect(result.visitedNodes).not.toContain("research-evidence");
+    });
+
+    test("the rejected replacement plan never starts a second collection", () => {
+      const result = resultFor("renewed source plan is rejected before more evidence is gathered");
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "review-source-policy": 2,
+        "research-evidence": 1,
+      });
+      expect(result.finalContext["end-blocked"]).toMatchObject({
+        terminal_reason: "No public benchmark covers latency.",
+      });
+    });
+
+    test.each([
+      ["autonomous complete", "delivered"],
+      ["interactive clarification and acceptance", "unsent"],
+      ["failed notification keeps the result", "failed"],
+    ])("%s preserves the accepted report and delivery outcome", (name, notification) => {
+      const { finalContext } = resultFor(name);
+      expect(finalContext.end).toStrictEqual({
+        ...summaries,
+        terminal_status: "complete",
+        review_status: "accepted",
+        artifact_path: expect.stringMatching(
+          /^\.\/moira-ws\/verified-research-[\da-f-]+\/final-report\.md$/u,
         ),
+        storage_limitation: "",
+        notification_status: notification,
+      });
+    });
+
+    test("limited evidence preserves the independently accepted summaries", () => {
+      const { finalContext } = resultFor("limited evidence yields limited terminal");
+      expect(finalContext["end-limited"]).toStrictEqual({
+        ...summaries,
+        terminal_status: "limited",
+        terminal_reason: evidenceLimit,
+        review_status: "accepted",
+        artifact_path: expect.stringMatching(
+          /^\.\/moira-ws\/verified-research-[\da-f-]+\/final-report\.md$/u,
+        ),
+        storage_limitation: "",
+        notification_status: "unsent",
+      });
+    });
+
+    test("accepted research without a workspace carries no invented file path", () => {
+      const { finalContext } = resultFor(
+        "no workspace continues from memory with a limited result",
       );
-    }
-    expect(results.filter((result) => !result.passed)).toEqual([]);
-    const coverage = calculateCoverage(workflow(), results, { includeGapAnalysis: true });
-    expect(coverage.nodeCoverage).toBe(100);
-    expect(coverage.branchCoverage).toBe(100);
+      expect(finalContext["end-limited"]).toStrictEqual({
+        ...summaries,
+        terminal_status: "limited",
+        terminal_reason: "No writable workspace.",
+        review_status: "accepted",
+        storage_limitation: expect.stringContaining("No writable workspace"),
+        notification_status: "unsent",
+      });
+    });
+
+    test.each([
+      ["autonomous run finishes when the repair budget is exhausted", "unsent"],
+      ["interactive run keeps repairing once and then finishes", "failed"],
+    ])("%s replaces both rejected summaries with warnings", (name, notification) => {
+      const { finalContext } = resultFor(name);
+      expect(finalContext["end-limited"]).toStrictEqual({
+        terminal_status: "limited",
+        terminal_reason: exhaustedReason,
+        review_status: "exhausted",
+        artifact_path: expect.stringMatching(
+          /^\.\/moira-ws\/verified-research-[\da-f-]+\/final-report\.md$/u,
+        ),
+        answer_summary: "No independently accepted answer is available.",
+        limitation_summary: "The review budget was exhausted with unresolved findings.",
+        storage_limitation: "",
+        notification_status: notification,
+      });
+    });
+
+    test("autonomous review stops after exactly three repairs without charging a fourth", () => {
+      const result = resultFor("autonomous run finishes when the repair budget is exhausted");
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "repair-answer": 3,
+        "semantic-review": 4,
+      });
+      expect(result.finalContext.review_round).toBe(3);
+    });
+
+    test("continuing grants exactly three more repairs and finishing grants none", () => {
+      const result = resultFor("interactive run keeps repairing once and then finishes");
+      expect(
+        result.visits
+          .filter(
+            ({ nodeId, waited }) =>
+              !waited && ["repair-answer", "ask-review-limit"].includes(nodeId),
+          )
+          .map(({ nodeId }) => nodeId),
+      ).toEqual([
+        "repair-answer",
+        "repair-answer",
+        "repair-answer",
+        "ask-review-limit",
+        "repair-answer",
+        "repair-answer",
+        "repair-answer",
+        "ask-review-limit",
+      ]);
+      expect(
+        result.visits
+          .filter(({ nodeId }) => nodeId === "route-review-answer")
+          .map(({ changes }) => changes.review_round),
+      ).toEqual([1, 2, 3, 1, 2, 3]);
+      expect(result.finalContext.review_round).toBe(3);
+    });
+
+    test("a package correction leaves the single independent evidence repair available", () => {
+      const result = resultFor("one review repair remains available after package repair");
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "repair-answer": 1,
+        "repair-evidence": 1,
+        "semantic-review": 2,
+      });
+      expect(result.finalContext.review_round).toBe(1);
+    });
   });
 });
