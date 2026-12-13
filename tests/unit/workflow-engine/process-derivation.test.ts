@@ -143,8 +143,8 @@ describe("process derivation from the authored graph", () => {
       "robust-task",
       {
         blocks: 6,
-        transitions: 21,
-        cycles: 12,
+        transitions: 36,
+        cycles: 18,
         order: ["intake", "plan", "execute", "step-review", "final-review", "deliver"],
       },
     ],

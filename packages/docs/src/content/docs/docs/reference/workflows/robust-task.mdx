@@ -5,9 +5,9 @@ description: Durable execution of complex tasks with cause-aware independent rev
 
 import { Steps } from '@astrojs/starlight/components';
 
-Robust Task runs complex multi-step work from a durable filesystem workspace. The executor owns a complete coherent result; independent reviewers classify blocking findings by their earliest cause and route them to repair or replanning. Immutable plans, attempts, decisions, and reviews make the run recoverable after context loss, while bounded repair prevents unresolved work from being reported as complete.
+Robust Task runs multi-step work in a durable workspace. Independent reviewers identify the earliest cause of a problem so the executor can correct the right result, evidence or plan. Saved versions, attempts and decisions support recovery after context loss.
 
-The workflow requires an agent with filesystem access. For smaller bounded tasks, use [Quick Task](/docs/reference/workflows/quick-task/). For repository implementation or refactoring, use [Software Development Flow](/docs/reference/workflows/software-development-flow/), which owns the complete software lifecycle.
+The agent needs filesystem access. For smaller tasks, use [Quick Task](/docs/reference/workflows/quick-task/). For repository implementation or refactoring, use [Software Development Flow](/docs/reference/workflows/software-development-flow/).
 
 ## Start
 
@@ -18,31 +18,31 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Process
 
-Plan → independent plan review → approval (interactive) → step execution and independent review → independent final review → truthful delivery. Artifact-owned findings return to repair; invalid criteria or upstream causes return to planning.
+Plan → independent plan review → approval (interactive) → step execution and independent review → independent final review → delivery. An unresolved blocker can lead to an earlier handoff of the remaining work.
 
 ## Durable workspace
 
-The first directive creates or resumes `./moira-ws/<task-name>-<YYYYMMDD>-<HHMM>/`. `process-id.txt` identifies the execution for `execution({ action: "current_step", executionId })` recovery. Frozen requirements and the workflow guide, immutable plan versions and their reviews/decisions, plan-qualified attempts and their evidence/verdicts, repair reassessments, and final reviews/delivery remain on disk.
+The agent creates or resumes `./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/`. Use the execution ID in `process-id.txt` with `execution({ action: "current_step", executionId })`. Keep the original request, current requirements, guide, plan versions, reviews, decisions, attempts and delivery on disk.
 
-Workflow context carries paths and small routing values, not copies of file bodies. An authoritative path remains the source after recovery; a just-written file need not be reread while its content is still known.
+Use the saved paths to verify the source for the current visit. Independent reviewers read `workflow-guide.md` themselves. If the record needed to verify a decision is temporarily unavailable, hold the step until you can check it.
 
 ## Planning and approval
 
-Planning is goal-first: the plan contains as many substantive steps as the task needs. Each step gives an executor its purpose, relevant context, expected result, and a fitting acceptance gate without mechanically scripting intellectual work, and fixes that outcome rather than carrying the deliverable itself: after the plan is approved, work an intelligent executor still has to do remains. The rule matters most where the result is prose — a document, briefs for other agents, an investigation's answer — because there plan and result share a medium and nothing separates them by construction. The repair node that precedes approval answers for the whole plan; the four nodes that reshape a plan mid-run answer for the steps they shape, because completed steps stay as they were executed.
+Give each step a purpose, relevant context, an expected outcome and a way to judge it. Leave the actual work to the executor. For instance, a research step should identify the question and the evidence needed to answer it. The conclusion depends on the research.
 
-An independent peer reviews the complete current plan against the frozen requirements, primary sources, and real project context. For each blocker it identifies the earliest cause: workflow artifact, validation or test, insufficient evidence, documentation or projection, an invalid or unprovable criterion, or the upstream plan/process. It returns `pass`, `repair`, or `replan`. Local repair is allowed only when the plan artifact owns every blocker; other or mixed causes return to planning.
+An independent reviewer checks the whole plan against the requirements, primary sources and project. Return `pass` for a sound plan, `repair` when every blocker lies in the plan itself, or `replan` when the criteria, evidence method or another premise must change. Reviewers and repair owners can use `blocked` when no useful correction, decision or revision remains.
 
-The plan body stays in `plan.md`; every node that writes a plan also returns `plan_steps` — one short title per step, in plan order, at most 30 — from which the workflow derives `total_steps`. The titles are the plan list people see in notifications and on the run page.
+Each `plan.md` has 1–30 steps. Return their ordered titles as `plan_steps`. Moira derives `total_steps` and shows the titles on the run page and in messages. Keep the completed positions, exact titles and original evidence. Record any invalidated conclusion and its impact on the remaining work.
 
-A repair never overwrites the reviewed plan. It first reproduces the problem, then returns `changed` with the next `plans/NNN/plan.md`, or `reassess` with `plans/NNN/repair.md` when the finding cannot honestly be repaired in place. Each direct review and repair reassessment has a separate replan consumer, so a historical reassessment cannot become the cause of a later transition merely because its file still exists.
+Reproduce the issue first. Return `changed` with the next `plans/NNN/plan.md` or `reassess` with the cause in `plans/NNN/repair.md`. Keep every reviewed version. Replanning uses the current review or reassessment that triggered it. A new basis starts round one only if the replacement has open work. A repaired plan with open work advances the round.
 
-The automatic plan-review cycle is bounded by `max_review_rounds` (default `5`). At the bound, the user or autonomous agent explicitly chooses another justified repair or truthful incomplete delivery; a blocked plan is never promoted by counter exhaustion. In interactive mode execution starts only after unconditional approval of the exact plan. Rejection creates another plan version and returns it to review.
+The plan review limit is `max_review_rounds` (default `5`). At the limit authorize one justified repair and review or finish incomplete. Another failed correction requires another decision. Interactive execution requires unconditional approval of the exact reviewed plan. Rejection sends a new version through review.
 
 ## Operating mode
 
-The first step resolves `operating_mode` as `autonomous` or `interactive`. The agent reuses a mode you already stated, infers an unambiguous one — including a run started by an already autonomous parent process — and asks once only when the mode is neither stated nor derivable. Before completing intake it actually persists the [task name](/docs/concepts/workflows/#execution-task-name) through guarded Progress/execution metadata; the following node delivers `workflow-guide.md` for subsequent consumers. Optional `execution_note` is arbitrary nonempty text of at most 120 characters, separate from headings. It also returns `goal_summary`, the outcome the task must achieve in one sentence, which the plan messages show. An existing revision/replan owner updates the name only for an authorized actual scope change; ordinary repair and reordering retain it, along with completed positions and evidence.
+Intake uses the stated `operating_mode` or infers it from a clear instruction or autonomous parent. It asks once if the choice is unclear. The agent saves the [task name](/docs/concepts/workflows/#execution-task-name) with revision guards before completing intake. The optional `execution_note` is separate and holds up to 120 characters. The next step delivers `workflow-guide.md`.
 
-In `interactive` mode everything above is unchanged. In `autonomous` mode the plan-approval gate is bypassed and every bounded decision is made by the agent on evidence: another repair pass only for findings that are reproducible and repairable now, a retry only when something material changed, a replan when the failure invalidates the plan rather than the attempt, and otherwise recorded incompleteness. The independent reviews, the retry and review bounds, the replan routes and the durable records are identical in both modes, and accepted gaps stay visible in the delivery — autonomy removes the waiting, not the honesty.
+`interactive` leaves approval and decisions at limits to the user. In `autonomous` the agent skips the approval wait and records its own decisions on evidence. Both modes retain the same independent reviews, limits and permissions. Intake preserves the original `goal_summary`. Plan announcements use the current goal returned by `review-plan` on `pass`. Update the task name only for an authorized scope change, retaining its reason and the prior requirements.
 
 ## Execution progress
 
@@ -50,18 +50,18 @@ The run page and progress image show current roles, confirmed outcomes and plan 
 
 ## Step execution and review
 
-The engine owns the one-based `current_step` cursor. For each plan step:
+`current_step` starts at one. Each step follows the same sequence.
 
 <Steps>
-1. The executor reads the current plan, frozen requirements, and relevant earlier evidence or decisions.
-2. It performs only the current step and writes a new plan-qualified `evidence.md`; earlier attempts remain intact.
-3. An independent peer reads the primary result, evidence, requirements, and plan, then writes `verdict.md` beside that evidence. It returns `pass`, `repair`, or `replan`; a repair also names `result` or `evidence_projection` as its owner.
-4. A result-owned repair reproduces the defect before changing the result and consumes retry budget only after a substantive changed attempt. An evidence/projection repair keeps an already-correct result intact and returns directly to the same reviewer without spending a product retry.
-5. If repair discovers a plan, criterion, ownership, or evidence-method defect, it returns `reassess` and replans from that exact current cause. A repeated root requires stronger knowledge or replanning rather than another layer of the same mechanism.
-6. A passed verdict advances the cursor.
+1. Read the plan, requirements, earlier evidence and decisions.
+2. Execute the current step. Write a new `evidence.md` for this plan and attempt.
+3. An independent reviewer checks the primary result and supporting evidence against the plan and requirements. They write `verdict.md` beside the evidence. A `repair` verdict identifies the owner as `result` or `evidence_projection`.
+4. Reproduce the cause before editing. A correction needs new knowledge or a testable change in method. For an evidence problem, keep the correct result. Record the changed attempt and its evidence for the same reviewer.
+5. If a premise or criterion fails, use `replan` during review or `reassess` during repair. Record the cause. Use `blocked` when no useful path remains.
+6. A `pass` advances the cursor.
 </Steps>
 
-`step_retry` controls the substantive result-repair budget; it is not the durable attempt directory number and evidence/projection corrections do not increment it. When `max_retries` changed result repairs have been consumed (default `3`), the user or autonomous agent chooses one of three outcomes:
+`step_retry` counts changed result repairs and `evidence_retry` counts corrections to their support. Each has the same `max_retries` limit (default `3`). When either reaches it, any further local correction requires a decision, even if the owner changes. One `retry` covers one correction and its review. The workflow offers three choices.
 
 | Decision | Effect |
 |----------|--------|
@@ -71,21 +71,23 @@ The engine owns the one-based `current_step` cursor. For each plan step:
 
 The decision is stored under `steps/<step>/decisions/NNN.md`. A replan may change frozen requirements only when that same user decision explicitly names and authorizes the change and reason.
 
-The `teleport-replan` node is also available when the agent discovers during execution that the current plan no longer fits the real work. It preserves completed steps and sends the new complete plan through review and approval.
+When new facts invalidate an active plan, `teleport-replan` records `replan_reason` and `progress_plan_outcome`. The workflow checks for a binding stop and available space before `replan-from-reality` can replace the plan. A replacement with no open position preserves the round and spent attempts. After step 30, final review and local fixes remain available. A required extra step leads to incomplete delivery.
+
+If no useful plan fits, preserve the current version. Record the cause and open work under `final/open/`. Return only `blocked_reason` with the record location and `progress_plan_outcome`.
 
 ## Final review
 
 After all planned steps close, one independent `final-review` re-derives the active obligations from the frozen requirements, approved plan, real deliverable, primary artifacts, accepted step records, and authorized decisions. It does not rely on a producer-authored completeness claim or duplicate the same semantic gate. Mechanical checks support only properties they can distinguish; semantic completeness and architecture require judgment over the real artifacts.
 
-The reviewer returns `pass`, `repair`, or `replan`. A local repair names either `deliverable` or `evidence_projection` ownership. The repair owner reproduces the current finding before mutation and returns `changed` to the same reviewer, or `reassess` when the plan, criterion, evidence method, or ownership must change. Direct final-review replans and reassessment replans consume separate current-cause paths.
+A reviewer can pass the result, request `repair` of the `deliverable` or `evidence_projection`, trigger `replan` or report `blocked`. Reproduce the finding first. Send a `changed` correction to the same reviewer. Use `reassess` if the plan, criterion, method or owner must change, or `blocked` if there is no useful way forward.
 
-The cycle uses `max_review_rounds`. At the bound, the user or autonomous agent may authorize another justified repair or explicitly accept the exact remaining scope as incomplete. Counter exhaustion never converts an unresolved finding into a pass.
+Final review has its own `max_review_rounds` budget. At the limit authorize one justified repair and review or choose `accept_incomplete` for the exact outstanding obligations. A failed correction requires a fresh decision.
 
 ## Result
 
-`final/delivery.md` is derived from the frozen requirements, current approved plan, durable step records, reviews, authorized requirement changes, and incomplete-acceptance decisions. `delivery_status` is `complete` only when no active obligation remains unresolved; otherwise it is `incomplete` and the unresolved scope is disclosed.
+Verify the active requirements, decisions, reviews, work and evidence before writing `final/delivery.md`. Use `complete` only when every obligation is verified. For each gap give the source, reason, owner, required change, next action and acceptance evidence. A binding stop fixes `delivery_status` at `incomplete` even after a jump. Delivery grants no release permission.
 
-The End node returns exactly:
+After completion read `context.variables.end` through `execution_context`. Open `delivery_file` relative to `workspace_path` and check its contents. The terminal record has four fields.
 
 ```json
 {
@@ -95,6 +97,10 @@ The End node returns exactly:
   "summary": "Concise truthful terminal summary"
 }
 ```
+
+### Recovery
+
+For an authorized continuation, check the current step and the actual guide on disk. Preserve an obsolete copy and compare with `workflow({ action: "get-variable", workflowId: "moira/robust-task", variableName: "workflow_guide" })`. A compatible pause can still have old instructions. Use recovery only for a diagnosed broken execution. For an incompatible delivery pause after a recorded `finish_incomplete` or `accept_incomplete`, the matching target is `deliver-incomplete` with `variableValues` setting `delivery_status` to `incomplete`. Verify the original decision and guide before continuing. For a final review paused before the cursor update was introduced, reconcile `step_index` with the actual number of accepted steps before any replan.
 
 ## Notifications
 

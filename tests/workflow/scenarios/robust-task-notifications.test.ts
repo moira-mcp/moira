@@ -28,6 +28,8 @@ const runScenario = (scenario: NotificationScenario) =>
   });
 const plan = [{ title: "Parse the ledger" }, { title: "Reconcile the entries" }];
 const revised = [{ title: "Parse the ledger" }, { title: "Match entries by date" }];
+const originalGoal = "Every September ledger entry matches the bank statement";
+const revisedGoal = "Entries match the bank statement by date, including refunds";
 const QUESTION = /\b(?:choose|approve|reject)\b|\?/iu;
 
 function answers(mode: "interactive" | "autonomous", extra: Record<string, unknown> = {}) {
@@ -37,14 +39,18 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
       operating_mode: mode,
       progress_intake_outcome: `Task contract established, ${mode}`,
       execution_note: note,
-      goal_summary: "Every September ledger entry matches the bank statement",
+      goal_summary: originalGoal,
     },
     "create-plan": {
       current_plan_file: "plans/001/plan.md",
       plan_steps: plan,
       progress_plan_outcome: "Two-step plan",
     },
-    "review-plan": { review_outcome: "pass", progress_plan_outcome: "Plan reviewed clean" },
+    "review-plan": {
+      review_outcome: "pass",
+      goal_summary: originalGoal,
+      progress_plan_outcome: "Plan reviewed clean",
+    },
     "approve-plan": { decision: "yes", progress_plan_outcome: "Plan approved" },
     "execute-step": {
       evidence_file: "steps/1/plans/001/attempts/1/evidence.md",
@@ -73,7 +79,7 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
 }
 
 const incomplete = {
-  "deliver-result": {
+  "deliver-incomplete": {
     delivery_file: "final/delivery.md",
     delivery_status: "incomplete",
     summary: "One entry stays unmatched.",
@@ -89,7 +95,7 @@ const gateMarks = (run: NotificationScenarioResult, nodeId: string) =>
 /** A message sent right before a step the person decides ends by saying the run waits for them. */
 const WAITING_FOR_YOU = /🙋 waiting for you: [^\n]+$/u;
 
-function expectClean(run: NotificationScenarioResult) {
+function expectClean(run: NotificationScenarioResult, expected: "complete" | "incomplete") {
   expect(run.taskIdentity?.title).toBe(taskTitle);
   expect(run.note).toBe(note);
   for (const { text } of run.notifications) {
@@ -103,8 +109,15 @@ function expectClean(run: NotificationScenarioResult) {
   // The scan cannot see plain-word statuses: the finish must word its status exactly.
   const finish = run.notifications.at(-1)!;
   expect(finish.nodeId).toBe("notify-completion");
-  expect(finish.text).toMatch(
-    /^\[[^\n]+\]\([^\n]+\)\n+🏁 \*(?:Completed|Completed with open items)\* — [A-Z]/u,
+  expect(run.variables.delivery_status).toBe(expected);
+  const outcome = {
+    complete: "🏁 *Completed* — The September ledger is reconciled and every entry matched",
+    incomplete:
+      "🏁 *Completed with open items* — The ledger is reconciled except one unmatched entry",
+  };
+  expect(finish.text.split(/\n+/u)[1]).toBe(outcome[expected]);
+  expect(finish.text).not.toContain(
+    expected === "incomplete" ? "every entry matched" : "one unmatched entry",
   );
 }
 
@@ -115,12 +128,11 @@ describe("Robust Task notifications", () => {
       "notify-plan-approval",
       "notify-completion",
     ]);
-    expectClean(run);
+    expectClean(run, "complete");
     const [ready, finished] = run.notifications.map((message) => message.text);
     expect(ready).toContain("approve it and the work goes ahead, or reject it with feedback");
     expect(ready).toContain("🎯 Goal: Every September ledger entry matches the bank statement");
     expect(ready).toContain("📝 0/2\n▶ 1. Parse the ledger\n○ 2. Reconcile the entries");
-    expect(finished).toContain("🏁 *Completed* — The September ledger is reconciled");
     expect(finished).toContain("📝 2/2\n✓ 1. Parse the ledger\n✓ 2. Reconcile the entries");
     expect(finished).not.toContain("delivery");
     expect(gateMarks(run, "approve-plan")).toEqual([true]);
@@ -133,47 +145,60 @@ describe("Robust Task notifications", () => {
       "notify-work-started",
       "notify-completion",
     ]);
-    expectClean(run);
+    expectClean(run, "complete");
     for (const { text } of run.notifications) expect(text).not.toMatch(QUESTION);
-    expect(run.notifications[0].text).toContain("Plan approved — the work goes ahead");
+    expect(run.notifications[0].text).toContain("Plan reviewed — the work goes ahead");
     expect(run.notifications[0].text).toContain(
       "🎯 Goal: Every September ledger entry matches the bank statement",
     );
     expect(run.pauses.filter((pause) => pause.gateWaiting)).toEqual([]);
   });
 
-  test("a replan announces the new plan in the next message", async () => {
-    const run = await runScenario({
-      mockInputs: answers("autonomous", {
-        "review-step": (ctx: { visit: number }) => ({
-          verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
-          ...(ctx.visit === 1
-            ? { review_outcome: "replan", failure_summary: "Entries must be matched by date" }
-            : { review_outcome: "pass" }),
-          progress_step_review_outcome: "Step review",
+  test.each(["interactive", "autonomous"] as const)(
+    "%s announces the goal of the newly reviewed plan",
+    async (mode) => {
+      const run = await runScenario({
+        mockInputs: answers(mode, {
+          "review-plan": ({ visit }: NotificationMockContext) => ({
+            review_outcome: "pass",
+            goal_summary: visit === 1 ? originalGoal : revisedGoal,
+            progress_plan_outcome: "Current scope verified",
+          }),
+          "review-step": (ctx: { visit: number }) => ({
+            verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
+            ...(ctx.visit === 1
+              ? { review_outcome: "replan", failure_summary: "Entries must be matched by date" }
+              : { review_outcome: "pass" }),
+            progress_step_review_outcome: "Step review",
+          }),
+          "replan-from-verdict": {
+            current_plan_file: "plans/002/plan.md",
+            plan_steps: revised,
+            progress_plan_outcome: "Replaced plan",
+            progress_execution_outcome: "Pending",
+            progress_step_review_outcome: "Pending",
+            progress_final_review_outcome: "Pending",
+          },
         }),
-        "replan-from-verdict": {
-          current_plan_file: "plans/002/plan.md",
-          plan_steps: revised,
-          progress_plan_outcome: "Replaced plan",
-          progress_execution_outcome: "Pending",
-          progress_step_review_outcome: "Pending",
-          progress_final_review_outcome: "Pending",
-        },
-      }),
-    });
-    expect(run.notifications.map((message) => message.nodeId)).toEqual([
-      "notify-work-started",
-      "notify-work-started",
-      "notify-completion",
-    ]);
-    expect(run.notifications[1].text).toContain(
-      "▶ 1. Parse the ledger\n○ 2. Match entries by date",
-    );
-    expect(run.notifications[2].text).toContain(
-      "✓ 1. Parse the ledger\n✓ 2. Match entries by date",
-    );
-  });
+      });
+      expectClean(run, "complete");
+      const announcement = mode === "interactive" ? "notify-plan-approval" : "notify-work-started";
+      expect(run.notifications.map((message) => message.nodeId)).toEqual([
+        announcement,
+        announcement,
+        "notify-completion",
+      ]);
+      expect(run.notifications[0].text).toContain(originalGoal);
+      expect(run.notifications[1].text).toContain(revisedGoal);
+      expect(run.notifications[1].text).not.toContain(originalGoal);
+      expect(run.notifications[1].text).toContain(
+        "▶ 1. Parse the ledger\n○ 2. Match entries by date",
+      );
+      expect(run.notifications[2].text).toContain(
+        "✓ 1. Parse the ledger\n✓ 2. Match entries by date",
+      );
+    },
+  );
 
   test("a plan repaired before approval is announced, and run, with its new length", async () => {
     const repaired = [...plan, { title: "Write the reconciliation report" }];
@@ -182,7 +207,7 @@ describe("Robust Task notifications", () => {
         "review-plan": (ctx: NotificationMockContext) => ({
           ...(ctx.visit === 1
             ? { review_outcome: "repair", failure_summary: "The report step is missing" }
-            : { review_outcome: "pass" }),
+            : { review_outcome: "pass", goal_summary: revisedGoal }),
           progress_plan_outcome: ctx.visit === 1 ? "The report step is missing" : "Plan clean",
         }),
         "fix-plan": {
@@ -196,6 +221,7 @@ describe("Robust Task notifications", () => {
         },
       }),
     });
+    expectClean(run, "complete");
     const [ready, finished] = run.notifications.map((message) => message.text);
     expect(ready).toContain(
       "📝 0/3\n▶ 1. Parse the ledger\n○ 2. Reconcile the entries\n○ 3. Write the reconciliation report",
@@ -217,6 +243,7 @@ describe("Robust Task notifications", () => {
     },
     "repair-step": {
       repair_outcome: "changed",
+      progress_execution_outcome: "Rechecked the disputed entries against the amended statement",
       evidence_file: "steps/1/plans/001/attempts/1/evidence.md",
       progress_step_review_outcome:
         "repair, owner result; verdict in steps/1/plans/001/attempts/1/verdict.md",
@@ -239,16 +266,15 @@ describe("Robust Task notifications", () => {
       "notify-escalation",
       "notify-completion",
     ]);
-    expectClean(run);
+    expectClean(run, "incomplete");
     const escalation = run.notifications[1].text;
-    expect(escalation).toContain("step 1 “Parse the ledger” keeps failing its review");
+    expect(escalation).toContain("step 1 “Parse the ledger” reached its repair limit");
     expect(escalation).toContain("Two entries still disagree with the bank statement");
     expect(escalation).toContain(
-      "Choose: try it again, change the plan, or finish with this step incomplete.",
+      "Choose: correct the result once, change the plan, or finish with this step incomplete.",
     );
     expect(gateMarks(run, "ask-retry-decision")).toEqual([true]);
     expect(escalation).toMatch(WAITING_FOR_YOU);
-    expect(run.notifications[2].text).toContain("🏁 *Completed with open items*");
     // The run has ended: the step it stopped at reads as open, not in progress.
     expect(run.notifications[2].text).toContain(
       "📝 0/2\n○ 1. Parse the ledger\n○ 2. Reconcile the entries",
@@ -264,7 +290,7 @@ describe("Robust Task notifications", () => {
       "notify-retry-decided",
       "notify-completion",
     ]);
-    expectClean(run);
+    expectClean(run, "incomplete");
     const decided = run.notifications[1].text;
     // After the decision: the decision node was passed before this message was sent.
     expect(run.route.indexOf("ask-retry-decision")).toBeLessThan(
@@ -319,7 +345,7 @@ describe("Robust Task notifications", () => {
   ] as const)("%s: the plan review bound", async (mode, sequence, words, detail) => {
     const run = await runScenario({ mockInputs: answers(mode, planStuck) });
     expect(run.notifications.map((message) => message.nodeId)).toEqual(sequence);
-    expectClean(run);
+    expectClean(run, "incomplete");
     expect(run.notifications[0].text).toContain(words);
     expect(run.notifications[0].text).toContain(detail);
     expect(gateMarks(run, "ask-plan-review-limit")).toEqual([mode === "interactive"]);
@@ -346,26 +372,63 @@ describe("Robust Task notifications", () => {
     },
     "ask-final-review-limit": {
       decision: "accept_incomplete",
-      decision_summary: "Accepting it: the duplicate is in the bank's own export",
+      decision_summary: "Stopping here because the duplicate is in the bank's own export",
       progress_final_review_outcome: "Final review bound reached",
     },
     ...incomplete,
   };
 
   test.each([
-    ["interactive", "notify-final-review-limit", "Choose: fix the result once more, or accept it"],
-    ["autonomous", "notify-final-limit-decided", "accepting the result with its open items"],
+    [
+      "interactive",
+      "notify-final-review-limit",
+      "Choose: fix the result once more, or accept the remaining work",
+    ],
+    ["autonomous", "notify-final-limit-decided", "finishing with open items"],
   ] as const)("%s: the final review bound", async (mode, node, words) => {
     const run = await runScenario({ mockInputs: answers(mode, resultStuck) });
     const ids = run.notifications.map((message) => message.nodeId);
     expect(ids.slice(-2)).toEqual([node, "notify-completion"]);
     expect(ids.filter((id) => id === node)).toHaveLength(1);
-    expectClean(run);
+    expectClean(run, "incomplete");
     expect(run.notifications.at(-2)!.text).toContain(words);
     expect(gateMarks(run, "ask-final-review-limit")).toEqual([mode === "interactive"]);
     if (mode === "interactive") expect(run.notifications.at(-2)!.text).toMatch(WAITING_FOR_YOU);
     else expect(run.notifications.at(-2)!.text).not.toContain("waiting for you");
   });
+
+  test.each(["interactive", "autonomous"] as const)(
+    "%s identifies the evidence as the correction target",
+    async (mode) => {
+      const run = await runScenario({
+        mockInputs: answers(mode, {
+          "final-review": (ctx: NotificationMockContext) => ({
+            ...(ctx.variables["ask-final-review-limit"] === undefined
+              ? {
+                  ...resultStuck["final-review"],
+                  repair_owner: "evidence_projection",
+                  failure_summary: "The export lacks the refund date",
+                }
+              : {
+                  review_file: "final/reviews/006-review.md",
+                  review_outcome: "pass",
+                  progress_final_review_outcome: "Refund date verified",
+                }),
+          }),
+          "fix-final-review": resultStuck["fix-final-review"],
+          "ask-final-review-limit": {
+            decision: "repair",
+            decision_summary: "The updated bank export is now available for verification",
+            progress_final_review_outcome: "One more evidence correction",
+          },
+        }),
+      });
+      expectClean(run, "complete");
+      const decision = run.notifications.at(-2)!.text;
+      expect(decision).toContain("the evidence once more");
+      expect(decision).not.toContain("the result once more");
+    },
+  );
 
   // A review fails until the decision has been taken, then passes — so every decision value is
   // rendered and the run still finishes.
@@ -397,7 +460,7 @@ describe("Robust Task notifications", () => {
         },
       },
       "notify-retry-decided",
-      "step 1 “Parse the ledger”: trying it again. Retrying: the missing statement page",
+      "step 1 “Parse the ledger”: correcting the result once. Retrying: the missing statement page",
     ],
     [
       "replan",
@@ -428,7 +491,7 @@ describe("Robust Task notifications", () => {
         "review-plan": (ctx: NotificationMockContext) => ({
           ...(decided("ask-plan-review-limit")(ctx)
             ? { review_outcome: "repair", failure_summary: "The plan misses the refunds" }
-            : { review_outcome: "pass" }),
+            : { review_outcome: "pass", goal_summary: revisedGoal }),
           progress_plan_outcome: "The plan misses the refunds",
         }),
         "fix-plan": planStuck["fix-plan"],
@@ -474,8 +537,7 @@ describe("Robust Task notifications", () => {
       const messages = run.notifications.filter((message) => message.nodeId === node);
       expect(messages).toHaveLength(1);
       expect(messages[0].text).toContain(words);
-      expect(run.notifications.at(-1)!.text).toContain("🏁 *Completed* —");
-      expectClean(run);
+      expectClean(run, "complete");
     },
   );
 
@@ -491,6 +553,7 @@ describe("Robust Task notifications", () => {
       },
     ],
     ["review-plan", { review_outcome: "repair", progress_plan_outcome: "Plan review: repair" }],
+    ["review-plan", { review_outcome: "pass", progress_plan_outcome: "Plan review passed" }],
     [
       "review-step",
       {
