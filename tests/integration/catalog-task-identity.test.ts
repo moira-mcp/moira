@@ -7,15 +7,19 @@ import { getDatabase, getMcpTextService, getWorkflowService, user } from "@mcp-m
 import {
   DatabaseRepository,
   MaterializeHandler,
+  UserCommunicationService,
+  UserNotificationHandler,
   diagnoseContinuation,
   recoverContinuation,
   isMaterializeNode,
   renderMaterializeBasePath,
+  type ReminderMutationResult,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 import { getToolDefinition } from "../../packages/mcp-server/src/tools/tool-definitions.js";
 import { catalogGraph } from "../helpers/catalog-graphs.js";
@@ -34,9 +38,11 @@ function currentGraph(slug = SLUG): WorkflowGraph {
   return catalogGraph(slug, { baseDir: process.env.TASK_IDENTITY_CATALOG_DIR });
 }
 
-function earlierGraph(slug = SLUG): WorkflowGraph {
+function earlierGraph(slug = SLUG, version?: string): WorkflowGraph {
+  // Keep versioned snapshots byte-for-byte, outside the JSON formatter's file selection.
+  const file = version ? `${slug}-${version}.json.fixture` : `${slug}.json`;
   return JSON.parse(
-    readFileSync(`tests/fixtures/task-identity-earlier/${slug}.json`, "utf8"),
+    readFileSync(`tests/fixtures/task-identity-earlier/${file}`, "utf8"),
   ) as WorkflowGraph;
 }
 
@@ -109,7 +115,7 @@ async function rename(executionId: string, taskTitle: string) {
   return after;
 }
 
-async function start(graph: WorkflowGraph) {
+async function start(graph: WorkflowGraph, notifications?: string[]) {
   const repository = new DatabaseRepository();
   const saved = await getWorkflowService().save({
     graph: { ...graph, id: randomUUID() },
@@ -119,12 +125,30 @@ async function start(graph: WorkflowGraph) {
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
   const engine = MCPEngine.getInstance(repository);
   const internal = engine.executor as unknown as {
-    graphEngine: { nodeHandlers: Map<string, MaterializeHandler> };
+    graphEngine: { nodeHandlers: Map<string, MaterializeHandler | UserNotificationHandler> };
   };
   internal.graphEngine.nodeHandlers.set(
     "materialize",
     new MaterializeHandler(undefined, () => "https://moira.example"),
   );
+  if (notifications) {
+    const channel = new UserCommunicationService([
+      {
+        id: "catalog-test",
+        provider: "catalog-test",
+        capabilities: { text: true, image: false, document: false, trusted: false },
+        metadata: { title: "Catalog test", origin: "builtin", settingKeys: [] },
+        isConfigured: async () => true,
+        deliver: async ({ text }) => {
+          notifications.push(text);
+        },
+      },
+    ]);
+    internal.graphEngine.nodeHandlers.set(
+      "user-notification",
+      new UserNotificationHandler(channel),
+    );
+  }
   const executionId = await engine.executor.startWorkflow(
     stored,
     undefined,
@@ -1198,6 +1222,8 @@ describe("robust-task canonical delivered naming and complete earlier-definition
 describe("software-development-flow canonical naming and genuine earlier-unit compatibility", () => {
   const workspace = "./moira-ws/software-development-flow-csv-test/";
   const units = [{ title: "Implement quoted CSV export" }, { title: "Verify the export consumer" }];
+  const revisedUnits = [...units, { title: "Add the authorized migration example" }];
+  const revisedGoal = "Users can export quoted CSV and follow a migration example";
   type Run = Awaited<ReturnType<typeof start>>;
   type Step = (nodeId: string, input?: Record<string, unknown>) => Promise<string>;
 
@@ -1242,7 +1268,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
   }
 
   async function capture(graph: WorkflowGraph) {
-    const run = await start(graph);
+    const notifications: string[] = [];
+    const run = await start(graph, notifications);
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
       "capture-task-and-context",
     );
@@ -1275,6 +1302,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(existsSync(planningPath)).toBe(false);
     return {
       ...run,
+      notifications,
       requestPath,
       requirementsPath,
       processPath,
@@ -1306,30 +1334,37 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("assess-project-health", { health_outcome: "pass" });
   }
 
-  async function reviewedPlan(
-    run: Run,
-    step: Step,
-    revision: number,
-    writer: string,
-    resume: number,
-  ) {
+  async function submitPlan(run: Run, step: Step, revision: number, earlier: boolean) {
     const plan =
       revision === 1
         ? "Plan r1: 1. Implement quoted CSV export with direct native assertions, actual sample behavior and late README; visualMode=disabled, userApproval=false. 2. Verify the consumer contract; visualMode=disabled, userApproval=false. No local commits or release effects.\n"
         : "Plan r2: closed unit1 retains its exact origin plan1/step1, native encoder/tests/README and evidence beneath that origin. Unit2 verifies the consumer. New unit3 adds the explicitly authorized migration example before any such change; all units visualMode=disabled, userApproval=false. No local commits or release effects.\n";
     const planPath = record(run.callerRoot, workspace + "plans/" + revision + "/plan.md", plan);
-    await step(writer, {
-      plan_units:
-        revision === 1 ? units : [...units, { title: "Add the authorized migration example" }],
+    await step(revision === 1 ? "create-plan" : "revise-plan-for-teleport", {
+      plan_units: revision === 1 ? units : revisedUnits,
+      ...(revision === 2 && !earlier ? { goal_summary: revisedGoal } : {}),
       progress_plan_outcome:
         "Plan r" + revision + " preserves exact outcomes and completed origins",
     });
+    return planPath;
+  }
+
+  async function reviewAndActivate(run: Run, step: Step, revision: number, earlier = false) {
     const reviewPath = record(
       run.callerRoot,
       workspace + "plans/" + revision + "/review.md",
       "Review fixture: captured outcomes, explicit authority, policies and direct evidence are covered; completed origin is preserved and release effects excluded. No blockers. This durable fixture verdict exercises consumer behavior rather than claiming an independent agent judgment.\n",
     );
-    await step("review-plan", { review_outcome: "pass" });
+    await step("review-plan", {
+      review_outcome: "pass",
+      ...(earlier
+        ? {}
+        : {
+            goal_summary: revision === 1 ? intake().goal_summary : revisedGoal,
+            product_review: "standalone",
+          }),
+    });
+    const resume = revision === 1 ? 1 : 2;
     await step("activate-reviewed-plan", {
       current_step_index: resume,
       vcs_commits_authorized: false,
@@ -1344,11 +1379,16 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(
       (await run.repository.getExecution(run.executionId))?.globalContext.variables.completed_units,
     ).toBe(resume - 1);
-    return [planPath, reviewPath];
+    return reviewPath;
   }
 
-  async function completeFirstUnit(run: Awaited<ReturnType<typeof capture>>, step: Step) {
-    const planFiles = await reviewedPlan(run, step, 1, "create-plan", 1);
+  async function completeFirstUnit(
+    run: Awaited<ReturnType<typeof capture>>,
+    step: Step,
+    earlier = false,
+  ) {
+    const planPath = await submitPlan(run, step, 1, earlier);
+    const reviewPath = await reviewAndActivate(run, step, 1, earlier);
     const unitRoot = workspace + "plans/1/step-1/";
     const preparation = record(
       run.callerRoot,
@@ -1455,6 +1495,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(beforeClosure.globalContext.variables.completed_units).toBe(0);
     await step("review-unit-completeness", {
       review_outcome: "pass",
+      ...(earlier ? {} : { candidate_ref: "csv-project/export.mjs@quoted-csv-v1" }),
       unit_result_summary: "CSV export correctly quotes punctuation-containing values",
     });
     const paused = (await run.repository.getExecution(run.executionId))!;
@@ -1476,7 +1517,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       run.baselinePath,
       run.contextPath,
       run.planningPath,
-      ...planFiles,
+      planPath,
+      reviewPath,
       preparation,
       productPath,
       testPath,
@@ -1512,10 +1554,11 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     return snapshot([run.requirementsPath, source]);
   }
 
-  async function finishReplan(
+  async function beginReplan(
     run: Awaited<ReturnType<typeof capture>>,
     step: Step,
     completed: Map<string, string>,
+    earlier: boolean,
   ) {
     const revisionAttempt = await run.repository.getCurrentExecutionAttempt(
       run.executionId,
@@ -1532,7 +1575,17 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       progress_plan_outcome:
         "Authorized migration example requires a new plan; completed CSV export stays valid",
     });
-    await reviewedPlan(run, step, 2, "revise-plan-for-teleport", 2);
+    const planPath = await submitPlan(run, step, 2, earlier);
+    return { named, planPath };
+  }
+
+  async function finishReplan(
+    run: Awaited<ReturnType<typeof capture>>,
+    step: Step,
+    completed: Map<string, string>,
+  ) {
+    const { named } = await beginReplan(run, step, completed, false);
+    await reviewAndActivate(run, step, 2);
     const resumed = (await run.repository.getExecution(run.executionId))!;
     expect(resumed.executionId).toBe(run.executionId);
     expect(resumed.currentNodeId).toBe("prepare-plan-unit-implementation");
@@ -1541,6 +1594,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       completed_units: 1,
       plan_revision: 2,
       previous_plan_revision: 1,
+      goal_summary: revisedGoal,
       vcs_commits_authorized: false,
     });
     expect((resumed.globalContext.variables.plan_units as unknown[])[0]).toEqual(units[0]);
@@ -1579,9 +1633,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     retained(authorized);
   });
 
-  test("an unchanged complete16.2 bootstrap ordinarily delivers current standards while old saved defaults stay old", async () => {
-    const old = earlierGraph("software-development-flow");
-    expect(old.metadata.version).toBe("16.2.0");
+  async function continueBootstrap(old: WorkflowGraph) {
     const run = await capture(old);
     const step = ordinaryStep(run);
     await step("capture-task-and-context", intake(true));
@@ -1625,7 +1677,296 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       taskTitle: "Software Development · plan r1",
     });
     retained(captured);
+  }
+
+  test.each(["16.2.0", "16.3.11"])(
+    "an unchanged %s bootstrap delivers current standards while saved defaults stay old",
+    async (version) => {
+      const old = earlierGraph(
+        "software-development-flow",
+        version === "16.2.0" ? undefined : version,
+      );
+      expect(old.metadata.version).toBe(version);
+      await continueBootstrap(old);
+    },
+  );
+
+  test("a 16.3.11 replan with a stale goal blocks until recovery and a fresh review on the same execution", async () => {
+    const run = await capture(earlierGraph("software-development-flow", "16.3.11"));
+    const { executionId, repository, notifications } = run;
+    await rename(executionId, "Implement quoted CSV export");
+    const step = ordinaryStep(run);
+    await step("capture-task-and-context", intake());
+    await run.deliverFiles();
+    await run.advance();
+    await baseline(run, step);
+    const completed = await completeFirstUnit(run, step, true);
+    const authorized = authorizedChange(run, completed);
+    await run.advance(undefined, "teleport-replan");
+    const { named, planPath } = await beginReplan(run, step, completed, true);
+    const revisedPlan = snapshot([planPath]);
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("review-plan");
+    expect(paused.globalContext.variables).toMatchObject({
+      plan_revision: 2,
+      plan_units: revisedUnits,
+      goal_summary: intake().goal_summary,
+      completed_units: 1,
+    });
+    expect(notifications).toEqual([expect.stringContaining("Goal: " + intake().goal_summary)]);
+    const original = (await repository.getCurrentExecutionAttempt(executionId, USER_ID))!;
+    const current = currentGraph("software-development-flow");
+    await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.success).toBe(true);
+    expect(diagnosis.data).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.inputSchema"]),
+          added: expect.arrayContaining(["registry.goal_summary"]),
+        }),
+      ]),
+    });
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+    const recovery = await session({ action: "recover", executionId, nodeId: "review-plan" });
+    expect(recovery.success).toBe(true);
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "review-plan" });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(attemptId(presentation)).not.toBe(original.attemptId);
+    expect(await repository.getExecutionAttempt(original.attemptId)).toMatchObject({
+      state: "superseded",
+      response: original.response,
+    });
+    const restored = (await repository.getExecution(executionId))!;
+    expect(restored.globalContext).toEqual(paused.globalContext);
+    expect(restored.taskIdentity).toEqual(named.taskIdentity);
+    // Recovery at review does not redeliver the files. Preserve the earlier copies and read
+    // the current definition's standards before applying the new review contract.
+    retained(completed);
+    for (const name of ["planning", "review"]) {
+      const variableName = name + "_standards";
+      const path = workspace + "standards/" + name + ".md";
+      const originalText = readFileSync(join(run.callerRoot, path), "utf8");
+      expect(originalText).toBe(restored.globalContext.variables[variableName]);
+      const archived = record(run.callerRoot, workspace + "16.3.11/" + name + ".md", originalText);
+      completed.set(archived, originalText);
+      const result = await requestContext.run({ userId: USER_ID }, () =>
+        manageWorkflow({ action: "get-variable", workflowId: paused.workflowId, variableName }),
+      );
+      expect(result.success).toBe(true);
+      const { value } = result.data as { value: string };
+      expect(value).toBe(current.variableRegistry![variableName].default);
+      expect(value).not.toBe(originalText);
+      completed.set(record(run.callerRoot, path, value), value);
+    }
+    const next = recoveredStep(run, presentation);
+    // Choosing the review policy alone must not send the old goal, even on a fresh attempt.
+    await next("review-plan", { review_outcome: "pass", product_review: "standalone" });
+    expect((await repository.getExecution(executionId))?.currentNodeId).toBe("review-plan");
+    expect(notifications).toHaveLength(1);
+    await reviewAndActivate(run, next, 2);
+    expect(notifications).toHaveLength(2);
+    expect(notifications[1]).toContain("Goal: " + revisedGoal);
+    expect(notifications[1]).not.toContain(intake().goal_summary);
+    const continued = (await repository.getExecution(executionId))!;
+    expect(continued.executionId).toBe(paused.executionId);
+    expect(continued.currentNodeId).toBe("prepare-plan-unit-implementation");
+    expect(continued.globalContext.variables).toMatchObject({
+      plan_revision: 2,
+      current_step_index: 2,
+      plan_units: revisedUnits,
+      goal_summary: revisedGoal,
+      vcs_commits_authorized: false,
+    });
+    retained(completed);
+    retained(authorized);
+    retained(revisedPlan);
   });
+
+  const release = "Check permissions before publishing the reviewed CSV release";
+  const followUp = "Tell the requester which CSV checks ran";
+
+  async function addReminder(executionId: string, reminderText: string, idempotencyKey: string) {
+    const state = await inspect(executionId);
+    const request = {
+      action: "add-reminder" as const,
+      executionId,
+      reminderText,
+      idempotencyKey,
+      expectedRevision: state.revision,
+      expectedRemindersRevision: state.metadataRevisions.reminders,
+    };
+    const result = await session(request);
+    expect(result.success).toBe(true);
+    const receipt = result.data as ReminderMutationResult;
+    expect(receipt.reminder).toMatchObject({ text: reminderText, status: "active" });
+    return { request, receipt };
+  }
+
+  async function reachCompletion(run: Awaited<ReturnType<typeof capture>>, step: Step) {
+    await baseline(run, step);
+    await completeFirstUnit(run, step);
+    await step("prepare-plan-unit-implementation", {
+      preparation_outcome: "ready",
+      visual_mode: "disabled",
+      approval_required: false,
+    });
+    await step("implement-plan-unit");
+    const sample = execFileSync(
+      process.execPath,
+      [join(run.callerRoot, "csv-project/export.mjs"), "sample"],
+      { encoding: "utf8" },
+    );
+    expect(sample).toBe('version,feature\nv1.0,"CSV, export"');
+    await step("complete-plan-unit", { completion_outcome: "ready" });
+    await step("validate-cheap", { issues_count: 0 });
+    await step("review-test-adequacy", { review_outcome: "pass" });
+    await step("review-architecture", { review_outcome: "pass" });
+    await step("validate-runtime", { validation_outcome: "pass" });
+    await step("validate-expensive", { validation_outcome: "not_applicable" });
+    await step("update-unit-documentation", { documentation_outcome: "ready" });
+    await step("review-unit-completeness", {
+      review_outcome: "pass",
+      candidate_ref: "csv-consumer-v1",
+      unit_result_summary: "The consumer receives the quoted feature name",
+    });
+    await step("validate-feature-wide", { validation_outcome: "pass" });
+    await step("review-final-semantics", {
+      review_outcome: "pass",
+      candidate_ref: "csv-project-v1",
+      gaps_count: 0,
+      review_file: workspace + "final-reviews/001/review.md",
+    });
+    return step("create-final-report", {
+      final_report_url: "https://moira.example/reports/csv-v1",
+      outcome_summary: "CSV quoting and the consumer sample passed",
+      limitations_summary: "The checks cover the local sample only",
+    });
+  }
+
+  async function reachStop(run: Run, step: Step) {
+    record(
+      run.callerRoot,
+      workspace + "project-health.md",
+      "The owner stopped work before planning because the required CSV fixtures are unavailable.\n",
+    );
+    await step("assess-project-health", {
+      health_outcome: "external_blocker",
+      blocker_summary: "The required CSV fixtures are unavailable",
+    });
+    return step("wait-for-health-state-change", { blocker_decision: "end_workflow" });
+  }
+
+  test.each([
+    {
+      terminal: "end",
+      reach: reachCompletion,
+      reconcile: "reconcile-completion",
+      message: "Finished",
+      handoff: {
+        technical_status: "passed",
+        local_closure: "settled",
+        checked_scope: "CSV quoting and the local consumer sample",
+        next_owner: "Requester",
+        handoff_summary: "The local sample passed. Publication was withdrawn.",
+        result_ref: "csv-project-v1",
+      },
+    },
+    {
+      terminal: "end-aborted",
+      reach: reachStop,
+      reconcile: "reconcile-stop",
+      message: "Stopped",
+      handoff: {
+        technical_status: "stopped",
+        local_closure: "aborted",
+        checked_scope: "No CSV implementation verified",
+        next_owner: "Requester",
+        handoff_summary: "The owner stopped work before planning. CSV export remains open.",
+        result_ref: workspace + "project-health.md",
+      },
+    },
+  ])(
+    "$terminal delivers only the live follow-up and replays its receipt without another notification",
+    async ({ terminal, reach, reconcile, message, handoff }) => {
+      const run = await capture(currentGraph("software-development-flow"));
+      const { executionId, repository, notifications } = run;
+      await rename(executionId, "Implement quoted CSV export");
+      const publication = await addReminder(executionId, release, "release");
+      const sibling = await addReminder(executionId, followUp, "checks");
+      const step = ordinaryStep(run);
+      await step("capture-task-and-context", intake());
+      await run.deliverFiles();
+      await run.advance();
+      const presentation = await reach(run, step);
+      const input = await response(run, reconcile, {
+        ...handoff,
+        progress_finalize_outcome: handoff.handoff_summary,
+      });
+      const before = await inspect(executionId);
+      const cancel = {
+        action: "remove-reminder" as const,
+        executionId,
+        reminderId: publication.receipt.reminder.id,
+        expectedRevision: before.revision,
+      };
+      const stale = await session({
+        ...cancel,
+        expectedRemindersRevision: publication.receipt.remindersRevision,
+      });
+      expect(stale.success).toBe(false);
+      expect(stale.error).toContain("reminders changed");
+      const fresh = await inspect(executionId);
+      expect(fresh.metadataRevisions.reminders).toBe(sibling.receipt.remindersRevision);
+      const removed = await session({
+        ...cancel,
+        expectedRevision: fresh.revision,
+        expectedRemindersRevision: fresh.metadataRevisions.reminders,
+      });
+      expect(removed.success).toBe(true);
+      const cancelled = removed.data as ReminderMutationResult;
+      expect(cancelled.reminder).toMatchObject({
+        id: publication.receipt.reminder.id,
+        status: "cancelled",
+        text: release,
+      });
+      // Collecting the old add request must not reinstate the original active receipt.
+      const collected = await session(publication.request);
+      expect(collected.success).toBe(true);
+      expect(collected.data).toMatchObject({ ...cancelled, changed: false });
+      const live = await session({ action: "reminders", executionId, reminderStatus: "active" });
+      expect(live.data).toEqual({
+        revision: fresh.revision,
+        remindersRevision: cancelled.remindersRevision,
+        reminders: [sibling.receipt.reminder],
+      });
+      const sentBefore = notifications.length;
+      const receipt = await run.advance(input);
+      expect(receipt).toContain("**NEXT REQUESTED ACTIONS**\n- " + followUp);
+      expect(receipt).not.toContain(release);
+      expect(notifications).toHaveLength(sentBefore + 1);
+      expect(notifications.at(-1)).toContain(message);
+      expect(notifications.at(-1)).toContain(handoff.handoff_summary);
+      expect(notifications.at(-1)).not.toContain(release);
+      const finished = (await repository.getExecution(executionId))!;
+      expect(finished.status).toBe("completed");
+      expect(finished.visits?.at(-1)?.nodeId).toBe(terminal);
+      expect(finished.reminders).toEqual([cancelled.reminder, sibling.receipt.reminder]);
+      expect((await inspect(executionId)).context).toMatchObject({
+        variables: { [terminal]: { workspace_path: workspace, ...handoff } },
+      });
+      const replay = await run.engine.executor.executeStep(executionId, input, undefined, {
+        userId: USER_ID,
+        attemptId: attemptId(presentation),
+      });
+      expect(replay).toBe(receipt);
+      expect(notifications).toHaveLength(sentBefore + 1);
+      expect(await repository.getExecution(executionId)).toEqual(finished);
+    },
+  );
 
   test("public recovery of a real16.2 completed-unit scope pause physically refreshes standards and resumes the preserved origin", async () => {
     const run = await capture(earlierGraph("software-development-flow"));
@@ -1636,7 +1977,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(readFileSync(run.planningPath, "utf8")).not.toContain("update-task-title");
     await run.advance();
     await baseline(run, step);
-    const completed = await completeFirstUnit(run, step);
+    const completed = await completeFirstUnit(run, step, true);
     await run.advance(undefined, "teleport-replan");
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("teleport-replan");

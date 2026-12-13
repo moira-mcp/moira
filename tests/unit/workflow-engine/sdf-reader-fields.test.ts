@@ -64,7 +64,10 @@ function answer(nodeId: string, chosen: Record<string, unknown>): Record<string,
 }
 
 const accepts = (nodeId: string, value: Record<string, unknown>) =>
-  SchemaValidator.validate(value, schemaOf(nodeId) as Record<string, unknown>).isValid;
+  SchemaValidator.validate(value, schemaOf(nodeId) as Record<string, unknown>, {
+    plan_units: [{ title: "Implement the change" }],
+    completed_units: 0,
+  }).isValid;
 
 const without = (value: Record<string, unknown>, field: string) => {
   const copy = { ...value };
@@ -104,6 +107,13 @@ describe("SDF's reader fields are required where a message reads them", () => {
     ["create-final-report", {}, "limitations_summary"],
     ["capture-task-and-context", {}, "goal_summary"],
     ["revise-requirements", {}, "goal_summary"],
+    ["revise-plan-for-teleport", {}, "goal_summary"],
+    ["revise-plan-for-replan", {}, "goal_summary"],
+    ["revise-plan-after-feedback", {}, "goal_summary"],
+    ["revise-plan-after-rejection", {}, "goal_summary"],
+    ["review-plan", { review_outcome: "pass" }, "product_review"],
+    ["approve-current-unit-closure", { closure_decision: "approved" }, "closure_summary"],
+    ["wait-for-runtime-state-change", { blocker_decision: "retry" }, "retry_summary"],
     ["create-plan", {}, "plan_units"],
   ] as const)("%s cannot leave out %s", (nodeId, chosen, field) => {
     const complete = answer(nodeId, { ...chosen });

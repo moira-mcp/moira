@@ -85,6 +85,9 @@ describe("standard flows: no notification picture, and only SDF links its report
       "notify-report-ready: {{create-and-upload-step-report.report_url}}",
       "notify-unit-approval-report: {{create-and-upload-step-report.report_url}}",
       "notify-workflow-complete: {{create-final-report.final_report_url}}",
+      "notify-workflow-complete: {{reconcile-completion.corrected_report_url}}",
+      "notify-workflow-finished-without-finalization: {{create-final-report.final_report_url}}",
+      "notify-workflow-finished-without-finalization: {{reconcile-partial.corrected_report_url}}",
     ]);
   });
 

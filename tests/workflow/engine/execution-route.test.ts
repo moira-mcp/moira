@@ -293,10 +293,24 @@ describe("recorded route of real runs", () => {
     // Ending the whole run is an explicit decision of its own in this flow; aborting a step is not
     // one of its values.
     await run.step({ blocker_decision: "end_workflow", progress_intake_outcome: "Ended" });
+    expect((await run.execution()).currentNodeId).toBe("reconcile-stop");
+    await run.step({
+      technical_status: "stopped",
+      local_closure: "aborted",
+      checked_scope: "Dependency check only",
+      result_ref: "./moira-ws/sdf-route/health.md",
+      next_owner: "Repository maintainer",
+      handoff_summary: "The registry is unavailable. Implementation and release remain on hold.",
+      progress_finalize_outcome: "Stopped before implementation",
+    });
 
     const execution = await run.execution();
     expect(execution.status).toBe("completed");
-    expect(execution.visits!.at(-1)?.nodeId).toBe("end-aborted");
+    expect(execution.visits!.slice(-3).map((visit) => visit.nodeId)).toEqual([
+      "reconcile-stop",
+      "notify-workflow-stopped",
+      "end-aborted",
+    ]);
     const projected = await run.project();
     const byId = Object.fromEntries(projected.nodes.map((node) => [node.id, node.status]));
     expect(byId.intake).toBe("done");

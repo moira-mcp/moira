@@ -85,6 +85,37 @@ describe("bundled Software Development Flow progress", () => {
     });
   });
 
+  test.each([
+    {
+      pending: ["Show a CSV sample"],
+      lastTotal: 1,
+      lastUnit: 1,
+      total: 2,
+      next: "Show a CSV sample",
+    },
+    { pending: [], lastTotal: 2, lastUnit: 2, total: 1, next: null },
+  ])(
+    "a plan awaiting review shows its revised list of $total units",
+    ({ pending, lastTotal, lastUnit, total, next }) => {
+      const run = execution("review-plan");
+      // Review has not yet recalculated the executable count or activated a unit.
+      Object.assign(run.globalContext.variables, {
+        plan_units: ["Describe the fields", ...pending].map((title) => ({ title })),
+        completed_units: 1,
+        total_steps: lastTotal,
+        current_step_index: lastUnit,
+      });
+      const projected = projectExecutionRun(workflow, run)!;
+      const list = projected.nodes.find((node) => node.id === "implement")!.list;
+      expect(list).toMatchObject({ done: 1, total, currentTitle: next });
+      expect(list!.items![0]).toMatchObject({
+        title: "Describe the fields",
+        done: true,
+        current: false,
+      });
+    },
+  );
+
   test("a teleported replan shows the teleport exit and the replan block active", () => {
     const visits = routeTo("implement-plan-unit");
     visits[visits.length - 1] = { ...visits[visits.length - 1], exitKey: "teleport", waited: true };
