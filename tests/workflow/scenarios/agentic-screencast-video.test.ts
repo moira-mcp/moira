@@ -1,536 +1,337 @@
-/** Executable routing and authority contract for the bundled Agentic Screencast Video. */
-import { GraphValidator, type WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
+import { describe, expect, test } from "@jest/globals";
+import { MaterializeHandler } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
+import { calculateCoverage } from "../../helpers/coverage-calculator.js";
+import { runNotificationScenario } from "../../helpers/notification-scenario.js";
+import {
+  runScenario,
+  type TestScenario,
+  type ScenarioResult,
+} from "../../helpers/scenario-runner.js";
 
-const workflow = (): WorkflowGraph => catalogGraph("agentic-screencast-video");
-const progress = {
-  progress_goal: "Проверенный скринкаст продукта",
-  progress_setup_outcome: "Среда и полномочия подтверждены",
-  progress_facts_outcome: "Факты приняты",
-  progress_story_outcome: "Сценарий принят",
-  progress_material_outcome: "Черновик принят",
-  progress_voice_outcome: "Звук принят",
-  progress_final_outcome: "MP4 принят",
-  progress_delivery_outcome: "Результат локально доступен",
-};
-const { progress_goal: _goal, ...downstreamProgress } = progress;
-
-const intake = (overrides: Record<string, unknown> = {}) => ({
+const slug = "agentic-screencast-video";
+const commission = {
+  readiness: "ready",
+  workspace_path: "./moira-ws/film/",
   operating_mode: "autonomous",
-  workspace_path: "./moira-ws/agentic-screencast-test/",
-  product_source: "local-product",
-  product_ref: "fixed-revision",
-  film_goal: "Показать реальную функцию продукта",
-  audience: "Пользователи",
-  delivery_context: "Локальный просмотр",
-  target_duration_seconds: 80,
-  film_language: "ru",
-  voice_mode: "silent",
-  voice_engine: "stub",
-  voice_name: "silent",
-  allow_paid_synthesis: false,
+  goal: "Explain why the tide turns",
+  scope: "story",
+  owner_draft: false,
+  owner_final: false,
+  allow_paid: false,
   allow_commit: false,
-  allow_external_delivery: false,
-  capture_access_authorized: false,
-  review_mode: "self",
-  synthesis_cost: "paid_or_unknown",
-  ...progress,
-  ...overrides,
-});
-
-const ordinaryInputs = (): Record<string, MockInput> => ({
-  intake: intake(),
-  environment: {
-    environment_outcome: "ready",
-    progress_setup_outcome: progress.progress_setup_outcome,
+  allow_delivery: false,
+  progress_story_outcome: "Pending",
+  progress_draft_outcome: "Pending",
+  progress_result_outcome: "Pending",
+};
+const interactive = { ...commission, operating_mode: "interactive" };
+const accepted = {
+  commission,
+  guide: {},
+  narrative: {
+    story: "ready",
+    scope: "story",
+    progress_story_outcome: "The explanation follows the source",
+    progress_draft_outcome: "Pending",
+    progress_result_outcome: "Pending",
   },
-  "facts-produce": { progress_facts_outcome: progress.progress_facts_outcome },
-  "facts-review": { review_outcome: "pass" },
-  "facts-repair": {
-    repair_outcome: "changed",
-    progress_facts_outcome: progress.progress_facts_outcome,
+  stage: {
+    draft: "ready",
+    progress_draft_outcome: "Preview ready",
+    progress_result_outcome: "Pending",
   },
-  "reassess-contract": downstreamProgress,
-  "story-produce": {
-    progress_story_outcome: progress.progress_story_outcome,
-    progress_material_outcome: progress.progress_material_outcome,
-    progress_voice_outcome: progress.progress_voice_outcome,
-    progress_final_outcome: progress.progress_final_outcome,
-    progress_delivery_outcome: progress.progress_delivery_outcome,
-  },
-  "story-review": { review_outcome: "pass" },
-  "story-repair": {
-    repair_outcome: "changed",
-    progress_story_outcome: progress.progress_story_outcome,
-    progress_material_outcome: progress.progress_material_outcome,
-    progress_voice_outcome: progress.progress_voice_outcome,
-    progress_final_outcome: progress.progress_final_outcome,
-    progress_delivery_outcome: progress.progress_delivery_outcome,
-  },
-  "material-produce": {
-    material_route: "pass",
-    progress_material_outcome: progress.progress_material_outcome,
-  },
-  "material-produce-public": {
-    material_route: "pass",
-    progress_material_outcome: progress.progress_material_outcome,
-  },
-  "material-repair": {
-    repair_outcome: "changed",
-    progress_material_outcome: progress.progress_material_outcome,
-    progress_final_outcome: progress.progress_final_outcome,
-    progress_delivery_outcome: progress.progress_delivery_outcome,
-  },
-  "stub-build": {
-    stub_route: "pass",
-    progress_material_outcome: progress.progress_material_outcome,
-  },
-  "synth-prepare": {
-    synthesis_cost: "local",
-    progress_voice_outcome: progress.progress_voice_outcome,
-  },
-  synthesize: {
-    synthesis_outcome: "ready",
-    progress_voice_outcome: progress.progress_voice_outcome,
-  },
-  "human-record": { progress_voice_outcome: progress.progress_voice_outcome },
-  "silent-accept": { progress_voice_outcome: progress.progress_voice_outcome },
-  "voice-review": { review_outcome: "pass" },
-  "voice-repair": {
-    repair_outcome: "changed",
-    progress_voice_outcome: progress.progress_voice_outcome,
-    progress_final_outcome: progress.progress_final_outcome,
-    progress_delivery_outcome: progress.progress_delivery_outcome,
-  },
-  "final-build": {
-    progress_final_outcome: progress.progress_final_outcome,
-    progress_delivery_outcome: progress.progress_delivery_outcome,
-  },
-  "final-review": { review_outcome: "pass" },
-  "build-repair": {
-    repair_outcome: "changed",
-    progress_final_outcome: progress.progress_final_outcome,
-    progress_delivery_outcome: progress.progress_delivery_outcome,
-  },
-  "optional-commit": {
-    commit_outcome: "committed",
-    progress_delivery_outcome: "Локальный commit выполнен",
-  },
-  deliver: {
-    delivery_outcome: "delivered",
-    progress_delivery_outcome: "Разрешённая передача выполнена",
-  },
-  "final-report": { progress_delivery_outcome: progress.progress_delivery_outcome },
-  "report-setup-blocked": { progress_setup_outcome: "Обязательная среда недоступна" },
-  "report-material-blocked": { progress_material_outcome: "Материал недоступен" },
-  "report-voice-blocked": { progress_voice_outcome: "Голос недоступен" },
-  "teleport-revise-film-contract": downstreamProgress,
-});
+  "read-draft": { verdict: "pass", progress_draft_outcome: "Causal link understood" },
+  "approve-draft": { choice: "approve" },
+  "authorize-sound": { audio: "recorded", allow_paid: false },
+  produce: { result: "ready", progress_result_outcome: "Decoded the full export" },
+  watch: { verdict: "pass", progress_result_outcome: "Final cut reviewed" },
+  "approve-film": { choice: "approve" },
+  "commit-policy": { allow_commit: false, allow_delivery: false },
+  commit: { file: "unchanged" },
+  deliver: {},
+  handoff: { outcome: "complete", progress_result_outcome: "Accepted local copy" },
+  limit: { progress_result_outcome: "Work stopped with an explicit limitation" },
+  "inspect-file": { inspection: "reported", progress_result_outcome: "An audio track is present" },
+};
 
 function scenario(
   name: string,
-  overrides: Record<string, MockInput>,
+  inputs: TestScenario["mockInputs"],
   reaches: string[],
-  options: Pick<TestScenario, "teleportAfter"> = {},
+  avoids: string[] = [],
 ): TestScenario {
   return {
     name,
-    mockInputs: { ...ordinaryInputs(), ...overrides },
-    expect: { status: "completed", reaches, maxSteps: 260 },
-    ...options,
+    mockInputs: { ...accepted, ...inputs },
+    expect: { status: "completed", reaches, avoids },
   };
 }
 
-function route(
-  name: string,
-  producer: string,
-  field: string,
-  first: string,
-  next: string,
-  reaches: string[],
-  extras: Record<string, MockInput> = {},
-): TestScenario {
-  const base = ordinaryInputs()[producer] as Record<string, unknown>;
-  return scenario(
-    name,
+const paid = { audio: "paid", allow_paid: false };
+const deliverOnly = { allow_commit: false, allow_delivery: true };
+const both = { allow_commit: true, allow_delivery: true };
+const effects = ["commit", "deliver"];
+const inspection = {
+  ...commission,
+  scope: "inspect",
+  goal: "Check for audio",
+  allow_paid: true,
+  allow_commit: true,
+  allow_delivery: true,
+};
+const cases: TestScenario[] = [
+  scenario(
+    "check an existing export even when all permissions are available",
+    { commission: inspection },
+    ["guide", "inspect-file", "end"],
+    ["narrative", "stage", "authorize-sound", "produce", "watch", ...effects, "handoff"],
+  ),
+  scenario(
+    "one silent gesture needs no extra draft review",
     {
-      ...extras,
-      [producer]: [
-        { ...base, [field]: first },
-        { ...base, [field]: next },
-      ],
+      commission: { ...commission, scope: "direct", goal: "Show how to turn a page" },
+      "authorize-sound": { audio: "silent", allow_paid: false },
     },
-    [producer, ...reaches, "end"],
+    ["stage", "produce", "watch", "handoff", "end"],
+    ["narrative", "read-draft", "approve-draft", "approve-film", "paid", ...effects],
+  ),
+  scenario(
+    "a caption move preserves the existing sound and may be committed locally",
+    {
+      commission: { ...commission, scope: "edit", goal: "Move the caption", allow_commit: true },
+      "commit-policy": { allow_commit: true, allow_delivery: false },
+    },
+    ["stage", "watch", "commit", "handoff", "end"],
+    ["narrative", "read-draft", "paid", "deliver"],
+  ),
+  scenario(
+    "a permitted handoff with local speech needs no commit",
+    {
+      commission: { ...commission, allow_delivery: true },
+      "authorize-sound": { audio: "local", allow_paid: false },
+      "commit-policy": deliverOnly,
+    },
+    ["read-draft", "watch", "deliver", "end"],
+    ["paid", "commit"],
+  ),
+  scenario(
+    "approval of a draft does not pay for narration",
+    { commission: interactive, "authorize-sound": paid },
+    ["approve-draft", "paid", "limit", "end-limited"],
+    ["produce", "watch", "handoff", ...effects],
+  ),
+  scenario(
+    "paid narration and both optional actions are authorized",
+    {
+      commission: { ...commission, allow_paid: true, ...both },
+      "authorize-sound": { ...paid, allow_paid: true },
+      "commit-policy": both,
+    },
+    ["read-draft", "paid", "produce", "watch", "commit", "deliver", "end"],
+    ["approve-draft", "approve-film"],
+  ),
+  scenario(
+    "modified files cannot be sent after a commit",
+    {
+      commission: { ...commission, ...both },
+      "commit-policy": both,
+      commit: { file: "changed" },
+    },
+    ["commit", "limit", "end-limited"],
+    ["deliver", "handoff"],
+  ),
+  scenario(
+    "an unconfirmed send keeps the accepted export and reports a limited result",
+    {
+      "commit-policy": deliverOnly,
+      handoff: {
+        outcome: "limited",
+        progress_result_outcome: "Local file accepted, delivery unconfirmed",
+      },
+    },
+    ["deliver", "handoff", "end-limited"],
+    ["end", "limit"],
+  ),
+  scenario(
+    "a paid repair stops when the original permission no longer applies",
+    {
+      commission: { ...commission, allow_paid: true },
+      "authorize-sound": [{ ...paid, allow_paid: true }, paid],
+      watch: { verdict: "sound", progress_result_outcome: "Mistranscribed figure" },
+    },
+    ["watch", "paid", "limit", "end-limited"],
+    ["handoff", ...effects],
+  ),
+  scenario(
+    "a new permission at the audio step authorizes synthesis",
+    { "authorize-sound": { ...paid, allow_paid: true } },
+    ["paid", "produce", "watch", "handoff", "end"],
+    effects,
+  ),
+  scenario(
+    "revoking both permissions keeps the accepted result local",
+    { commission: { ...commission, ...both } },
+    ["watch", "handoff", "end"],
+    effects,
+  ),
+  scenario(
+    "the owner reserves only the draft in autonomous mode",
+    { commission: { ...commission, owner_draft: true } },
+    ["approve-draft", "watch", "end"],
+    ["approve-film"],
+  ),
+  scenario(
+    "the owner reserves only the final cut in autonomous mode",
+    { commission: { ...commission, owner_final: true } },
+    ["watch", "approve-film", "end"],
+    ["approve-draft"],
+  ),
+  {
+    ...scenario(
+      "a revised brief revokes the old spending and handoff decisions",
+      {
+        commission: [
+          { ...commission, allow_paid: true, allow_delivery: true },
+          { ...commission, goal: "Explain a different tide" },
+        ],
+        "authorize-sound": paid,
+      },
+      ["revise-film", "paid", "end-limited"],
+      ["produce", ...effects],
+    ),
+    teleportAfter: { afterNode: "read-draft", teleportTo: "revise-film" },
+  },
+];
+
+const blocked = [
+  ["commission", "readiness", "blocked", "guide"],
+  ["narrative", "story", "blocked", "stage"],
+  ["stage", "draft", "blocked", "read-draft"],
+  ["read-draft", "verdict", "blocked", "approve-draft"],
+  ["approve-draft", "choice", "stop", "authorize-sound"],
+  ["authorize-sound", "audio", "blocked", "produce"],
+  ["produce", "result", "blocked", "watch"],
+  ["watch", "verdict", "blocked", "approve-film"],
+  ["approve-film", "choice", "stop", "commit-policy"],
+  ["inspect-file", "inspection", "blocked", "end"],
+] as const;
+
+for (const [node, field, value, next] of blocked) {
+  const request = node === "inspect-file" ? inspection : interactive;
+  cases.push(
+    scenario(
+      `${node} cannot proceed after ${value}`,
+      {
+        commission: request,
+        [node]: { ...accepted[node], [field]: value },
+      },
+      [node, "limit", "end-limited"],
+      [next, "handoff", ...effects],
+    ),
   );
 }
 
-const scenarios: TestScenario[] = [
-  scenario("public capture and explicitly silent local completion", {}, [
-    "material-produce-public",
-    "silent-accept",
-    "final-report",
-    "end",
-  ]),
-  scenario(
-    "authorized capture uses protected producer",
-    { intake: intake({ capture_access_authorized: true }) },
-    ["material-produce", "end"],
-  ),
-  scenario(
-    "setup prerequisite blocker stops before facts",
-    {
-      environment: {
-        environment_outcome: "blocked",
-        progress_setup_outcome: "Среда заблокирована",
-      },
-    },
-    ["report-setup-blocked", "end-blocked"],
-  ),
-  route(
-    "facts-owned repair returns to independent review",
-    "facts-review",
-    "review_outcome",
-    "repair",
-    "pass",
-    ["facts-repair", "facts-review"],
-  ),
-  route(
-    "facts upstream replan returns through intake",
-    "facts-review",
-    "review_outcome",
-    "replan",
-    "pass",
-    ["reassess-contract", "intake", "facts-review"],
-  ),
-  route(
-    "facts repair reassesses instead of falsely passing",
-    "facts-repair",
-    "repair_outcome",
-    "reassess",
-    "changed",
-    ["reassess-contract", "intake"],
-    {
-      "facts-review": [{ review_outcome: "repair" }, { review_outcome: "pass" }],
-    },
-  ),
-  route(
-    "story-owned repair repeats independent review",
-    "story-review",
-    "review_outcome",
-    "repair",
-    "pass",
-    ["story-repair", "story-review"],
-  ),
-  route(
-    "story review replan returns to contract",
-    "story-review",
-    "review_outcome",
-    "replan",
-    "pass",
-    ["reassess-contract", "intake"],
-  ),
-  route(
-    "story repair reassessment does not certify a script",
-    "story-repair",
-    "repair_outcome",
-    "reassess",
-    "changed",
-    ["reassess-contract", "intake"],
-    {
-      "story-review": [{ review_outcome: "repair" }, { review_outcome: "pass" }],
-    },
-  ),
-  ...(["material-produce", "material-produce-public"] as const).flatMap((producer) => {
-    const access = {
-      intake: intake({ capture_access_authorized: producer === "material-produce" }),
-    };
+const repairs = [
+  ["stage", "draft", "story", "narrative"],
+  ["read-draft", "verdict", "story", "narrative"],
+  ["read-draft", "verdict", "stage", "stage"],
+  ["approve-draft", "choice", "story", "narrative"],
+  ["approve-draft", "choice", "stage", "stage"],
+  ["authorize-sound", "audio", "story", "narrative"],
+  ...(["produce", "watch", "approve-film"] as const).flatMap((node) => {
+    const field = { produce: "result", watch: "verdict", "approve-film": "choice" }[node];
     return [
-      route(
-        `${producer}: local material repair`,
-        producer,
-        "material_route",
-        "repair",
-        "pass",
-        ["material-repair", producer],
-        access,
-      ),
-      route(
-        `${producer}: script owns material defect`,
-        producer,
-        "material_route",
-        "story_repair",
-        "pass",
-        ["story-repair", "story-review", producer],
-        access,
-      ),
-      route(
-        `${producer}: contract owns material defect`,
-        producer,
-        "material_route",
-        "reassess",
-        "pass",
-        ["reassess-contract", "intake", producer],
-        access,
-      ),
-      scenario(
-        `${producer}: unavailable material stops safely`,
-        {
-          ...access,
-          [producer]: {
-            material_route: "blocked",
-            progress_material_outcome: "Материал заблокирован",
-          },
-        },
-        [producer, "report-material-blocked", "end-blocked"],
-      ),
-    ];
+      [node, field, "story", "narrative"],
+      [node, field, "stage", "stage"],
+      [node, field, "sound", "authorize-sound"],
+    ] as const;
   }),
-  route(
-    "material repair reassessment returns to contract instead of recapturing",
-    "material-repair",
-    "repair_outcome",
-    "reassess",
-    "changed",
-    ["reassess-contract", "intake"],
-    {
-      "material-produce-public": [
-        { material_route: "repair", progress_material_outcome: "Материал требует исправления" },
-        { material_route: "pass", progress_material_outcome: progress.progress_material_outcome },
-      ],
-    },
-  ),
-  route(
-    "stub exposes material defect before narration",
-    "stub-build",
-    "stub_route",
-    "material_repair",
-    "pass",
-    ["material-repair", "stub-build"],
-  ),
-  route(
-    "stub exposes story defect before narration",
-    "stub-build",
-    "stub_route",
-    "story_repair",
-    "pass",
-    ["story-repair", "stub-build"],
-  ),
-  route("stub exposes contract defect", "stub-build", "stub_route", "reassess", "pass", [
-    "reassess-contract",
-    "intake",
-  ]),
-  scenario(
-    "stub unavailable stops without voice side effects",
-    {
-      "stub-build": { stub_route: "blocked", progress_material_outcome: "Сборка недоступна" },
-    },
-    ["stub-build", "report-material-blocked", "end-blocked"],
-  ),
-  scenario(
-    "human recording is reviewed before final build",
-    { intake: intake({ voice_mode: "human" }) },
-    ["human-record", "voice-review", "final-build"],
-  ),
-  scenario(
-    "local synthetic narration uses no paid permission",
-    { intake: intake({ voice_mode: "synth" }) },
-    ["route-local-synthesis", "synthesize", "voice-review", "end"],
-  ),
-  scenario(
-    "authorized paid narration may synthesize",
-    {
-      intake: intake({ voice_mode: "synth", allow_paid_synthesis: true }),
-      "synth-prepare": {
-        synthesis_cost: "paid_or_unknown",
-        progress_voice_outcome: "Платный объём согласован",
-      },
-    },
-    ["route-paid-synthesis", "synthesize", "voice-review", "end"],
-  ),
-  scenario(
-    "unknown cost without consent blocks before synthesis",
-    {
-      intake: intake({ voice_mode: "synth" }),
-      "synth-prepare": {
-        synthesis_cost: "paid_or_unknown",
-        progress_voice_outcome: "Стоимость неизвестна",
-      },
-    },
-    ["route-paid-synthesis", "report-voice-blocked", "end-blocked"],
-  ),
-  scenario(
-    "synthesis failure cannot become approved audio",
-    {
-      intake: intake({ voice_mode: "synth" }),
-      synthesize: { synthesis_outcome: "blocked", progress_voice_outcome: "Синтез не завершён" },
-    },
-    ["synthesize", "report-voice-blocked", "end-blocked"],
-  ),
-  route(
-    "voice repair repeats review without buying narration",
-    "voice-review",
-    "review_outcome",
-    "repair",
-    "pass",
-    ["voice-repair", "voice-review"],
-    {
-      intake: intake({ voice_mode: "human" }),
-    },
-  ),
-  route(
-    "voice review sends semantic defect to script owner",
-    "voice-review",
-    "review_outcome",
-    "story_repair",
-    "pass",
-    ["story-repair", "story-review"],
-    {
-      intake: intake({ voice_mode: "human" }),
-    },
-  ),
-  route(
-    "voice review sends upstream defect to contract",
-    "voice-review",
-    "review_outcome",
-    "replan",
-    "pass",
-    ["reassess-contract", "intake"],
-    {
-      intake: intake({ voice_mode: "human" }),
-    },
-  ),
-  route(
-    "voice repair changing words returns to story",
-    "voice-repair",
-    "repair_outcome",
-    "story_changed",
-    "changed",
-    ["story-repair", "story-review"],
-    {
-      intake: intake({ voice_mode: "human" }),
-      "voice-review": [{ review_outcome: "repair" }, { review_outcome: "pass" }],
-    },
-  ),
-  route(
-    "voice repair reassessment returns to contract",
-    "voice-repair",
-    "repair_outcome",
-    "reassess",
-    "changed",
-    ["reassess-contract", "intake"],
-    {
-      intake: intake({ voice_mode: "human" }),
-      "voice-review": [{ review_outcome: "repair" }, { review_outcome: "pass" }],
-    },
-  ),
-  route(
-    "changed synthetic repair passes through cost permission again",
-    "voice-review",
-    "review_outcome",
-    "repair",
-    "pass",
-    ["voice-repair", "route-voice-repair-paid", "synth-prepare"],
-    {
-      intake: intake({ voice_mode: "synth" }),
-    },
-  ),
-  ...(["build_repair", "voice_repair", "material_repair", "story_repair", "replan"] as const).map(
-    (outcome) =>
-      route(
-        `final reviewer delegates ${outcome} to exact owner`,
-        "final-review",
-        "review_outcome",
-        outcome,
-        "pass",
-        [outcome === "replan" ? "reassess-contract" : outcome.replace("_", "-")],
-        {
-          intake: intake({ voice_mode: "human" }),
-        },
-      ),
-  ),
-  route(
-    "build repair reassessment returns to contract",
-    "build-repair",
-    "repair_outcome",
-    "reassess",
-    "changed",
-    ["reassess-contract", "intake"],
-    {
-      "final-review": [{ review_outcome: "build_repair" }, { review_outcome: "pass" }],
-    },
-  ),
-  scenario(
-    "commit authority does not imply external handoff",
-    {
-      intake: intake({ allow_commit: true }),
-    },
-    ["optional-commit", "route-delivery-permission", "final-report", "end"],
-  ),
-  scenario(
-    "external handoff does not imply commit authority",
-    {
-      intake: intake({ allow_external_delivery: true }),
-    },
-    ["route-commit-permission", "deliver", "final-report", "end"],
-  ),
-  scenario(
-    "teleport re-entry reruns intake and review",
-    {},
-    ["teleport-revise-film-contract", "intake", "facts-review", "end"],
-    {
-      teleportAfter: { afterNode: "story-produce", teleportTo: "teleport-revise-film-contract" },
-    },
-  ),
-];
+] as const;
 
-describe("agentic-screencast-video owner routing", () => {
-  test("current graph is valid and protected authority gates remain independent", async () => {
-    const graph = workflow();
-    const validation = await new GraphValidator().validateUnified(graph);
-    expect(validation.valid).toBe(true);
-    expect(validation.issues.filter((issue) => issue.severity === "error")).toEqual([]);
-    expect(graph.metadata.version).toBe("1.2.0");
-    expect(graph.nodes).toHaveLength(40);
-    expect(
-      graph.nodes
-        .filter((node) => node.type === "condition")
-        .map((node) => node.id)
-        .sort(),
-    ).toEqual([
-      "route-capture-access",
-      "route-commit-permission",
-      "route-delivery-permission",
-      "route-local-synthesis",
-      "route-paid-synthesis",
-      "route-voice-human",
-      "route-voice-repair-paid",
-      "route-voice-synth",
+describe("Agentic Screencast Video", () => {
+  test("interactive decisions are real waits on the draft and the reviewed export", async () => {
+    const result = await runNotificationScenario(catalogGraph(slug), {
+      mockInputs: { ...accepted, commission: interactive },
+    });
+    expect(result.pauses.filter((p) => p.gateWaiting).map((p) => p.nodeId)).toEqual([
+      "approve-draft",
+      "approve-film",
     ]);
-    expect(graph.nodes.find((node) => node.id === "route-commit-permission")?.connections).toEqual({
-      true: "optional-commit",
-      default: "route-delivery-permission",
-    });
     expect(
-      graph.nodes.find((node) => node.id === "route-delivery-permission")?.connections,
-    ).toEqual({
-      true: "deliver",
-      default: "final-report",
-    });
+      result.route.filter((node) =>
+        ["read-draft", "approve-draft", "watch", "approve-film"].includes(node),
+      ),
+    ).toEqual(["read-draft", "approve-draft", "watch", "approve-film"]);
   });
 
-  test("all representative owner and permission routes are executable", async () => {
-    const graph = workflow();
-    const results = [];
-    for (const route of scenarios) {
-      const result = await runScenario(graph, route);
-      expect({ name: route.name, error: result.error, failed: result.failedExpectations }).toEqual({
-        name: route.name,
-        error: undefined,
-        failed: undefined,
+  test("the bundled graph enforces scope, review, repair and permission boundaries", async () => {
+    const graph = catalogGraph(slug);
+    const results: ScenarioResult[] = [];
+    async function run(item: TestScenario) {
+      const result = await runScenario(graph, item, {
+        engineSetup(engine) {
+          const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
+            .nodeHandlers;
+          handlers.set(
+            "materialize",
+            new MaterializeHandler(
+              { createMaterializeToken: () => "scenario-token" },
+              () => "https://moira.example",
+            ),
+          );
+        },
       });
+      expect({
+        name: item.name,
+        passed: result.passed,
+        error: result.error,
+        failed: result.failedExpectations,
+      }).toEqual({ name: item.name, passed: true });
       results.push(result);
+      return result;
+    }
+    for (const item of cases) await run(item);
+    for (const scope of ["direct", "edit"]) {
+      // A new claim in a short cut requires the full story review before any paid recording.
+      const revised = await run({
+        ...scenario(
+          `a meaning change cannot retain ${scope} scope`,
+          {
+            commission: { ...commission, scope },
+            stage: [{ ...accepted.stage, draft: "story" }, accepted.stage],
+            narrative: [{ ...accepted.narrative, scope }, accepted.narrative],
+            "authorize-sound": { ...paid, allow_paid: true },
+          },
+          ["narrative", "read-draft", "paid", "watch", "end"],
+        ),
+        allowValidationErrorsAt: ["narrative"],
+      });
+      expect(revised.inputSubmissionCounts.narrative).toBe(2);
+      expect(revised.finalContext.scope).toBe("story");
+      expect(revised.visitedNodes.indexOf("read-draft")).toBeLessThan(
+        revised.visitedNodes.indexOf("paid"),
+      );
+    }
+    for (const [node, field, cause, target] of repairs) {
+      const approve = accepted[node];
+      const repaired = await run(
+        scenario(
+          `${node} returns ${cause} to ${target}`,
+          {
+            commission: interactive,
+            [node]: [{ ...approve, [field]: cause }, approve],
+          },
+          ["read-draft", "approve-film", "handoff", "end"],
+        ),
+      );
+      // A repeated review or approval must follow the actual repair, before the next effect.
+      const route = repaired.visits.filter((v) => v.exitKey !== null).map((v) => v.nodeId);
+      const refusal = route.indexOf(node);
+      expect(refusal).toBeGreaterThanOrEqual(0);
+      expect(route[refusal + 1]).toBe(target);
+      expect(route.indexOf(node, refusal + 1)).toBeGreaterThan(refusal);
+      expect(route.indexOf("watch", refusal + 1)).toBeGreaterThan(refusal);
     }
     const coverage = calculateCoverage(graph, results);
     expect(coverage.unvisitedNodes).toEqual([]);

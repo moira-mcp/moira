@@ -1,11 +1,19 @@
 ---
 title: Agentic Screencast Video
-description: Builds one verified screencast video from a source-backed story, local materials, a free draft, selected narration and a permission-scoped MP4 handoff.
+description: Produce a video or a short sequence from existing material, revise a shot, or check an export.
 ---
 
-Agentic Screencast Video turns a stated subject into a finished video presentation. It fixes what the video must show and for whom, checks that the local environment can render and narrate, then works through facts, story, materials and narration, reviewing each artifact independently before the next one depends on it.
+Use Agentic Screencast Video for a walkthrough, an explainer, a story or a silent scene. Tell the agent who will watch, what you want them to understand, do or feel, and which details must stay as supplied. Share the source material and specify what the agent may access.
 
-```bash
+For example, “Show first-time visitors where to find their tickets. Keep the approved wording and use the existing recording.” If the material leaves out the crucial step, the agent flags the gap before building the scene. Research and changes to the site are separate tasks.
+
+The agent needs the Agentic Screencast skill and its command-line tools. For a new video or edit, allow an independent reviewer to check the result.
+
+## Start a run
+
+For a standalone run, pass the start attempt ID returned by `prepare` to `execute`. For a child run, replace `"none"` with the running parent’s execution ID.
+
+```js
 mcp__moira__execution({
   action: "prepare",
   workflowId: "moira/agentic-screencast-video",
@@ -14,12 +22,24 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-## Evidence and process
+## Choose the scope
 
-Every claim that reaches the screen comes from a source the run recorded: facts are produced and independently reviewed before the story is written, and the story is reviewed before any material is captured. A free low-cost draft is built first, so the expensive steps — paid synthesis, a human recording session, the final render — start from a version the reviewer has already seen. Each review owns its repair route, and a defect returns to the artifact that caused it rather than to the beginning.
+- **New video or sequence.** The agent checks the story against the sources and builds a free draft. For a complex explanation, an independent reviewer watches the whole draft and records what they understood before seeing the brief or sources. They then check that account against both. A missing link in the story goes back for revision before paid recording.
+- **Focused edit.** Identify the shot or line and what to preserve. The agent checks the change in context, including adjacent cuts, and reuses unchanged recordings. A change in meaning reopens the story review.
+- **Export check.** Ask a specific question, such as whether the file contains an audio track. You get the observation without a new recording, a verdict on the whole film or delivery to a recipient.
 
-Narration is a deliberate choice: synthetic voice, a human recording, or a silent cut. Paid synthesis is never entered without the user's authorization of that cost.
+## Review and delivery
 
-## Authority
+Choose existing audio, a human recording, synthetic speech or intentional silence. Network synthesis and any synthesis with a fee or unknown price require permission. For a new voice, the agent listens to a short authorized sample before spending more. Declining synthesis leaves the audio choice open.
 
-The commit of produced files and the final handoff of the MP4 are separate permission gates: neither happens because a tool was available. The workflow does not publish the video, deploy anything, or mutate production.
+An independent reviewer checks the final file, including the picture, timing and any sound. Interactive mode adds your approval of the draft and final cut. Autonomous mode still respects decisions you reserve. If review is unavailable, the agent keeps the work and reports what remains unchecked.
+
+The video and editable materials stay local. A Git commit and sending the approved file to a specified recipient each require separate permission. The agent reports any delivery failure separately. If the outcome is unknown, do not send the file again.
+
+## Resume an interrupted run
+
+If a paused run cannot continue after an update, keep the same execution ID. Ask the agent to call `execution({ action: "diagnose", executionId })`. The update may have removed the step (`node_missing`) or changed its instructions or inputs (`continuation_changed`). Even a step that keeps its ID, such as `deliver`, can require recovery.
+
+For either blocking diagnosis, check earlier payments, commits and deliveries. Never repeat an action while its outcome is unknown.
+
+Recover at the opening brief with `execution({ action: "recover", executionId, nodeId: "commission" })`. Keep the original workspace, confirm which permissions still apply and answer the new step. The agent retrieves the current review guide there.
