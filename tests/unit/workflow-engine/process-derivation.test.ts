@@ -107,11 +107,11 @@ function threeWay(): WorkflowGraph {
 }
 
 describe("process derivation from the authored graph", () => {
-  test("derives the annotated Quick Task exactly: seven blocks, eleven transitions, five returns, no diagnostics", () => {
+  test("derives the annotated Quick Task exactly: seven blocks, thirteen transitions, six returns, no diagnostics", () => {
     expect(counts(bundled("quick-task"))).toEqual({
       blocks: 7,
-      transitions: 11,
-      cycles: 5,
+      transitions: 13,
+      cycles: 6,
       diagnostics: [],
       order: ["scope", "plan", "plan-review", "plan-approval", "execute", "verify", "deliver"],
     });

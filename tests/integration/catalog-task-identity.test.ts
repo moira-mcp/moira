@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { getDatabase, getMcpTextService, getWorkflowService, user } from "@mcp-moira/shared";
 import {
   DatabaseRepository,
+  GraphTemplateProcessor,
   MaterializeHandler,
   UserCommunicationService,
   UserNotificationHandler,
@@ -252,6 +253,29 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     };
   }
 
+  function quickGuides(current: WorkflowGraph) {
+    const registry = current.variableRegistry!;
+    return {
+      record_checklist: registry.record_checklist.default,
+      feedback_guide: registry.feedback_guide.default,
+      owner_question_guide: registry.owner_question_guide.default,
+    };
+  }
+
+  function changedQuickStep(references: string[], changed = ["node.directive"]) {
+    return {
+      continuable: false,
+      causes: expect.arrayContaining([
+        { kind: "unresolved_references", blocks: false, references },
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(changed),
+        }),
+      ]),
+    };
+  }
+
   test("delivers native guidance with inherited reminder, names intake and actual replan without repeating completed units", async () => {
     const globalReminder = await getMcpTextService().getSystemReminder();
     expect(globalReminder.length).toBeGreaterThan(0);
@@ -380,6 +404,267 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(readFileSync(evidencePath, "utf8").trim().split("\n")).toHaveLength(1);
   });
 
+  async function atAnnouncementPlan() {
+    const run = await start(earlierGraph("quick-task", "4.13.1"), []);
+    const { executionId, callerRoot } = run;
+    const files = paths(executionId);
+    const root = dirname(files.task_file);
+    const processPath = record(callerRoot, root + "/process-id.txt", executionId + "\n");
+    const taskPath = record(
+      callerRoot,
+      files.task_file,
+      "Draft one sentence announcing CSV export in release v1.0. Do not publish it. Ask me to approve the plan and the result.\n",
+    );
+    const journal = record(callerRoot, files.execution_file, "");
+    await rename(executionId, "Prepare a release announcement");
+    await run.advance({
+      ...intake(executionId),
+      operating_mode: "interactive",
+      progress_scope_outcome: "Draft a release announcement for approval without publishing it",
+    });
+    const plan = record(
+      callerRoot,
+      files.plan(1),
+      "1. Draft one sentence and check its version and feature against the request. Keep it local.\n",
+    );
+    const proposal = {
+      current_plan_file: files.plan(1),
+      plan_steps: [{ title: "Draft the announcement" }],
+      progress_plan_outcome: "One unit to draft and check the announcement",
+    };
+    return { ...run, files, root, processPath, taskPath, journal, plan, proposal };
+  }
+
+  test("a 4.13.1 planning attempt blocks until recovery restores the guides for reviewing the existing plan", async () => {
+    const run = await atAnnouncementPlan();
+    const { executionId, repository, proposal } = run;
+    const sources = snapshot([run.processPath, run.taskPath, run.journal, run.plan]);
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("create-plan");
+    const current = currentGraph("quick-task");
+    await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject(
+      changedQuickStep(["record_checklist"], ["node.directive", "node.completionCondition"]),
+    );
+    await expect(run.advance(proposal)).rejects.toThrow("ATTEMPT_STALE");
+    const refused = await session({ action: "recover", executionId, nodeId: "create-plan" });
+    expect(refused.success).toBe(false);
+    expect(refused.error).toContain("record_checklist");
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+    const variableValues = quickGuides(current);
+    const recovery = await session({
+      action: "recover",
+      executionId,
+      nodeId: "create-plan",
+      variableValues,
+    });
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "create-plan" });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(presentation).toContain(run.files.task_file);
+    expect(presentation).toContain(variableValues.record_checklist);
+    expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
+    const restored = (await repository.getExecution(executionId))!;
+    expect(restored.globalContext).toEqual({
+      ...paused.globalContext,
+      variables: { ...paused.globalContext.variables, ...variableValues },
+    });
+    retained(sources);
+
+    // The first plan was already written before interruption. Submit that same record once.
+    const review = await run.engine.executor.executeStep(executionId, proposal, undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(presentation),
+    });
+    expect(review).toContain(proposal.current_plan_file);
+    expect(review).toContain(run.files.execution_file);
+    expect(review).toContain(variableValues.record_checklist);
+    expect(review).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
+    const continued = (await repository.getExecution(executionId))!;
+    expect(continued).toMatchObject({
+      executionId,
+      workflowVersion: "4.13.1",
+      currentNodeId: "plan-review",
+      globalContext: { variables: { ...proposal, operating_mode: "interactive" } },
+    });
+    const next = await session({ action: "diagnose", executionId });
+    expect(next.data).toMatchObject({
+      continuable: true,
+      currentNodeId: "plan-review",
+      causes: [],
+    });
+    const reviewFile = run.files.review(1);
+    record(run.callerRoot, reviewFile, "Plan 1 covers the release facts and scope. No findings.\n");
+    const approval = await run.engine.executor.executeStep(
+      executionId,
+      {
+        review_file: reviewFile,
+        issues_count: 0,
+        progress_plan_outcome: "The original single-unit plan passed review",
+      },
+      undefined,
+      { userId: USER_ID, attemptId: attemptId(review) },
+    );
+    expect(approval).toContain(proposal.current_plan_file);
+    expect(approval).toContain(reviewFile);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      currentNodeId: "present-plan",
+      taskIdentity: paused.taskIdentity,
+      globalContext: { variables: { current_step: 0, total_steps: 1 } },
+    });
+    retained(sources);
+  });
+
+  test("a 4.13.1 rereview after rework rejects the stale attempt and recovers the exact result decision", async () => {
+    const run = await atAnnouncementPlan();
+    const { executionId, repository, callerRoot, files, root } = run;
+    await run.advance(run.proposal);
+    const planReview = record(
+      callerRoot,
+      files.review(1),
+      "Plan 1 covers the requested facts, length and publication restriction. No findings.\n",
+    );
+    await run.advance({
+      review_file: files.review(1),
+      issues_count: 0,
+      progress_plan_outcome: "The single announcement unit passed review",
+    });
+    const approval = root + "/plans/1/decision.md";
+    const planDecision = record(callerRoot, approval, "I approve plan 1.\n");
+    await run.advance({
+      approval: "yes",
+      decision_file: approval,
+      progress_plan_outcome: "The user approved the single announcement unit",
+    });
+    const draft = record(
+      callerRoot,
+      root + "/announcement-1.md",
+      "CSV export is supported in release v1.0.\n",
+    );
+    record(callerRoot, files.execution_file, "0: The local draft names v1.0 and CSV export.\n");
+    await run.advance({ progress_execution_outcome: "The one-sentence draft matches the task" });
+    const reviews = root + "/result-reviews";
+    const review = reviews + "/001/review.md";
+    const firstReview = record(
+      callerRoot,
+      review,
+      "announcement-1.md covers v1.0 and CSV export in one sentence. No findings.\n",
+    );
+    await run.advance({
+      review_file: review,
+      issues_count: 0,
+      result_summary: "The draft announces CSV export in v1.0",
+      progress_review_outcome: "The first draft passed review",
+    });
+    const decision = reviews + "/001/decision.md";
+    const feedback = record(
+      callerRoot,
+      decision,
+      "Please reword announcement-1.md in the active voice. Keep the version and feature.\n",
+    );
+    const rework = await run.advance({
+      decision: "rework",
+      decision_file: decision,
+      progress_result_outcome: "The user requested a wording correction",
+    });
+    expect(rework).toContain(decision);
+    const result = root + "/announcement-2.md";
+    const corrected = record(callerRoot, result, "Release v1.0 supports CSV export.\n");
+    const change = record(
+      callerRoot,
+      reviews + "/001/change.md",
+      `Following ${decision}, ${result} uses the active verb “supports” and retains v1.0 and CSV export.\n`,
+    );
+    const original = await run.advance({
+      progress_result_outcome: "The revised draft preserves the release facts",
+    });
+    const sources = snapshot([
+      run.processPath,
+      run.taskPath,
+      run.journal,
+      run.plan,
+      planReview,
+      planDecision,
+      draft,
+      firstReview,
+      feedback,
+      corrected,
+      change,
+    ]);
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("final-review");
+    expect(original).not.toContain(decision);
+    const current = currentGraph("quick-task");
+    await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject(
+      changedQuickStep(
+        ["feedback_guide", "record_checklist"],
+        ["node.directive", "node.inputSchema"],
+      ),
+    );
+    const answer = {
+      review_file: reviews + "/002/review.md",
+      issues_count: 0,
+      result_summary: "The revised draft announces CSV export in v1.0",
+      progress_review_outcome: "The revised draft passed review",
+    };
+    await expect(run.advance(answer)).rejects.toThrow("ATTEMPT_STALE");
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+    const variableValues = quickGuides(current);
+    const recovery = await session({
+      action: "recover",
+      executionId,
+      nodeId: "final-review",
+      variableValues,
+    });
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "final-review" });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(attemptId(presentation)).not.toBe(attemptId(original));
+    expect(presentation).toContain(decision);
+    expect(presentation).toContain(files.task_file);
+    expect(presentation).toContain(files.plan(1));
+    expect(presentation).toContain(files.execution_file);
+    expect(presentation).toContain(variableValues.record_checklist);
+    expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
+    const restored = (await repository.getExecution(executionId))!;
+    expect(restored.globalContext).toEqual({
+      ...paused.globalContext,
+      variables: { ...paused.globalContext.variables, ...variableValues },
+    });
+    retained(sources);
+
+    record(
+      callerRoot,
+      answer.review_file,
+      `${result} satisfies ${decision} with active wording and preserves both release facts in one local sentence. No findings.\n`,
+    );
+    const next = await run.engine.executor.executeStep(
+      executionId,
+      { ...answer, result_ref: result },
+      undefined,
+      { userId: USER_ID, attemptId: attemptId(presentation) },
+    );
+    expect(next).toContain(result);
+    expect(next).toContain(answer.review_file);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "4.13.1",
+      currentNodeId: "present-to-user",
+      taskIdentity: paused.taskIdentity,
+      globalContext: {
+        variables: {
+          current_step: 1,
+          "present-to-user": { decision: "rework", decision_file: decision },
+          "final-review": { review_file: answer.review_file, issues_count: 0 },
+          result_ref: result,
+        },
+      },
+    });
+    retained(sources);
+  });
+
   test("public recovery of a real4.12 midrun retains physical task, immutable records and completed evidence before ordinary continuation", async () => {
     const run = await start(earlierGraph("quick-task"));
     const files = paths(run.executionId);
@@ -444,15 +729,19 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
     const diagnosis = await session({ action: "diagnose", executionId: run.executionId });
     expect(diagnosis.success).toBe(true);
-    expect(diagnosis.data).toMatchObject({ continuable: false });
+    expect(diagnosis.data).toMatchObject(
+      changedQuickStep(["execution_task_naming_contract", "feedback_guide", "record_checklist"]),
+    );
+    const variableValues = {
+      ...quickGuides(current),
+      execution_task_naming_contract:
+        current.variableRegistry!.execution_task_naming_contract.default,
+    };
     const recovery = await session({
       action: "recover",
       executionId: run.executionId,
       nodeId: "execute-step",
-      variableValues: {
-        execution_task_naming_contract:
-          current.variableRegistry!.execution_task_naming_contract.default,
-      },
+      variableValues,
     });
     expect(recovery.success).toBe(true);
     const recovered = recovery.data as {
@@ -464,7 +753,13 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(recovered.presentation).toContain("update-task-title");
     expect(recovered.presentation).toContain("expectedTaskIdentityRevision");
     expect(recovered.presentation).not.toContain("{{execution_task_naming_contract}}");
+    expect(recovered.presentation).toContain(variableValues.record_checklist);
+    expect(recovered.presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const restored = (await run.repository.getExecution(run.executionId))!;
+    expect(restored.globalContext).toEqual({
+      ...paused.globalContext,
+      variables: { ...paused.globalContext.variables, ...variableValues },
+    });
     expect(restored.taskIdentity).toEqual(paused.taskIdentity);
     expect(restored.note).toBe(paused.note);
     expect(restored.globalContext.variables.current_step).toBe(1);
@@ -518,15 +813,23 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
     const diagnosis = await session({ action: "diagnose", executionId: run.executionId });
     expect(diagnosis.success).toBe(true);
-    expect(diagnosis.data).toMatchObject({ continuable: false });
+    expect(diagnosis.data).toMatchObject(
+      changedQuickStep([
+        "execution_task_naming_contract",
+        "owner_question_guide",
+        "record_checklist",
+      ]),
+    );
+    const variableValues = {
+      ...quickGuides(current),
+      execution_task_naming_contract:
+        current.variableRegistry!.execution_task_naming_contract.default,
+    };
     const recovered = await session({
       action: "recover",
       executionId: run.executionId,
       nodeId: "get-task",
-      variableValues: {
-        execution_task_naming_contract:
-          current.variableRegistry!.execution_task_naming_contract.default,
-      },
+      variableValues,
     });
     expect(recovered.success).toBe(true);
     const result = recovered.data as { executionId: string; nodeId: string; presentation: string };
@@ -534,7 +837,14 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(result.presentation).toContain("update-task-title");
     expect(result.presentation).toContain("expectedTaskIdentityRevision");
     expect(result.presentation).not.toContain("{{execution_task_naming_contract}}");
+    expect(result.presentation).toContain(variableValues.record_checklist);
+    expect(result.presentation).toContain(variableValues.owner_question_guide);
+    expect(result.presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const restored = (await run.repository.getExecution(run.executionId))!;
+    expect(restored.globalContext).toEqual({
+      ...paused.globalContext,
+      variables: { ...paused.globalContext.variables, ...variableValues },
+    });
     expect(restored.note).toBe(paused.note);
     expect(restored.globalContext.variables.current_step).toBe(
       paused.globalContext.variables.current_step,

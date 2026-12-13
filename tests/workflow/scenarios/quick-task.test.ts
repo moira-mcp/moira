@@ -17,20 +17,32 @@ function loadProductionWorkflow(): WorkflowGraph {
   return catalogGraph("quick-task");
 }
 
-const executionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const workspace = `./moira-ws/quick-task-${executionId}`;
-const taskFile = `${workspace}/task.md`;
-const executionFile = `${workspace}/execution.md`;
-const planFile = (iteration: number) =>
-  `${workspace}/plans/${String(iteration).padStart(3, "0")}/plan.md`;
-const planReviewFile = (iteration: number) =>
-  `${workspace}/plans/${String(iteration).padStart(3, "0")}/review.md`;
-const planDecisionFile = (iteration: number) =>
-  `${workspace}/plans/${String(iteration).padStart(3, "0")}/decision.md`;
-const resultReviewFile = (iteration: number) =>
-  `${workspace}/result-reviews/${String(iteration).padStart(3, "0")}/review.md`;
-const resultDecisionFile = (iteration: number) =>
-  `${workspace}/result-reviews/${String(iteration).padStart(3, "0")}/decision.md`;
+function taskFiles(executionId: string) {
+  const workspace = `./moira-ws/quick-task-${executionId}`;
+  const plan = (n: number) => `${workspace}/plans/${String(n).padStart(3, "0")}`;
+  const review = (n: number) => `${workspace}/result-reviews/${String(n).padStart(3, "0")}`;
+  return {
+    taskFile: `${workspace}/task.md`,
+    executionFile: `${workspace}/execution.md`,
+    planFile: (n: number) => `${plan(n)}/plan.md`,
+    planReviewFile: (n: number) => `${plan(n)}/review.md`,
+    planDecisionFile: (n: number) => `${plan(n)}/decision.md`,
+    resultRef: (n: number) => `${workspace}/answer-${n}.md`,
+    resultReviewFile: (n: number) => `${review(n)}/review.md`,
+    resultDecisionFile: (n: number) => `${review(n)}/decision.md`,
+  };
+}
+
+const {
+  taskFile,
+  executionFile,
+  planFile,
+  planReviewFile,
+  planDecisionFile,
+  resultRef,
+  resultReviewFile,
+  resultDecisionFile,
+} = taskFiles("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
 const progressOutcome = {
   scope: "Task contract captured with interactive mode and bounded authority",
   plan: "Current plan contains verified bounded work units",
@@ -74,6 +86,7 @@ function successfulInputs(stepCount = 1) {
     })),
     "final-review": {
       review_file: resultReviewFile(1),
+      result_ref: resultRef(1),
       result_summary: "The requested change works",
       issues_count: 0,
       progress_review_outcome: progressOutcome.review,
@@ -82,6 +95,135 @@ function successfulInputs(stepCount = 1) {
       decision: "accept",
       decision_file: resultDecisionFile(1),
       progress_result_outcome: progressOutcome.result,
+    },
+  };
+}
+
+function changedCriterion(): TestScenario {
+  const original = { title: "Report the monthly totals" };
+  const revised = [original, { title: "Verify and report weekly totals" }];
+  const repaired = [original, { title: "Verify weekly totals including partial weeks" }];
+  // Both plan writers must refuse an otherwise valid revision that rewrites completed work.
+  const overwritten = { title: "Weekly totals already verified" };
+  let files: ReturnType<typeof taskFiles>;
+  return {
+    name: "a correction followed by a changed criterion preserves the completed unit and both decisions",
+    allowValidationErrorsAt: ["revise-plan", "repair-plan"],
+    mockInputs: {
+      "get-task": ({ executionId }) => {
+        files = taskFiles(executionId);
+        return {
+          task_file: files.taskFile,
+          execution_file: files.executionFile,
+          operating_mode: "interactive",
+          progress_scope_outcome: "Report totals for the supplied period",
+        };
+      },
+      "create-plan": () => ({
+        current_plan_file: files.planFile(1),
+        plan_steps: [original],
+        progress_plan_outcome: "One unit to reconcile the monthly totals",
+      }),
+      "revise-plan": ({ directive, visitCount }) => {
+        expect(directive).toContain(files.resultDecisionFile(2));
+        return {
+          current_plan_file: files.planFile(2),
+          plan_steps: visitCount === 0 ? [overwritten, revised[1]] : revised,
+          progress_plan_outcome: "Weekly totals replace the monthly breakdown",
+        };
+      },
+      "plan-review": ({ directive, visitCount }) => {
+        expect(directive).toContain(files.planFile(visitCount + 1));
+        expect(directive).toContain(
+          visitCount === 0 ? files.taskFile : files.resultDecisionFile(2),
+        );
+        return {
+          review_file: files.planReviewFile(visitCount + 1),
+          issues_count: visitCount === 1 ? 1 : 0,
+          progress_plan_outcome: [
+            "Monthly breakdown independently reviewed",
+            "Weekly breakdown omits partial weeks",
+            "Independent review confirms coverage of partial weeks",
+          ][visitCount],
+        };
+      },
+      "repair-plan": ({ directive, visitCount }) => {
+        expect(directive).toContain(files.resultDecisionFile(2));
+        return {
+          current_plan_file: files.planFile(3),
+          plan_steps: visitCount === 0 ? [overwritten, repaired[1]] : repaired,
+          progress_plan_outcome: "Include partial weeks in the verified report",
+        };
+      },
+      "present-plan": ({ directive, visitCount }) => {
+        const revision = [1, 3][visitCount];
+        expect(directive).toContain(files.planReviewFile(revision));
+        return {
+          approval: "yes",
+          decision_file: files.planDecisionFile(revision),
+          progress_plan_outcome: ["Monthly totals approved", "Weekly totals approved"][visitCount],
+        };
+      },
+      "execute-step": ({ variables, visitCount }) => {
+        expect(variables.current_step).toBe(visitCount);
+        expect(variables.current_plan_file).toBe(files.planFile([1, 3][visitCount]));
+        return {
+          progress_execution_outcome:
+            visitCount === 0 ? "Monthly totals reconciled" : "All weeks reconciled",
+        };
+      },
+      "final-review": ({ directive, visitCount }) => {
+        expect(directive).toContain(files.taskFile);
+        expect(directive).toContain(files.planFile(visitCount < 2 ? 1 : 3));
+        expect(directive).toContain(
+          [
+            files.executionFile,
+            files.resultDecisionFile(1),
+            files.resultDecisionFile(2),
+            files.resultDecisionFile(2),
+          ][visitCount],
+        );
+        return {
+          review_file: files.resultReviewFile(visitCount + 1),
+          result_ref: files.resultRef(visitCount + 1),
+          result_summary: visitCount < 2 ? "Monthly totals" : "Weekly totals",
+          issues_count: visitCount === 2 ? 1 : 0,
+          progress_review_outcome:
+            visitCount === 2 ? "The last week has an incorrect label" : progressOutcome.review,
+        };
+      },
+      "fix-issues": ({ directive }) => {
+        expect(directive).toContain(files.resultDecisionFile(2));
+        expect(directive).toContain(files.resultReviewFile(3));
+        return { progress_review_outcome: "Verified the corrected label for the final week" };
+      },
+      "present-to-user": ({ directive, visitCount }) => {
+        const revision = [1, 2, 4][visitCount];
+        expect(directive).toContain(files.resultReviewFile(revision));
+        expect(directive).toContain(files.resultRef(revision));
+        return {
+          decision: revision === 4 ? "accept" : "rework",
+          decision_file: files.resultDecisionFile(revision),
+          progress_result_outcome: [
+            "A label needs correction",
+            "The requested breakdown changed",
+            "Weekly report accepted",
+          ][visitCount],
+        };
+      },
+      rework: ({ directive, visitCount }) => {
+        expect(directive).toContain(files.resultDecisionFile(visitCount + 1));
+        return {
+          rework_outcome: ["corrected", "replan"][visitCount],
+          progress_result_outcome:
+            visitCount === 0 ? "Label corrected" : "Weekly breakdown requires a new plan",
+        };
+      },
+    },
+    expect: {
+      status: "completed",
+      avoids: ["teleport-replan", "present-autonomous-result"],
+      contextContains: { plan_steps: repaired, current_step: 2, total_steps: 2 },
     },
   };
 }
@@ -117,9 +259,10 @@ describe("quick-task scenarios", () => {
             operating_mode: "autonomous",
             progress_scope_outcome: "Task contract captured with autonomous mode",
           },
-          "present-autonomous-result": {
-            progress_result_outcome:
-              "Reviewed autonomous result presented without invented acceptance",
+          "present-autonomous-result": ({ directive }) => {
+            expect(directive).toContain(resultRef(1));
+            expect(directive).toContain(resultReviewFile(1));
+            return { progress_result_outcome: "Delivered the independently reviewed answer" };
           },
         },
         expect: {
@@ -133,6 +276,7 @@ describe("quick-task scenarios", () => {
             "end",
           ],
           avoids: ["present-plan", "revise-plan", "present-to-user", "rework"],
+          contextContains: { operating_mode: "autonomous", result_ref: resultRef(1) },
         },
       },
       {
@@ -218,26 +362,22 @@ describe("quick-task scenarios", () => {
             { progress_execution_outcome: "First approved unit completed and verified" },
             { progress_execution_outcome: "Second approved unit completed and verified" },
           ],
-          "final-review": [
-            {
-              review_file: resultReviewFile(1),
+          "final-review": ({ directive, visitCount }) => {
+            expect(directive).toContain(
+              [planFile(3), planFile(3), resultDecisionFile(2)][visitCount],
+            );
+            return {
+              review_file: resultReviewFile(visitCount + 1),
+              result_ref: resultRef(visitCount + 1),
               result_summary: "The requested change works",
-              issues_count: 1,
-              progress_review_outcome: "Independent result review found one blocking defect",
-            },
-            {
-              review_file: resultReviewFile(2),
-              result_summary: "The requested change works",
-              issues_count: 0,
-              progress_review_outcome: "Corrected result independently reviewed clean",
-            },
-            {
-              review_file: resultReviewFile(3),
-              result_summary: "The requested change works",
-              issues_count: 0,
-              progress_review_outcome: "Reworked result independently reviewed clean",
-            },
-          ],
+              issues_count: visitCount === 0 ? 1 : 0,
+              progress_review_outcome: [
+                "Independent result review found one blocking defect",
+                "Corrected result independently reviewed clean",
+                "Reworked result independently reviewed clean",
+              ][visitCount],
+            };
+          },
           "fix-issues": {
             progress_review_outcome: "Confirmed result defect corrected and verified",
           },
@@ -254,6 +394,7 @@ describe("quick-task scenarios", () => {
             },
           ],
           rework: {
+            rework_outcome: "corrected",
             progress_result_outcome: "Requested result rework completed and verified",
           },
         },
@@ -334,6 +475,7 @@ describe("quick-task scenarios", () => {
           ],
           "final-review": {
             review_file: resultReviewFile(1),
+            result_ref: resultRef(1),
             result_summary: "The requested change works",
             issues_count: 0,
             progress_review_outcome: progressOutcome.review,
@@ -356,6 +498,7 @@ describe("quick-task scenarios", () => {
           },
         },
       },
+      changedCriterion(),
     ];
 
     const results: ScenarioResult[] = [];
@@ -376,9 +519,39 @@ describe("quick-task scenarios", () => {
     }
     expect(failed).toHaveLength(0);
 
+    const [autonomous, , corrected, replanRun, changed] = results;
+    expect(autonomous.finalContext).not.toHaveProperty("present-to-user");
+    expect(corrected.finalContext).toMatchObject({
+      operating_mode: "interactive",
+      result_ref: resultRef(3),
+      "final-review": { review_file: resultReviewFile(3), issues_count: 0 },
+      "present-to-user": { decision: "accept", decision_file: resultDecisionFile(3) },
+    });
+
+    expect(changed.inputSubmissionCounts["revise-plan"]).toBe(2);
+    expect(changed.inputSubmissionCounts["repair-plan"]).toBe(2);
+    const answers = changed.visits
+      .filter(({ nodeId, exitKey }) => exitKey !== null && changed.inputSubmissionCounts[nodeId])
+      .map(({ nodeId }) => nodeId);
+    expect(answers.slice(answers.indexOf("rework"))).toEqual([
+      "rework",
+      "final-review",
+      "present-to-user",
+      "rework",
+      "revise-plan",
+      "plan-review",
+      "repair-plan",
+      "plan-review",
+      "present-plan",
+      "execute-step",
+      "final-review",
+      "fix-issues",
+      "final-review",
+      "present-to-user",
+    ]);
+
     // The replan run closed exactly two units in total: the unit finished before the jump was not
     // executed again after the plan was republished.
-    const replanRun = results[results.length - 1];
     expect(replanRun.visitedNodes.filter((id) => id === "close-completed-step")).toHaveLength(2);
     expect(replanRun.inputSubmissionCounts["revise-plan"]).toBe(1);
 
