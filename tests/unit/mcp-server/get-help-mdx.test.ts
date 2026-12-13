@@ -254,6 +254,8 @@ tags:
         .split("\n")
         .find((line) => line.includes("`moira/agentic-screencast-video`"));
       expect(video).toContain("explainer");
+      expect(video).toContain("with or without narration");
+      expect(video).toContain("local text timeline");
       expect(video).toContain("revise a shot");
       expect(video).toContain("check a video export");
       expect(result).toContain("a known checklist needing a durable cursor");
