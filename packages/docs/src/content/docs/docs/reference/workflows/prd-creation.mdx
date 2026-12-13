@@ -10,11 +10,10 @@ product problem, feature, change, API, page, module, or system. It records what 
 not known, why a solution and scope were chosen, how requirements will be accepted, and whether
 the result is ready for separately authorized follow-on work.
 
-The workflow does not declare a PRD complete because headings or fixed record counts exist. A
-strict JSON contract rejects structurally incomplete records, while an independent file-backed
-review checks the current evidence, traceability, semantics, readiness, and exact agreement
-between the canonical JSON and readable Markdown. Every blocking finding enters repair and the
-same review repeats; only a zero-finding review can reach delivery.
+The JSON schema checks the structure of each candidate. An independent reviewer compares the
+files with the original decisions and checks traceability, readiness and exact agreement between
+JSON and Markdown. A reviewer can accept a sound document while every implementation task remains
+on hold.
 
 ## When to use it
 
@@ -45,9 +44,8 @@ mcp__moira__execution({ action: "prepare", workflowId: "moira/prd-creation", par
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-When an orchestration workflow starts PRD Creation as a child, it should also pass its own
-execution ID as `parentExecutionId`. This preserves the parent-child execution relationship;
-it does not grant the child additional authority.
+When starting a child, replace `"none"` in `prepare` with the parent execution ID. This records
+the relationship without extending the child's authority.
 
 ## Inputs and evidence
 
@@ -63,13 +61,18 @@ added only to reach a count.
 ## Process
 
 ```mermaid
-flowchart LR
-    A[Author canonical PRD and Markdown] --> B[Independent file-backed review]
-    B --> C{Blocking findings = 0?}
-    C -- Yes --> D[Present accepted PRD]
-    D --> E[End]
-    C -- No --> F[Repair confirmed defects]
-    F --> B
+flowchart TD
+    A[Write the PRD] --> B[Independent review]
+    B -->|Document defect| C[Correct the document]
+    C -->|Revised edition| B
+    B -->|Pass| D[Check the edition]
+    D -->|Current| E[Deliver scope and readiness]
+    D -->|Stale| F[Check the source]
+    A -->|Missing basis| F
+    B -->|Source issue| F
+    C -->|Reassess| F
+    F -->|New evidence| A
+    F -->|Unresolved| G[Return blocker and owner]
 ```
 
 The workflow uses one traversal-safe relative workspace named
@@ -81,15 +84,14 @@ engine before author data can reach review.
 
 | Artifact | Purpose |
 | --- | --- |
-| `prd-requirements.md` | Requested scope, evidence references, gaps, applicability decisions, assumptions, and material unknowns |
-| `prd-standards.md` | Addressed standards used by author, reviewer, and repair |
+| `prd-requirements.md` | Original request, current scope, decision history, authorized withdrawals and their effects, evidence, applicability, assumptions and gaps |
+| `prd-standards.md` | Shared evidence, scope and readiness rules for writing, checking and correcting the PRD |
 | `prd.contract.json` | Canonical structured PRD and source of truth for overlapping fields |
 | `prd.md` | Readable projection of the complete canonical contract plus rationale and limitations |
-| `review.md` | Complete current reproducible blocking finding set |
+| `review.md` | Review decision, digests of the four other files, scope, source decisions and all current findings |
 
-The workflow result returns only the workspace path and a bounded summary that identifies the
-accepted PRD, readiness, and limitations. The full PRD remains in files rather than being copied
-through workflow state.
+The author and repairer submit the full structured PRD in their local step answers.
+The terminal record omits the body. A missing source can block the task before any workspace exists.
 
 ## PRD contract
 
@@ -107,9 +109,12 @@ The canonical contract covers:
 - assumptions with validation and impact, and risks with likelihood, impact, and mitigation;
 - applicability decisions, open questions, limitations, readiness, and readiness rationale.
 
-Arrays are bounded but are not target quotas. Optional domains can be empty when they are genuinely
-not applicable. Required core domains must contain supported material; when a material fact cannot
-be obtained honestly, the author stops with the blocker instead of fabricating a record.
+Provide at least one supported entry for evidence sources, target users, inclusions, exclusions,
+requirements, user stories, edge cases and risks. Every requirement needs an acceptance criterion.
+Keep required links to evidence, requirements and criteria populated. For example, an empty
+`risks` array fails validation. Optional lists such as secondary metrics may be empty when
+inapplicable. If a required fact is unavailable, return the gap to the requirements owner.
+Never invent records to meet a minimum.
 
 ## Review and repair guarantee
 
@@ -118,12 +123,15 @@ directly. It checks evidence support, honest gaps, applicability, stable and uni
 cross-link, problem/solution consistency, acceptance observability, edge and recovery relevance,
 metric measurability, uncertainty, readiness, JSON-to-Markdown equality, and authority boundaries.
 
-Unsupported claims, fabricated padding, dangling or duplicate IDs, lost structured content,
-unjustified omissions, vague acceptance, unmeasurable success, hidden material uncertainty, or
-authority expansion are blocking. A non-zero finding count routes to repair, which changes the
-canonical source or explanatory evidence, regenerates the Markdown projection, and returns to the
-same review. Repair can correct `prd-standards.md` only for a confirmed standards-artifact
-defect and cannot weaken a standard to evade a finding.
+Unsupported claims, invented details, broken links, duplicate IDs, omissions, vague criteria,
+unmeasurable goals, hidden uncertainty and unauthorized changes block acceptance. A confirmed
+document defect goes to repair and then back to independent review. A correction must identify the
+cause and what changed. The repairer may correct a proven defect in the standards but must preserve
+the required level of evidence.
+
+A disputed source, an unavailable independent review or a change before handoff goes back to the
+requirements owner. Only a new fact, corrected interpretation or better check justifies another
+draft. Otherwise the owner returns the unresolved prerequisite.
 
 <Aside type="note">
 The guarantee is bounded to known findings in the evidence and artifacts that were actually
@@ -146,13 +154,38 @@ the appropriate next workflow, but does not execute it.
 
 ## Result
 
-Successful completion returns:
+Check that the execution completed without a stop or error. Use `execution_context` to read
+the record under the actual terminal node in `context.variables`. A completed run can report either outcome.
 
-- `workspace_path` — the safe workspace containing the accepted artifacts;
-- `result_summary` — a bounded summary of the problem, chosen scope, readiness, primary
-  success metric, durable PRD path, and remaining limitations.
+- `end-blocked` contains only `document_status=blocked`, `blocked_reason` and `return_owner`.
+  Do not use a previous candidate from another step.
+- `end` contains `document_status=accepted`, `workspace_path`, `result_summary`, `readiness` and
+  `handoff`. The summary identifies the PRD, problem, scope, primary metric, limits and next owner.
 
-The canonical contract and review count are deliberately absent from the terminal projection.
+Before using the document, reopen all five files and the original decisions. Check the SHA-256
+of the exact bytes of `prd-requirements.md` and `prd.contract.json` against `handoff.requirements_sha256`
+and `handoff.contract_sha256`. Compare the complete reviewed edition with `review.md`. Match
+`open_questions`, `return_owner` and each entry in `withdrawals` to the evidence, including who
+authorized removal (`authority_ref`) and its effect (`impact`). If the edition or authority cannot
+be verified, hold affected work.
+
+Each active requirement appears once in either `handoff.eligible_ids` or `handoff.held_ids`.
+Both lists exclude withdrawn, out-of-scope and `wont` requirements.
+
+| Readiness | What the caller can consider |
+| --- | --- |
+| `not-ready` | All active work stays on hold. |
+| `ready-with-limitations` | Only eligible work demonstrably independent of the recorded limits. |
+| `ready` | All active requirements, with no gaps, open questions, limitations or holds. |
+
+Even eligible work needs separate authorization. For example, a reviewed PRD can describe a
+pickup location accurately while access to branch data is still unconfirmed. Keep that feature
+on hold until the data owner confirms access and the revised PRD passes review.
+
+For a stale attempt use `diagnose`. Only a blocking diagnosis and explicit authority allow
+`recover`. If an earlier candidate lacks the handoff or readiness, preserve the files and verify
+workspace ownership. Recover at `author` to submit the complete current edition for fresh review.
+Stop if you cannot establish which files and decisions apply.
 
 ## Related
 

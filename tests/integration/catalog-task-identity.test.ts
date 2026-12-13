@@ -1864,6 +1864,101 @@ describe("robust-task canonical delivered naming and complete earlier-definition
   });
 });
 
+describe("prd-creation continuation from 2.2.0", () => {
+  test("author recovery preserves the run and a description edit keeps the source attempt usable", async () => {
+    const slug = "prd-creation";
+    const run = await start(earlierGraph(slug, "2.2.0"));
+    const { executionId, repository } = run;
+    const request = record(
+      run.callerRoot,
+      "request.md",
+      "Document checkout retry requirements using only the approved retry policy. The product owner has not supplied it yet.\n",
+    );
+    const sources = snapshot([request]);
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("author");
+    const original = (await repository.getCurrentExecutionAttempt(executionId, USER_ID))!;
+    const current = { ...currentGraph(slug), id: paused.workflowId };
+    await repository.saveWorkflow(current, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.inputSchema"]),
+        }),
+      ]),
+    });
+    const gap = {
+      author_outcome: "source_gap",
+      source_issue: "The approved checkout retry policy required by request.md is missing.",
+    };
+    await expect(run.advance(gap)).rejects.toThrow("ATTEMPT_STALE");
+    expect(await repository.getExecution(executionId)).toEqual(paused);
+
+    const recovery = await session({ action: "recover", executionId, nodeId: "author" });
+    expect(recovery.data).toMatchObject({ executionId, nodeId: "author", appliedVariables: [] });
+    const { presentation } = recovery.data as { presentation: string };
+    const authorAttempt = attemptId(presentation);
+    expect(authorAttempt).not.toBe(original.attemptId);
+    expect(presentation).toContain("update-task-title");
+    expect(presentation).toContain("expectedTaskIdentityRevision");
+    expect(await repository.getExecutionAttempt(original.attemptId)).toMatchObject({
+      state: "superseded",
+      workflowVersion: "2.2.0",
+      workflowDigest: original.workflowDigest,
+      response: original.response,
+    });
+    const restored = (await repository.getExecution(executionId))!;
+    expect(restored.globalContext).toEqual(paused.globalContext);
+    expect(restored.visits).toEqual(paused.visits);
+    const named = await rename(executionId, "Document checkout retry requirements");
+    const decision = await run.engine.executor.executeStep(executionId, gap, undefined, {
+      userId: USER_ID,
+      attemptId: authorAttempt,
+    });
+    const waiting = (await repository.getExecution(executionId))!;
+    expect(waiting.currentNodeId).toBe("resolve-source");
+    expect(waiting.globalContext.variables.author).toStrictEqual(gap);
+
+    // All four 2.2.0 pauses changed. Make a compatible edit only after the new source pause.
+    const description = "Create a reviewed PRD or identify the missing source and its owner.";
+    await repository.saveWorkflow(
+      { ...current, metadata: { ...current.metadata, description } },
+      USER_ID,
+    );
+    const edited = await repository.getWorkflowGraph(paused.workflowId, USER_ID);
+    expect(edited?.metadata.description).toBe(description);
+    const compatible = await session({ action: "diagnose", executionId });
+    expect(compatible.data).toMatchObject({ continuable: true, causes: [] });
+    const blocker = {
+      blocked_reason: "Supply the approved retry policy before documenting checkout behavior.",
+      return_owner: "Product owner",
+    };
+    await run.engine.executor.executeStep(
+      executionId,
+      { source_outcome: "blocked", ...blocker },
+      undefined,
+      { userId: USER_ID, attemptId: attemptId(decision) },
+    );
+    const finished = (await repository.getExecution(executionId))!;
+    expect(finished).toMatchObject({
+      executionId,
+      workflowVersion: "2.2.0",
+      status: "completed",
+      taskIdentity: named.taskIdentity,
+      note: paused.note,
+    });
+    expect(finished.globalContext.variables["end-blocked"]).toStrictEqual({
+      document_status: "blocked",
+      ...blocker,
+    });
+    retained(sources);
+  });
+});
+
 describe("verified-research storage and continuation from 4.1.0", () => {
   const slug = "verified-research";
   const contract = {

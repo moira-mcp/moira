@@ -1,0 +1,1882 @@
+{
+  "id": "bc9be4e1-78d3-43e0-a512-6a571c24f7e2",
+  "metadata": {
+    "name": "PRD Creation Workflow",
+    "version": "2.2.0",
+    "description": "Creates an independently reviewed, evidence-grounded Product Requirements Document (PRD) for a product problem, feature, change, API, page, module, or system. It inspects supplied requirements and authorized project or research evidence, records honest evidence gaps and applicability decisions, and defines problem, personas, urgency, cost of inaction, solution rationale and alternatives, in and out scope, constraints, dependencies, traceable prioritized requirements and observable acceptance criteria, linked user stories, relevant edge and recovery behavior, measurable metrics, assumptions, risks, open questions, limitations, and readiness. In one traversal-safe local workspace it writes prd-requirements.md, addressed prd-standards.md, a strict canonical prd.contract.json, and its readable prd.md projection. An independent file-backed reviewer checks evidence, traceability, completeness, internal consistency, JSON-to-Markdown equality, and authority; any finding enters repair and the same review repeats, so delivery is unreachable while known blocking gaps remain. The terminal result identifies the accepted durable PRD. This workflow creates only local PRD artifacts: it does not implement the product, modify project files, execute tests, use VCS, publish, notify, or deploy. Choose PRD Creation when the deliverable is reviewed product requirements; choose UX Design for experience design, Architecture Design for technical architecture, Test Planning or Test Generation for verification artifacts, or Software Development Flow for implementation with tests and documentation.",
+    "tags": [
+      "требования",
+      "продукт",
+      "документ"
+    ],
+    "schemaVersion": 1
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "connections": {
+        "default": "author"
+      },
+      "progressNodeId": "author"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "finalOutput": [
+        "workspace_path",
+        "result_summary"
+      ],
+      "progressNodeId": "deliver"
+    },
+    {
+      "id": "author",
+      "type": "agent-directive",
+      "directive": "Create an evidence-grounded Product Requirements Document for the user's requested product problem, feature, change, API, page, module, or system. First inspect the available task text, specifications, project documentation, code, analytics, research, interviews, support material, and other authorized non-mutating primary evidence. Resolve discoverable gaps yourself and ask only when an unknown materially changes the PRD and cannot be discovered. Never invent sources, quotes, analytics, baselines, targets, competitor behavior, or supporting facts.\n\nCreate exactly one safe relative workspace named `./moira-ws/prd-creation-<suffix>`, where `<suffix>` begins with a letter or digit and otherwise contains only letters, digits, underscores, or hyphens. Write `prd-requirements.md` with the requested scope, primary evidence references, evidence gaps, applicability decisions, assumptions, and material unknowns. Write `prd-standards.md` as the addressed standards used by every later role: problem-first framing; evidence-linked decisions; stable IDs and traceability; explicit in/out scope, constraints, dependencies, alternatives, and previous attempts; observable acceptance criteria; relevant edge/error/recovery behavior; measurable metrics with baseline or an honest missing-baseline limitation, target, method, and timeframe; assumptions with validation and impact; risks with likelihood, impact, and mitigation; honest non-applicability and limitations; and no fabricated padding or unsupported readiness claim.\n\nWrite `prd.contract.json` as the canonical structured PRD and `prd.md` as its readable projection. Preserve all contract content in Markdown exactly, then add narrative rationale, traceability, applicability explanations, evidence gaps, limitations, readiness, and recommended separately authorized follow-on work. JSON is the source of truth for overlapping fields. Scope determines the number of records: do not manufacture sources, stories, cases, or comparisons to reach a count. A required minimum record represents a core PRD domain, not permission to invent it; if a core fact is materially unavailable, obtain it or stop with the blocker.\n\nReturn only `workspace_path` and `prd_contract` exactly as persisted in `prd.contract.json`; the engine validates both. Do not copy Markdown or evidence bodies into the response. This workflow may inspect authorized evidence and write only `prd-requirements.md`, `prd-standards.md`, `prd.contract.json`, and `prd.md` in its local workspace. It does not implement the product, modify project code or documentation, execute tests, use version control, publish or upload, notify, deploy, or administer systems. It may only recommend those actions to a separately authorized caller or workflow.",
+      "completionCondition": "The safe workspace contains complete evidence/requirements, addressed standards, a schema-valid canonical PRD, and an exact readable projection without fabricated claims",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prd_contract": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "executive_summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 3000
+              },
+              "evidence_sources": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "user-input",
+                        "project-document",
+                        "code",
+                        "analytics",
+                        "interview",
+                        "support",
+                        "research",
+                        "external",
+                        "other"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "finding": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "source",
+                    "finding"
+                  ]
+                }
+              },
+              "evidence_gaps": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "question": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "decision_impact": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "next_validation": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "question",
+                    "decision_impact",
+                    "next_validation"
+                  ]
+                }
+              },
+              "problem": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 3000
+                  },
+                  "target_users": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "role": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "context": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "context"
+                      ]
+                    }
+                  },
+                  "urgency": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "cost_of_inaction": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "evidence_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    }
+                  }
+                },
+                "required": [
+                  "statement",
+                  "target_users",
+                  "urgency",
+                  "cost_of_inaction",
+                  "evidence_ids"
+                ]
+              },
+              "solution": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 3000
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "option": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "selected",
+                            "rejected",
+                            "deferred"
+                          ]
+                        },
+                        "rationale": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "evidence_ids": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "decision",
+                        "rationale",
+                        "evidence_ids"
+                      ]
+                    }
+                  },
+                  "in_scope": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "out_of_scope": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "constraints": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "dependencies": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "previous_attempts": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "attempt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "lesson": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "evidence_ids": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "attempt",
+                        "outcome",
+                        "lesson",
+                        "evidence_ids"
+                      ]
+                    }
+                  },
+                  "evidence_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    }
+                  }
+                },
+                "required": [
+                  "description",
+                  "rationale",
+                  "alternatives",
+                  "in_scope",
+                  "out_of_scope",
+                  "constraints",
+                  "dependencies",
+                  "previous_attempts",
+                  "evidence_ids"
+                ]
+              },
+              "requirements": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "statement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "must",
+                        "should",
+                        "could",
+                        "wont"
+                      ]
+                    },
+                    "priority_rationale": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    },
+                    "acceptance_criteria": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 30,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          },
+                          "statement": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "statement"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "statement",
+                    "priority",
+                    "priority_rationale",
+                    "evidence_ids",
+                    "acceptance_criteria"
+                  ]
+                }
+              },
+              "user_stories": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "actor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "goal": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "requirement_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    },
+                    "acceptance_criterion_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "actor",
+                    "goal",
+                    "outcome",
+                    "requirement_ids",
+                    "acceptance_criterion_ids"
+                  ]
+                }
+              },
+              "edge_cases": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "scenario": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "expected_behavior": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "recovery": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "requirement_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "scenario",
+                    "expected_behavior",
+                    "recovery",
+                    "requirement_ids"
+                  ]
+                }
+              },
+              "metrics": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "primary": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "baseline": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "measurement_method": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1500
+                      },
+                      "timeframe": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "evidence_ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        }
+                      },
+                      "requirement_ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "baseline",
+                      "target",
+                      "measurement_method",
+                      "timeframe",
+                      "evidence_ids",
+                      "requirement_ids"
+                    ]
+                  },
+                  "secondary": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "target": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "measurement_method": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1500
+                        },
+                        "timeframe": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "requirement_ids": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "target",
+                        "measurement_method",
+                        "timeframe",
+                        "requirement_ids"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "primary",
+                  "secondary"
+                ]
+              },
+              "assumptions": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "statement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "validation_method": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "impact_if_false": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "statement",
+                    "validation_method",
+                    "impact_if_false",
+                    "evidence_ids"
+                  ]
+                }
+              },
+              "risks": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "description": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "likelihood": {
+                      "type": "string",
+                      "enum": [
+                        "high",
+                        "medium",
+                        "low",
+                        "unknown"
+                      ]
+                    },
+                    "impact": {
+                      "type": "string",
+                      "enum": [
+                        "high",
+                        "medium",
+                        "low",
+                        "unknown"
+                      ]
+                    },
+                    "mitigation": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "requirement_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "description",
+                    "likelihood",
+                    "impact",
+                    "mitigation",
+                    "requirement_ids"
+                  ]
+                }
+              },
+              "applicability_decisions": {
+                "type": "array",
+                "maxItems": 30,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "domain": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "applicable",
+                        "not-applicable",
+                        "unknown"
+                      ]
+                    },
+                    "rationale": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "domain",
+                    "status",
+                    "rationale",
+                    "evidence_ids"
+                  ]
+                }
+              },
+              "open_questions": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "limitations": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1500
+                }
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "ready-with-limitations",
+                  "not-ready"
+                ]
+              },
+              "readiness_rationale": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "title",
+              "executive_summary",
+              "evidence_sources",
+              "evidence_gaps",
+              "problem",
+              "solution",
+              "requirements",
+              "user_stories",
+              "edge_cases",
+              "metrics",
+              "assumptions",
+              "risks",
+              "applicability_decisions",
+              "open_questions",
+              "limitations",
+              "readiness",
+              "readiness_rationale"
+            ]
+          }
+        },
+        "required": [
+          "workspace_path",
+          "prd_contract"
+        ],
+        "globalInputs": [
+          "workspace_path"
+        ]
+      },
+      "connections": {
+        "success": "review"
+      },
+      "progressNodeId": "author",
+      "connectionLabels": {
+        "success": "PRD artifacts written"
+      }
+    },
+    {
+      "id": "review",
+      "type": "agent-directive",
+      "directive": "Delegate an independent review in a separate host-supported context or child execution. Do not self-review and do not require a client-specific tool name or hard-coded subagent type. The reviewer must read complete current `{{workspace_path}}/prd-requirements.md`, `{{workspace_path}}/prd-standards.md`, `{{workspace_path}}/prd.contract.json`, `{{workspace_path}}/prd.md`, and relevant authorized primary evidence directly; do not send copied bodies.\n\nVerify completeness for the actual requested scope, evidence support and honest gaps, applicability decisions, problem/solution consistency, stable IDs and all cross-links, prioritized requirements and observable acceptance criteria, user-story traceability, relevant edge/error/recovery behavior, metric baseline/target/method/timeframe, assumptions, risks and mitigations, open questions, limitations, readiness honesty, exact JSON-to-Markdown representation, and local-only authority. Unsupported claims, fabricated padding, dangling or duplicate IDs, lost structured content, an unjustified omission, vague acceptance, unmeasurable success, hidden material uncertainty, or authority expansion is blocking.\n\nOverwrite `{{workspace_path}}/review.md` with the complete current reproducible blocking finding set. Diagnose only; do not edit any PRD artifact. Return `issues_count` exactly equal to the blocking findings; zero is valid only after the complete current files pass. The reviewer must not implement the product, modify project files, execute tests, use VCS, publish or upload, notify, deploy, or administer systems.",
+      "completionCondition": "An independent complete current review is stored in review.md and issues_count exactly matches its blocking findings",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "issues_count"
+        ],
+        "globalInputs": [
+          "issues_count"
+        ]
+      },
+      "connections": {
+        "success": "review-gate"
+      },
+      "progressNodeId": "review"
+    },
+    {
+      "id": "review-gate",
+      "type": "condition",
+      "progressNodeId": "review",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "issues_count"
+            },
+            "right": 0
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "present",
+        "default": "repair"
+      },
+      "connectionLabels": {
+        "true": "no blocking findings",
+        "default": "review found blocking findings"
+      }
+    },
+    {
+      "id": "present",
+      "type": "agent-directive",
+      "directive": "Read the accepted current `{{workspace_path}}/prd.md`, `{{workspace_path}}/prd.contract.json`, and `{{workspace_path}}/review.md`. Confirm the independent report has zero blocking findings. Present a concise result that identifies the durable PRD path, summarizes the problem, chosen scope, readiness, success metric, and any remaining limitations, and recommends only separately authorized follow-on work. Do not rewrite accepted artifacts, implement the product, modify project files, execute tests, use VCS, publish or upload, notify, deploy, or administer systems. Return only bounded `result_summary`; do not copy the PRD body.",
+      "completionCondition": "The accepted durable PRD is identified with an accurate bounded summary, readiness, and honest limitations",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "result_summary"
+        ],
+        "globalInputs": [
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "deliver"
+    },
+    {
+      "id": "repair",
+      "type": "agent-directive",
+      "directive": "Read the complete current `{{workspace_path}}/review.md`, `{{workspace_path}}/prd-requirements.md`, `{{workspace_path}}/prd-standards.md`, `{{workspace_path}}/prd.contract.json`, `{{workspace_path}}/prd.md`, and relevant authorized primary evidence. Reproduce every reported finding. Repair confirmed defects at their source: update the canonical JSON or explanatory requirements/evidence as required, then regenerate the Markdown projection so every overlapping field matches exactly. Preserve correct content, evidence honesty, stable IDs, traceability, applicability decisions, limitations, and authority boundaries.\n\nPersist changed `prd.contract.json` and `prd.md` in the same workspace, updating `prd-requirements.md` only when its evidence, assumptions, or unknowns actually changed. Update `prd-standards.md` only to correct a confirmed standards-artifact defect: reconcile it to the immutable workflow requirements and applicable authoring reference, and never weaken, delete, or rewrite a standard merely to evade a finding. Return only `prd_contract` exactly as persisted so the engine applies the same strict structural validation as initial authorship. Do not return Markdown or finding bodies. If a finding is false, explain that in current review evidence; if no meaningful authorized change can be made or the artifacts would remain unchanged, stop and report the factual blocker instead of submitting an unchanged loop.\n\nThis repair may change only the local PRD artifacts. It does not implement the product, modify project code or documentation, execute tests, use version control, publish or upload, notify, deploy, or administer systems. It may only recommend those actions to a separately authorized caller or workflow.",
+      "completionCondition": "Confirmed findings are repaired in changed canonical/projection artifacts and the returned contract exactly matches current JSON",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prd_contract": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "executive_summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 3000
+              },
+              "evidence_sources": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "user-input",
+                        "project-document",
+                        "code",
+                        "analytics",
+                        "interview",
+                        "support",
+                        "research",
+                        "external",
+                        "other"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "finding": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "source",
+                    "finding"
+                  ]
+                }
+              },
+              "evidence_gaps": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "question": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "decision_impact": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "next_validation": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "question",
+                    "decision_impact",
+                    "next_validation"
+                  ]
+                }
+              },
+              "problem": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "statement": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 3000
+                  },
+                  "target_users": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "role": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "context": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "role",
+                        "context"
+                      ]
+                    }
+                  },
+                  "urgency": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "cost_of_inaction": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "evidence_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    }
+                  }
+                },
+                "required": [
+                  "statement",
+                  "target_users",
+                  "urgency",
+                  "cost_of_inaction",
+                  "evidence_ids"
+                ]
+              },
+              "solution": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 5000
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 3000
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "option": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "decision": {
+                          "type": "string",
+                          "enum": [
+                            "selected",
+                            "rejected",
+                            "deferred"
+                          ]
+                        },
+                        "rationale": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "evidence_ids": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "option",
+                        "decision",
+                        "rationale",
+                        "evidence_ids"
+                      ]
+                    }
+                  },
+                  "in_scope": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "out_of_scope": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "constraints": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "dependencies": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  },
+                  "previous_attempts": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "attempt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "lesson": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "evidence_ids": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "attempt",
+                        "outcome",
+                        "lesson",
+                        "evidence_ids"
+                      ]
+                    }
+                  },
+                  "evidence_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    }
+                  }
+                },
+                "required": [
+                  "description",
+                  "rationale",
+                  "alternatives",
+                  "in_scope",
+                  "out_of_scope",
+                  "constraints",
+                  "dependencies",
+                  "previous_attempts",
+                  "evidence_ids"
+                ]
+              },
+              "requirements": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "statement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "must",
+                        "should",
+                        "could",
+                        "wont"
+                      ]
+                    },
+                    "priority_rationale": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    },
+                    "acceptance_criteria": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 30,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          },
+                          "statement": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "statement"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "statement",
+                    "priority",
+                    "priority_rationale",
+                    "evidence_ids",
+                    "acceptance_criteria"
+                  ]
+                }
+              },
+              "user_stories": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "actor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "goal": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "requirement_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    },
+                    "acceptance_criterion_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "actor",
+                    "goal",
+                    "outcome",
+                    "requirement_ids",
+                    "acceptance_criterion_ids"
+                  ]
+                }
+              },
+              "edge_cases": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "scenario": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "expected_behavior": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "recovery": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "requirement_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "scenario",
+                    "expected_behavior",
+                    "recovery",
+                    "requirement_ids"
+                  ]
+                }
+              },
+              "metrics": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "primary": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "baseline": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "target": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "measurement_method": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1500
+                      },
+                      "timeframe": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "evidence_ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        }
+                      },
+                      "requirement_ids": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "baseline",
+                      "target",
+                      "measurement_method",
+                      "timeframe",
+                      "evidence_ids",
+                      "requirement_ids"
+                    ]
+                  },
+                  "secondary": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "target": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "measurement_method": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1500
+                        },
+                        "timeframe": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
+                        "requirement_ids": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "target",
+                        "measurement_method",
+                        "timeframe",
+                        "requirement_ids"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "primary",
+                  "secondary"
+                ]
+              },
+              "assumptions": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "statement": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "validation_method": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "impact_if_false": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "statement",
+                    "validation_method",
+                    "impact_if_false",
+                    "evidence_ids"
+                  ]
+                }
+              },
+              "risks": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                    },
+                    "description": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "likelihood": {
+                      "type": "string",
+                      "enum": [
+                        "high",
+                        "medium",
+                        "low",
+                        "unknown"
+                      ]
+                    },
+                    "impact": {
+                      "type": "string",
+                      "enum": [
+                        "high",
+                        "medium",
+                        "low",
+                        "unknown"
+                      ]
+                    },
+                    "mitigation": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "requirement_ids": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "description",
+                    "likelihood",
+                    "impact",
+                    "mitigation",
+                    "requirement_ids"
+                  ]
+                }
+              },
+              "applicability_decisions": {
+                "type": "array",
+                "maxItems": 30,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "domain": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "applicable",
+                        "not-applicable",
+                        "unknown"
+                      ]
+                    },
+                    "rationale": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1500
+                    },
+                    "evidence_ids": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "domain",
+                    "status",
+                    "rationale",
+                    "evidence_ids"
+                  ]
+                }
+              },
+              "open_questions": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "limitations": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1500
+                }
+              },
+              "readiness": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "ready-with-limitations",
+                  "not-ready"
+                ]
+              },
+              "readiness_rationale": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              }
+            },
+            "required": [
+              "title",
+              "executive_summary",
+              "evidence_sources",
+              "evidence_gaps",
+              "problem",
+              "solution",
+              "requirements",
+              "user_stories",
+              "edge_cases",
+              "metrics",
+              "assumptions",
+              "risks",
+              "applicability_decisions",
+              "open_questions",
+              "limitations",
+              "readiness",
+              "readiness_rationale"
+            ]
+          }
+        },
+        "required": [
+          "prd_contract"
+        ]
+      },
+      "connections": {
+        "success": "review"
+      },
+      "progressNodeId": "repair",
+      "connectionLabels": {
+        "success": {
+          "label": "repaired PRD sent back for review",
+          "cycle": {
+            "cause": "The review recorded at least one blocking finding, so the confirmed defects are repaired in the canonical contract and its Markdown projection and the same review runs again.",
+            "exit": "A review that returns zero blocking findings, which routes the run to delivery."
+          }
+        }
+      }
+    }
+  ],
+  "variableRegistry": {
+    "workspace_path": {
+      "type": "string",
+      "description": "Traversal-safe relative workspace containing the current PRD artifacts at fixed child names",
+      "minLength": 25,
+      "maxLength": 152,
+      "pattern": "^\\./moira-ws/prd-creation-[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+    },
+    "issues_count": {
+      "type": "integer",
+      "description": "Current independent blocking finding count used by the review gate",
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "result_summary": {
+      "type": "string",
+      "description": "Bounded final summary identifying the accepted durable PRD, readiness, and limitations",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "progress": {
+    "title": "PRD Creation",
+    "goal": "Produce one independently reviewed, evidence-grounded Product Requirements Document as durable local artifacts, without implementing anything.",
+    "nodes": [
+      {
+        "id": "author",
+        "label": "Author the PRD",
+        "content": {
+          "summary": "Read the authorized primary evidence, record the requested scope, evidence gaps and the standards every later role must meet, then write the canonical structured PRD and its readable projection into one workspace."
+        }
+      },
+      {
+        "id": "review",
+        "label": "Independent review",
+        "content": {
+          "summary": "A reviewer who did not write the document reads the workspace files and the primary evidence directly, checks evidence support, traceability, completeness and JSON-to-Markdown equality, and returns the count of blocking findings that decides what happens next."
+        }
+      },
+      {
+        "id": "repair",
+        "label": "Repair findings",
+        "content": {
+          "summary": "Reproduce every reported finding, fix the confirmed defects in the canonical contract and regenerate the Markdown so both agree, then send the corrected document back for another review."
+        }
+      },
+      {
+        "id": "deliver",
+        "label": "Present the PRD",
+        "content": {
+          "summary": "Confirm the review reports no blocking findings and hand over the durable PRD at its exact path with its problem, chosen scope, readiness, success metric and honest remaining limitations."
+        }
+      }
+    ]
+  },
+  "slug": "prd-creation",
+  "owner": "system-moira",
+  "visibility": "public"
+}
