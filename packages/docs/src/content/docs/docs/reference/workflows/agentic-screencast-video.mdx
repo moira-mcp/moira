@@ -1,13 +1,13 @@
 ---
 title: Agentic Screencast Video
-description: Produce a video or a short sequence from existing material, revise a shot, or check an export.
+description: Make or edit a video with or without narration, review its timeline as text, or check an export.
 ---
 
-Use Agentic Screencast Video for a walkthrough, an explainer, a story or a silent scene. Tell the agent who will watch, what you want them to understand, do or feel, and which details must stay as supplied. Share the source material and specify what the agent may access.
+Tell the agent who will watch, what you want them to understand, do or feel, and which details must stay as supplied. Share the source material and specify what the agent may access. You can choose any form, from a silent scene to a narrated walkthrough, or let the agent choose what suits the audience.
 
 For example, “Show first-time visitors where to find their tickets. Keep the approved wording and use the existing recording.” If the material leaves out the crucial step, the agent flags the gap before building the scene. Research and changes to the site are separate tasks.
 
-The agent needs the Agentic Screencast skill and its command-line tools. For a new video or edit, allow an independent reviewer to check the result.
+The agent needs the Agentic Screencast skill and its command-line tools. For production and edits, check that the tools support `review --audience` and allow independent review of the text.
 
 ## Start a run
 
@@ -24,22 +24,34 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Choose the scope
 
-- **New video or sequence.** The agent checks the story against the sources and builds a free draft. For a complex explanation, an independent reviewer watches the whole draft and records what they understood before seeing the brief or sources. They then check that account against both. A missing link in the story goes back for revision before paid recording.
+- **New video or sequence.** The agent prepares a free draft. For a complex story or explanation, the whole draft gets an independent review before recording. For a simple demonstration, the agent checks the starting point, action and result.
 - **Focused edit.** Identify the shot or line and what to preserve. The agent checks the change in context, including adjacent cuts, and reuses unchanged recordings. A change in meaning reopens the story review.
 - **Export check.** Ask a specific question, such as whether the file contains an audio track. You get the observation without a new recording, a verdict on the whole film or delivery to a recipient.
 
-## Review and delivery
+## How the review works
 
-Choose existing audio, a human recording, synthetic speech or intentional silence. Network synthesis and any synthesis with a fee or unknown price require permission. For a new voice, the agent listens to a short authorized sample before spending more. Declining synthesis leaves the audio choice open.
+The agent checks that the export decodes in full and uses `agentic-screencast review --source story.md --film film.mp4` with the actual files. This produces a local text timeline. The agent compares planned words and actions with build timings and measurements from the export. For example, a pause might end before a ticket number appears.
 
-An independent reviewer checks the final file, including the picture, timing and any sound. Interactive mode adds your approval of the draft and final cut. Autonomous mode still respects decisions you reserve. If review is unavailable, the agent keeps the work and reports what remains unchecked.
+For a first reading of the whole work, a reader with no prior context gets only the audience text from `review --audience`. The reader answers one question, “What did you understand as the film unfolded?” The agent withholds the brief and expected answer. For a draft without a full export, the agent uses audience text from the script. If the story depends on unrecorded lines, the agent labels them as planned speech. A silent scene gets no added explanation.
+
+Prefer a simpler model **only for this blind retelling**. It gives no verdict. If unavailable, use the main model in a fresh context and record that limitation. The main model performs all checks and makes all decisions. For an independent assessment of the whole work, it uses a separate context with no production history to compare the retelling, sources and timeline against the brief.
+
+Routine review requires no playback. An audio signal alone cannot establish pronunciation or intelligibility. If a required fact or independent review is missing, the agent pauses acceptance and explains what remains to be checked.
+
+## Sound and delivery
+
+You can keep existing audio, record a voice, synthesize speech, use music alone or choose silence. Network synthesis and any synthesis with a fee or unknown price require permission. Declining synthesis leaves the audio choice open.
+
+Interactive mode adds your approval of the draft and final cut. Autonomous mode still respects decisions you reserve.
 
 The video and editable materials stay local. A Git commit and sending the approved file to a specified recipient each require separate permission. The agent reports any delivery failure separately. If the outcome is unknown, do not send the file again.
 
 ## Resume an interrupted run
 
-If a paused run cannot continue after an update, keep the same execution ID. Ask the agent to call `execution({ action: "diagnose", executionId })`. The update may have removed the step (`node_missing`) or changed its instructions or inputs (`continuation_changed`). Even a step that keeps its ID, such as `deliver`, can require recovery.
+Keep the same execution ID and workspace. Ask the agent to check the local `review-guide.md` against the current workflow bundled with the skill and use the current instructions if they differ.
+
+If a paused run cannot continue after an update, ask the agent to call `execution({ action: "diagnose", executionId })`. The update may have removed the step (`node_missing`) or changed its instructions or inputs (`continuation_changed`), even if the step keeps its ID.
 
 For either blocking diagnosis, check earlier payments, commits and deliveries. Never repeat an action while its outcome is unknown.
 
-Recover at the opening brief with `execution({ action: "recover", executionId, nodeId: "commission" })`. Keep the original workspace, confirm which permissions still apply and answer the new step. The agent retrieves the current review guide there.
+Recover at the opening brief with `execution({ action: "recover", executionId, nodeId: "commission" })`. Confirm which permissions still apply and answer the new step. The agent then retrieves the current review guide.

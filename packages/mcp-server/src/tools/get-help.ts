@@ -465,7 +465,7 @@ function getTopicList(helpDirectory = HELP_CONTENT_DIR): string {
   result += `| analyze one completed execution using authorized session, workflow, artifact, review, retry, and correction evidence; propose improvements without applying them | \`moira/execution-retrospective\` |\n`;
   result += `| configure and verify the current user's Moira Telegram notifications without exposing the bot token or full chat ID | \`moira/telegram-setup\` |\n`;
   result += `| create a reviewed visual presentation of a workflow's purpose, graph, routes, variables, and operating contract | \`moira/workflow-presentation-generator\` |\n`;
-  result += `| produce a screencast, explainer, story or silent scene from supplied material, revise a shot or check a video export. Paid synthesis, commits and delivery require separate permissions | \`moira/agentic-screencast-video\` |\n\n`;
+  result += `| create a screencast, explainer or other video with or without narration, revise a shot or check a video export. Production includes independent review of a local text timeline. Network or paid synthesis, commits and delivery require separate permissions | \`moira/agentic-screencast-video\` |\n\n`;
   result += `Start: first \`execution({ action: "prepare", workflowId: "moira/quick-task", parentExecutionId: "none" })\`, then call \`execution({ action: "execute", startAttemptId })\` with its returned Start attempt ID.`;
 
   return result;
