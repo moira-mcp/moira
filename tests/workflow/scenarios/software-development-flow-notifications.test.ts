@@ -1,6 +1,6 @@
 /**
  * What a person receives from a Software Development Flow run, in both operating modes: the plan
- * with its goal when it is ready (to approve, or already started), each unit as its report or its
+ * with its goal after review and before activation, each unit as its report or its
  * approval requires — one message when a unit needs both — a blocker with choices or the agent's
  * decision to retry, the final result to approve and the outcome with the plan's units and their
  * state. Every text links the flow and the task to the run and keeps internal details private.
@@ -234,7 +234,7 @@ describe("Software Development Flow notifications", () => {
     }
   });
 
-  test("autonomous: the work goes ahead with the goal, a report without stopping for approval, the finish with the commits — nothing asks", async () => {
+  test("autonomous: the reviewed plan and goal, a unit report without approval, then the local commit outcome", async () => {
     const handoff = "The export changes were committed locally and await maintainer review.";
     const run = await runScenario({
       mockInputs: answers("autonomous", {
@@ -254,11 +254,11 @@ describe("Software Development Flow notifications", () => {
     expectClean(run);
     expect(run.route).not.toContain("review-plan-unit-with-user");
     const [started, report, finished] = run.notifications.map((m) => m.text);
-    expect(started).toContain("▶️ *Plan approved — the work goes ahead on this plan.*");
+    expect(started).toContain("▶️ *Plan review passed. Checking where to start.*");
     expect(started).toContain("🎯 Goal: Users can download their data as a spreadsheet");
     expect(started).toContain("○ 2. Add the export button");
     expect(report).toContain(
-      `🖼 *Unit 2 “Add the export button” is done* — The endpoint returns the data as a spreadsheet\n\nReport: ${REPORT}`,
+      `🖼 *Unit 2 “Add the export button” passed review* — The endpoint returns the data as a spreadsheet\n\nReport: ${REPORT}`,
     );
     expect(finished).toContain(handoff);
     expect(finished).toContain(ALL_DONE);
@@ -406,6 +406,9 @@ describe("Software Development Flow notifications", () => {
       "notify-finalization-blocker",
       "notify-workflow-finished-without-finalization",
     ]);
+    expect(text(run, "notify-final-approval")).toContain(
+      "Choose whether to accept the result and continue to local closure or request a revised plan with feedback.",
+    );
     expect(text(run, "notify-finalization-blocker")).toContain(
       "🚧 *Finishing is blocked* — The repository is locked by another process\n\nChoose: fix it and let the agent try again, finish without the final local commit",
     );

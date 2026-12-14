@@ -16,6 +16,8 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Lifecycle
 
+Start SDF when you receive the implementation assignment, before investigating the code or drafting a plan. At intake, recover the agreements from the discussion, including later corrections and decisions accepted by reference. Preserve access to the authorized originals. Write each requirement and plan item so an agent without the conversation can identify the outcome and constraints. A title in the progress view is only a summary.
+
 The flow captures source-grounded requirements and authority, resolves one simple visual preference (`disabled`, `screenshots`, or `html_report`), creates and independently reviews an architecture-aware plan, and then treats that current plan as the sole source of each unit's visual and user-approval policy. It prepares every unit from the real repository before mutation, implements complete vertical behavior with its tests, and runs producer completion before validation. Once the applicable checks converge, it updates affected permanent documentation before independent unit completeness review. A product defect discovered while documenting returns to implementation and the checks it invalidates.
 
 The `disabled` setting skips visual checks. With `screenshots`, the agent captures and inspects the required states once. With `html_report`, it embeds those same images in a self-contained unit report. SDF also produces a final HTML report for the reviewed change. The agent checks disclosure permission before uploading a report through Moira's Artifact API. A required upload that cannot be confirmed blocks progress. A local file cannot stand in for the report URL.
@@ -27,6 +29,12 @@ Runtime, browser, visual, integration, performance and full-suite checks depend 
 Each role reads the active plan at `plans/{{plan_revision}}/plan.md`. When the assignment changes, preserve the original sources and prior decisions. Review the effect on completed work and identify the original revision and position of each result that still applies. Completed units retain their titles and order. Put corrective work after them. If the owner withdraws all remaining work, the run can move to whole-change checks once the retained work is verified.
 
 Before either plan announcement, the reviewer checks the current goal, task name, outstanding requests and review obligations. The revised message identifies the replacement and states what now applies. Earlier messages remain historical. On resumption, check the installed standards against the current definition. If the source or authority is uncertain, keep the step open.
+
+If the workspace guides are missing or stale, keep the old copies and follow the recovery instructions in `review-plan`. Use `workflow` with `get-variable` for the active definition. Verify the same revision before and after restoring the planning, engineering, test, documentation and review standards. A saved execution can still contain the old defaults.
+
+Before delegating or repeating work, trace the same unresolved requirement across earlier attempts and related runs. Recover an uncertain operation before starting another. Returning to an earlier approach after trying a different one requires a new reason. If none exists, hold the affected work and delivery. Explain what remains, who can resolve it and what would justify continuing.
+
+When several repairs share an iteration, match the diagnosis to the incoming visit in `execution` with `action: "progress"`. Use the visit number (`seq`), node, exit and recorded outcome. Preserve earlier causes when updating the repair account. Keep the step open if the current diagnosis is missing.
 
 ### Product decisions during development
 
@@ -54,11 +62,17 @@ The architecture reviewer checks the guarantees in the original code, locates ea
 
 The final report gives separate verdicts on functionality and architecture for the whole original task, including how the completed units work together. A material architectural defect within that scope blocks completion even when the behavioral tests pass. The run resolves it before handing the result back to the caller.
 
+For an agent-facing tool, try the ordinary task with the existing operations. If a booking already contains its date, showing it in the first response may remove a second call. If the owner requires independent confirmation, reading the same record twice is insufficient. Preserve the confirmation and consider whether the tool can handle it for the caller.
+
+When the interface is ambiguous, give a fresh agent the task and the information a caller actually sees. Record the expected effect before explaining the implementation. Compare it with the real response and recovery path. Review any extra choices introduced during implementation. If new evidence invalidates the plan, initiate a revision before adding a workaround.
+
+For a disputed test, establish how the state could arise. A mock may create a combination the actual source excludes. Losing a reply after a successful write is a credible failure even when rare. Preserve the guarantee against a duplicate write.
+
 ## Notifications
 
 Intake saves the [task name](/docs/concepts/workflows/#execution-task-name) before advancing. Rename it only for an authorized change of scope. An optional `execution_note` of up to 120 characters is separate.
 
-Configured channels receive English messages with the run link, goal, plan or progress, result, limitations and applicable report links. The plan and closing messages show the full list. Intermediate questions show progress. Missing channels block startup unless a new prepare explicitly uses `skipNotificationCheck: true`. A send failure at a notification step does not stop the run.
+Configured channels receive English messages with the run link, goal, plan or progress, result, limitations and applicable report links. The plan and closing messages show the full list. Intermediate questions show progress. Missing channels block startup unless a new prepare explicitly uses `skipNotificationCheck: true`. Skipping this check does not disable delivery. A send failure at a notification step does not stop the run. In autonomous mode the plan message confirms review before activation. Accepting the final result can still leave authorized local work pending.
 
 ### Waiting for you
 

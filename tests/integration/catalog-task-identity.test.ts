@@ -2574,7 +2574,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("update-unit-documentation", { documentation_outcome: "ready" });
     const completeness = record(
       run.callerRoot,
-      unitRoot + "completeness-review.md",
+      unitRoot + (earlier ? "completeness-review.md" : "iteration-1/completeness-review.md"),
       "Review fixture reads the current encoder/tests/README, approved unit, producer report and current native evidence. The CSV outcome is complete; later consumer work remains separate. No blocker; no VCS authority. This record does not claim independent agent judgment.\n",
     );
     const beforeClosure = (await run.repository.getExecution(run.executionId))!;
@@ -2832,8 +2832,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     // Recovery at review does not redeliver the files. Preserve the earlier copies and read
     // the current definition's standards before applying the new review contract.
     retained(completed);
-    for (const name of ["planning", "review"]) {
-      const variableName = name + "_standards";
+    for (const name of ["planning", "engineering", "tests", "review"]) {
+      const variableName = name === "tests" ? "test_standards" : name + "_standards";
       const path = workspace + "standards/" + name + ".md";
       const originalText = readFileSync(join(run.callerRoot, path), "utf8");
       expect(originalText).toBe(restored.globalContext.variables[variableName]);
