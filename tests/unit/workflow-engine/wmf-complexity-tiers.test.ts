@@ -712,27 +712,33 @@ describe("the flow's own texts agree with its routes on every level", () => {
     },
   );
 
-  test("after a repair that could not reproduce a finding, the light review weighs it and the dispute ends", () => {
+  test("the light review instructs the reviewer to keep material disputes open", () => {
+    const reason = "The declined route ends before the checklist marks the release ready";
     const afterRepair = (repair_outcome: string, light_repair_pending = "yes") =>
       render("review-workflow-minimum", {
         workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
         action_type: "create",
         light_repair_pending,
-        "fix-light-review-findings": { repair_outcome },
+        "fix-light-review-findings": {
+          repair_outcome,
+          ...(repair_outcome === "not_reproduced" ? { not_reproduced_reason: reason } : {}),
+        },
       });
     const disputed = afterRepair("not_reproduced");
     expect(disputed).not.toContain("check the changed workflow again");
+    expect(disputed).toContain(reason);
+    expect(disputed).toContain("Check that claim against the original and the current artifact.");
+    expect(disputed).toContain("A repeated dispute is not evidence of success.");
+    expect(disputed).toContain("Keep this step open while a material question remains unresolved.");
     expect(disputed).toContain(
-      "either withdraw the finding or restate it with exact reproduction steps",
-    );
-    expect(disputed).toContain(
-      "when the same finding comes back not reproduced a second time, stop sending it to repair: record it as an open point",
+      "Return to repair only for a confirmed local defect with new evidence.",
     );
     expect(afterRepair("changed")).toContain("check the changed workflow again from the start");
     // A repair answer the light review already weighed stays in the run's context. After a rebuild
     // the light review reviews a new workflow, so an old dispute or change is not mentioned.
     for (const stale of ["not_reproduced", "changed", "escalate"]) {
       const rebuilt = afterRepair(stale, "");
+      expect(rebuilt).not.toContain(reason);
       expect(rebuilt).not.toContain("could not reproduce");
       expect(rebuilt).not.toContain("check the changed workflow again");
     }
@@ -769,9 +775,9 @@ describe("the flow's own texts agree with its routes on every level", () => {
     ).toBe(false);
   });
 
-  test("the light repair leaves findings already recorded as open points alone", () => {
+  test("the light repair can leave only justified nonblocking points for the person", () => {
     expect(directive("fix-light-review-findings")).toContain(
-      "Leave findings the light review recorded as open points for the person alone",
+      "Leave only justified nonblocking open points for the person.",
     );
   });
 

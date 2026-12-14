@@ -326,7 +326,13 @@ const LOWER_TO_SIMPLE = {
   escalation_reason: "",
 };
 
-const DISPUTED_REASON = "Every route from start reaches end in the schema output";
+const FIRST_CLAIM = "Declining marks the release ready despite the owner's rule.";
+const DECLINE_TRACE = "A trace shows a decline with a blank reason marking the release ready.";
+const DISPUTED_REASON = "I declined with a reason and the release stayed unready.";
+const CURRENT_TRACE =
+  "The trace came from the previous build. The current decline route skips the ready step.";
+const DISPUTE_RESOLUTION =
+  "Withdrawn. On this build I declined with a blank reason and the release stayed unready.";
 const WRONG_TARGET = "workflows/archived-checklist.json";
 const CORRECT_TARGET = "workflows/current-checklist.json";
 const CORRECT_ARTIFACT = "./moira-ws/workflow-management-flow-correct-source-edit/workflow.json";
@@ -1086,32 +1092,46 @@ const scenarios: TestScenario[] = [
     },
   ),
   scenario(
-    "a light-review finding the repair cannot reproduce twice ends as an open point, not a loop",
+    "the light review receives fresh evidence on each return before withdrawing a finding",
     {
       ...simpleInputs("simple-disputed-finding"),
+      // The fixture supplies the review judgments. The engine presents each reply and routes it.
       "review-workflow-minimum": ({ directive, visitCount }) => {
-        expect(directive?.includes(DISPUTED_REASON)).toBe(visitCount === 1);
+        const reasons = [DISPUTED_REASON, CURRENT_TRACE].filter((reason) =>
+          directive?.includes(reason),
+        );
+        expect(reasons).toEqual([[], [DISPUTED_REASON], [CURRENT_TRACE]][visitCount]);
+        if (reasons.includes(CURRENT_TRACE)) {
+          return {
+            light_repair_pending: "",
+            light_review_outcome: "pass",
+            progress_review_outcome: DISPUTE_RESOLUTION,
+          };
+        }
         return {
           light_repair_pending: "",
-          light_review_outcome: visitCount < 2 ? "repair" : "pass",
+          light_review_outcome: "repair",
+          progress_review_outcome: reasons.includes(DISPUTED_REASON) ? DECLINE_TRACE : FIRST_CLAIM,
         };
       },
-      "fix-light-review-findings": [
-        {
+      "fix-light-review-findings": ({ variables, visitCount }) => {
+        expect(variables.progress_review_outcome).toBe([FIRST_CLAIM, DECLINE_TRACE][visitCount]);
+        return {
           light_repair_pending: "yes",
           repair_outcome: "not_reproduced",
-          not_reproduced_reason: DISPUTED_REASON,
-        },
-        {
-          light_repair_pending: "yes",
-          repair_outcome: "not_reproduced",
-          not_reproduced_reason: "The restated steps also reach end",
-        },
-      ],
+          not_reproduced_reason: [DISPUTED_REASON, CURRENT_TRACE][visitCount],
+        };
+      },
     },
     ["fix-light-review-findings", "review-workflow-minimum", "user-final-review", "end"],
     ["route-after-level-raise", ...DESIGN_PATH],
-    { contextContains: { complexity_tier: "simple", light_repair_pending: "" } },
+    {
+      contextContains: {
+        complexity_tier: "simple",
+        light_repair_pending: "",
+        progress_review_outcome: DISPUTE_RESOLUTION,
+      },
+    },
   ),
   scenario(
     "create without upload",
@@ -1490,7 +1510,7 @@ describe("workflow-management-flow", () => {
   });
 
   test("keeps shared gates and routes each local answer on its owning directive", () => {
-    expect(workflow.metadata.version).toBe("7.0.3");
+    expect(workflow.metadata.version).toBe("7.1.1");
     expect(
       workflow.nodes.filter((node) => node.type === "condition").map((node) => node.id),
     ).toEqual([
@@ -2031,16 +2051,15 @@ describe("workflow-management-flow", () => {
       }
     }
 
-    // A disputed finding goes to repair twice and then ends in the light review's pass.
-    const disputed = routeVisits(
-      results.find(
-        (result) =>
-          result.scenario ===
-          "a light-review finding the repair cannot reproduce twice ends as an open point, not a loop",
-      )!,
+    const disputed = resultFor(
+      "the light review receives fresh evidence on each return before withdrawing a finding",
     );
-    expect(disputed.filter((node) => node === "fix-light-review-findings")).toHaveLength(2);
-    expect(disputed.filter((node) => node === "review-workflow-minimum")).toHaveLength(3);
+    expect(
+      disputed.visits
+        .filter(({ nodeId, waited }) => nodeId === "review-workflow-minimum" && !waited)
+        .map(({ exitKey }) => exitKey),
+    ).toEqual(["success", "success", "pass"]);
+    expect(disputed.inputSubmissionCounts["fix-light-review-findings"]).toBe(2);
 
     // A raise continues from the current requirements: the requirements owner runs once.
     for (const name of [

@@ -21,7 +21,8 @@ mcp__moira__workflow({
 
 ### Via workflow-management-flow
 
-Start the management workflow:
+Start the management workflow before gathering requirements or designing the change.
+It provides a conversation guide, authoring references and templates in the workspace.
 
 ```typescript
 mcp__moira__execution({
@@ -192,11 +193,19 @@ recommendation when only you can resolve a remaining question.
 
 #### Scope and review
 
+The agent checks the requirements against your original request, examples and later decisions,
+including material you approved by reference. Suggestions count only if you accepted them. Private
+material stays at its authorized source. The agent records a safe reference that an authorized
+reviewer can follow. After a pause, the agent checks the workspace guides against the active definition of
+Workflow Management Flow and reads the current versions before continuing. If a required guide
+is unavailable, work waits.
+
 The agent starts from the workflow's `complexity:` tag. Without one it assesses the workflow and
 your request. The tag records the final level, not which checks ran on a particular revision.
 
 - **Simple** edits follow the current requirements directly, with no separate plan or full audit.
-  A light review checks the result against those requirements and reports open questions.
+  An independent reviewer briefly checks the requirements and the complete result, explaining
+  why any open questions can safely wait.
 - **Standard** edits include a plan and full quality review. A separate audit of the whole source
   for known defects is optional. Without it, analysis covers the change and its dependencies.
 - **Complex** edits require that audit before planning, even if you declined it at a lower level.
@@ -207,8 +216,9 @@ that block the requested outcome or are safe and directly related. Other finding
 audit report. A review can raise the level for the whole workflow. Only your explicit request in
 interactive mode can lower it.
 
-If you change the assignment, the agent updates the requirements, keeps unaffected decisions
-and checks the result against the preserved source to remove withdrawn changes, even from an
+After feedback, the agent checks affected decisions against the discussion and updates the
+requirements. It preserves unaffected decisions, records the basis for each withdrawal and
+compares the result with the preserved source to remove withdrawn changes, even from an
 earlier build. Changing the list of fixes alone leaves the audit decision intact. Changing that
 decision reopens it before planning. A different source or destination requires fresh comparison
 and a check of the requirements and level. An interrupted check resumes before dependent work.
@@ -220,14 +230,26 @@ criterion is revised instead of being replaced with a surrogate signal. The plan
 an exhaustive file list, exact commands, pseudocode, or a fixed sequence of local edits unless an
 external contract requires them.
 
-At standard and complex levels, the plan receives independent review before editing and the
-complete workflow receives independent review after validation. Each review covers a fixed
-revision and stays open until a reviewer who neither wrote nor repaired it is available. The agent records
-findings in the workspace. Confirmed defects in the work go back for repair and review. A flawed
-requirement interpretation, criterion or check goes back to the step that defined it. Repeating
-a finding without stronger evidence or changing only the checks calls for reassessment. Earlier
-findings count only if they apply to this revision. At every level the agent making the change
-validates the file with the official CLI.
+During planning, audit and review, the agent checks what work a late start would leave out,
+why a method is required and what the executor or reviewer could miss under that restriction.
+Required procedures and safeguards still apply. The executor can add stronger checks within scope.
+
+At every level the author validates the file with the official CLI before independent review
+of the complete workflow. Standard and complex edits also require independent review of the plan
+before editing. Reviewers must have no part in writing or repairing the work they check. They
+read the original discussion first, look for omissions in the requirements, then check the plan
+or workflow. They verify that the revision stays fixed throughout the review. If the reviewer,
+the revision or a material source is unavailable, the review stays open.
+
+The agent records findings in the workspace and checks which earlier findings still apply.
+Confirmed defects go back for repair and independent review. A flawed interpretation, criterion
+or check goes back to the step that defined it. If a finding recurs without new evidence or
+only the checks keep changing, the agent reassesses what those checks can establish.
+
+If the author cannot reproduce a finding, the reviewer checks the evidence against the original
+request and the current revision. A dispute or an attempt limit cannot settle the issue. While
+material uncertainty remains, the agent holds approval and dependent writes, reports what remains,
+who can resolve it and what evidence is needed, and retries only on new grounds.
 
 #### Saving the reviewed file
 
