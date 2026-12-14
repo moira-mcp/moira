@@ -9,6 +9,8 @@ Verified Research uses external sources to answer one specific question. An inde
 
 ## Start
 
+Start before framing the question. Bring the decision the answer will support and the original request, including corrections and withdrawals. The agent separates agreed scope from suggestions and preserves authorized access to the primary wording when framing the question.
+
 ```bash
 mcp__moira__execution({ action: "prepare", workflowId: "moira/verified-research", parentExecutionId: "none" })
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
@@ -36,7 +38,9 @@ In memory mode keep the corresponding records in the authorized working conversa
 
 ## Process
 
-The main path and repair routes repeat the checks affected by each change.
+When delegation is permitted, read the exact assignment on its own. Can a new researcher identify the decision, recipient, language, known inputs, open question, permitted data and access, required procedures and limits of inference? Share only authorized information. The researcher can improve the analysis within those bounds and reuse applicable evidence. A new source or access method needs independent confirmation before use. If a necessary working record can be recovered, wait for it before continuing.
+
+The independent answer reviewer reads the assignment in isolation, then checks the result and both outgoing summaries against the original decisions and latest corrections. For example, a venue may accept groups of six without booking. If a later correction requires explicit admission for a minor, update the assignment and reconsider the recommendation. Keep the finding about group size. Silence about age leaves admission unknown.
 
 ```mermaid
 flowchart TD
@@ -56,7 +60,7 @@ flowchart TD
     G -->|Budget exhausted without renewal| K[Draft with open findings]
 ```
 
-For a user revision, record the actual `rework_request` and its `rework_owner` together. The owner revisits the framing, evidence, answer or contract and repeats the affected checks. A change of method or criterion requires independent review of the corrected contract. If a summary drops a booking requirement from an otherwise correct answer, preserve the original answer and correct the summary before review.
+For a user revision, record the actual `rework_request` and its `rework_owner` together. The owner revisits the framing, evidence, answer or contract and repeats the affected checks. If the agreed method or criterion proves invalid, obtain independent review of the revised contract. If a summary drops a booking requirement from an otherwise correct answer, preserve the original answer and correct the summary before review.
 
 ## Evidence and outcome semantics
 
@@ -78,7 +82,7 @@ A working URL is necessary but does not prove that a source is authoritative, cu
 
 ## Authority boundary
 
-Before acquiring any source, obtain independent confirmation of the planned sources and methods against the privacy, licensing, consent and retention ceiling. Repeat the check for a changed plan. In memory, give the source reviewer only the source plan and ceiling. If independent confirmation is unavailable, stop before collecting evidence and state the actual reason.
+Before acquiring any source, obtain independent confirmation of the planned sources and methods against the privacy, licensing, consent and retention ceiling. Reuse a valid independent confirmation only within the same run for an identical plan, access method and ceiling. In memory, give the source reviewer only the source plan and ceiling. If independent confirmation is unavailable, stop before collecting evidence and state the actual reason.
 
 `max_review_rounds` allows three repairs requested by independent review by default. Direct package corrections use a separate route. At each limit the user can authorize a fresh budget or finish with a draft. Autonomous work stops with a draft at the limit.
 
