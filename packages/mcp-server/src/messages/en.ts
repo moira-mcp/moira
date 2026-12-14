@@ -110,20 +110,33 @@ export const ERRORS = {
 // Telegram Pre-flight Messages
 // ============================================
 
+/** A fresh start after a definitive notification refusal must preserve the original assignment. */
+export function notificationRetryGuidance(
+  workflowId: string,
+  parentExecutionId: string | null,
+): string {
+  return (
+    "Check the current workflow identity and the original assignment before preparing again. " +
+    "Keep the original parent for child work. If the assignment or parent is no longer active, stop. " +
+    "If the ordinary channel check is optional and may be skipped, use " +
+    `execution({ action: "prepare", workflowId: ${JSON.stringify(workflowId)}, skipNotificationCheck: true, parentExecutionId: ${JSON.stringify(parentExecutionId ?? "none")} }), ` +
+    "then execute its returned Start attempt ID. Skipping the check neither disables nor authorizes notifications."
+  );
+}
+
 export const TELEGRAM = {
-  /** Synthetic directive returned when workflow has telegram nodes but user hasn't configured Telegram */
-  preflight_directive: (workflowId: string) =>
-    `This workflow contains Telegram notification nodes, but your Telegram integration is not configured.\n\n` +
-    `To receive Telegram notifications from this workflow, you need to:\n` +
+  /** Guidance when ordinary Telegram readiness could not be established. */
+  preflight_directive: (workflowId: string, parentExecutionId: string | null = null) =>
+    `This workflow contains Telegram notification nodes. Telegram readiness could not be confirmed. Check whether the channel is enabled and reachable.\n\n` +
+    `Only if initial setup is needed and separately authorized, follow these steps.\n` +
     `1. Create a Telegram bot via @BotFather\n` +
     `2. Send any message to your bot (so it can message you back)\n` +
     `3. Configure your bot token and chat ID in Settings > Notifications\n\n` +
-    `You can prepare the guided setup workflow with: execution({ action: "prepare", workflowId: "moira/telegram-setup", parentExecutionId: "none", skipNotificationCheck: true }), then execute its returned Start attempt ID.\n\n` +
-    `Or prepare this workflow without optional Telegram checks, then execute its returned Start attempt ID:\n` +
-    `execution({ action: "prepare", workflowId: "${workflowId}", skipNotificationCheck: true, parentExecutionId: "none" })`,
+    `If this request is itself Telegram setup, keep its original parent and use the retry guidance below. Only for a separate, authorized setup task, use execution({ action: "prepare", workflowId: "moira/telegram-setup", parentExecutionId: "none", skipNotificationCheck: true }), then execute its returned Start attempt ID.\n\n` +
+    notificationRetryGuidance(workflowId, parentExecutionId),
 
   preflight_completion_condition:
-    "Configure Telegram integration via Settings > Notifications or the telegram-setup workflow, then start this workflow again. Or use skipNotificationCheck: true to proceed without Telegram notifications.",
+    "The channel is ready or the optional check may be skipped. This refusal created no execution.",
 
   /** Handler error messages - shown to agents during workflow execution via messageQueue */
   handler_not_configured:

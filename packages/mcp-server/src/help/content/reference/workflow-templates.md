@@ -63,6 +63,8 @@ The flag bypasses only the ordinary notification check. The deprecated alias `sk
 
 Preparation reserves a Process ID for 15 minutes. A `START_PRECONDITION_CHANGED` receipt means no execution was created. Resolve the cause before preparing another attempt. After losing a response, retry the same `execute` call. For an explicit `ATTEMPT_OUTCOME_UNKNOWN`, inspect the original operation and withhold automatic retries.
 
+If the ordinary channel check fails, verify that the channel is enabled and reachable. A temporary failure can produce the same refusal as missing settings. Setup requires separate permission. Before preparing again, check for existing work and confirm the current `ownerHandle/slug` in the list. For a child, keep the original `parentExecutionId` even if a saved receipt suggests `"none"`. Use `"none"` only for standalone work. Stop if the assignment or its parent is no longer active. Skipping the check does not disable notification delivery.
+
 Begin substantive work only after `execute` confirms the start with a Process ID, Step attempt ID and first instruction. Follow the initial steps, recover decisions from the conversation at intake and check the original sources. Verify each completion condition and submit the required input with `execution({ action: "step", processId, attemptId, input })`. Use the next returned attempt for each new step. If a changed tool catalog produces HTTP 426, reconnect or reinitialize this connection to accept the current revision, then check the existing run before taking action.
 
 ## Create or edit a workflow

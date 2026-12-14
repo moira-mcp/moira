@@ -264,9 +264,9 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
       });
 
       expect(result.success).toBe(true);
-      // Synthetic response: contains directive about telegram not configured
+      // The preflight found no ready channel. The reason is not established.
       expect(result.data).toContain("Telegram notification nodes");
-      expect(result.data).toContain("not configured");
+      expect(result.data).toContain("Telegram readiness could not be confirmed");
       expect(result.data).toContain("skipNotificationCheck: true");
       expect(result.data).not.toContain("skipTelegramCheck: true");
       // Should NOT contain a Process ID (no execution created)
@@ -297,9 +297,53 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data).toContain(telegramWorkflowId);
+      expect(result.data).toContain(
+        `workflowId: "${telegramWorkflowId}", skipNotificationCheck: true, parentExecutionId: "none"`,
+      );
     });
   });
+
+  test.each(["telegram", "generic"])(
+    "%s retry guidance starts the requested child under the original parent",
+    async (channel) => {
+      const workflowId = channel === "telegram" ? telegramWorkflowId : userNotificationWorkflowId;
+      await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
+        const parent = await startWorkflow({
+          workflowId: noTelegramWorkflowId,
+          parentExecutionId: "none",
+        });
+        const parentExecutionId = parent.data?.match(/Process ID: ([\da-f-]+)/)?.[1];
+        expect(parentExecutionId).toBeDefined();
+        const prepared = await startWorkflow({ action: "prepare", workflowId, parentExecutionId });
+        const reserved = prepared.data?.match(/Process ID: ([\da-f-]+)/)?.[1];
+        const startAttemptId = prepared.data?.match(/Start attempt ID: ([\da-f-]+)/)?.[1];
+        const refusal = await startWorkflow({ action: "execute", startAttemptId });
+        expect(refusal.data).toContain("START_PRECONDITION_CHANGED");
+        expect(await repository.getExecution(reserved!)).toBeNull();
+
+        // The separate setup command can stay standalone. Follow the hint for the requested flow.
+        const retry = refusal.data?.match(
+          /workflowId: "([^"]+)", skipNotificationCheck: true, parentExecutionId: "([^"]+)"/,
+        );
+        expect(retry?.[1]).toBe(workflowId);
+        const next = await startWorkflow({
+          action: "prepare",
+          workflowId: retry![1],
+          parentExecutionId: retry![2],
+          skipNotificationCheck: true,
+        });
+        const started = await startWorkflow({
+          action: "execute",
+          startAttemptId: next.data?.match(/Start attempt ID: ([\da-f-]+)/)?.[1],
+        });
+        const childId = started.data?.match(/Process ID: ([\da-f-]+)/)?.[1];
+        expect(childId).toBeDefined();
+        expect((await repository.getExecution(childId!))?.parentExecutionId).toBe(
+          parentExecutionId,
+        );
+      });
+    },
+  );
 
   describe("skipTelegramCheck flag", () => {
     test("bypasses check and starts workflow normally", async () => {
@@ -315,7 +359,7 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
       // Normal workflow start: contains Process ID
       expect(result.data).toContain("Process ID:");
       // Should NOT contain pre-flight message
-      expect(result.data).not.toContain("not configured");
+      expect(result.data).not.toContain("Telegram readiness could not be confirmed");
     });
 
     test("cannot bypass mandatory delivery for a lock-only workflow", async () => {
@@ -396,7 +440,9 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toContain("Settings > Notifications");
-      expect(result.data).toContain("skipNotificationCheck: true");
+      expect(result.data).toContain(
+        `workflowId: "${userNotificationWorkflowId}", skipNotificationCheck: true, parentExecutionId: "none"`,
+      );
       expect(result.data).not.toContain("Process ID:");
     });
 

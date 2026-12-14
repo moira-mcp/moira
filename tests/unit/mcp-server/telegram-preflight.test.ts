@@ -155,6 +155,7 @@ describe("Telegram Pre-flight Check", () => {
       expect(response).toContain("Settings > Notifications");
       expect(response).toContain("skipNotificationCheck: true");
       expect(response).toContain('workflowId: "moira/generic"');
+      expect(response).toContain("Channel readiness could not be confirmed");
       expect(response).not.toContain("skipTelegramCheck: true");
     });
 
@@ -188,7 +189,7 @@ describe("Telegram Pre-flight Check", () => {
       const response = formatTelegramPreflightResponse("moira/test-workflow");
       expect(response).toContain("Your next task:");
       expect(response).toContain("Telegram notification nodes");
-      expect(response).toContain("not configured");
+      expect(response).toContain("Telegram readiness could not be confirmed");
     });
 
     it("includes the canonical skipNotificationCheck hint with the correct workflow ID", () => {
