@@ -250,7 +250,14 @@ tags:
       expect(result).toContain("test suite audit");
       expect(result).toContain("one reviewed article");
       expect(result).toContain("bounded by a repair budget");
-      expect(result).toContain("source-backed facts and story");
+      const video = result
+        .split("\n")
+        .find((line) => line.includes("`moira/agentic-screencast-video`"));
+      expect(video).toContain("explainer");
+      expect(video).toContain("with or without narration");
+      expect(video).toContain("local text timeline");
+      expect(video).toContain("revise a shot");
+      expect(video).toContain("check a video export");
       expect(result).toContain("a known checklist needing a durable cursor");
       expect(result).toContain("research");
       expect(result).toContain("develop feature");
