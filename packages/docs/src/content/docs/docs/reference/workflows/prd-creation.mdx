@@ -17,8 +17,9 @@ on hold.
 
 ## When to use it
 
-Use PRD Creation when the required deliverable is reviewed product requirements rather than
-implementation or a specialist design.
+Start PRD Creation before defining requirements when the reviewed document is itself a deliverable.
+Bring the original request, later decisions, corrections and withdrawals. Mark suggestions that
+the owner has left open.
 
 | Need | Choose |
 | --- | --- |
@@ -116,7 +117,19 @@ Keep required links to evidence, requirements and criteria populated. For exampl
 inapplicable. If a required fact is unavailable, return the gap to the requirements owner.
 Never invent records to meet a minimum.
 
+Read each requirement with its own acceptance criteria in isolation. Could a new agent tell
+which input matters, who needs the result and how to distinguish it from a plausible error?
+For example, a scheduling agent needs a confirmed pickup time for its own booking. The requested
+time alone does not establish confirmation. Specify how the agent recognizes a pending response
+and when it may check again. Leave the choice of commands open unless a binding interface,
+procedure or owner decision requires one.
+
 ## Review and repair guarantee
+
+The reviewer first reads the individual requirements and their criteria separately. Then the
+reviewer reconstructs the agreed scope directly from the original decisions and checks both
+versions for the same missing condition. After a correction, repeat this check and trace the
+effect on dependent work. A new assignee alone supplies no new basis for another attempt.
 
 The independent reviewer reads the complete current artifacts and relevant primary evidence
 directly. It checks evidence support, honest gaps, applicability, stable and unique IDs, every
@@ -171,6 +184,8 @@ be verified, hold affected work.
 
 Each active requirement appears once in either `handoff.eligible_ids` or `handoff.held_ids`.
 Both lists exclude withdrawn, out-of-scope and `wont` requirements.
+Use each ID to retrieve the actual requirement, its criteria and applicable limits from the
+verified edition before assigning it.
 
 | Readiness | What the caller can consider |
 | --- | --- |
