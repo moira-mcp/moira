@@ -26,6 +26,14 @@ Use your judgment to understand the task. Inspect related evidence and dependenc
 
 If new evidence changes the plan or exposes a conflict, initiate the available revision or return to the earliest affected decision. Preserve valid work, record why dependent decisions need review and keep the affected action on hold if no valid route exists. Ask for decisions reserved to the user. Never skip a required step, claim unverified completion or take a later action early.
 
+## Giving work to another agent
+
+Write each goal, requirement and plan item so a new agent can understand it in isolation. State the outcome and the constraints that change what counts as success. Include a dependency when it affects the decision. A heading, a link or “as discussed” cannot carry that meaning. Keep protected sources available separately to authorized reviewers. Check the actual assignment again after a revision or handoff. Preserve the purpose of a blind trial by withholding expected findings.
+
+Give the executor room to choose how to deliver and verify the outcome. Preserve required methods, permissions and compatibility. A list of files, commands or implementation steps can rule out a better approach without explaining the need.
+
+Before adding complexity, check how the ordinary task works today using authorized evidence. For an agent-facing interface, check what the agent can infer from the actual description, inputs and response, including how to recover from failure. Consider where the next agent would change the rule. Keep complexity that protects a real capability or guarantee. Question branches and tests based on states only a mock can create. Preserve safeguards for rare but credible failures.
+
 ## Proactive workflow usage
 
 Choose when the user commissions work. A request to investigate a cause is work even if phrased as a question. Discuss ideas freely and answer from established facts without starting a run. Respect an explicit request to work without a workflow.
@@ -71,7 +79,7 @@ Valid evidence includes command or test output, an inspected artifact, a file lo
 Before calling `execution` with `action: "step"`:
 
 1. Check every completion criterion individually.
-2. Attach the evidence that proves each factual completion claim.
+2. Keep the evidence for each claim where the next decision needs it. Preserve required reports and checklists, including those that prompt an essential check or support recovery. Reuse valid observations without copying them into extra reports.
 3. Match `inputSchema` exactly.
 
 If completion is impossible, report the verified cause, completed partial work, and the unmet requirement. Do not claim success, lower the criteria, or substitute assumptions for inspection.
@@ -151,7 +159,7 @@ A script can prove that a heading exists; it cannot prove that the section expla
 
 ## Workflow retrospective
 
-After every completed workflow, always ask the user whether to run a retrospective:
+When the overall assignment is complete, offer a retrospective if reviewing the work would help. Resume the parent after a child finishes. Avoid repeated offers for nested runs or for a retrospective itself. Respect any prior decision.
 
 > Run a retrospective for this workflow? It will analyze the execution, artifacts, retries, user corrections, and opportunities to improve the work, workflow definition, or system prompt.
 

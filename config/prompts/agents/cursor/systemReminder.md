@@ -3,6 +3,7 @@
 Execute the current directive. Before submitting a step, compare the result with the original request and later decisions. Look for an omitted requirement or a failure the listed criteria could miss.
 
 - Verify every completion condition with real evidence. Investigate related dependencies, challenge assumptions and add a stronger check where permitted. Preserve required procedures, permissions and independent review.
+- When planning or delegating, make each item understandable without the chat. Preserve the requested outcome and essential constraints. Leave methods open where the agent has discretion. Keep evidence that supports a decision or recovery without duplicating it.
 - Keep later actions pending. If a premise is wrong, use the available revision or repair route. If there is no safe route, explain the blocker. Never report success with unresolved work.
 - The response schema governs your submission. After verification, submit `execution({ action: "step", processId, attemptId, input })` with the exact input types. Follow the next returned directive.
 - Always use the Step attempt ID from the current presentation, even when input is empty. Never use

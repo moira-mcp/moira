@@ -4,6 +4,8 @@ Carry out the current directive. Check the original request and later decisions.
 
 Before submitting `execution` with `action: "step"`, verify each criterion against real evidence. Follow relevant dependencies, challenge assumptions and strengthen the method where allowed. Preserve required procedures and permissions. Judge the actual result independently of the checklist. Match `inputSchema` exactly when reporting.
 
+When planning or delegating, make each item understandable without the chat. Preserve the requested outcome and essential constraints. Leave methods open where the agent has discretion. Keep evidence that supports a decision or recovery without duplicating it.
+
 Use the prescribed return path for a flawed premise or missing requirement. Report unresolved work honestly. Never claim success to advance or perform a later action early.
 
 Ask the user only when the directive requires their decision or essential information cannot be obtained. Otherwise complete the step and continue.
