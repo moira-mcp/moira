@@ -38,6 +38,8 @@ When several repairs share an iteration, match the diagnosis to the incoming vis
 
 ### Product decisions during development
 
+When [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) leads the work, keep this run open at `decide-sample` or `decide-product`. Return to the parent's current step with the exact request. Waiting for the developer to finish first would leave both runs waiting on each other.
+
 At intake, record who judges the product, which choices the user reserved and whether a sample is required. The plan reviewer confirms `product_review` in both operating modes.
 
 | Agreement | When the product lead decides |
@@ -72,7 +74,7 @@ For a disputed test, establish how the state could arise. A mock may create a co
 
 Intake saves the [task name](/docs/concepts/workflows/#execution-task-name) before advancing. Rename it only for an authorized change of scope. An optional `execution_note` of up to 120 characters is separate.
 
-Configured channels receive English messages with the run link, goal, plan or progress, result, limitations and applicable report links. The plan and closing messages show the full list. Intermediate questions show progress. Missing channels block startup unless a new prepare explicitly uses `skipNotificationCheck: true`. Skipping this check does not disable delivery. A send failure at a notification step does not stop the run. In autonomous mode the plan message confirms review before activation. Accepting the final result can still leave authorized local work pending.
+Configured channels receive English messages with the run link, goal, plan or progress, result, limitations and applicable report links. Plan and closing messages can shorten long titles or fold part of the list to fit the channel. Consult the current plan for the complete assignment. Intermediate questions show progress. Missing channels block startup unless a new prepare explicitly uses `skipNotificationCheck: true`. Skipping this check does not disable delivery. A send failure at a notification step does not stop the run. In autonomous mode the plan message confirms review before activation. Accepting the final result can still leave authorized local work pending.
 
 ### Waiting for you
 

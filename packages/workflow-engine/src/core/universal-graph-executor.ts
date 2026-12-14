@@ -823,7 +823,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
 
       const childList = activeChildren.map((childId) => `  - ${childId}`).join("\n");
 
-      return `**Active Child Workflows** (${activeChildren.length}):\n${childList}\n\nNote: These child workflows are running in parallel. Monitor their status separately.`;
+      return `**Active Child Workflows when this step was presented** (${activeChildren.length}):\n${childList}\n\nThis list is a snapshot. Check each relevant child with execution({ action: "execution_context", executionId }) before waiting, resuming work or assigning it again.`;
     } catch (error) {
       this.logger.debug("Failed to get active child workflows", {
         executionId,

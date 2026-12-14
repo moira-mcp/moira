@@ -27,6 +27,7 @@ const expectedPublicSlugs = [
   "execution-retrospective",
   "marketing-campaign",
   "prd-creation",
+  "product-orchestrator",
   "quick-task",
   "robust-task",
   "smart-purchase-assistant",

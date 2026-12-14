@@ -40,7 +40,7 @@ describe("Step Response Child Workflow Info (#429)", () => {
     // Cleanup handled by in-memory repository going out of scope
   });
 
-  test("step response includes active child workflows when they exist", async () => {
+  test("a resumed parent identifies children as a snapshot even after a child finishes", async () => {
     // Create parent workflow with multiple steps (3 steps so we can check child info on step2)
     const parentWorkflow: WorkflowGraph = {
       id: "test-parent-with-child",
@@ -145,7 +145,10 @@ describe("Step Response Child Workflow Info (#429)", () => {
     await executor.executeStep(childId);
 
     // Now execute step on parent (step2 → step3) - response should include info about active child
-    const stepResponse = await executor.executeStep(parentId, { result: "continuing" });
+    const stepResponse = await executor.executeStep(parentId, { result: "continuing" }, undefined, {
+      userId: TEST_USER_ID,
+      createPresentation: true,
+    });
 
     // Verify parent is still running (at step3), not completed
     const parentState = await executor.getExecutionState(parentId);
@@ -155,6 +158,13 @@ describe("Step Response Child Workflow Info (#429)", () => {
     // Verify child info is in response
     expect(stepResponse).toContain("Active Child Workflows");
     expect(stepResponse).toContain(childId);
+
+    await executor.executeStep(childId, { result: "done" });
+    expect((await executor.getExecutionState(childId))?.status).toBe("completed");
+    const resumed = await executor.presentCurrentStep(parentId);
+    expect(resumed).toBe(stepResponse);
+    expect(resumed).toContain("when this step was presented");
+    expect(resumed).toContain('action: "execution_context"');
   });
 
   test("step response does NOT include child info when no active children", async () => {
@@ -295,13 +305,9 @@ describe("Step Response Child Workflow Info (#429)", () => {
     const childState = await executor.getExecutionState(childId);
     expect(childState!.status).toBe("completed");
 
-    // Execute parent step - should NOT show completed child
-    await executor.executeStep(parentId);
-
-    // Note: we can't easily test the response without input validation triggering
-    // But we can verify the child query behavior via direct repository call
-    const activeChildren = await repository.findActiveChildExecutions(parentId);
-    expect(activeChildren).toHaveLength(0);
+    const response = await executor.executeStep(parentId);
+    expect(response).not.toContain(childId);
+    expect(response).not.toContain("Active Child Workflows");
   });
 
   test("step response includes multiple active children", async () => {
