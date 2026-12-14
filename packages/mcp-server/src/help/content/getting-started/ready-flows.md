@@ -10,11 +10,7 @@ your agent, for example "Use Moira Quick Task for this: …".
 
 ## Quick Task
 
-`moira/quick-task` plans the work, has the plan reviewed independently, carries it out step by step
-with evidence, and has the result reviewed independently. In an interactive run you approve the
-plan and decide whether to accept the result. An autonomous run delivers it without asking for
-acceptance. A correction goes back to review. A change to the criteria goes back to planning.
-An unresolved choice about scope can pause either mode.
+Start `moira/quick-task` before analyzing or planning a bounded task. The agent recovers the assignment from the discussion. Independent reviewers check the plan and result against the original decisions. The executor can reopen a faulty plan. A local correction goes straight back to review. In interactive mode you approve the plan and decide whether to accept the result. Autonomous runs deliver without asking for acceptance. Either mode may pause to clarify scope.
 
 **Pick it when** the task is clear and bounded, is not a change to a code repository, and fits a
 plan of up to ten steps: a document, a piece of research, a set of edits you want checked. It

@@ -1,11 +1,11 @@
 ---
 title: Quick Task
-description: Filesystem-backed bounded non-development planning, execution and independent review, with user approval and acceptance in interactive mode
+description: How agents plan, verify and deliver a bounded task outside software development
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Quick Task plans and verifies bounded work outside software development. In [interactive mode](#operating-mode) you approve the plan and decide whether to accept the reviewed result. Autonomous runs deliver the reviewed result directly. Complete records stay in the execution workspace. The workflow uses references, unit titles, a cursor, brief outcomes and routing decisions to coordinate the work.
+Start Quick Task before analyzing or planning bounded work outside software development. In [interactive mode](#operating-mode) you approve the plan and decide whether to accept the reviewed result. Autonomous runs deliver the reviewed result directly. Complete records stay in the execution workspace. The workflow uses references, unit titles, a cursor, brief outcomes and routing decisions to coordinate the work.
 
 <Aside type="tip">
 Use Quick Task when an agent has filesystem access and bounded non-development work fits a plan of at most ten meaningful units. For software implementation, bug fixing, refactoring, migrations, or rollout, use [Software Development Flow](/docs/reference/workflows/software-development-flow/); its plan scales the lifecycle to the actual change. Use [Robust Task](/docs/reference/workflows/robust-task/) when a complex general task needs a stronger recovery policy for partial execution or operational failures.
@@ -20,11 +20,11 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Process
 
-Intake → independent plan review → approval → sequential execution → independent result review → acceptance. Findings return to a separate repair owner; changed plans and results pass the same review again.
+The agent clarifies the assignment, writes a plan and submits it for independent review. After sequential execution an independent reviewer checks the whole result. Interactive runs also require your approval of the plan and a decision on the result.
 
 ## Workspace contract
 
-The intake step derives the complete task contract from the triggering conversation, asking only for a material fact that cannot be discovered. It creates a workspace correlated with the Moira execution:
+At intake the agent recovers the agreed scope from the discussion, including later changes and withdrawals. It distinguishes suggestions from binding requirements and asks only for material facts that cannot be discovered. Keep the original words or an exact authorized reference with the private task record.
 
 `./moira-ws/quick-task-<executionId>/` holds the task contract, execution evidence and immutable plan/result-review iterations, including exact decisions and changes. `process-id.txt` identifies the execution for recovery.
 
@@ -34,9 +34,15 @@ Returned paths are constrained by JSON Schema for shape and length. File existen
 
 ## Planning and approval
 
-The planner writes between one and ten meaningful ordered work units. Each unit states its action, expected result, and a verification method appropriate to the work, and fixes that outcome rather than carrying the deliverable itself: after the plan is approved, work an intelligent executor still has to do remains. The rule matters most where the result is prose — a document, briefs for other agents, an investigation's answer — because there plan and result share a medium. The repair node that precedes approval answers for the whole plan; the revision node, which also runs mid-flight, answers for the units it shapes, because already executed units stay at their positions as they were executed. The plan body stays in `plan.md`; the workflow receives its bounded path and `plan_steps` — one short title per unit, in plan order — from which it derives the unit count. The titles are the plan list people see in notifications and on the run page.
+Use one to ten ordered units. Each assignment should tell a new agent what is given, what to establish or change, which constraints and dependencies matter and what would distinguish success. Leave the method open unless required. Leave real work for the executor, even for a writing task. Keep the body in `plan.md` and return its path and `plan_steps` with short titles in order. The engine derives the count.
 
-An independent reviewer checks the current plan against the task, applicable decisions and execution evidence, then writes `review.md` beside the plan. Return `review_file`, `issues_count` and the required planning outcome. Blocking findings go to a separate repair step. The corrected plan gets its own iteration and independent review. A clean plan proceeds according to the operating mode.
+For example, “check delivery for 73” could send an agent looking for the wrong number. A clearer assignment is “Use order number 73 to find the shipment code. Check the delivery date with the carrier using that code. If the dates disagree, flag the date for clarification.”
+
+On initial, repaired and revised plans, author and reviewer independently challenge consequential assumptions. An existing answer may suffice. If the owner requires independent confirmation, reading that answer again cannot supply it. Consider a stronger approach even if it takes more work.
+
+The independent reviewer first reads each assignment in isolation. Report a finding if two plausible readings could change which input to use or what to deliver. A choice between valid methods is fine. Then recover the obligations from the original discussion and amendments. Check the task, plan, decisions and completed work against them.
+
+Write `review.md` beside the plan. Return `review_file`, `issues_count` and a brief outcome. A separate author fixes blocking findings in a new edition for independent review. After a pause, reuse a completed review only if its entire basis holds. If a material amendment supersedes a written review before submission, preserve the review and jump from `plan-review` to `teleport-replan` without submitting the obsolete verdict.
 
 In interactive mode, preserve the exact decision in `decision.md` beside the reviewed plan. Return its path with `approval` set to `yes` or `no` and the required progress summary. A refusal goes to revision and independent review.
 
@@ -58,27 +64,29 @@ The run page and progress image show the current role, latest confirmed outcome 
 
 The execution cursor starts at zero. Before acting, read the approved plan and linked decisions. Compare the current position with `execution.md` and the actual result, including any action that may have completed before an interruption. Reuse verified work. Never repeat an effect of uncertain outcome. Perform only the remaining authorized work for this position. Verify it and keep one evidence entry of at most 500 characters per position.
 
-Evidence is not returned through workflow context. If work is incomplete or blocked, the agent reports the verified reason and remains at the current directive; the workflow does not convert failure into a status code or advance the cursor. Quick Task has no automatic retry counter or skip-as-success route.
+Before assigning work, including a review, recover earlier attempts at the same requirement across related runs. Resolve any uncertain operation first. A retry needs a new basis such as a fix or a check that can distinguish two previously indistinguishable outcomes. A new agent alone changes nothing.
+
+If the history or reason to proceed is missing, hold work and delivery. State what is confirmed, what remains, who can resolve the gap and when work may resume. Leave incomplete work at the current step. Quick Task has no automatic retry counter or skip-as-success route.
 
 ### Replanning during execution
 
-When the approved plan itself stops fitting reality — new facts appear, scope was missed, or an executed unit's outcome invalidates the remaining plan — the agent jumps to the replan entry instead of finishing a plan it knows is wrong:
+The executor may improve the method within the assignment while keeping required procedures. If a premise is false, a unit is redundant or the plan misses an obligation, the executor initiates revision before acting or advancing. Use the current attempt without `input`.
 
 ```js
 mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-replan" })
 ```
 
-No step leads into that node, so a replan is always a deliberate decision, and it is not a way around the other owners: a blocking plan-review finding belongs to the plan repair loop, a defect in the produced result to the result fix loop, a plan you reject at the approval gate to the ordinary revision route, and a unit that is merely hard or blocked to the rule above.
+Ordinary plan findings go to the plan author. A plan you reject at approval follows the ordinary revision route. Difficulty or a pending owner decision alone does not justify a jump.
 
-Record the exact reason beside the current plan. The revision owner checks the incoming visit in `execution({ action: "progress", executionId })` against the records. A plan refusal, a change to the result criteria and a deliberate jump can all reach revision. If the basis is unclear, stop. The new iteration includes `change.md`. The engine preserves the cursor and checks completed titles in order. The agent preserves the corresponding work and evidence, identifies invalidated conclusions and assigns new work to open positions. Every revision goes through independent review and any required approval.
+Record the exact reason beside the current plan. The revision owner checks the incoming visit in `execution({ action: "progress", executionId })` against the records. A plan refusal, a faulty plan, a change to the result criteria and a deliberate jump can all reach revision. If the basis is unclear, stop. The new iteration includes `change.md`. The engine preserves the cursor and checks completed titles in order. The agent preserves the corresponding work and evidence, identifies invalidated conclusions and assigns new work to open positions. Every revision goes through independent review and any required approval.
 
 ## Result review and acceptance
 
-After the last unit an independent reviewer checks the actual result against the task, plan, decisions, clarifications and evidence. Each changed result or basis requires a fresh numbered review under `result-reviews/`. Return `review_file`, `issues_count`, the review outcome, a one-sentence `result_summary` for notifications and `result_ref` identifying the inspected edition, even on findings. For an inline answer, preserve it with the review and point to the exact passage.
+After the last unit an independent reviewer recovers obligations from the original request and amendments. Check the whole actual result, including anything missed by both the task and plan. Each changed result or basis requires a fresh numbered review under `result-reviews/`. Return `review_file`, `issues_count`, the review outcome, a one-sentence `result_summary` for notifications and `result_ref` identifying the inspected edition, even on findings. For an inline answer, preserve it with the review and point to the exact passage.
 
-Blocking findings go to a separate repair step. The agent preserves the inspected edition and records the correction, evidence and new location in `change.md` beside the review. The reviewer follows the latest applicable change before selecting the result. Both presentation paths verify that the result matches the clean review.
+At `fix-issues` reproduce findings before editing. Under a sound plan preserve the inspected edition and record the correction, evidence and new location in `change.md` beside the review. For a faulty interpretation, plan or criterion leave the result untouched, record the cause and all open work there and jump to `teleport-replan`. This applies to mixed findings too. The reviewer follows the latest applicable changes to the current edition. Both presentation paths verify that the result matches the clean review.
 
-In interactive mode, record the exact response in `decision.md` beside that result review. The agent reads it again on rework. A correction under the same requirements returns directly to independent review. A changed criterion, even alongside a correction, goes back to planning before the result changes. For example, changing a deadline does not remove a requirement to include contact details.
+In interactive mode, record the exact response in `decision.md` beside that result review. The agent reads it again on rework. A correction under a sound plan returns directly to independent review. A faulty plan or changed criterion, even alongside a correction, goes back to planning before the result changes. For example, changing a deadline does not remove a requirement to include contact details.
 
 ### Clarifications and limits
 
@@ -88,16 +96,15 @@ Keep the plan within ten positions. An ordinary correction still fits after the 
 
 Read `execution({ action: "execution_context", executionId })`. Verify normal completion without a stop or error. From `context.variables`, select `operating_mode`, `current_plan_file`, `result_ref` and `final-review.review_file`. Verify the edition, actual evidence, limits and zero blocking findings. For interactive acceptance require `present-to-user.decision` equal to `accept` and check `present-to-user.decision_file` against that edition. Autonomous delivery conveys no user decision. Neither outcome grants permission to publish.
 
-A paused run can retain its original instructions. Check the actual rules and sources before relying on them. Use `diagnose` for a stale attempt. Only a blocking diagnosis permits `recover`. For an authorized recovery, preserve the original records and supply missing guidance from the verified definition, including `record_checklist`, `feedback_guide` and `owner_question_guide` as applicable. Stop if the basis cannot be established.
+A compatible step can retain earlier instructions. Check `record_checklist` against the active definition with `workflow({ action: "get-variable", workflowId: "moira/quick-task", variableName: "record_checklist" })`. Planning requires both `Source and retry rules` and `Unit clarity`. Hold affected work if the guidance is stale. Use `diagnose`. Only a blocking diagnosis permits `recover`. For an authorized recovery, preserve the original records and supply current values from the verified definition, including `record_checklist`, `feedback_guide`, `owner_question_guide` and `execution_task_naming_contract` as applicable. Check the new directive and use the fresh attempt.
 
 ## Notifications
 
-Quick Task notifies through the user's configured channels. Every message is headed by the flow
-name and the run's task, linked to the run page; none carries a file path or an image.
+Configured channels receive notifications with a link to the run. Fixed text is in English. Task titles retain the author's language. Message limits can fold the list. Read the plan for complete assignments.
 
 Interactive runs announce the reviewed plan with approval/revision choices, then the reviewed result with acceptance/rework choices. Autonomous runs announce that the reviewed plan goes ahead. Both announce the final result and completed units.
 
-A revised plan is announced again with completed positions marked. The next result message follows a clean review. Final messages distinguish **Accepted** from **Delivered**. The workflow's fixed text is in English. When no notification channel is configured, an agent intending to proceed without notifications can prepare again with `skipNotificationCheck: true`.
+A revised plan is announced again with completed positions marked. The next result message follows a clean review. Final messages distinguish **Accepted** from **Delivered**. If no channel is configured, a new preparation with `skipNotificationCheck: true` skips only the initial check. Notifications can still be sent.
 
 ### Waiting for you
 
