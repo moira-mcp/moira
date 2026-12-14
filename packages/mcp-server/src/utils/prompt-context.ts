@@ -4,15 +4,8 @@
  * Used for hierarchical prompt override resolution (Issue #398)
  */
 
-import { eq } from "drizzle-orm";
 import type { Request } from "express";
-import {
-  getDatabase,
-  oauthAccessToken,
-  oauthTokenDigest,
-  oauthClient,
-  type McpPromptContext,
-} from "@mcp-moira/shared";
+import type { McpPromptContext } from "@mcp-moira/shared";
 
 // ============================================
 // Agent Pattern Matching
@@ -84,66 +77,14 @@ export function validateModelHeader(modelHeader: string | null | undefined): str
   return trimmed.toLowerCase();
 }
 
-// ============================================
-// OAuth Application Resolution
-// ============================================
-
-/**
- * Get OAuth application name from access token
- * Queries database to resolve clientId -> application name
- *
- * @param accessToken - Bearer token from Authorization header
- * @returns Application name or null
- */
-export async function getOAuthAppNameFromToken(accessToken: string): Promise<string | null> {
-  const database = getDatabase();
-
-  // Get clientId from access token
-  const [tokenData] = await database
-    .select({ clientId: oauthAccessToken.clientId })
-    .from(oauthAccessToken)
-    .where(eq(oauthAccessToken.accessToken, oauthTokenDigest(accessToken)))
-    .limit(1);
-
-  if (!tokenData?.clientId) return null;
-
-  // Get application name from clientId
-  const [appData] = await database
-    .select({ name: oauthClient.name })
-    .from(oauthClient)
-    .where(eq(oauthClient.clientId, tokenData.clientId))
-    .limit(1);
-
-  return appData?.name || null;
-}
-
-// ============================================
-// Request Context Extraction
-// ============================================
-
-/**
- * Extract prompt context (agent/model) from request
- * Used for hierarchical prompt override resolution
- *
- * @param req - Express request object
- * @returns McpPromptContext with agent and model identifiers (may be null)
- */
-export async function extractPromptContext(req: Request): Promise<McpPromptContext> {
-  const context: McpPromptContext = {
-    agent: null,
-    model: null,
+/** Choose presentation settings from the admitted client and the optional model hint. */
+export function extractPromptContext(
+  req: Pick<Request, "headers">,
+  clientName: string | null,
+): McpPromptContext {
+  const model = req.headers["x-model-name"];
+  return {
+    agent: extractAgentFromOAuthApp(clientName),
+    model: validateModelHeader(Array.isArray(model) ? model[0] : model),
   };
-
-  // Extract model from X-Model-Name header
-  const modelHeader = req.headers["x-model-name"];
-  context.model = validateModelHeader(Array.isArray(modelHeader) ? modelHeader[0] : modelHeader);
-
-  // Extract agent from OAuth application name
-  const accessToken = req.headers.authorization?.replace("Bearer ", "");
-  if (accessToken) {
-    const appName = await getOAuthAppNameFromToken(accessToken);
-    context.agent = extractAgentFromOAuthApp(appName);
-  }
-
-  return context;
 }

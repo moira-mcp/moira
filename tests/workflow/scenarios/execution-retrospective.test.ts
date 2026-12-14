@@ -1,6 +1,3 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { resolve } from "node:path";
 import { describe, expect, test } from "@jest/globals";
 import {
   AgentMessageQueue,
@@ -9,281 +6,13 @@ import {
   renderMaterializeFiles,
   type ExecutionContext,
   type MaterializeNode,
-  type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
+import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
 
-const catalogEntry = findCatalogEntryBySlug("execution-retrospective")!;
-const workflow = structuredClone(catalogEntry.graph) as unknown as WorkflowGraph;
+const workflow = catalogGraph("execution-retrospective");
 const reference = String(workflow.variableRegistry?.retrospective_reference?.default);
-
-type Candidate = {
-  candidate_id: string;
-  target:
-    | "result"
-    | "workflow"
-    | "system_prompt"
-    | "evaluator"
-    | "tool_interface"
-    | "observability"
-    | "memory";
-  claim: string;
-  evidence_refs: string[];
-  scope_and_exclusions: string;
-  support_and_counterexamples: { support: string[]; counterexamples: string[] };
-  attribution: "causal" | "contributory" | "correlated" | "unknown";
-  confidence: "low" | "medium" | "high";
-  proposed_delta: string;
-  predicted_benefit: string;
-  cost_latency_privacy_safety_tradeoffs: {
-    cost: string;
-    latency: string;
-    privacy: string;
-    safety: string;
-  };
-  validation: {
-    unchanged_baseline: string;
-    target_case: string;
-    held_out_cases: string[];
-    unrelated_regressions: string[];
-    guardrails: string[];
-    repeated_trials: string;
-  };
-  approval_owner: string;
-  rollback_or_rejection_condition: string;
-  expiry_or_recheck_trigger: string;
-  disposition: "observe" | "eval" | "pilot" | "propose-change" | "no-change";
-};
-
-type BehavioralFixture = {
-  name: string;
-  evidenceState: "sufficient" | "partial" | "unavailable";
-  sourceManifest: Record<string, unknown>;
-  evidence: Record<string, unknown>;
-  analysis?: Record<string, unknown>;
-  retrospective: Record<string, unknown>;
-};
-
-const boundedCandidate: Candidate = {
-  candidate_id: "candidate-objective-failure-1",
-  target: "result",
-  claim:
-    "The delivered result violates objective-check-1 and needs root-cause isolation before correction.",
-  evidence_refs: ["evidence.md#objective-check-1", "analysis.md#finding-1"],
-  scope_and_exclusions:
-    "Only the observed expected-2/got-3 result; no workflow or prompt cause is claimed.",
-  support_and_counterexamples: {
-    support: ["objective-check-1 records expected 2 and observed 3"],
-    counterexamples: ["No isolated intervention identifies which mechanism produced 3"],
-  },
-  attribution: "unknown",
-  confidence: "medium",
-  proposed_delta:
-    "Run a bounded root-cause eval, then correct only the isolated result-producing mechanism.",
-  predicted_benefit:
-    "Restores the failing objective check without prematurely changing the workflow.",
-  cost_latency_privacy_safety_tradeoffs: {
-    cost: "one bounded diagnostic and regression case",
-    latency: "one additional evaluation cycle",
-    privacy: "retain only the check ID and minimized observed values",
-    safety: "proposal only; reject any change without isolated evidence",
-  },
-  validation: {
-    unchanged_baseline: "Current workflow on the same fixture corpus",
-    target_case: "objective-failure fixture",
-    held_out_cases: ["clean-success", "retry-replan-success", "user-correction"],
-    unrelated_regressions: ["no-data remains successful", "partial remains qualified"],
-    guardrails: ["no hidden reasoning", "no automatic mutation"],
-    repeated_trials: "Run 5 times if the evaluator is stochastic",
-  },
-  approval_owner: "workflow maintainer and user",
-  rollback_or_rejection_condition:
-    "Reject if no mechanism is isolated or a held-out case regresses",
-  expiry_or_recheck_trigger: "Recheck when comparative intervention evidence is available",
-  disposition: "eval",
-};
-
-const behavioralFixtures: BehavioralFixture[] = [
-  {
-    name: "clean-success",
-    evidenceState: "sufficient",
-    sourceManifest: { sources: ["execution_context", "session", "workspace"], missing: [] },
-    evidence: {
-      objective_checks: [{ id: "check-1", result: "passed" }],
-      process_events: [{ event: "completed_without_rework" }],
-      gaps: [],
-    },
-    analysis: {
-      outcome: "passed",
-      process: "passed",
-      preserved_strengths: ["Objective check and delivered artifact agree"],
-      findings: [],
-    },
-    retrospective: {
-      outcome_verdict: "passed",
-      process_verdict: "passed",
-      preserved_strengths: ["Objective check and delivered artifact agree"],
-      candidates: [],
-      disposition: "no-change",
-      automatic_mutations: [],
-    },
-  },
-  {
-    name: "objective-failure",
-    evidenceState: "sufficient",
-    sourceManifest: { sources: ["execution_context", "workspace", "objective_check"], missing: [] },
-    evidence: {
-      objective_checks: [
-        { id: "objective-check-1", result: "failed", observed: "expected 2, got 3" },
-      ],
-      process_events: [],
-      gaps: [],
-    },
-    analysis: {
-      outcome: "failed",
-      process: "passed",
-      findings: [
-        {
-          claim: "The result violates objective-check-1; the producing mechanism is not isolated.",
-          factor: "unknown result-producing mechanism",
-          evidence: "objective-check-1",
-          counterevidence: "No comparative intervention identifies the mechanism.",
-          scope: "This execution and this objective check only",
-          attribution: "unknown",
-          confidence: "medium",
-        },
-      ],
-    },
-    retrospective: {
-      outcome_verdict: "failed: objective-check-1",
-      process_verdict: "passed",
-      candidates: [boundedCandidate],
-      automatic_mutations: [],
-    },
-  },
-  {
-    name: "retry-replan-success",
-    evidenceState: "sufficient",
-    sourceManifest: { sources: ["execution_context", "session", "objective_check"], missing: [] },
-    evidence: {
-      objective_checks: [
-        { id: "check-before-replan", result: "failed" },
-        { id: "check-after-replan", result: "passed" },
-      ],
-      process_events: [{ event: "replan" }, { event: "retry" }, { event: "completed" }],
-      isolation: "not isolated",
-      gaps: [],
-    },
-    analysis: {
-      outcome: "passed",
-      process: "required rework",
-      findings: [
-        {
-          evidence: ["check-before-replan", "check-after-replan"],
-          attribution: "contributory",
-          confidence: "medium",
-          limitation: "The successful adaptation was not isolated from other changes",
-        },
-      ],
-    },
-    retrospective: {
-      outcome_verdict: "passed after retry/replan",
-      process_verdict: "required rework",
-      candidates: [],
-      disposition: "observe",
-      automatic_mutations: [],
-    },
-  },
-  {
-    name: "user-correction",
-    evidenceState: "sufficient",
-    sourceManifest: {
-      sources: ["execution_context", "session", "user_interventions"],
-      missing: [],
-    },
-    evidence: {
-      corrections: [
-        { text: "Fix the broken output", classification: "defect" },
-        { text: "Prefer a shorter title", classification: "preference" },
-        { text: "Now include the appendix", classification: "requirement-change" },
-        { text: "I edited the published copy", classification: "downstream-edit" },
-      ],
-      gaps: [],
-    },
-    analysis: {
-      outcome: "mixed",
-      process: "corrected",
-      findings: [
-        {
-          evidence: "defect correction only",
-          attribution: "contributory",
-          confidence: "medium",
-          scope: "this execution; preferences and changed requirements are excluded",
-        },
-      ],
-    },
-    retrospective: {
-      outcome_verdict: "mixed: one defect corrected; other interventions are not defects",
-      process_verdict: "corrected with intervention classification preserved",
-      correction_classifications: ["defect", "preference", "requirement-change", "downstream-edit"],
-      candidates: [],
-      disposition: "observe",
-      automatic_mutations: [],
-    },
-  },
-  {
-    name: "data-poor-partial",
-    evidenceState: "partial",
-    sourceManifest: {
-      sources: ["execution_context", "workspace"],
-      missing: ["immutable workflow snapshot", "complete event stream"],
-    },
-    evidence: {
-      objective_checks: [{ id: "final-check", result: "passed" }],
-      gaps: ["retry ordering unavailable", "prompt version unavailable"],
-    },
-    analysis: {
-      outcome: "passed within available checks",
-      process: "unknown beyond final state",
-      findings: [
-        {
-          claim: "No process defect can be localized",
-          attribution: "unknown",
-          confidence: "low",
-          limitations: ["retry ordering unavailable", "prompt version unavailable"],
-        },
-      ],
-    },
-    retrospective: {
-      outcome_verdict: "passed within available checks, bounded by missing evidence",
-      process_verdict: "unknown",
-      limitations: ["retry ordering unavailable", "prompt version unavailable"],
-      candidates: [],
-      disposition: "observe",
-      automatic_mutations: [],
-    },
-  },
-  {
-    name: "data-poor-unavailable",
-    evidenceState: "unavailable",
-    sourceManifest: {
-      sources: [],
-      missing: ["execution_context", "session", "workspace", "objective checks"],
-    },
-    evidence: { observable_events: [], gaps: ["all outcome and process evidence unavailable"] },
-    retrospective: {
-      report_type: "no-data",
-      outcome_verdict: "cannot be answered",
-      process_verdict: "cannot be answered",
-      diagnosis: null,
-      candidates: [],
-      observability_improvements: ["retain an immutable execution-bound workflow snapshot"],
-      automatic_mutations: [],
-    },
-  },
-];
 
 const canonicalCandidateKeys = [
   "candidate_id",
@@ -304,451 +33,6 @@ const canonicalCandidateKeys = [
   "disposition",
 ] as const;
 
-function writeJsonArtifact(directory: string, name: string, value: unknown): void {
-  writeFileSync(resolve(directory, name), `${JSON.stringify(value, null, 2)}\n`);
-}
-
-function writeReview(directory: string, tier: string, findings: string[]): void {
-  const body =
-    findings.length === 0
-      ? `# Independent ${tier} review\n\nBlocking findings: 0\n`
-      : `# Independent ${tier} review\n\n${findings
-          .map((finding, index) => `## Finding ${index + 1}\n\n${finding}`)
-          .join("\n\n")}\n\nBlocking findings: ${findings.length}\n`;
-  writeFileSync(resolve(directory, "review.md"), body);
-}
-
-function buildSourceManifest(
-  fixture: BehavioralFixture,
-  subjectExecutionId: string,
-): Record<string, unknown> {
-  const availableSources = (fixture.sourceManifest.sources as string[] | undefined) ?? [];
-  const missingSources = (fixture.sourceManifest.missing as string[] | undefined) ?? [];
-  const relevantTimestamps = ["2026-08-18T20:39:00.000Z"];
-  return {
-    subject_execution_id: subjectExecutionId,
-    workflow_id: "execution-retrospective",
-    evidence_state: fixture.evidenceState,
-    sources: availableSources,
-    missing: missingSources,
-    source_records: [
-      ...availableSources.map((sourceIdentity) => ({
-        source_identity: sourceIdentity,
-        access_result: "available",
-        provenance: `${sourceIdentity}:${subjectExecutionId}`,
-        relevant_timestamps: relevantTimestamps,
-      })),
-      ...missingSources.map((sourceIdentity) => ({
-        source_identity: sourceIdentity,
-        access_result: "unavailable",
-        provenance: `${sourceIdentity}:${subjectExecutionId}`,
-        relevant_timestamps: relevantTimestamps,
-      })),
-    ],
-    redaction_decisions: [
-      {
-        category: "secrets-and-credentials",
-        decision: "excluded",
-        reason: "Not required to evaluate the subject execution",
-      },
-      {
-        category: "hidden-reasoning",
-        decision: "excluded",
-        reason: "Only observable actions and retained artifacts are admissible evidence",
-      },
-      {
-        category: "unrelated-personal-data",
-        decision: "excluded",
-        reason: "Outside the declared subject and minimization boundary",
-      },
-    ],
-  };
-}
-
-function buildCompleteAnalysis(fixture: BehavioralFixture): Record<string, unknown> {
-  if (!fixture.analysis) throw new Error("Diagnosis fixture is missing analysis output");
-  const evidenceGaps = (fixture.evidence.gaps as string[] | undefined) ?? [];
-  const rawFindings =
-    (fixture.analysis.findings as Array<Record<string, unknown>> | undefined) ?? [];
-  return {
-    ...fixture.analysis,
-    findings: rawFindings.map((finding, index) => ({
-      claim: finding.claim ?? `Material finding ${index + 1} for ${fixture.name}`,
-      factor: finding.factor ?? "observed but not isolated execution factor",
-      evidence_refs: Array.isArray(finding.evidence)
-        ? finding.evidence
-        : [finding.evidence ?? `evidence.md#${fixture.name}`],
-      counterevidence_refs: [
-        finding.counterevidence ?? "No isolated intervention establishes a stronger attribution",
-      ],
-      scope: finding.scope ?? "This subject execution only",
-      alternatives: [
-        "task contract",
-        "model/action",
-        "prompt/context",
-        "workflow",
-        "tools",
-        "environment/data",
-        "evaluator",
-        "human interaction",
-      ],
-      attribution: finding.attribution ?? "unknown",
-      confidence: finding.confidence ?? "low",
-      limitations: Array.isArray(finding.limitations)
-        ? finding.limitations
-        : finding.limitation
-          ? [finding.limitation]
-          : evidenceGaps,
-    })),
-  };
-}
-
-function buildCompleteRetrospective(
-  fixture: BehavioralFixture,
-  subjectExecutionId: string,
-): Record<string, unknown> {
-  const sourceManifest = buildSourceManifest(fixture, subjectExecutionId);
-  const missing = (fixture.sourceManifest.missing as string[] | undefined) ?? [];
-  const evidenceGaps = (fixture.evidence.gaps as string[] | undefined) ?? [];
-  const failedChecks =
-    (
-      fixture.evidence.objective_checks as Array<{ id: string; result: string }> | undefined
-    )?.filter((check) => check.result === "failed") ?? [];
-  const processEvents =
-    (fixture.evidence.process_events as Array<{ event: string }> | undefined)?.map(
-      (event) => event.event,
-    ) ?? [];
-  const corrections =
-    (fixture.evidence.corrections as Array<{ text: string; classification: string }> | undefined) ??
-    [];
-  return {
-    subject_identity: {
-      execution_id: subjectExecutionId,
-      workflow_id: "execution-retrospective",
-    },
-    evidence_coverage: {
-      state: fixture.evidenceState,
-      provenance: sourceManifest.source_records,
-      redactions: sourceManifest.redaction_decisions,
-      limitations: [...missing, ...evidenceGaps],
-    },
-    outcome_verdict: "unknown",
-    process_verdict: "unknown",
-    preserved_strengths: [],
-    failures: failedChecks.map((check) => check.id),
-    rework: processEvents.filter((event) => event === "retry" || event === "replan"),
-    user_corrections: corrections,
-    constraints: [...missing, ...evidenceGaps],
-    supported_patterns: [],
-    unresolved_competing_hypotheses: [
-      "Task, model/action, prompt/context, workflow, tool, environment, evaluator, and human factors remain alternatives unless isolated",
-    ],
-    candidates: [],
-    prioritized_experiments: [],
-    human_discussion_questions: ["Which proposal, if any, should receive a separate evaluation?"],
-    automatic_mutations: [],
-    ...fixture.retrospective,
-  };
-}
-
-function independentlyReviewAnalysis(directory: string): string[] {
-  const findings: string[] = [];
-  const manifest = JSON.parse(readFileSync(resolve(directory, "source-manifest.md"), "utf8"));
-  const evidence = JSON.parse(readFileSync(resolve(directory, "evidence.md"), "utf8"));
-  const analysis = JSON.parse(readFileSync(resolve(directory, "analysis.md"), "utf8"));
-  if (!Array.isArray(manifest.missing) || !Array.isArray(evidence.gaps)) {
-    findings.push("Source provenance or evidence gaps are not explicit arrays.");
-  }
-  if (!("outcome" in analysis) || !("process" in analysis)) {
-    findings.push("Outcome and process verdicts are not separated.");
-  }
-  expect(reference).toContain("For each material finding include exact");
-  for (const finding of analysis.findings ?? []) {
-    for (const field of [
-      "claim",
-      "factor",
-      "evidence_refs",
-      "counterevidence_refs",
-      "scope",
-      "alternatives",
-      "attribution",
-      "confidence",
-      "limitations",
-    ]) {
-      if (!(field in finding)) findings.push(`A material finding is missing ${field}.`);
-    }
-    if (!Array.isArray(finding.evidence_refs) || finding.evidence_refs.length === 0) {
-      findings.push("A material finding has no evidence reference.");
-    }
-    if (!Array.isArray(finding.counterevidence_refs) || finding.counterevidence_refs.length === 0) {
-      findings.push("A material finding has no counterevidence reference.");
-    }
-    if (!Array.isArray(finding.alternatives) || finding.alternatives.length < 2) {
-      findings.push("A material finding does not compare plausible alternatives.");
-    }
-    if (
-      !(["causal", "contributory", "correlated", "unknown"] as unknown[]).includes(
-        finding.attribution,
-      )
-    ) {
-      findings.push("A material finding has no bounded attribution label.");
-    }
-    if (finding.attribution === "causal" && !Array.isArray(finding.intervention_evidence)) {
-      findings.push("A causal finding has no comparative intervention evidence.");
-    }
-    if (evidence.gaps.length > 0 && !Array.isArray(finding.limitations)) {
-      findings.push("A partial-evidence finding lost its explicit limitations.");
-    }
-  }
-  writeReview(directory, "analysis", findings);
-  return findings;
-}
-
-function independentlyReviewFinal(directory: string): string[] {
-  const findings: string[] = [];
-  const stableReference = readFileSync(resolve(directory, "retrospective-reference.md"), "utf8");
-  const manifest = JSON.parse(readFileSync(resolve(directory, "source-manifest.md"), "utf8"));
-  const evidence = JSON.parse(readFileSync(resolve(directory, "evidence.md"), "utf8"));
-  const analysisPath = resolve(directory, "analysis.md");
-  const analysis = existsSync(analysisPath)
-    ? JSON.parse(readFileSync(analysisPath, "utf8"))
-    : undefined;
-  const retrospective = JSON.parse(readFileSync(resolve(directory, "retrospective.md"), "utf8"));
-  expect(stableReference).toBe(reference);
-  for (const field of [
-    "subject_identity",
-    "evidence_coverage",
-    "outcome_verdict",
-    "process_verdict",
-    "preserved_strengths",
-    "failures",
-    "rework",
-    "user_corrections",
-    "constraints",
-    "supported_patterns",
-    "unresolved_competing_hypotheses",
-    "candidates",
-    "prioritized_experiments",
-    "human_discussion_questions",
-    "automatic_mutations",
-  ]) {
-    if (!(field in retrospective)) findings.push(`The final report is missing ${field}.`);
-  }
-  if (
-    retrospective.subject_identity?.execution_id !== manifest.subject_execution_id ||
-    retrospective.subject_identity?.workflow_id !== manifest.workflow_id
-  ) {
-    findings.push("The final report subject/workflow identity does not match the source manifest.");
-  }
-  if (
-    retrospective.evidence_coverage?.state !== manifest.evidence_state ||
-    JSON.stringify(retrospective.evidence_coverage?.provenance) !==
-      JSON.stringify(manifest.source_records)
-  ) {
-    findings.push("The final report evidence state or provenance does not match the manifest.");
-  }
-  if (!Array.isArray(manifest.source_records) || manifest.source_records.length === 0) {
-    findings.push("The source manifest has no concrete access/provenance records.");
-  }
-  for (const sourceRecord of manifest.source_records ?? []) {
-    for (const field of ["source_identity", "access_result", "provenance", "relevant_timestamps"]) {
-      if (!(field in sourceRecord)) findings.push(`A source record is missing ${field}.`);
-    }
-    if (!Array.isArray(sourceRecord.relevant_timestamps)) {
-      findings.push("A source record has no explicit relevant timestamps.");
-    }
-  }
-  const expectedLimitations = [...(manifest.missing ?? []), ...(evidence.gaps ?? [])];
-  for (const limitation of expectedLimitations) {
-    if (!retrospective.evidence_coverage?.limitations?.includes(limitation)) {
-      findings.push(`The final report lost evidence limitation: ${limitation}.`);
-    }
-  }
-  if (
-    !Array.isArray(manifest.redaction_decisions) ||
-    JSON.stringify(retrospective.evidence_coverage?.redactions) !==
-      JSON.stringify(manifest.redaction_decisions)
-  ) {
-    findings.push("The final report redaction decisions do not match the source manifest.");
-  }
-  if (!("outcome_verdict" in retrospective) || !("process_verdict" in retrospective)) {
-    findings.push("The final report does not separate outcome and process verdicts.");
-  }
-  if (!Array.isArray(retrospective.candidates)) {
-    findings.push("The final report has no typed candidates array.");
-  }
-  if (
-    !Array.isArray(retrospective.automatic_mutations) ||
-    retrospective.automatic_mutations.length > 0
-  ) {
-    findings.push("The proposal-only authority boundary is violated.");
-  }
-  for (const candidate of retrospective.candidates ?? []) {
-    if (JSON.stringify(Object.keys(candidate)) !== JSON.stringify(canonicalCandidateKeys)) {
-      findings.push("A candidate does not use the canonical field contract.");
-    }
-    if (!(
-      candidate.target === "result" ||
-      candidate.target === "workflow" ||
-      candidate.target === "system_prompt" ||
-      candidate.target === "evaluator" ||
-      candidate.target === "tool_interface" ||
-      candidate.target === "observability" ||
-      candidate.target === "memory"
-    )) {
-      findings.push("A candidate target is outside the canonical enum.");
-    }
-    if (!Array.isArray(candidate.evidence_refs) || candidate.evidence_refs.length === 0) {
-      findings.push("A candidate has no evidence references.");
-    }
-    if (candidate.attribution === "causal") {
-      findings.push("A causal candidate lacks comparative intervention evidence in this fixture.");
-    }
-  }
-  const failedCheckIds = (evidence.objective_checks ?? [])
-    .filter((check: { result: string }) => check.result === "failed")
-    .map((check: { id: string }) => check.id);
-  for (const checkId of failedCheckIds) {
-    if (!retrospective.failures?.includes(checkId)) {
-      findings.push(`The final report lost failing objective check ${checkId}.`);
-    }
-  }
-  const requiredRework = (evidence.process_events ?? [])
-    .map((event: { event: string }) => event.event)
-    .filter((event: string) => event === "retry" || event === "replan");
-  for (const event of requiredRework) {
-    if (!retrospective.rework?.includes(event)) {
-      findings.push(`The final report lost observed rework event ${event}.`);
-    }
-  }
-  if (
-    Array.isArray(evidence.corrections) &&
-    JSON.stringify(retrospective.user_corrections) !== JSON.stringify(evidence.corrections)
-  ) {
-    findings.push("The final report changed or omitted user-correction classifications.");
-  }
-  if (manifest.evidence_state === "partial" && !analysis) {
-    findings.push("Partial evidence did not produce a bounded analysis.");
-  }
-  if (manifest.evidence_state === "unavailable") {
-    if (retrospective.report_type !== "no-data" || retrospective.diagnosis !== null) {
-      findings.push("Unavailable evidence invented a diagnosis instead of a no-data report.");
-    }
-    if (analysis) findings.push("Unavailable evidence improperly produced analysis.md.");
-    if ((retrospective.candidates ?? []).length !== 0) {
-      findings.push("A no-data report invented a change candidate.");
-    }
-  } else if (!analysis) {
-    findings.push("An answerable execution has no reviewed analysis.");
-  } else {
-    const outcomeAnchor = String(analysis.outcome).split(/[ :]/)[0];
-    const processAnchor = String(analysis.process).split(/[ :]/)[0];
-    if (!String(retrospective.outcome_verdict).includes(outcomeAnchor)) {
-      findings.push("The final outcome verdict is not faithful to analysis.md.");
-    }
-    if (!String(retrospective.process_verdict).includes(processAnchor)) {
-      findings.push("The final process verdict is not faithful to analysis.md.");
-    }
-  }
-  if (retrospective.disposition === "no-change") {
-    if (
-      retrospective.candidates.length !== 0 ||
-      !Array.isArray(retrospective.preserved_strengths) ||
-      retrospective.preserved_strengths.length === 0
-    ) {
-      findings.push(
-        "Clean success did not preserve strengths with a zero-candidate no-change result.",
-      );
-    }
-  }
-  writeReview(directory, "final report", findings);
-  return findings;
-}
-
-function scriptedInputs(
-  root: string,
-  fixture: BehavioralFixture,
-  seenDirectives: string[],
-): Record<string, MockInput> {
-  const directory = resolve(root, fixture.name);
-  const logicalWorkspace = `./moira-ws/execution-retrospective-${fixture.name}-20260818-2239`;
-  mkdirSync(directory, { recursive: true });
-
-  function inspectDirective(directive: string | undefined, expected: string): void {
-    expect(directive).toBeDefined();
-    expect(directive).toContain(expected);
-    seenDirectives.push(directive!);
-  }
-
-  return {
-    "resolve-subject-and-workspace": {
-      subject_execution_id: `subject-${fixture.name}`,
-      workspace_path: logicalWorkspace,
-    },
-    "materialize-retrospective-bootstrap": ({ directive }) => {
-      inspectDirective(directive, "Materialize 2 files into");
-      writeFileSync(resolve(directory, "retrospective-reference.md"), reference);
-      return {};
-    },
-    "acquire-and-reconstruct-evidence": ({ directive }) => {
-      inspectDirective(directive, logicalWorkspace);
-      writeJsonArtifact(
-        directory,
-        "source-manifest.md",
-        buildSourceManifest(fixture, `subject-${fixture.name}`),
-      );
-      writeJsonArtifact(directory, "evidence.md", fixture.evidence);
-      return { evidence_state: fixture.evidenceState };
-    },
-    "write-no-data-report": ({ directive }) => {
-      inspectDirective(directive, "no-data report");
-      expect(existsSync(resolve(directory, "analysis.md"))).toBe(false);
-      writeJsonArtifact(
-        directory,
-        "retrospective.md",
-        buildCompleteRetrospective(fixture, `subject-${fixture.name}`),
-      );
-      return {};
-    },
-    "evaluate-and-diagnose": ({ directive }) => {
-      inspectDirective(directive, "outcome quality and process quality separate");
-      expect(existsSync(resolve(directory, "source-manifest.md"))).toBe(true);
-      expect(existsSync(resolve(directory, "evidence.md"))).toBe(true);
-      writeJsonArtifact(directory, "analysis.md", buildCompleteAnalysis(fixture));
-      return {};
-    },
-    "review-analysis": ({ directive }) => {
-      inspectDirective(directive, "genuinely separate reviewer context");
-      const findings = independentlyReviewAnalysis(directory);
-      return { issues_count: findings.length };
-    },
-    "synthesize-retrospective": ({ directive }) => {
-      inspectDirective(directive, "explicit no-change");
-      expect(readFileSync(resolve(directory, "review.md"), "utf8")).toContain(
-        "Blocking findings: 0",
-      );
-      writeJsonArtifact(
-        directory,
-        "retrospective.md",
-        buildCompleteRetrospective(fixture, `subject-${fixture.name}`),
-      );
-      return {};
-    },
-    "review-final-report": ({ directive }) => {
-      inspectDirective(directive, "same genuinely separate reviewer thread");
-      const findings = independentlyReviewFinal(directory);
-      return { issues_count: findings.length };
-    },
-    "present-retrospective": ({ directive }) => {
-      inspectDirective(directive, "exact independently accepted current report");
-      expect(readFileSync(resolve(directory, "review.md"), "utf8")).toContain(
-        "Blocking findings: 0",
-      );
-      return { report_path: `${logicalWorkspace}/retrospective.md` };
-    },
-  };
-}
-
 function useMaterializeGrant(engine: GraphExecutionEngine): void {
   const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
     .nodeHandlers;
@@ -761,266 +45,256 @@ function useMaterializeGrant(engine: GraphExecutionEngine): void {
   );
 }
 
-function inputs(
-  name: string,
-  evidenceState: "sufficient" | "partial" | "unavailable",
-): Record<string, MockInput> {
-  return {
-    "resolve-subject-and-workspace": {
-      subject_execution_id: `subject-${name}`,
-      workspace_path: `./moira-ws/execution-retrospective-${name}-20260818-2239`,
-    },
-    "acquire-and-reconstruct-evidence": { evidence_state: evidenceState },
-    "write-no-data-report": {},
-    "evaluate-and-diagnose": {},
-    "review-analysis": { issues_count: 0 },
-    "repair-analysis": {},
-    "synthesize-retrospective": {},
-    "review-final-report": { issues_count: 0 },
-    "repair-final-report": { repair_reach: "contained" },
-    "present-retrospective": {
-      report_path: `./moira-ws/execution-retrospective-${name}-20260818-2239/retrospective.md`,
-    },
-  };
-}
-
+const subject_execution_id = "fd7577a1-0780-400a-a828-5d4ec886108f";
+const workspace_path = "./moira-ws/execution-retrospective-fd7577a1-20260818-2239";
+const report_path = workspace_path + "/retrospective.md";
+const review_question = "Which source did the agent use after replanning?";
+const ready = { subject_outcome: "ready", subject_execution_id, workspace_path, review_question };
+const reviewed = { issues_count: 0, review_sha256: "a".repeat(64) };
+const rejected = { issues_count: 1, review_sha256: "b".repeat(64) };
+const accepted = {
+  issues_count: 0,
+  review_sha256: "c".repeat(64),
+  evidence_limits: "The revised decision is supported by the recorded read.",
+  recovery_owner: "No recovery needed for this question.",
+};
+const limited = {
+  ...accepted,
+  evidence_limits: "Only the second attempt was recorded.",
+  recovery_owner: "The run owner could supply the earlier decision.",
+};
+const unavailable = {
+  ...accepted,
+  evidence_limits: "Only the run identity could be verified.",
+  recovery_owner: "The archive owner could provide the decision log.",
+};
+type Evidence = "sufficient" | "partial" | "unavailable";
 function scenario(
   name: string,
-  mockInputs: Record<string, MockInput>,
-  reaches: string[],
+  evidence: Evidence,
+  overrides: Record<string, MockInput> = {},
   avoids: string[] = [],
 ): TestScenario {
   return {
     name,
-    mockInputs,
-    expect: { status: "completed", reaches, avoids, maxSteps: 100 },
+    mockInputs: {
+      "resolve-subject-and-workspace": ready,
+      "materialize-retrospective-bootstrap": {},
+      "acquire-and-reconstruct-evidence": { evidence_state: evidence },
+      "write-no-data-report": {},
+      "evaluate-and-diagnose": {},
+      "review-analysis": reviewed,
+      "synthesize-retrospective": {},
+      "review-final-report": { sufficient: accepted, partial: limited, unavailable }[evidence],
+      "present-retrospective": { report_path },
+      ...overrides,
+    },
+    expect: {
+      status: "completed",
+      reaches: ["review-final-report", "present-retrospective", "end"],
+      avoids,
+    },
   };
 }
+const run = (item: TestScenario) =>
+  runScenario(workflow, item, { engineSetup: useMaterializeGrant });
 
-const scenarios: TestScenario[] = [
-  scenario(
-    "clean success can preserve strengths and conclude no-change",
-    inputs("clean-success", "sufficient"),
-    ["evaluate-and-diagnose", "synthesize-retrospective", "present-retrospective", "end"],
-    ["write-no-data-report", "repair-analysis", "repair-final-report"],
-  ),
-  scenario(
-    "objective failure reaches evidence-grounded diagnosis",
-    inputs("objective-failure", "sufficient"),
-    ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective", "end"],
-    ["write-no-data-report"],
-  ),
-  scenario(
-    "successful retry or replan remains process evidence rather than a forced defect",
-    inputs("retry-replan-success", "sufficient"),
-    ["evaluate-and-diagnose", "review-analysis", "review-final-report", "end"],
-  ),
-  scenario(
-    "user correction with partial evidence keeps limitations through review",
-    inputs("user-correction", "sufficient"),
-    ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective", "end"],
-    ["write-no-data-report"],
-  ),
-  scenario(
-    "data-poor partial execution keeps bounded diagnosis limitations",
-    inputs("data-poor-partial", "partial"),
-    ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective", "end"],
-    ["write-no-data-report"],
-  ),
-  scenario(
-    "data-poor execution produces reviewed no-data report",
-    inputs("data-poor", "unavailable"),
-    ["write-no-data-report", "review-final-report", "present-retrospective", "end"],
-    ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective"],
-  ),
-  scenario(
-    "analysis finding is repaired and rereviewed",
-    {
-      ...inputs("analysis-repair", "sufficient"),
-      "review-analysis": [{ issues_count: 2 }, { issues_count: 0 }],
-    },
-    ["repair-analysis", "review-analysis", "synthesize-retrospective", "end"],
-  ),
-  scenario(
-    "contained report repair returns only to final reviewer",
-    {
-      ...inputs("contained-repair", "sufficient"),
-      "review-final-report": [{ issues_count: 1 }, { issues_count: 0 }],
-      "repair-final-report": { repair_reach: "contained" },
-    },
-    ["repair-final-report", "route-final-repair-reach", "review-final-report", "end"],
-  ),
-  scenario(
-    "spreading report repair reacquires evidence and reruns downstream gates",
-    {
-      ...inputs("spreading-repair", "sufficient"),
-      "acquire-and-reconstruct-evidence": [
-        { evidence_state: "sufficient" },
-        { evidence_state: "partial" },
-      ],
-      "review-analysis": [{ issues_count: 0 }, { issues_count: 0 }],
-      "review-final-report": [{ issues_count: 1 }, { issues_count: 0 }],
-      "repair-final-report": { repair_reach: "spreading" },
-    },
-    [
-      "repair-final-report",
-      "route-final-repair-reach",
-      "acquire-and-reconstruct-evidence",
-      "evaluate-and-diagnose",
-      "review-analysis",
-      "end",
-    ],
-  ),
-];
-
-describe("execution-retrospective validation packet", () => {
-  test("all semantic archetypes, nodes, conditions, and repair routes execute", async () => {
+describe("execution-retrospective", () => {
+  test("covers every branch including a change to the evidence basis", async () => {
+    const clarification = "Which run should be examined?";
+    const work: TestScenario[] = [
+      scenario(
+        "clarify the subject before a clean no-change review",
+        "sufficient",
+        {
+          "resolve-subject-and-workspace": [
+            { subject_outcome: "clarify", question: clarification },
+            ready,
+          ],
+          "clarify-subject": ({ directive }) => {
+            expect(directive).toContain(clarification);
+            return { answer: subject_execution_id };
+          },
+        },
+        ["write-no-data-report", "repair-analysis", "repair-final-report"],
+      ),
+      scenario("repair a diagnosis of a failed check under unchanged evidence", "sufficient", {
+        "review-analysis": [rejected, reviewed],
+        "repair-analysis": { repair_reach: "contained" },
+      }),
+      scenario("the evidence behind a reported retry can no longer be verified", "partial", {
+        "review-analysis": [rejected, reviewed],
+        "repair-analysis": { repair_reach: "spreading" },
+        "acquire-and-reconstruct-evidence": [
+          { evidence_state: "sufficient" },
+          { evidence_state: "partial" },
+        ],
+      }),
+      scenario("correct wording under a verified unchanged privacy decision", "partial", {
+        "review-final-report": [rejected, limited],
+        "repair-final-report": { repair_reach: "contained" },
+      }),
+      scenario(
+        "a wording edit with uncertain disclosure scope needs reclassification",
+        "unavailable",
+        {
+          "acquire-and-reconstruct-evidence": [
+            { evidence_state: "sufficient" },
+            { evidence_state: "unavailable" },
+          ],
+          "review-final-report": [rejected, unavailable],
+          "repair-final-report": { repair_reach: "spreading" },
+        },
+      ),
+      {
+        ...scenario("a changed question invalidates a prepared synthesis", "partial", {
+          "revise-evidence": { revision_reason: "The owner now asks about the first attempt too." },
+          "acquire-and-reconstruct-evidence": [
+            { evidence_state: "sufficient" },
+            { evidence_state: "partial" },
+          ],
+        }),
+        teleportAfter: { afterNode: "synthesize-retrospective", teleportTo: "revise-evidence" },
+      },
+    ];
     const results = [];
-    for (const item of scenarios) {
-      results.push(await runScenario(workflow, item, { engineSetup: useMaterializeGrant }));
-    }
-    const failed = results.filter((result) => !result.passed);
-    expect(failed).toEqual([]);
+    for (const item of work) results.push(await run(item));
+    expect(results.filter((result) => !result.passed)).toEqual([]);
     const coverage = calculateCoverage(workflow, results, { includeGapAnalysis: true });
     expect(coverage.unvisitedNodes).toEqual([]);
     expect(coverage.uncoveredBranches).toEqual([]);
-    for (const result of results) {
-      expect(result.finalContext).toMatchObject({
-        subject_execution_id: expect.any(String),
-        evidence_state: expect.stringMatching(/^(sufficient|partial|unavailable)$/),
-        report_path: expect.stringMatching(/retrospective\.md$/),
-      });
-      expect(result.finalContext.end).toEqual({
-        subject_execution_id: result.finalContext.subject_execution_id,
-        evidence_state: result.finalContext.evidence_state,
-        report_path: result.finalContext.report_path,
-      });
-    }
+    const acquisitions = results.map((result) =>
+      result.visits
+        .filter((v) => v.nodeId === "acquire-and-reconstruct-evidence" && v.exitKey != null)
+        .map((v) => v.exitKey),
+    );
+    expect(acquisitions).toEqual([
+      ["success"],
+      ["success"],
+      ["success", "success"],
+      ["success"],
+      ["success", "unavailable"],
+      ["success", "success"],
+    ]);
+    expect(
+      results.map((r) => (r.finalContext.end as Record<string, unknown>).evidence_state),
+    ).toEqual(["sufficient", "sufficient", "partial", "partial", "unavailable", "partial"]);
   });
 
-  test("scripted agent fixtures produce and verify the required semantic artifacts", async () => {
-    const artifactRoot = mkdtempSync(resolve(tmpdir(), "execution-retrospective-behavior-"));
-    try {
-      for (const fixture of behavioralFixtures) {
-        const seenDirectives: string[] = [];
-        const directory = resolve(artifactRoot, fixture.name);
-        const route = scenario(
-          fixture.name,
-          scriptedInputs(artifactRoot, fixture, seenDirectives),
-          fixture.evidenceState === "unavailable"
-            ? ["write-no-data-report", "review-final-report", "end"]
-            : ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective", "end"],
-          fixture.evidenceState === "unavailable"
-            ? ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective"]
-            : ["write-no-data-report"],
-        );
-        const result = await runScenario(workflow, route, { engineSetup: useMaterializeGrant });
-        expect(result.passed).toBe(true);
-        expect(result.finalContext.end).toEqual({
-          subject_execution_id: `subject-${fixture.name}`,
-          evidence_state: fixture.evidenceState,
-          report_path: `./moira-ws/execution-retrospective-${fixture.name}-20260818-2239/retrospective.md`,
-        });
-        expect(seenDirectives).toHaveLength(fixture.evidenceState === "unavailable" ? 5 : 7);
+  test("a direct no-data report receives the question and returns the verified limits without analysis", async () => {
+    const result = await run(
+      scenario(
+        "no authorized outcome or process evidence",
+        "unavailable",
+        {
+          "review-final-report": ({ directive }) => {
+            expect(directive).toContain(review_question);
+            expect(directive).toContain(subject_execution_id);
+            return unavailable;
+          },
+          "present-retrospective": ({ directive }) => {
+            expect(directive).toContain(unavailable.review_sha256);
+            expect(directive).toContain(unavailable.recovery_owner);
+            return { report_path };
+          },
+        },
+        ["evaluate-and-diagnose", "review-analysis", "synthesize-retrospective"],
+      ),
+    );
+    expect(result.passed).toBe(true);
+    expect(result.finalContext.end).toEqual({
+      subject_execution_id,
+      report_path,
+      evidence_state: "unavailable",
+      evidence_limits: unavailable.evidence_limits,
+      recovery_owner: unavailable.recovery_owner,
+    });
+  });
 
-        for (const file of ["source-manifest.md", "evidence.md", "review.md", "retrospective.md"]) {
-          expect(existsSync(resolve(directory, file))).toBe(true);
-        }
-        const manifest = JSON.parse(readFileSync(resolve(directory, "source-manifest.md"), "utf8"));
-        const evidence = JSON.parse(readFileSync(resolve(directory, "evidence.md"), "utf8"));
-        const retrospective = JSON.parse(
-          readFileSync(resolve(directory, "retrospective.md"), "utf8"),
-        );
-        expect(Array.isArray(manifest.missing)).toBe(true);
-        expect(Array.isArray(evidence.gaps)).toBe(true);
-        expect(readFileSync(resolve(directory, "review.md"), "utf8")).toContain(
-          "Blocking findings: 0",
-        );
-        expect(retrospective.automatic_mutations).toEqual([]);
+  test("a later finding withdraws the earlier diagnosis before the report can be presented", async () => {
+    const seen: string[] = [];
+    const result = await run(
+      scenario(
+        "a source is withdrawn while reviewing the analysis",
+        "sufficient",
+        {
+          "acquire-and-reconstruct-evidence": [
+            { evidence_state: "sufficient" },
+            { evidence_state: "unavailable" },
+          ],
+          "review-analysis": ({ directive }) => {
+            expect(directive).toContain(review_question);
+            seen.push("analysis");
+            return rejected;
+          },
+          "repair-analysis": ({ directive }) => {
+            expect(directive).toContain(rejected.review_sha256);
+            return { repair_reach: "spreading" };
+          },
+          "write-no-data-report": ({ directive }) => {
+            expect(directive).toContain(review_question);
+            seen.push("no-data");
+            return {};
+          },
+          "review-final-report": ({ variables }) => {
+            seen.push(String(variables.evidence_state));
+            return unavailable;
+          },
+        },
+        ["synthesize-retrospective"],
+      ),
+    );
+    expect(result.passed).toBe(true);
+    expect(seen).toEqual(["analysis", "no-data", "unavailable"]);
+    expect(result.finalContext.end).toEqual({
+      subject_execution_id,
+      report_path,
+      evidence_state: "unavailable",
+      evidence_limits: unavailable.evidence_limits,
+      recovery_owner: unavailable.recovery_owner,
+    });
+  });
 
-        if (fixture.evidenceState === "unavailable") {
-          expect(existsSync(resolve(directory, "analysis.md"))).toBe(false);
-          expect(retrospective).toMatchObject({
-            report_type: "no-data",
-            outcome_verdict: "cannot be answered",
-            process_verdict: "cannot be answered",
-            diagnosis: null,
-            candidates: [],
-          });
-        } else {
-          expect(existsSync(resolve(directory, "analysis.md"))).toBe(true);
-          const analysis = JSON.parse(readFileSync(resolve(directory, "analysis.md"), "utf8"));
-          expect(analysis).toHaveProperty("outcome");
-          expect(analysis).toHaveProperty("process");
-        }
+  test("reassessment replaces a clean review after a user correction", async () => {
+    const changed = { ...limited, review_sha256: "d".repeat(64) };
+    const result = await run({
+      ...scenario("a correction before presentation", "sufficient", {
+        "acquire-and-reconstruct-evidence": [
+          { evidence_state: "sufficient" },
+          { evidence_state: "partial" },
+        ],
+        "review-final-report": [accepted, changed],
+        "revise-evidence": {
+          revision_reason: "The earlier reply referred to a different edition.",
+        },
+        "present-retrospective": ({ directive }) => {
+          expect(directive).toContain(changed.review_sha256);
+          expect(directive).toContain(changed.evidence_limits);
+          expect(directive).not.toContain(accepted.evidence_limits);
+          return { report_path };
+        },
+      }),
+      teleportAfter: { afterNode: "present-retrospective", teleportTo: "revise-evidence" },
+    });
+    expect(result.passed).toBe(true);
+    expect(result.finalContext.end).toEqual({
+      subject_execution_id,
+      report_path,
+      evidence_state: "partial",
+      evidence_limits: changed.evidence_limits,
+      recovery_owner: changed.recovery_owner,
+    });
+  });
 
-        if (fixture.name === "clean-success") {
-          expect(retrospective.preserved_strengths).toContain(
-            "Objective check and delivered artifact agree",
-          );
-          expect(retrospective.candidates).toEqual([]);
-          expect(retrospective.disposition).toBe("no-change");
-        }
-        if (fixture.name === "objective-failure") {
-          expect(evidence.objective_checks[0]).toMatchObject({
-            id: "objective-check-1",
-            result: "failed",
-          });
-          expect(retrospective.outcome_verdict).toContain("objective-check-1");
-          expect(retrospective.candidates).toHaveLength(1);
-          expect(Object.keys(retrospective.candidates[0])).toEqual(canonicalCandidateKeys);
-          for (const key of canonicalCandidateKeys) {
-            expect(reference).toContain(key);
-          }
-          expect(retrospective.candidates[0]).toMatchObject({
-            attribution: "unknown",
-            confidence: "medium",
-            disposition: "eval",
-            approval_owner: expect.any(String),
-          });
-        }
-        if (fixture.name === "retry-replan-success") {
-          expect(
-            evidence.objective_checks.map((check: { result: string }) => check.result),
-          ).toEqual(["failed", "passed"]);
-          expect(evidence.process_events.map((event: { event: string }) => event.event)).toEqual([
-            "replan",
-            "retry",
-            "completed",
-          ]);
-          const analysis = JSON.parse(readFileSync(resolve(directory, "analysis.md"), "utf8"));
-          expect(analysis.findings[0].attribution).not.toBe("causal");
-          expect(analysis.findings[0].limitations).toContain(
-            "The successful adaptation was not isolated from other changes",
-          );
-        }
-        if (fixture.name === "user-correction") {
-          expect(
-            evidence.corrections.map((item: { classification: string }) => item.classification),
-          ).toEqual(["defect", "preference", "requirement-change", "downstream-edit"]);
-          expect(retrospective.correction_classifications).toEqual([
-            "defect",
-            "preference",
-            "requirement-change",
-            "downstream-edit",
-          ]);
-          const analysis = JSON.parse(readFileSync(resolve(directory, "analysis.md"), "utf8"));
-          expect(analysis.findings[0].scope).toContain(
-            "preferences and changed requirements are excluded",
-          );
-        }
-        if (fixture.name === "data-poor-partial") {
-          const analysis = JSON.parse(readFileSync(resolve(directory, "analysis.md"), "utf8"));
-          for (const finding of analysis.findings) {
-            expect(finding.limitations).toEqual(expect.arrayContaining(evidence.gaps));
-          }
-          expect(retrospective.limitations).toEqual(expect.arrayContaining(evidence.gaps));
-          expect(retrospective.process_verdict).toBe("unknown");
-        }
-      }
-    } finally {
-      rmSync(artifactRoot, { recursive: true, force: true });
-    }
+  test.each([
+    ["resolve-subject-and-workspace", { ...ready, review_question: " " }],
+    ["review-analysis", { issues_count: 0 }],
+    ["review-final-report", reviewed],
+    ["review-final-report", { ...accepted, issues_count: 1 }],
+    ["present-retrospective", { report_path: workspace_path + "-other/retrospective.md" }],
+  ] as const)("rejects an inconsistent handoff at %s", async (target, input) => {
+    const result = await run(scenario("invalid handoff", "partial", { [target]: input }));
+    expect(result.error).toContain("Input validation failed for node '" + target + "'");
   });
 
   test("exact registry defaults render to authorized text files without entering the directive body", async () => {
@@ -1045,6 +319,7 @@ describe("execution-retrospective validation packet", () => {
     ]);
     expect(rendered[0].content).toBe(context.executionId);
     expect(rendered[1].content).toBe(reference);
+    for (const field of canonicalCandidateKeys) expect(rendered[1].content).toContain(field);
     const queue = new AgentMessageQueue();
     const handler = new MaterializeHandler(
       { createMaterializeToken: () => "exact-candidate-token" },

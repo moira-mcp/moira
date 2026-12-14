@@ -1,73 +1,80 @@
 ---
 title: Verified Research
-description: Bounded external-source research with durable evidence, independent review, and truthful limited outcomes
+description: Research one question, verify source access and distinguish a reviewed answer from an unresolved draft
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Verified Research answers one specific question with a proportionate set of external sources and a local report when a workspace is available. Without writable storage, it returns the report in its answer and states that limitation. It records what the sources support, what is inferred, where evidence conflicts, and which limitations could change the answer. The workflow does not claim that opening a URL or calling a search tool proves source quality: an independent reviewer reads the evidence and the answer.
+Verified Research uses external sources to answer one specific question. An independent reviewer checks the answer, its limits and both summaries against the primary evidence. The report stays local. In authorized memory mode, the agent gives the report privately to the authorized requester and identifies the storage limitation.
 
 ## Start
+
+Start before framing the question. Bring the decision the answer will support and the original request, including corrections and withdrawals. The agent separates agreed scope from suggestions and preserves authorized access to the primary wording when framing the question.
 
 ```bash
 mcp__moira__execution({ action: "prepare", workflowId: "moira/verified-research", parentExecutionId: "none" })
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-The workflow reuses an explicitly supplied operating mode. In `autonomous` mode it skips only user waits; material ambiguity becomes a blocked prerequisite rather than an invented question. In `interactive` mode it may ask one essential clarification and later offer accept, bounded rework, or abort.
+Use a short task name safe to show in notifications. The agent records it before asking for a decision. It uses the stated or unambiguous operating mode, including an autonomous parent. If the choice is unclear, it asks once. In `autonomous` a missing prerequisite blocks the work. In `interactive` you can answer one essential clarification, decide on further repairs at a limit, and accept the reviewed result, request a specific revision or abort.
 
 ## What it produces
 
-When storage is available, an execution-correlated workspace contains the canonical package:
+The question and intended use stay in the execution context. When a writable directory is known to be unavailable and private conversation storage is authorized, include `without_workspace: true` in the actionable intake or ready clarification. If both are definitively unavailable, report the prerequisite as blocked. Otherwise follow the materialization instructions. Delivery into the conversation can succeed without writing a single file.
 
-- question framing and evidence method;
-- source register with resolvable links, authority/applicability assessment, and relevant publication and retrieval dates;
-- critical readings and meaningful alternative views;
-- a bounded answer that separates sourced facts and quotations, calculations, inference, assumptions, disagreement, uncertainty, and gaps;
-- explicit limitations;
-- deterministic validation observations;
-- independent semantic findings;
-- corrected-contract findings and repair notes when those routes apply;
-- `final-report.md`.
+After delivery, check the actual directory `./moira-ws/verified-research-<executionId>/`, its contents, write access and `process-id.txt`. Return `storage_mode: workspace` only after verifying that the files belong to this execution and are available there. For context delivery without a usable directory, confirm retention permission before returning `storage_mode: memory` with a nonempty `storage_limitation`. If delivery succeeded but neither storage option is permitted, return only `storage_unavailable: true`. Respect retention limits in both modes. Resolve ownership conflicts and extraction failures before acknowledging delivery. Wait for the storage decision before using `revise-process`.
 
-The final result exposes a bounded answer, limitations and truthful terminal status, with the local report path when one was written. Detailed sources and findings remain in the workspace when available; memory mode carries its records and report in the agent's answer without inventing file paths.
+If Moira cannot prepare the files, verify permission for private conversation storage first. Return `memory_permitted: true` only with that authority. A refusal stops the run before research.
+
+The local package includes the following records.
+
+- Question framing and evidence method
+- A source plan and access review, a register with links and dates, critical readings and alternative views
+- The answer and limitations, separating facts, quotations, calculations, inference, assumptions, disagreements and gaps
+- Package checks, independent findings, corrections and revised criteria when applicable
+- The local `final-report.md` when the run reaches reporting
+
+In memory mode keep the corresponding records in the authorized working conversation. Omit `artifact_path`. At each check supply `current_findings` for that visit. Use the empty string for a clean check or when the findings are recorded in the workspace. In memory, include the exact current findings for a return or stop. Hold work when a required record cannot be verified.
 
 ## Process
 
+When delegation is permitted, read the exact assignment on its own. Can a new researcher identify the decision, recipient, language, known inputs, open question, permitted data and access, required procedures and limits of inference? Share only authorized information. The researcher can improve the analysis within those bounds and reuse applicable evidence. A new source or access method needs independent confirmation before use. If a necessary working record can be recovered, wait for it before continuing.
+
+The independent answer reviewer reads the assignment in isolation, then checks the result and both outgoing summaries against the original decisions and latest corrections. For example, a venue may accept groups of six without booking. If a later correction requires explicit admission for a minor, update the assignment and reconsider the recommendation. Keep the finding about group size. Silence about age leaves admission unknown.
+
 ```mermaid
 flowchart TD
-    A[Intake] --> B[Materialize workspace]
-    B --> C[Frame question and method]
-    C --> D[Gather and critically read evidence]
-    D --> E[Synthesize answer and limitations]
-    E --> F[Producer completion]
-    F --> G[Deterministic package checks]
-    G --> H[Independent semantic review]
-    H --> I{Evidence class}
-    I -->|ready| J[Complete local report]
-    I -->|limited| K[Limited local report]
-    G -. package defect .-> L[Answer/package repair]
-    G -. evidence defect .-> M[Evidence repair]
-    H -. repair .-> L
-    H -. repair .-> M
-    L --> F
-    M --> D
+    A[Frame the question] --> B[Check source access]
+    B -->|Confirmed| C[Gather and read evidence]
+    C --> D[Write answer and limits]
+    D --> E[Prepare both summaries]
+    E --> F[Validate the package]
+    F -->|Pass| G[Independent review]
+    G -->|Pass in interactive mode| H[Acceptance in interactive mode]
+    G -->|Pass in autonomous mode| I[Report with actual limits]
+    H -->|Accepted| I
+    F -->|Correction| J[Repair the affected work]
+    G -->|Authorized correction| J
+    J -->|Evidence| B
+    J -->|Answer or summaries| E
+    G -->|Budget exhausted without renewal| K[Draft with open findings]
 ```
 
-Repair returns through every gate made stale by the change. An invalid or unprovable criterion enters contract reassessment and an independent corrected-contract review; a blocker cannot be converted into success by a retry limit.
+For a user revision, record the actual `rework_request` and its `rework_owner` together. The owner revisits the framing, evidence, answer or contract and repeats the affected checks. If the agreed method or criterion proves invalid, obtain independent review of the revised contract. If a summary drops a booking requirement from an otherwise correct answer, preserve the original answer and correct the summary before review.
 
 ## Evidence and outcome semantics
 
-`evidence_status` is the single research classification:
+`evidence_status` describes the evidence at collection. `ready` supports a full answer, `limited` supports only a bounded conclusion, `replan` requires a new interpretation or method, and `blocked` identifies a missing prerequisite. After completion inspect `context.variables` via `execution_context` and read the record under the actual terminal node ID.
 
-| Status | Meaning |
+| Terminal node | What the caller can use |
 | --- | --- |
-| `ready` | The current evidence supports a complete reviewed answer. |
-| `limited` | The remaining evidence supports a useful reviewed answer only with explicit limitations and decision impact. |
-| `replan` | The interpretation, criterion, or evidence method is invalid and must be reassessed. |
-| `blocked` | A required prerequisite or genuine independent review is unavailable. |
+| `end-intake-blocked` | Only `terminal_status: blocked` and the current `terminal_reason`, including after clarification, a storage refusal or premature revision. No report was created. |
+| `end` | `complete` with `review_status: accepted`. Check the report for the agreed use. |
+| `end-limited` with `accepted` | Use only the reviewed portion. Read `terminal_reason`, `limitation_summary` and `storage_limitation` together. |
+| `end-limited` with `exhausted` | The draft failed independent review. Both summary fields contain warnings. Resolve the open findings before relying on the answer. |
+| `end-blocked` or `end-aborted` | The work stopped on a prerequisite or the user's decision. Read the cause and any local report. |
 
-The same independently observed classification drives the final complete or limited route. Contradictory duplicate status fields are not used.
+For example, read `context.variables["end-limited"].review_status` before using `answer_summary`. Both limited outcomes have `terminal_status` set to `limited`. If a record lacks the review disposition, verify the original decision and current materials. A technical completion alone cannot establish acceptance. The private draft preserves useful evidence with its limits and identifies disputed statements, the responsible owner and the work required for another review.
 
 <Aside type="caution">
 A working URL is necessary but does not prove that a source is authoritative, current, independent, applicable, or supportive of a claim. Those properties require direct reading and semantic judgment.
@@ -75,9 +82,11 @@ A working URL is necessary but does not prove that a source is authoritative, cu
 
 ## Authority boundary
 
-Completion is local, and the user is notified through their configured channels when the result is ready; a failed notification is reported and never replaces the result. Verified Research does not upload an artifact, commit code, deploy, or mutate production. Use a separate authorized task when external publication or delivery is required.
+Before acquiring any source, obtain independent confirmation of the planned sources and methods against the privacy, licensing, consent and retention ceiling. Reuse a valid independent confirmation only within the same run for an identical plan, access method and ceiling. In memory, give the source reviewer only the source plan and ceiling. If independent confirmation is unavailable, stop before collecting evidence and state the actual reason.
 
-Before any source is acquired, an independent check confirms that the planned sources and access methods stay inside the confidentiality ceiling captured with the question. Repair rounds raised by independent review are bounded: when the budget is exhausted, an autonomous run finishes with an explicitly procedural limitation and an interactive run asks once whether to continue. When no workspace can be created, the run continues from memory and its result is limited with the storage limitation named.
+`max_review_rounds` allows three repairs requested by independent review by default. Direct package corrections use a separate route. At each limit the user can authorize a fresh budget or finish with a draft. Autonomous work stops with a draft at the limit.
+
+The status notice omits the question and both summaries. The terminal record tracks `notification_status` separately. `delivered` means at least one successful delivery, `failed` records a delivery error and `unsent` applies when no message was sent. Check the actual report and permissions before acting. The workflow does not publish, commit or deploy.
 
 ## Choosing a research workflow
 

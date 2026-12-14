@@ -23,6 +23,7 @@ executor's one-line step heading, teleport placement, reminder precedence and un
 presentations retain durable originals and attempt identity through the
 [current/replay MCP boundary](integration/replay-safe-step-mcp-boundary.test.ts) and
 [prepared-start recovery](integration/replay-safe-start-attempts.test.ts).
+[Child snapshots](integration/step-response-child-info.test.ts) distinguish a resumed step from a fresh presentation after a child finishes.
 
 | Level       | Boundary and suite                                                                                                                                                                                                                                                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,6 +61,9 @@ caller-owned guide/evidence files remain distinct from the current catalog defin
 | Unit / E2E  | Draft operations, diagnostics, save gates and graphical edits: [frontend unit](unit/web-frontend/), [flow page](e2e/flow-page.spec.ts). Browser effects complement pure edit operations. Saved definition history has its own [versioned-content owners](#versioned-content-and-sharing).                                                                |
 
 ## Engine execution and scenarios
+
+[Product coordination](workflow/scenarios/product-orchestrator.test.ts) exercises sample repair,
+changed assignments, closure, owner decisions and delivery holds on the bundled graph.
 
 | Level              | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

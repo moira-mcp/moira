@@ -1,9 +1,9 @@
 ---
 title: Execution Retrospective
-description: Evidence-backed analysis of one Moira execution with reviewed improvement proposals and no automatic mutation.
+description: Find out what happened in one Moira run, which conclusions the evidence supports and what might be worth changing.
 ---
 
-Execution Retrospective analyzes one completed, interrupted, or failed Moira execution from authorized execution context, agent-session evidence, artifacts, reviews, retries, user corrections, and terminal behavior. It produces prioritized proposals for improving the result, workflow definition, or system prompt without changing the subject execution.
+Start Execution Retrospective before investigating a completed, interrupted or failed run. Give the agent the run ID, the question you want answered and the sources it may use. The workflow clarifies the question and checks access before investigating.
 
 ```bash
 mcp__moira__execution({
@@ -14,16 +14,28 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-Give the execution to analyze at intake. Its identity is separate from the parent: a completed
-execution cannot be a parent. Use `"none"` for a standalone retrospective, or the actual running
-caller's execution ID when it starts the retrospective as a child.
+Identify the run to examine at intake. A completed run cannot be a parent. Use `"none"` for a standalone retrospective. When an active caller starts a child retrospective, use that caller's process ID as the parent.
 
-## Evidence and process
+## What the agent checks
 
-The workflow materializes an execution-correlated workspace and preserves whether evidence is sufficient, partial, or unavailable. Independent analysis separates observed facts from inference, explains what worked, identifies causes of rework or delay, and writes a source-linked retrospective. Independent final review must clear current blockers; confirmed report findings use contained or spreading repair routes.
+The agent distinguishes your question about the run from the assignment given to its original executor. It checks amendments and withdrawals against authorized sources. It evaluates the result and the path taken separately. A correct answer can follow a failed first attempt.
 
-Partial or unavailable execution evidence cannot become a confident diagnosis. The terminal result remains truthful about the evidence boundary and points to the reviewed proposal.
+For example, to find out whether research influenced a plan, the agent looks for evidence of what the author read and which choice changed or stayed the same as a result. A report that predates a plan may never have been used.
 
-## Authority
+## Review and revision
 
-The workflow is proposal-only. It does not edit the analyzed execution, mutate a workflow or prompt, publish, notify, commit, release, deploy, or change production. Use [Workflow Management Flow](/docs/reference/workflows/workflow-management-flow/) separately to implement accepted workflow changes.
+An independent reviewer checks the analysis against the source material and then reviews the report. If the run goes straight to a report about missing evidence, the agent appoints an independent reviewer at that point. If evidence becomes unavailable after review has begun, the agent returns to the assigned reviewer. A verified wording correction goes back to the same reviewer. If a change could affect the basis of a conclusion, the agent reassesses the evidence first. It withdraws unsupported conclusions while retaining findings that still hold.
+
+On resumption, the agent checks the workspace guide against the active definition and reconciles the actual request, sources and review history. A compatible step alone does not establish that a saved run has the current question or guide. If the assignment, authority, required reviewer or reviewed edition cannot be verified, the agent holds the step and explains what would allow work to continue.
+
+## Read the result
+
+The result identifies the subject in `subject_execution_id` and the reviewed report in `report_path`. Read `evidence_state` together with `evidence_limits` and `recovery_owner` to see which conclusions stand and what could resolve a gap.
+
+- `sufficient` supports the requested conclusions. Keeping the current behavior can be a valid outcome.
+- `partial` supports a narrower answer. Recorded waits can explain part of the elapsed time even when the original assignment is missing.
+- `unavailable` gives a reviewed account of what was sought and why the questions remain open. It does not establish a defect or success.
+
+A proposal describes the affected consumer, possible improvement, tradeoffs and a way to test it. A local change may need one distinguishing case and a check of affected safeguards. Broader claims call for other comparable cases and regression checks. Stochastic outcomes call for repeated trials. These are proposed checks.
+
+The workflow does not resume or modify the subject, run proposed experiments, edit instructions, publish, notify or deploy. To implement an authorized workflow change, use [Workflow Management Flow](/docs/reference/workflows/workflow-management-flow/) separately.

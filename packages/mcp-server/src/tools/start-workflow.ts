@@ -16,6 +16,7 @@ import {
   formatError,
   formatErrorWithAgentInstructions,
   formatDomainError,
+  notificationRetryGuidance,
   ERRORS,
   TELEGRAM,
 } from "../messages/index.js";
@@ -175,24 +176,30 @@ export function workflowHasLockNodes(nodes: Array<{ type: string }>): boolean {
 }
 
 /**
- * Format synthetic pre-flight response for workflows with unconfigured Telegram.
+ * Format synthetic pre-flight response when Telegram readiness could not be confirmed.
  * Mimics the real directive format but no execution is created in DB.
  */
-export function formatTelegramPreflightResponse(workflowIdentifier: string): string {
+export function formatTelegramPreflightResponse(
+  workflowIdentifier: string,
+  parentExecutionId: string | null = null,
+): string {
   return (
-    `Your next task: ${TELEGRAM.preflight_directive(workflowIdentifier)}\n\n` +
+    `Your next task: ${TELEGRAM.preflight_directive(workflowIdentifier, parentExecutionId)}\n\n` +
     `Success criteria: ${TELEGRAM.preflight_completion_condition}\n\n` +
-    `No specific input format required. Send any data that fulfills the success criteria.`
+    `Do not submit a step for this refusal.`
   );
 }
 
-export function formatCommunicationPreflightResponse(workflowIdentifier: string): string {
+export function formatCommunicationPreflightResponse(
+  workflowIdentifier: string,
+  parentExecutionId: string | null = null,
+): string {
   return (
-    `Your next task: Configure at least one communication channel before starting workflow "${workflowIdentifier}". ` +
-    `Open Settings > Notifications and complete an available channel. Telegram can also be configured through moira/telegram-setup. ` +
-    `To continue without optional ordinary notifications, prepare a new attempt with execution({ action: "prepare", workflowId: "${workflowIdentifier}", skipNotificationCheck: true, parentExecutionId: "none" }), then execute the returned Start attempt ID.\n\n` +
-    `Success criteria: At least one channel is ready for the authenticated user, or the workflow is restarted with skipNotificationCheck: true.\n\n` +
-    `No specific input format required. Send any data that fulfills the success criteria.`
+    `Channel readiness could not be confirmed for workflow ${JSON.stringify(workflowIdentifier)}. ` +
+    `Check the current state in Settings > Notifications. Only change settings if needed and authorized. Separate Telegram setup is available through moira/telegram-setup. ` +
+    notificationRetryGuidance(workflowIdentifier, parentExecutionId) +
+    "\n\n" +
+    `This refusal created no execution. Do not submit a step.`
   );
 }
 
@@ -236,9 +243,9 @@ export function formatLockTelegramPreflightResponse(
   return (
     `Your next task: Configure Telegram before starting workflow "${workflowIdentifier}". ` +
     `This workflow contains lock nodes whose PIN delivery is mandatory, and the current Telegram configuration is ${configurationState}. ` +
-    `Run moira/telegram-setup or configure a valid bot token and chat ID. skipNotificationCheck and its deprecated skipTelegramCheck alias cannot bypass trusted lock PIN delivery.\n\n` +
+    `Only with permission, run moira/telegram-setup or configure a valid bot token and chat ID. skipNotificationCheck and its deprecated skipTelegramCheck alias cannot bypass trusted lock PIN delivery.\n\n` +
     `Success criteria: Telegram is configured for the authenticated user and the workflow can deliver lock PINs to that user's chat.\n\n` +
-    `No specific input format required. Send any data that fulfills the success criteria.`
+    `This refusal created no execution. Do not submit a step.`
   );
 }
 
@@ -306,7 +313,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       success: true,
       data: await engine.rejectPreparedWorkflowStart(
         params.startAttemptId,
-        `START_PRECONDITION_CHANGED: ${reason} Prepare a new start attempt.`,
+        `START_PRECONDITION_CHANGED: ${reason} Only prepare again after resolving the cause. Preserve the original parent and check for existing work first.`,
       ),
     });
     if (
@@ -354,7 +361,12 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
           "telegram",
         ))
       ) {
-        return reject(formatTelegramPreflightResponse(prepared.attempt.workflowId));
+        return reject(
+          formatTelegramPreflightResponse(
+            prepared.attempt.workflowId,
+            prepared.payload.parentExecutionId,
+          ),
+        );
       }
       if (
         workflowHasUserNotificationNodes(resolved.workflow.nodes) &&
@@ -364,7 +376,12 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
           userId,
         ))
       ) {
-        return reject(formatCommunicationPreflightResponse(prepared.attempt.workflowId));
+        return reject(
+          formatCommunicationPreflightResponse(
+            prepared.attempt.workflowId,
+            prepared.payload.parentExecutionId,
+          ),
+        );
       }
     }
 

@@ -1,0 +1,2795 @@
+{
+  "id": "1617b350-5e58-46a9-a783-fb9a69aec9bd",
+  "metadata": {
+    "name": "Verified Research",
+    "version": "4.1.0",
+    "description": "Bounded external-source research for one specific question and one evidence-linked answer. Frames the decision, use, audience and answer language, confirms independently that the planned sources stay inside the declared privacy, licensing and consent ceiling before any of them is acquired, gathers and critically reads a proportionate set of primary and authoritative sources, preserves meaningful disagreement, distinguishes sourced facts, quotations, calculations, inference, assumptions, uncertainty and gaps, and produces complete source-register, readings, answer, limitations, validation and independent-review records. Runs from an execution workspace or, when none can be created, from memory with the storage limitation stated and the result honestly limited. Supports autonomous and interactive operation, cause-owned answer or evidence repair bounded by a repair-round budget with a truthful procedural outcome when it is exhausted, useful explicitly limited answers when evidence is incomplete, truthful blocked and aborted outcomes, and replan when the criterion or method is invalid. Choose Deep Corpus Research for separately authorized corpus-scale exhaustive reading. Completion is local and reported to the user through their configured channels: this workflow does not publish, commit, deploy or mutate production.",
+    "tags": [
+      "исследование",
+      "источники",
+      "проверка",
+      "факты",
+      "отчёт"
+    ],
+    "schemaVersion": 1
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "connections": {
+        "default": "intake"
+      },
+      "progressNodeId": "b1-intake"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "answer_summary",
+        "limitation_summary",
+        "storage_limitation",
+        "notification_status"
+      ],
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "intake",
+      "type": "agent-directive",
+      "directive": "Resolve one specific research question, its intended use, its audience, the language of the answer, the confidentiality ceiling, the proportionate scope and the operating mode from the user's request and existing context. The audience is who reads and interprets the answer; it is not the decision the answer supports, and both are recorded. The confidentiality ceiling is the limit for privacy, licensing, consent and retention that no source or access method may exceed later; derive it from what the user already said and ask only when it is genuinely ambiguous. Reuse explicit choices. Ask only for a missing fact that materially changes the research and cannot be discovered. Return actionable when the question can be researched, clarify only in interactive mode when one user answer is essential, or blocked when autonomous ambiguity or a prerequisite prevents honest research. Do not invent scope or evidence.",
+      "completionCondition": "The bounded research contract is actionable, one essential clarification is identified, or the prerequisite blocker is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "intake_outcome": {
+            "type": "string",
+            "enum": [
+              "actionable",
+              "clarify",
+              "blocked"
+            ]
+          },
+          "clarification_request": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "blocker_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "intake_outcome"
+        ],
+        "globalInputs": [
+          "confidentiality_ceiling",
+          "operating_mode",
+          "output_language",
+          "research_question",
+          "research_scope",
+          "research_use",
+          "target_audience"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "intake_outcome": {
+                  "const": "actionable"
+                }
+              },
+              "required": [
+                "intake_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "research_question",
+                "research_use",
+                "research_scope",
+                "operating_mode",
+                "output_language",
+                "target_audience",
+                "confidentiality_ceiling"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "clarification_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "blocker_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "intake_outcome": {
+                    "const": "clarify"
+                  }
+                },
+                "required": [
+                  "intake_outcome"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "operating_mode": {
+                    "const": "interactive"
+                  }
+                },
+                "required": [
+                  "clarification_request",
+                  "operating_mode"
+                ],
+                "not": {
+                  "required": [
+                    "blocker_reason"
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "blocker_reason",
+                  "operating_mode"
+                ],
+                "not": {
+                  "required": [
+                    "clarification_request"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "actionable": "materialize-workspace",
+        "clarify": "clarify-question",
+        "success": "end-intake-blocked"
+      },
+      "progressNodeId": "b1-intake",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "intake.intake_outcome"
+            },
+            "right": "actionable"
+          },
+          "output": "actionable"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "intake.intake_outcome"
+            },
+            "right": "clarify"
+          },
+          "output": "clarify"
+        }
+      ],
+      "connectionLabels": {
+        "actionable": "question is clear",
+        "success": "question cannot be researched"
+      }
+    },
+    {
+      "id": "clarify-question",
+      "type": "agent-directive",
+      "directive": "Ask the one essential clarification already identified by intake. Integrate the user's answer without expanding the requested outcome. Return ready with the complete canonical question, use and scope, together with the answer language, the audience who will read the answer, and the confidentiality ceiling for privacy, licensing, consent and retention that no later source or access method may exceed. Derive each of them from what the user has now said and from context; do not invent a ceiling the user never agreed to — when it cannot be established honestly, return blocked with the reason instead. Return blocked when the clarification did not make the research honest.",
+      "completionCondition": "The bounded question is now actionable or the unresolved prerequisite is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "clarification_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "blocked"
+            ]
+          },
+          "blocker_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "clarification_outcome"
+        ],
+        "globalInputs": [
+          "confidentiality_ceiling",
+          "output_language",
+          "research_question",
+          "research_scope",
+          "research_use",
+          "target_audience"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "clarification_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "clarification_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "research_question",
+                "research_use",
+                "research_scope",
+                "output_language",
+                "target_audience",
+                "confidentiality_ceiling"
+              ],
+              "not": {
+                "required": [
+                  "blocker_reason"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "blocker_reason"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "research_question"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "research_use"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "research_scope"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "materialize-workspace",
+        "success": "end-intake-blocked"
+      },
+      "progressNodeId": "b1-intake",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "clarify-question.clarification_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "clarification received",
+        "success": "clarification not obtained"
+      }
+    },
+    {
+      "id": "materialize-workspace",
+      "type": "materialize",
+      "basePath": "{{workspace_path}}",
+      "files": [
+        {
+          "path": "process-id.txt",
+          "from": "workspace_process_id_file"
+        },
+        {
+          "path": "framing.md",
+          "content": ""
+        },
+        {
+          "path": "framing-policy-review.md",
+          "content": ""
+        },
+        {
+          "path": "source-register.md",
+          "content": ""
+        },
+        {
+          "path": "readings.md",
+          "content": ""
+        },
+        {
+          "path": "alternative-views.md",
+          "content": ""
+        },
+        {
+          "path": "answer.md",
+          "content": ""
+        },
+        {
+          "path": "limitations.md",
+          "content": ""
+        },
+        {
+          "path": "package-validation.md",
+          "content": ""
+        },
+        {
+          "path": "semantic-review.md",
+          "content": ""
+        },
+        {
+          "path": "contract-review.md",
+          "content": ""
+        },
+        {
+          "path": "contract-review-findings.md",
+          "content": ""
+        },
+        {
+          "path": "repair-account.md",
+          "content": ""
+        },
+        {
+          "path": "final-report.md",
+          "content": ""
+        }
+      ],
+      "connections": {
+        "success": "set-scope-initial",
+        "error": "fallback-to-memory"
+      },
+      "progressNodeId": "b2-workspace",
+      "connectionLabels": {
+        "success": "workspace created"
+      }
+    },
+    {
+      "id": "frame-research",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nFrame the canonical question {{research_question}} for the observable use {{research_use}}, for the audience {{target_audience}}, in {{output_language}}, within {{research_scope}}. Do what the current entry asks and no more — framing_scope is {{framing_scope}}: initial means the first full framing; contract means an independently corrected contract must be carried into the framing; policy means only the planned sources have to be brought inside the ceiling; framing means the user asked for the framing itself to be rethought; evidence means the user asked for evidence rework, so the accepted framing stays and only the source plan is renewed. Write framing.md with subquestions, bounded assumptions, applicability, evidence method and what would make the answer useful, limited or impossible. Record source_policy: which sources and access methods are planned, so the independent check can judge them against the ceiling {{confidentiality_ceiling}} before anything is acquired. Do not prescribe fixed source counts, providers or search tactics. Return ready, replan for an invalid criterion/method, or blocked for an irreducible prerequisite.\n\nWhen framing_scope is policy, the independent source-authority check has just rejected the plan: read its finding — framing-policy-review.md in {{workspace_path}} in workspace mode, {{current_findings}} in memory mode — and renew the source plan against the named clause rather than guessing what was wrong.",
+      "completionCondition": "The durable framing supports proportionate evidence work or the earliest non-product cause is classified",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "framing_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "replan",
+              "blocked"
+            ]
+          },
+          "outcome_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "framing_outcome"
+        ],
+        "globalInputs": [
+          "source_policy",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "framing_outcome": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "framing_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "terminal_reason"
+              ],
+              "not": {
+                "required": [
+                  "outcome_reason"
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "framing_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "framing_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "outcome_reason"
+                ],
+                "not": {
+                  "required": [
+                    "terminal_reason"
+                  ]
+                }
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "outcome_reason"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                },
+                "required": [
+                  "source_policy"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "review-source-policy",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b3-framing",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "frame-research.framing_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "frame-research.framing_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "framing ready",
+        "replan": "framing method is invalid",
+        "success": "framing prerequisite is irreducible"
+      }
+    },
+    {
+      "id": "research-evidence",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nGather and critically read a proportionate source set for {{research_question}}, staying inside the source plan that was independently confirmed: {{source_policy}}. A source outside it is not acquired — it needs a renewed plan and a new confirmation, or it is treated as unavailable. Prefer primary and authoritative evidence where available, preserve meaningful disagreement, and evaluate authority, recency, independence and applicability. Record source-register.md with resolvable links plus retrieval/publication dates, readings.md with claim-level support and limitations, and alternative-views.md. Distinguish missing evidence from negative evidence. Return the sole canonical evidence_status: ready, limited only when residual evidence supports a useful explicitly limited answer, replan for a broken method or criterion, or blocked rather than fabricate support.",
+      "completionCondition": "Canonical evidence artifacts support a complete or useful limited answer, or the sole evidence outcome identifies the earliest invalid prerequisite",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "outcome_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "evidence_status"
+        ],
+        "globalInputs": [
+          "evidence_status",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "evidence_status": {
+                  "enum": [
+                    "ready",
+                    "limited"
+                  ]
+                }
+              },
+              "required": [
+                "evidence_status"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "outcome_reason"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "evidence_status": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "evidence_status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "outcome_reason"
+                ],
+                "not": {
+                  "required": [
+                    "terminal_reason"
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "required": [
+                    "outcome_reason"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "usable": "synthesize-answer",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b5-evidence",
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "evidence_status"
+                },
+                "right": "ready"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "evidence_status"
+                },
+                "right": "limited"
+              }
+            ]
+          },
+          "output": "usable"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "evidence_status"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "usable": "evidence usable",
+        "replan": "evidence method is invalid",
+        "success": "evidence is unobtainable"
+      }
+    },
+    {
+      "id": "synthesize-answer",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nUse framing.md, the complete source register, readings, alternative views and primary evidence to write one bounded answer.md and limitations.md for {{research_question}}, in {{output_language}} and addressed to {{target_audience}}. Every claim carries its evidence; disagreement is shown, not averaged. The canonical evidence_status is {{evidence_status}} and the answer must not claim more than it allows. Return ready, replan for an invalid framing or method, or blocked for an irreducible prerequisite.",
+      "completionCondition": "The current evidence is synthesized into a traceable bounded answer and limitations, or the earliest cause is classified",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "synthesis_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "replan",
+              "blocked"
+            ]
+          },
+          "outcome_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "synthesis_outcome"
+        ],
+        "globalInputs": [
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "synthesis_outcome": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "synthesis_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "terminal_reason"
+              ],
+              "not": {
+                "required": [
+                  "outcome_reason"
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "synthesis_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "synthesis_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "outcome_reason"
+                ],
+                "not": {
+                  "required": [
+                    "terminal_reason"
+                  ]
+                }
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "outcome_reason"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "package-completion",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b6-synthesis",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "synthesize-answer.synthesis_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "synthesize-answer.synthesis_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "answer written",
+        "replan": "framing does not support an answer",
+        "success": "answer is unreachable"
+      }
+    },
+    {
+      "id": "package-completion",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nPerform a fresh producer-completion pass over the question, framing, source register, readings, alternatives, answer and limitations. Close obvious omitted claims, unsupported statements and missing limitations yourself rather than leaving them for review. Keep the answer in {{output_language}} for {{target_audience}}. Derive answer_summary and limitation_summary from the exact package. Return ready, replan for an invalid contract, or blocked for an irreducible prerequisite.",
+      "completionCondition": "The complete package and its bounded current summaries are producer-ready under the canonical evidence class, or the earliest non-product cause is classified",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "completion_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "replan",
+              "blocked"
+            ]
+          },
+          "outcome_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "completion_outcome"
+        ],
+        "globalInputs": [
+          "answer_summary",
+          "limitation_summary",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "completion_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "completion_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "answer_summary",
+                "limitation_summary"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "outcome_reason"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "completion_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "completion_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "outcome_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "answer_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "limitation_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "answer_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "limitation_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "outcome_reason"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "validate-package",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b7-package",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "package-completion.completion_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "package-completion.completion_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "package complete",
+        "replan": "contract is invalid",
+        "success": "package is unreachable"
+      }
+    },
+    {
+      "id": "validate-package",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nCheck the package with observations that actually distinguish the applicable states: required records exist and parse, bounded schemas hold, every claim resolves to a listed source, dates and links are present, limitations match the canonical evidence_status {{evidence_status}}, and the language and audience are the declared ones. Record the complete current set of reproducible blockers: as package-validation.md when storage_mode is workspace, otherwise in current_findings, which the repair owner will read. Return pass at zero blockers, package_repair or evidence_repair for one local owner, replan for an invalid criterion, or blocked for an irreducible prerequisite.\n\nIn memory mode write the complete current findings into current_findings; in workspace mode leave it empty so the file stays the single source.",
+      "completionCondition": "Deterministic observations are durable and routed to the earliest owner without semantic overclaim",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "validation_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "package_repair",
+              "evidence_repair",
+              "replan",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "validation_outcome"
+        ],
+        "globalInputs": [
+          "current_findings",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "validation_outcome": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "validation_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "terminal_reason"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "semantic-review",
+        "package_repair": "repair-answer",
+        "evidence_repair": "repair-evidence",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b8-validation",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "validate-package.validation_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "validate-package.validation_outcome"
+            },
+            "right": "package_repair"
+          },
+          "output": "package_repair"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "validate-package.validation_outcome"
+            },
+            "right": "evidence_repair"
+          },
+          "output": "evidence_repair"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "validate-package.validation_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "pass": "checks passed",
+        "package_repair": "package needs repair",
+        "evidence_repair": "evidence base needs repair",
+        "replan": "validation criterion is invalid",
+        "success": "package cannot be fixed"
+      }
+    },
+    {
+      "id": "semantic-review",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nDelegate one genuinely independent whole-answer review and keep the same reviewer context for rereview where supported. The reviewer reads the original question, use, audience and scope, the framing, the complete source register and readings, alternative views, the answer, limitations, deterministic observations, primary evidence and the exact canonical evidence_status {{evidence_status}} that will drive the terminal. It verifies that this class matches the package rather than inferring it from route execution. It records the complete current set of reproducible blockers: as semantic-review.md when storage_mode is workspace, otherwise in current_findings, because in memory mode no file can carry them to the repair owner. It diagnoses without repair, accepts zero findings, and classifies answer/package, evidence/source, invalid criterion/method or upstream causes. Return pass only at zero blockers; repair only for one local owner, naming that owner; replan for mixed or upstream causes; blocked for an irreducible prerequisite.\n\nIn memory mode write the complete current findings into current_findings; in workspace mode leave it empty so the file stays the single source.",
+      "completionCondition": "A complete independent semantic review or factual inability record is durable and cause-correct",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "review_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "repair",
+              "replan",
+              "blocked"
+            ]
+          },
+          "repair_owner": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "evidence"
+            ]
+          }
+        },
+        "required": [
+          "review_outcome"
+        ],
+        "globalInputs": [
+          "current_findings",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "repair"
+                }
+              },
+              "required": [
+                "review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_owner"
+              ],
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "review_outcome": {
+                    "const": "blocked"
+                  }
+                },
+                "required": [
+                  "review_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "required": [
+                    "repair_owner"
+                  ]
+                }
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "repair_owner"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "reset-review-round",
+        "repair": "increment-review-round",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b9-review",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "semantic-review.review_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "semantic-review.review_outcome"
+            },
+            "right": "repair"
+          },
+          "output": "repair"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "semantic-review.review_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "repair": "review found a defect",
+        "replan": "cause lies upstream",
+        "success": "defect is irreducible"
+      }
+    },
+    {
+      "id": "route-review-answer",
+      "type": "condition",
+      "progressNodeId": "b10-repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "semantic-review.repair_owner"
+            },
+            "right": "answer"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "repair-answer",
+        "default": "repair-evidence"
+      }
+    },
+    {
+      "id": "repair-answer",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nRead the current blockers: package-validation.md and semantic-review.md when storage_mode is workspace, otherwise current_findings. If in memory mode no findings reached you, do not repair blindly — return reassess. Reproduce every answer/package-owned blocker, repair the complete confirmed class in answer.md and limitations.md, and record what relevant knowledge changed. Return changed to recompute the package and every stale gate, reassess for invalid, mixed, unreproduced or repeated roots, or blocked for an irreducible prerequisite.\n\nFindings handed to you when this run has no workspace: {{current_findings}}. In workspace mode that value is empty and the files named above are the source.",
+      "completionCondition": "Confirmed answer/package defects change before every stale gate, or non-local causes do not loop",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "blocked"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "required": [
+                    "changed_knowledge"
+                  ]
+                }
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "package-completion",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "b10-repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-answer.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-answer.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "repair changed the answer",
+          "cycle": {
+            "cause": "Independent review or validation found a defect owned by the answer, so the package is rebuilt and re-checked.",
+            "exit": "Ends when review returns no blockers, when the repair budget runs out, or when the repair owner sends the cause upstream."
+          }
+        },
+        "blocked": "answer repair is impossible",
+        "success": "repair needs the contract reassessed"
+      }
+    },
+    {
+      "id": "repair-evidence",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nRead the current blockers: package-validation.md and semantic-review.md when storage_mode is workspace, otherwise current_findings. If in memory mode no findings reached you, do not repair blindly — return reassess. Reproduce every evidence/source-owned blocker and change the complete confirmed evidence class. When the repair needs sources beyond the confirmed plan, renew source_policy here: the independent policy check runs again before anything is acquired, and the ceiling {{confidentiality_ceiling}} still binds. Record what relevant knowledge changed. Return changed to repeat evidence work and all stale gates, reassess for invalid, mixed, unreproduced or repeated roots, or blocked for an irreducible evidence prerequisite.\n\nFindings handed to you when this run has no workspace: {{current_findings}}. In workspace mode that value is empty and the files named above are the source.",
+      "completionCondition": "Evidence defects change before every evidence-dependent artifact is recomputed, or non-local causes do not loop",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "source_policy",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "blocked"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "required": [
+                    "changed_knowledge"
+                  ]
+                }
+              },
+              "else": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "review-source-policy",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "b10-repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "repair changed the evidence base",
+          "cycle": {
+            "cause": "Independent review or validation found a defect owned by the evidence, and rebuilding it starts again from the source-authority check because new sources may be planned.",
+            "exit": "Ends when review returns no blockers, when the repair budget runs out, or when the repair owner sends the cause upstream."
+          }
+        },
+        "blocked": "evidence repair is impossible",
+        "success": "repair needs the contract reassessed"
+      }
+    },
+    {
+      "id": "reassess-contract",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nReassess the earliest invalid interpretation, evidence method or acceptance criterion against the original question, use, audience, scope and authority. Read the findings that sent you here: contract-review-findings.md when storage_mode is workspace, otherwise current_findings. Record the corrected contract for independent review. Return corrected with the changed knowledge, or blocked when the contract cannot be corrected within the user's goal — including the case where independent contract review left no readable findings for you to act on.\n\nFindings handed to you when this run has no workspace: {{current_findings}}. In workspace mode that value is empty and the files named above are the source.",
+      "completionCondition": "The earliest invalid derived contract is corrected without requirement erosion, or the run is truthfully blocked",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reassessment_outcome": {
+            "type": "string",
+            "enum": [
+              "corrected",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "reassessment_outcome"
+        ],
+        "globalInputs": [
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "reassessment_outcome": {
+                  "const": "corrected"
+                }
+              },
+              "required": [
+                "reassessment_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "terminal_reason"
+              ],
+              "not": {
+                "required": [
+                  "changed_knowledge"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "corrected": "corrected-contract-review",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "b12-contract",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "reassess-contract.reassessment_outcome"
+            },
+            "right": "corrected"
+          },
+          "output": "corrected"
+        }
+      ],
+      "connectionLabels": {
+        "success": "contract cannot be corrected"
+      }
+    },
+    {
+      "id": "corrected-contract-review",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nDelegate a genuinely independent review of the corrected contract against the original question, use, audience, scope and authority. The reviewer diagnoses without repairing and records the complete current set of reproducible blockers: as contract-review-findings.md when storage_mode is workspace, otherwise in current_findings. Return pass at zero blockers, repair when the contract owner can fix them, replan when an earlier source is the cause, or blocked for an irreducible prerequisite.\n\nIn memory mode write the complete current findings into current_findings; in workspace mode leave it empty so the file stays the single source.",
+      "completionCondition": "The corrected contract has independent acceptance or a truthful blocking result",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract_review_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "repair",
+              "replan",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "contract_review_outcome"
+        ],
+        "globalInputs": [
+          "current_findings",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "contract_review_outcome": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "contract_review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "terminal_reason"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "set-scope-contract",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "b12-contract",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "corrected-contract-review.contract_review_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "corrected-contract-review.contract_review_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "pass": {
+          "label": "corrected contract reviewed and accepted",
+          "cycle": {
+            "cause": "The reading of the question, method or acceptance criterion was wrong and has been corrected and independently reviewed, so the framing is redone against it.",
+            "exit": "Ends when the framing holds against the corrected contract, or when the contract is declared uncorrectable."
+          }
+        },
+        "blocked": "contract review is blocked",
+        "success": {
+          "label": "contract review asked for another correction",
+          "cycle": {
+            "cause": "The independent review of the corrected contract found blockers the contract owner can still fix, so the correction is reworked.",
+            "exit": "Ends when the corrected contract passes review, or when it is declared uncorrectable."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-mode-acceptance",
+      "type": "condition",
+      "progressNodeId": "b13-acceptance",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "operating_mode"
+            },
+            "right": "interactive"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "interactive-acceptance",
+        "default": "route-final-storage-mode"
+      },
+      "connectionLabels": {
+        "default": "autonomous run needs no acceptance"
+      }
+    },
+    {
+      "id": "interactive-acceptance",
+      "type": "agent-directive",
+      "directive": "Present the independently accepted bounded answer and limitations together with the canonical evidence_status {{evidence_status}}, answer_summary and limitation_summary; storage mode for this run is {{storage_mode}}; in workspace mode they are in {{workspace_path}}, otherwise they are what this run carried in its answers, and the storage limitation {{storage_limitation}} is stated to the user. Ask the user to accept, request one bounded rework owner, or abort. Preference cannot override deterministic or independent review. Rework must identify the earliest stale owner: framing, evidence, answer or contract. Naming evidence keeps the accepted framing and renews only the source plan; naming framing rethinks the framing itself.",
+      "completionCondition": "The user accepts the reviewed package, chooses bounded rework, or aborts",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "rework",
+              "abort"
+            ]
+          },
+          "rework_owner": {
+            "type": "string",
+            "enum": [
+              "framing",
+              "evidence",
+              "answer",
+              "contract"
+            ]
+          }
+        },
+        "required": [
+          "user_decision"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "user_decision": {
+                  "const": "rework"
+                }
+              },
+              "required": [
+                "user_decision"
+              ]
+            },
+            "then": {
+              "required": [
+                "rework_owner"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "rework_owner"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "accept": "route-final-storage-mode",
+        "abort": "finalize-aborted",
+        "framing": "set-scope-framing",
+        "evidence": "set-scope-evidence",
+        "answer": "synthesize-answer",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "b13-acceptance",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.user_decision"
+            },
+            "right": "accept"
+          },
+          "output": "accept"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.user_decision"
+            },
+            "right": "abort"
+          },
+          "output": "abort"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.rework_owner"
+            },
+            "right": "framing"
+          },
+          "output": "framing"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.rework_owner"
+            },
+            "right": "evidence"
+          },
+          "output": "evidence"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.rework_owner"
+            },
+            "right": "answer"
+          },
+          "output": "answer"
+        }
+      ],
+      "connectionLabels": {
+        "accept": "user accepted the result",
+        "abort": "user aborted the run",
+        "framing": {
+          "label": "user asked to rethink the framing",
+          "cycle": {
+            "cause": "The user accepted neither the answer nor its framing and named framing as the earliest stale owner.",
+            "exit": "Ends when the user accepts the reworked result or aborts."
+          }
+        },
+        "evidence": {
+          "label": "user asked to renew the evidence base",
+          "cycle": {
+            "cause": "The user named evidence as the earliest stale owner, so the accepted framing stays and only the source plan is renewed before gathering again.",
+            "exit": "Ends when the user accepts the reworked result or aborts."
+          }
+        },
+        "answer": {
+          "label": "user asked to rewrite the answer",
+          "cycle": {
+            "cause": "The user named the answer as the earliest stale owner, so the evidence stands and only the synthesis is redone.",
+            "exit": "Ends when the user accepts the reworked result or aborts."
+          }
+        },
+        "success": {
+          "label": "user asked to reassess the contract",
+          "cycle": {
+            "cause": "The user named the contract as the earliest stale owner, so the reading of the question or method is reassessed before anything else is redone.",
+            "exit": "Ends when the user accepts the reworked result or aborts."
+          }
+        }
+      }
+    },
+    {
+      "id": "finalize-result",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nWrite the final report from the exact independently accepted complete package whose canonical evidence_status is ready, in {{output_language}} for {{target_audience}}. Preserve answer_summary, limitation_summary and evidence_status without semantic reinterpretation. The user is notified of completion after this step; no publication, VCS, deployment or production mutation is performed. In workspace mode write final-report.md in {{workspace_path}} and return that path; in memory mode return the report in this answer and no path. Return terminal_status complete. Do not mutate the accepted package here.",
+      "completionCondition": "The accepted complete local answer and limitations are truthfully projected without a new semantic mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "complete"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "notify-result-ready"
+      },
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "finalize-blocked",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nWrite the final report with the original question, the completed useful work, terminal_reason, the unavailable prerequisite and what could unblock the research, in {{output_language}} for {{target_audience}}. When the run proceeded without a workspace, state {{storage_limitation}} as well. Do not claim independent acceptance, notification, publication, VCS, deployment or production mutation. In workspace mode write final-report.md in {{workspace_path}} and return that path; in memory mode return the report in this answer and no path. Return terminal_status blocked.",
+      "completionCondition": "The blocked run has a truthful durable local report without a success claim",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_status",
+          "terminal_reason"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_reason",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "blocked"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-blocked"
+      },
+      "progressNodeId": "b15-stop"
+    },
+    {
+      "id": "finalize-aborted",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nWrite the final report with the user's decision to abort, the completed useful work and the current limitations, in {{output_language}} for {{target_audience}}. When the run proceeded without a workspace, state {{storage_limitation}} as well. Do not claim acceptance, notification or external delivery. In workspace mode write final-report.md in {{workspace_path}} and return that path; in memory mode return the report in this answer and no path. Return terminal_status aborted and terminal_reason naming the user's abort as the cause.",
+      "completionCondition": "The interactive abort is truthfully recorded without a success claim",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_status",
+          "terminal_reason"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_reason",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "aborted"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-aborted"
+      },
+      "progressNodeId": "b15-stop"
+    },
+    {
+      "id": "revise-process",
+      "type": "teleport",
+      "hint": "Use only when the current research interpretation, evidence method or acceptance criterion is itself wrong or unprovable. A source gap, validation failure or review finding with a sound contract belongs to its ordinary repair owner.",
+      "directive": "Explain the process-level defect and the original goal, scope and authority that must remain preserved. Do not use this jump to bypass a failed check or lower acceptance.",
+      "completionCondition": "The legitimate process-revision cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "revision_reason"
+        ]
+      },
+      "connections": {
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "b12-contract"
+    },
+    {
+      "id": "end-limited",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "answer_summary",
+        "limitation_summary",
+        "terminal_reason",
+        "storage_limitation",
+        "notification_status"
+      ],
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "end-blocked",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "terminal_reason",
+        "storage_limitation",
+        "notification_status"
+      ],
+      "progressNodeId": "b15-stop"
+    },
+    {
+      "id": "end-aborted",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "terminal_reason",
+        "storage_limitation",
+        "notification_status"
+      ],
+      "progressNodeId": "b15-stop"
+    },
+    {
+      "id": "end-intake-blocked",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "intake.intake_outcome",
+        "intake.blocker_reason",
+        "intake.clarification_request",
+        "clarify-question.blocker_reason"
+      ],
+      "progressNodeId": "b15-stop"
+    },
+    {
+      "id": "finalize-limited",
+      "type": "agent-directive",
+      "directive": "Storage mode for this run is {{storage_mode}}. In workspace mode work only in {{workspace_path}} and keep the durable records named below as files there. In memory mode there is no workspace at all: ignore any path, carry the same records in this answer, and never name a file you did not write.\n\nWrite the final report from the exact independently accepted limited package, in {{output_language}} for {{target_audience}}. Name the real cause of the limitation and only it: evidential, when the canonical evidence_status is limited, and storage, when the run proceeded without a workspace — state {{storage_limitation}} then. Both can apply at once. Preserve answer_summary, limitation_summary and evidence_status without semantic reinterpretation, and make the limits and their decision effect prominent. The user is notified of completion after this step; no publication, VCS, deployment or production mutation is performed. In workspace mode write final-report.md in {{workspace_path}} and return that path; in memory mode return the report in this answer and no path. Return terminal_status limited and terminal_reason naming the cause.",
+      "completionCondition": "The accepted limited local answer and limitations are truthfully projected without a new semantic mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_status",
+          "terminal_reason"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_reason",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "limited"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "notify-result-ready"
+      },
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "fallback-to-memory",
+      "type": "expression",
+      "expressions": [
+        "storage_mode = \"memory\"",
+        "storage_limitation = \"No writable workspace: the run proceeded from memory, so no durable research package or report file exists.\""
+      ],
+      "connections": {
+        "default": "set-scope-initial"
+      },
+      "progressNodeId": "b2-workspace",
+      "connectionLabels": {
+        "default": "no workspace — continuing from memory"
+      }
+    },
+    {
+      "id": "set-scope-initial",
+      "type": "expression",
+      "expressions": [
+        "framing_scope = \"initial\""
+      ],
+      "connections": {
+        "default": "frame-research"
+      },
+      "progressNodeId": "b3-framing"
+    },
+    {
+      "id": "set-scope-contract",
+      "type": "expression",
+      "expressions": [
+        "framing_scope = \"contract\""
+      ],
+      "connections": {
+        "default": "frame-research"
+      },
+      "progressNodeId": "b3-framing",
+      "connectionLabels": {
+        "default": {
+          "label": "framing redone against the corrected contract",
+          "cycle": {
+            "cause": "Independent review accepted a corrected reading of the question or method, so framing runs again with that correction in hand.",
+            "exit": "Ends when the framing holds against the corrected contract, or when the contract is declared uncorrectable."
+          }
+        }
+      }
+    },
+    {
+      "id": "set-scope-policy",
+      "type": "expression",
+      "expressions": [
+        "framing_scope = \"policy\""
+      ],
+      "connections": {
+        "default": "frame-research"
+      },
+      "progressNodeId": "b3-framing",
+      "connectionLabels": {
+        "default": {
+          "label": "framing renews only the source plan",
+          "cycle": {
+            "cause": "The independent source-authority check found the planned sources outside the declared ceiling, so framing returns to replan them.",
+            "exit": "Ends when the renewed plan is confirmed inside the ceiling, or when the evidence is declared unobtainable within it."
+          }
+        }
+      }
+    },
+    {
+      "id": "set-scope-framing",
+      "type": "expression",
+      "expressions": [
+        "framing_scope = \"framing\""
+      ],
+      "connections": {
+        "default": "frame-research"
+      },
+      "progressNodeId": "b3-framing",
+      "connectionLabels": {
+        "default": {
+          "label": "framing rethought at the user's request",
+          "cycle": {
+            "cause": "The user named framing as the earliest stale owner after seeing the reviewed result.",
+            "exit": "Ends when the user accepts the reworked result or aborts."
+          }
+        }
+      }
+    },
+    {
+      "id": "set-scope-evidence",
+      "type": "expression",
+      "expressions": [
+        "framing_scope = \"evidence\""
+      ],
+      "connections": {
+        "default": "frame-research"
+      },
+      "progressNodeId": "b3-framing",
+      "connectionLabels": {
+        "default": {
+          "label": "framing renews the source plan at the user's request",
+          "cycle": {
+            "cause": "The user named evidence as the earliest stale owner, so the accepted framing stays and only the source plan is renewed.",
+            "exit": "Ends when the user accepts the reworked result or aborts."
+          }
+        }
+      }
+    },
+    {
+      "id": "review-source-policy",
+      "type": "agent-directive",
+      "directive": "Delegate a genuinely independent check of the planned sources before any of them is acquired. The reviewer reads the current plan {{source_policy}}, the confidentiality ceiling {{confidentiality_ceiling}} and, in workspace mode, framing.md in {{workspace_path}}; storage mode for this run is {{storage_mode}}, and in memory mode the plan above is the whole of what it reads. It judges one question: does every planned source and access method stay inside the ceiling for privacy, licensing, consent and retention. When the plan is unchanged since the last confirmation on this run, confirm it without a new delegated read.\n\nReturn pass when the plan stays inside the ceiling; repair when the framing owner can bring it back inside; blocked when the needed evidence cannot be obtained within the ceiling at all. On repair and blocked, name the violated clause and the offending source in policy_violation, and hand the same text to the framing owner: in workspace mode by overwriting framing-policy-review.md in {{workspace_path}}, in memory mode by writing current_findings. A repair the owner cannot read is a loop without changed knowledge.",
+      "completionCondition": "Every planned source and access method is confirmed inside the declared ceiling, or the violation and its owner are named",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "policy_review_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "repair",
+              "blocked"
+            ]
+          },
+          "policy_violation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "policy_review_outcome"
+        ],
+        "globalInputs": [
+          "current_findings",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "policy_review_outcome": {
+                  "const": "pass"
+                }
+              },
+              "required": [
+                "policy_review_outcome"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "policy_violation"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "policy_violation"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "policy_review_outcome": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "policy_review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "terminal_reason"
+              ]
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "research-evidence",
+        "blocked": "finalize-blocked",
+        "success": "set-scope-policy"
+      },
+      "progressNodeId": "b4-source-policy",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-source-policy.policy_review_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-source-policy.policy_review_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "pass": "source authority confirmed",
+        "blocked": "evidence unobtainable within the ceiling",
+        "success": {
+          "label": "planned sources exceed the ceiling",
+          "cycle": {
+            "cause": "An independent check found a planned source or access method outside the declared privacy, licensing or consent ceiling, so the framing owner has to renew the source plan.",
+            "exit": "Ends when the renewed plan is confirmed inside the ceiling, or when the needed evidence is declared unobtainable within it."
+          }
+        }
+      }
+    },
+    {
+      "id": "reset-review-round",
+      "type": "expression",
+      "expressions": [
+        "review_round = 0"
+      ],
+      "connections": {
+        "default": "route-mode-acceptance"
+      },
+      "progressNodeId": "b9-review",
+      "connectionLabels": {
+        "default": "review found nothing to block on"
+      }
+    },
+    {
+      "id": "increment-review-round",
+      "type": "expression",
+      "expressions": [
+        "review_round = review_round + 1"
+      ],
+      "connections": {
+        "default": "route-review-budget"
+      },
+      "progressNodeId": "b10-repair"
+    },
+    {
+      "id": "route-review-budget",
+      "type": "condition",
+      "progressNodeId": "b10-repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "lte",
+            "left": {
+              "contextPath": "review_round"
+            },
+            "right": {
+              "contextPath": "max_review_rounds"
+            }
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "route-review-answer",
+        "default": "route-limit-mode"
+      },
+      "connectionLabels": {
+        "default": "repair budget exhausted"
+      }
+    },
+    {
+      "id": "route-limit-mode",
+      "type": "condition",
+      "progressNodeId": "b11-budget",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "operating_mode"
+            },
+            "right": "interactive"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "ask-review-limit",
+        "default": "finalize-review-exhausted"
+      },
+      "connectionLabels": {
+        "default": "autonomous run finishes with a limited result"
+      }
+    },
+    {
+      "id": "ask-review-limit",
+      "type": "agent-directive",
+      "directive": "The repair budget for independent review is spent: {{max_review_rounds}} rounds of repair have already been made on findings this reviewer raised, and it still returns blockers. Storage mode is {{storage_mode}}: in workspace mode the open blockers are in semantic-review.md in {{workspace_path}}; in memory mode they are here: {{current_findings}}. Present them to the user and ask whether to continue repairing with a fresh budget or to finish now with an explicitly limited result that was never independently accepted.",
+      "completionCondition": "The user chose to continue repairing or to finish with a limited result",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit_decision": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "finish"
+            ]
+          }
+        },
+        "required": [
+          "limit_decision"
+        ]
+      },
+      "connections": {
+        "continue": "reset-review-round-limit",
+        "success": "finalize-review-exhausted"
+      },
+      "progressNodeId": "b11-budget",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "ask-review-limit.limit_decision"
+            },
+            "right": "continue"
+          },
+          "output": "continue"
+        }
+      ],
+      "connectionLabels": {
+        "success": "user chose to finish"
+      }
+    },
+    {
+      "id": "reset-review-round-limit",
+      "type": "expression",
+      "expressions": [
+        "review_round = 0"
+      ],
+      "connections": {
+        "default": "route-review-answer"
+      },
+      "progressNodeId": "b11-budget",
+      "connectionLabels": {
+        "default": {
+          "label": "user chose to keep repairing",
+          "cycle": {
+            "cause": "The user decided that the open review findings are worth another round, so the repair budget starts again.",
+            "exit": "Ends when the user accepts finishing with a limited result, or when the new budget is exhausted."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-final-storage-mode",
+      "type": "condition",
+      "progressNodeId": "b14-delivery",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "storage_mode"
+            },
+            "right": "memory"
+          },
+          "output": "memory"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "evidence_status"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        }
+      ],
+      "connections": {
+        "memory": "finalize-limited",
+        "ready": "finalize-result",
+        "default": "finalize-limited"
+      },
+      "connectionLabels": {
+        "default": "evidence was limited",
+        "memory": "run had no workspace — result is limited",
+        "ready": "evidence was complete"
+      }
+    },
+    {
+      "id": "finalize-review-exhausted",
+      "type": "agent-directive",
+      "directive": "The repair budget for independent review is exhausted and the package was never independently accepted. Write the final report truthfully: the bounded question, the answer and limitations as they stand, the blockers independent review left open, and the fact that the limitation is procedural — the repair budget ran out — rather than evidential. Storage mode for this run is {{storage_mode}}. In memory mode, add that no workspace existed and state the storage limitation {{storage_limitation}} as a second cause. Do not claim independent acceptance, publication, VCS, deployment or production mutation. In workspace mode write final-report.md in {{workspace_path}} and return its path; in memory mode return the report in this answer and do not return artifact_path at all. Return terminal_status limited and terminal_reason naming the exhausted budget.",
+      "completionCondition": "The unaccepted package is reported honestly with a procedural limitation and, in memory mode, the storage limitation too",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_status",
+          "terminal_reason"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_status",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "limited"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "notify-result-ready"
+      },
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "notify-result-ready",
+      "type": "user-notification",
+      "message": "Verified Research finished: {{terminal_status}}. {{answer_summary}}",
+      "connections": {
+        "default": "notify-delivered",
+        "error": "notify-failed"
+      },
+      "progressNodeId": "b14-delivery",
+      "connectionLabels": {
+        "default": "user notified",
+        "error": "notification could not be delivered"
+      }
+    },
+    {
+      "id": "notify-delivered",
+      "type": "expression",
+      "expressions": [
+        "notification_status = \"delivered\""
+      ],
+      "connections": {
+        "default": "route-terminal-class"
+      },
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "notify-failed",
+      "type": "expression",
+      "expressions": [
+        "notification_status = \"failed\""
+      ],
+      "connections": {
+        "default": "route-terminal-class"
+      },
+      "progressNodeId": "b14-delivery"
+    },
+    {
+      "id": "route-terminal-class",
+      "type": "condition",
+      "progressNodeId": "b14-delivery",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "terminal_status"
+            },
+            "right": "complete"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "end",
+        "default": "end-limited"
+      },
+      "connectionLabels": {
+        "true": "result is complete",
+        "default": "result is limited"
+      }
+    }
+  ],
+  "variableRegistry": {
+    "operating_mode": {
+      "type": "string",
+      "enum": [
+        "autonomous",
+        "interactive"
+      ],
+      "description": "Whether essential user clarification and final acceptance waits are enabled."
+    },
+    "research_question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12000,
+      "description": "The canonical bounded research question."
+    },
+    "research_use": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "The observable decision or use the answer must support."
+    },
+    "research_scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 50,
+      "description": "Explicit inclusions, exclusions, constraints and authority for this bounded research run."
+    },
+    "workspace_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Execution-correlated workspace containing the canonical research package.",
+      "default": "./moira-ws/verified-research-{{executionId}}"
+    },
+    "workspace_process_id_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Registry-backed execution identifier content for process-id.txt.",
+      "default": "{{executionId}}"
+    },
+    "evidence_status": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "limited",
+        "replan",
+        "blocked"
+      ],
+      "description": "The sole canonical research evidence outcome: usable complete evidence, useful limited evidence, invalid method requiring replan, or an irreducible blocker."
+    },
+    "answer_summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "Bounded summary derived from the exact producer-complete answer package before review."
+    },
+    "limitation_summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "Bounded limitations summary derived from the exact producer-complete package before review."
+    },
+    "terminal_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "The current irreducible blocker recorded by the responsibility that observed it."
+    },
+    "artifact_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Safe path to the final local research report."
+    },
+    "terminal_status": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "limited",
+        "blocked",
+        "aborted"
+      ],
+      "description": "Truthful terminal class for the bounded research run.",
+      "default": "blocked"
+    },
+    "max_review_rounds": {
+      "type": "number",
+      "description": "Maximum independent-review repair rounds before the run stops repairing and finishes with an explicitly procedural limitation.",
+      "default": 3
+    },
+    "confidentiality_ceiling": {
+      "type": "string",
+      "description": "Unchangeable ceiling for privacy, licensing, consent and retention that no source or access method may exceed.",
+      "maxLength": 4000
+    },
+    "current_findings": {
+      "type": "string",
+      "description": "Current reproducible blockers handed from a check to its repair owner when no workspace file can carry them.",
+      "maxLength": 12000,
+      "default": ""
+    },
+    "framing_scope": {
+      "type": "string",
+      "description": "Why the run entered framing: a first pass, a corrected contract, a source-policy repair, user-requested reframing, or user-requested evidence rework.",
+      "enum": [
+        "initial",
+        "contract",
+        "policy",
+        "framing",
+        "evidence"
+      ],
+      "default": "initial"
+    },
+    "notification_status": {
+      "type": "string",
+      "description": "Whether the completion notification reached the user.",
+      "enum": [
+        "unsent",
+        "delivered",
+        "failed"
+      ],
+      "default": "unsent"
+    },
+    "output_language": {
+      "type": "string",
+      "description": "Language of the answer, the limitations and the final report.",
+      "maxLength": 100
+    },
+    "review_round": {
+      "type": "number",
+      "description": "Repair rounds already spent on findings raised by independent semantic review.",
+      "default": 0
+    },
+    "source_policy": {
+      "type": "string",
+      "description": "Currently planned sources and access methods, judged against the confidentiality ceiling before any acquisition.",
+      "maxLength": 6000
+    },
+    "storage_limitation": {
+      "type": "string",
+      "description": "The storage limitation that applies when the run proceeds without a workspace.",
+      "maxLength": 2000,
+      "default": ""
+    },
+    "storage_mode": {
+      "type": "string",
+      "description": "Whether the run keeps its research package in the execution workspace or carries it in memory because no workspace could be created.",
+      "enum": [
+        "workspace",
+        "memory"
+      ],
+      "default": "workspace"
+    },
+    "target_audience": {
+      "type": "string",
+      "description": "Who reads and interprets the answer, as distinct from the decision it supports.",
+      "maxLength": 2000
+    }
+  },
+  "progress": {
+    "title": "Verified Research",
+    "goal": "Answer one bounded research question with evidence-linked, independently reviewed material and an honest result class.",
+    "nodes": [
+      {
+        "id": "b1-intake",
+        "label": "Question and contract",
+        "content": {
+          "summary": "The run pins down one researchable question, the decision it serves, who reads the answer, its language and the confidentiality ceiling, asking the user only when something essential is genuinely missing."
+        }
+      },
+      {
+        "id": "b2-workspace",
+        "label": "Workspace",
+        "content": {
+          "summary": "An execution-correlated workspace is created for the durable research records; when none can be created, the run continues from memory and says so."
+        }
+      },
+      {
+        "id": "b3-framing",
+        "label": "Framing",
+        "content": {
+          "summary": "The question is broken into subquestions with an evidence method and a planned set of sources, doing only what this entry asks: a first framing, a corrected contract, a renewed source plan, or the rework the user named."
+        }
+      },
+      {
+        "id": "b4-source-policy",
+        "label": "Source authority",
+        "content": {
+          "summary": "An independent check confirms that every planned source and access method stays inside the declared privacy, licensing and consent ceiling before anything is acquired."
+        }
+      },
+      {
+        "id": "b5-evidence",
+        "label": "Evidence",
+        "content": {
+          "summary": "Sources within the confirmed plan are gathered and read critically, with claim-level support, disagreement preserved, and missing evidence distinguished from negative evidence."
+        }
+      },
+      {
+        "id": "b6-synthesis",
+        "label": "Answer",
+        "content": {
+          "summary": "One bounded answer and its limitations are written from the evidence, in the declared language and for the declared audience."
+        }
+      },
+      {
+        "id": "b7-package",
+        "label": "Package completion",
+        "content": {
+          "summary": "The author closes obvious gaps, unsupported claims and missing limitations before anyone reviews the package."
+        }
+      },
+      {
+        "id": "b8-validation",
+        "label": "Validation",
+        "content": {
+          "summary": "Mechanical checks confirm that the records exist, parse, resolve to listed sources and match the canonical evidence class."
+        }
+      },
+      {
+        "id": "b9-review",
+        "label": "Independent review",
+        "content": {
+          "summary": "A genuinely independent reviewer judges the whole answer, records every reproducible blocker and names the owner of each defect."
+        }
+      },
+      {
+        "id": "b10-repair",
+        "label": "Repair",
+        "content": {
+          "summary": "The owner of the defect — the answer or the evidence base — repairs it within the repair-round budget and returns the work to the gate whose evidence went stale."
+        }
+      },
+      {
+        "id": "b11-budget",
+        "label": "Repair budget",
+        "content": {
+          "summary": "The repair budget is exhausted: an autonomous run finishes with an honest procedural limitation, an interactive one asks the user once whether to continue."
+        }
+      },
+      {
+        "id": "b12-contract",
+        "label": "Contract reassessment",
+        "content": {
+          "summary": "A wrong reading of the question, method or acceptance criterion is corrected and the correction is reviewed independently before the work resumes."
+        }
+      },
+      {
+        "id": "b13-acceptance",
+        "label": "Acceptance",
+        "content": {
+          "summary": "The user accepts the reviewed result, sends it back to a named owner for rework, or aborts; an autonomous run goes straight to delivery."
+        }
+      },
+      {
+        "id": "b14-delivery",
+        "label": "Delivery",
+        "content": {
+          "summary": "The final report is written, the user is notified, and the result is classed truthfully as complete or limited."
+        }
+      },
+      {
+        "id": "b15-stop",
+        "label": "Stop",
+        "content": {
+          "summary": "The run ends without an accepted result: an irreducible blocker or the user's decision to abort."
+        }
+      }
+    ]
+  },
+  "slug": "verified-research",
+  "owner": "system-moira",
+  "visibility": "public"
+}

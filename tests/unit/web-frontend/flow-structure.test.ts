@@ -141,6 +141,13 @@ describe("delete plan", () => {
         proposed: "plan-review",
       },
       {
+        edge: "rework.replan",
+        source: "rework",
+        key: "replan",
+        protected: false,
+        proposed: "plan-review",
+      },
+      {
         edge: "teleport-replan.success",
         source: "teleport-replan",
         key: "success",
@@ -164,8 +171,11 @@ describe("delete plan", () => {
       },
     ]);
     const referenced = deletePlan(quickTask(), "present-to-user");
-    // Its own case goes with it; the directive that reads its decision file is left dangling.
-    expect(referenced.dangling).toEqual([{ path: "nodes[rework].directive", count: 1 }]);
+    // Both the rework step and the shared guide read the decision. The guide also tests its presence.
+    expect(referenced.dangling).toEqual([
+      { path: "nodes[rework].directive", count: 1 },
+      { path: "variableRegistry.feedback_guide.default", count: 2 },
+    ]);
   });
 
   test("the start step is refused", () => {

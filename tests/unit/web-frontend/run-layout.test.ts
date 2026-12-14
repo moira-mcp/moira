@@ -349,7 +349,7 @@ const ROWS = [
   },
   {
     slug: "prd-creation",
-    sequence: ["author", "review", "deliver"],
+    sequence: ["author", "review", "deliver", "source"],
     branches: [["repair"]],
     beneath: [],
   },

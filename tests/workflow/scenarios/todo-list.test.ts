@@ -52,6 +52,20 @@ const suppliedTasks = [
   },
 ];
 
+const threeTasks = [
+  ...suppliedTasks,
+  {
+    action: "Check the generated documentation",
+    expected_result: "The published example matches the requested file",
+  },
+];
+
+const reviseAfterFirst = {
+  afterNode: "execute-task",
+  visitNumber: 2,
+  teleportTo: "teleport-revise-tasks",
+};
+
 const intake = (tasks: typeof suppliedTasks) => ({
   tasks,
   progress_checklist_outcome: `${tasks.length} ordered tasks ready`,
@@ -125,7 +139,6 @@ describe("todo-list minimal sequential checklist", () => {
     expect(guide).toContain("report a real dependency cycle");
     expect(guide).toContain("An inventory, metric, test count, log analysis");
     expect(guide).toContain("requested domain result");
-    expect(guide).toContain("Position is task identity");
 
     const materialize = workflow.nodes.find((node) => node.id === "materialize-workflow-guide");
     expect(workflow.nodes.find((node) => node.id === "start")?.connections).toEqual({
@@ -183,8 +196,6 @@ describe("todo-list minimal sequential checklist", () => {
         exit: "No tasks remain on the checklist.",
       },
     });
-    // Nine working and routing nodes, plus the two notifications (checklist ready, all done).
-    expect(workflow.nodes).toHaveLength(11);
 
     // The checklist may be replaced mid-run, but only through a jump target: no node routes into
     // it, so a revision is always a deliberate agent decision, never a step the flow walks into.
@@ -199,40 +210,9 @@ describe("todo-list minimal sequential checklist", () => {
       ),
     ).toBe(false);
     expect(revise.hint).toContain("Not for a task that is merely hard, blocked, or failing");
-    expect(revise.directive).toContain("completed positional prefix unchanged in meaning");
-    expect(revise.inputSchema).toEqual({
-      type: "object",
-      additionalProperties: false,
-      properties: {},
-      required: [
-        "progress_checklist_outcome",
-        "progress_execution_outcome",
-        "resume_from_task",
-        "tasks",
-      ],
-      globalInputs: [
-        "progress_checklist_outcome",
-        "progress_execution_outcome",
-        "resume_from_task",
-        "tasks",
-      ],
-    });
-    expect(revise.connections).toEqual({ success: "derive-revised-plan-state" });
-
-    // Length and cursor stay engine-derived after a revision: the agent returns the list and the
-    // position, never the arithmetic, and re-entry is the existing cursor check.
-    const deriveRevised = workflow.nodes.find((node) => node.id === "derive-revised-plan-state");
-    expect(deriveRevised?.type).toBe("expression");
-    if (deriveRevised?.type !== "expression") throw new Error("derive-revised-plan-state missing");
-    expect(deriveRevised.expressions).toEqual([
-      "total_tasks = tasks.length",
-      "current_task = resume_from_task",
-    ]);
-    expect(deriveRevised.connections).toEqual({ default: "check-tasks-remaining" });
-    expect(workflow.variableRegistry?.resume_from_task).toMatchObject({
-      type: "integer",
-      minimum: 1,
-      maximum: 101,
+    // Older callers can still send a position. The execution scenarios below check who owns it.
+    expect(revise.inputSchema).toMatchObject({
+      properties: { resume_from_task: { type: "integer", minimum: 1, maximum: 101 } },
     });
 
     const end = workflow.nodes.find((node) => node.id === "end");
@@ -375,10 +355,8 @@ describe("todo-list minimal sequential checklist", () => {
     );
     expect(activeRevision?.activeNodeId).toBe("work");
     expect(activeRevision?.nodes[2]).toMatchObject({
-      label: "Revise checklist",
       state: "current",
       content: {
-        summary: "Correct the remaining checklist while preserving completed positions",
         outcome: "First task verified",
       },
     });
@@ -522,7 +500,38 @@ describe("todo-list minimal sequential checklist", () => {
     expect(result.finalContext).not.toHaveProperty("status");
   });
 
-  test("replaces the checklist mid-run and resumes at the stated position", async () => {
+  test.each([4, 3, 1, 2])(
+    "legacy resume_from_task %i cannot skip or replay work after task one",
+    async (resume_from_task) => {
+      const actions: unknown[] = [];
+      await runScenario(workflow, {
+        name: `legacy position ${resume_from_task} after the first of three tasks`,
+        mockInputs: {
+          "obtain-tasks": intake(threeTasks),
+          "execute-task": ({ variables }) => {
+            actions.push(variables.current_task_action);
+            return completedTask(`Verified task ${String(variables.current_task)}`);
+          },
+          "teleport-revise-tasks": {
+            tasks: threeTasks,
+            resume_from_task,
+            progress_checklist_outcome: "All three tasks still apply",
+            progress_execution_outcome: "First task verified",
+          },
+        },
+        teleportAfter: reviseAfterFirst,
+        expect: {
+          status: "completed",
+          reaches: ["teleport-revise-tasks", "notify-finished"],
+          contextContains: { total_tasks: 3, current_task: 4 },
+        },
+      });
+
+      expect(actions).toEqual(threeTasks.map((task) => task.action));
+    },
+  );
+
+  test("replaces the unfinished tail without asking the caller for a position", async () => {
     const revisedTasks = [
       suppliedTasks[0],
       {
@@ -546,22 +555,19 @@ describe("todo-list minimal sequential checklist", () => {
         },
         "teleport-revise-tasks": {
           tasks: revisedTasks,
-          resume_from_task: 2,
           progress_checklist_outcome: "3 revised tasks with completed prefix preserved",
           progress_execution_outcome: "Task 1 verified",
         },
       },
-      // Jump at the second arrival: the first task is really executed, then the checklist is
-      // found to be wrong before the second one starts.
-      teleportAfter: {
-        afterNode: "execute-task",
-        visitNumber: 2,
-        teleportTo: "teleport-revise-tasks",
-      },
+      teleportAfter: reviseAfterFirst,
       expect: {
         status: "completed",
-        reaches: ["teleport-revise-tasks", "derive-revised-plan-state", "check-tasks-remaining"],
-        contextContains: { total_tasks: 3, current_task: 4 },
+        reaches: ["teleport-revise-tasks", "notify-finished"],
+        contextContains: {
+          total_tasks: 3,
+          current_task: 4,
+          progress_checklist_outcome: "3 revised tasks with completed prefix preserved",
+        },
       },
     });
 
@@ -576,12 +582,148 @@ describe("todo-list minimal sequential checklist", () => {
     expect(result.inputSubmissionCounts["teleport-revise-tasks"]).toBe(1);
   });
 
+  test("rejects changing or deleting a completed task, then accepts reordered pending work", async () => {
+    const [first, second, third] = threeTasks;
+    const corrected = {
+      tasks: [first, third, second],
+      resume_from_task: 2,
+      progress_checklist_outcome: "Check documentation before running tests",
+      progress_execution_outcome: "File verified",
+    };
+    const work: unknown[] = [];
+    const result = await runScenario(workflow, {
+      name: "protect the completed action and its expected result",
+      mockInputs: {
+        "obtain-tasks": intake(threeTasks),
+        "execute-task": ({ variables }) => {
+          work.push({
+            action: variables.current_task_action,
+            expected_result: variables.current_task_expected_result,
+          });
+          return completedTask(`Verified task ${String(variables.current_task)}`);
+        },
+        "teleport-revise-tasks": [
+          {
+            ...corrected,
+            tasks: [{ ...first, expected_result: "Any file exists" }, second, third],
+          },
+          { ...corrected, tasks: [second, third] },
+          corrected,
+        ],
+      },
+      teleportAfter: reviseAfterFirst,
+      allowValidationErrorsAt: ["teleport-revise-tasks"],
+      expect: { status: "completed" },
+    });
+
+    expect(result.inputSubmissionCounts["teleport-revise-tasks"]).toBe(3);
+    expect(work).toEqual([first, third, second]);
+    expect(result.finalContext.tasks).toEqual(corrected.tasks);
+  });
+
+  test("partial revisions are refused and cancelling restores the current task and progress", async () => {
+    const tasks = [threeTasks[0]];
+    const progress_checklist_outcome = "Only the file remains in scope";
+    const progress_execution_outcome = "No further work";
+    const seen: unknown[] = [];
+    const result = await runScenario(workflow, {
+      name: "cancel revision after incomplete replacements",
+      mockInputs: {
+        "obtain-tasks": intake(threeTasks),
+        "execute-task": ({ variables }) => {
+          seen.push([
+            variables.current_task_action,
+            variables.progress_checklist_outcome,
+            variables.progress_execution_outcome,
+          ]);
+          return completedTask(`Verified task ${String(variables.current_task)}`);
+        },
+        "teleport-revise-tasks": [
+          { resume_from_task: 4 },
+          { tasks, progress_checklist_outcome },
+          { tasks, progress_execution_outcome },
+          { progress_checklist_outcome, progress_execution_outcome },
+          {},
+        ],
+      },
+      teleportAfter: reviseAfterFirst,
+      allowValidationErrorsAt: ["teleport-revise-tasks"],
+      expect: { status: "completed" },
+    });
+
+    expect(result.inputSubmissionCounts["teleport-revise-tasks"]).toBe(4);
+    expect(result.finalContext.tasks).toEqual(threeTasks);
+    expect(seen).toEqual([
+      [threeTasks[0].action, "3 ordered tasks ready", "Pending"],
+      [threeTasks[1].action, "3 ordered tasks ready", "Verified task 1"],
+      [threeTasks[2].action, "3 ordered tasks ready", "Verified task 2"],
+    ]);
+  });
+
+  test("before intake a revision cannot supply the initial list and cancellation returns to the guide", async () => {
+    const result = await runScenario(workflow, {
+      name: "recover an early jump without bypassing checklist intake",
+      mockInputs: {
+        "teleport-revise-tasks": [
+          {
+            tasks: threeTasks,
+            resume_from_task: 1,
+            progress_checklist_outcome: "Unconfirmed checklist",
+            progress_execution_outcome: "Pending",
+          },
+          {},
+        ],
+        "obtain-tasks": intake([suppliedTasks[0]]),
+        "execute-task": completedTask("File verified"),
+      },
+      teleportAfter: { afterNode: "obtain-tasks", teleportTo: "teleport-revise-tasks" },
+      allowValidationErrorsAt: ["teleport-revise-tasks"],
+      expect: { status: "completed", reaches: ["teleport-revise-tasks", "notify-checklist-ready"] },
+    });
+
+    const afterJump = result.visitedNodes.slice(
+      result.visitedNodes.indexOf("teleport-revise-tasks"),
+    );
+    expect(afterJump).toContain("materialize-workflow-guide");
+    expect(result.inputSubmissionCounts["obtain-tasks"]).toBe(1);
+    expect(result.finalContext.tasks).toEqual([suppliedTasks[0]]);
+  });
+
+  test("before the first completion the whole checklist can change but cannot become empty", async () => {
+    const revision = {
+      resume_from_task: 1,
+      progress_checklist_outcome: "Only documentation needs checking",
+      progress_execution_outcome: "Pending",
+    };
+    const actions: unknown[] = [];
+    const result = await runScenario(workflow, {
+      name: "revise with no completed tasks",
+      mockInputs: {
+        "obtain-tasks": intake(suppliedTasks),
+        "teleport-revise-tasks": [
+          { ...revision, tasks: [] },
+          { ...revision, tasks: [threeTasks[2]] },
+        ],
+        "execute-task": ({ variables }) => {
+          actions.push(variables.current_task_action);
+          return completedTask("Documentation matches the file");
+        },
+      },
+      teleportAfter: { afterNode: "execute-task", teleportTo: "teleport-revise-tasks" },
+      allowValidationErrorsAt: ["teleport-revise-tasks"],
+      expect: { status: "completed", contextContains: { total_tasks: 1, current_task: 2 } },
+    });
+
+    expect(result.inputSubmissionCounts["teleport-revise-tasks"]).toBe(2);
+    expect(actions).toEqual([threeTasks[2].action]);
+  });
+
   test("completes after revision removes the entire unfinished tail", async () => {
     const executedActions: unknown[] = [];
     const result = await runScenario(workflow, {
       name: "empty-tail checklist revision",
       mockInputs: {
-        "obtain-tasks": intake(suppliedTasks),
+        "obtain-tasks": intake(threeTasks),
         "execute-task": ({ variables }) => {
           executedActions.push(variables.current_task_action);
           return completedTask("First task verified");
@@ -593,14 +735,10 @@ describe("todo-list minimal sequential checklist", () => {
           progress_execution_outcome: "First task verified",
         },
       },
-      teleportAfter: {
-        afterNode: "execute-task",
-        visitNumber: 2,
-        teleportTo: "teleport-revise-tasks",
-      },
+      teleportAfter: reviseAfterFirst,
       expect: {
         status: "completed",
-        reaches: ["teleport-revise-tasks", "derive-revised-plan-state", "end"],
+        reaches: ["teleport-revise-tasks", "notify-finished", "end"],
         contextContains: { total_tasks: 1, current_task: 2 },
       },
     });
@@ -610,7 +748,7 @@ describe("todo-list minimal sequential checklist", () => {
     expect(result.inputSubmissionCounts["execute-task"]).toBe(1);
   });
 
-  test("covers every reachable node and both process decisions", () => {
+  test("covers every reachable node and every declared exit", () => {
     const coverage = calculateCoverage(workflow, coverageResults, { includeGapAnalysis: true });
     expect(coverage.unvisitedNodes).toEqual([]);
     expect(coverage.uncoveredBranches).toEqual([]);

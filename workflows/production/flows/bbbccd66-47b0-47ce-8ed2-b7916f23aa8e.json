@@ -2,8 +2,8 @@
   "id": "be95cedc-35ec-4314-87ce-331ac3d11579",
   "metadata": {
     "name": "Robust Task",
-    "version": "9.9.1",
-    "description": "Executes one complex authorized task through durable planning, canonical materialized guidance, cause-owned recovery and independently reviewed delivery without imposing a software-specific lifecycle. It creates an execution-correlated workspace, captures the complete task and authority, materializes one domain-neutral guide, produces and independently reviews a current plan, executes plan steps with concise durable evidence and materially changed retry attempts, and preserves restartable immutable history across context loss. Cause-aware step and final reviews separate result defects from evidence/projection defects and upstream plan or criterion defects; result and evidence repair have bounded budgets, while spreading or invalid work enters material replanning instead of false success. Autonomous mode skips only human waits; interactive mode keeps plan and recovery decisions. Outcomes distinguish complete and truthfully incomplete work and expose stable artifacts rather than process narration. Choose Robust Task for critical or long-running general work that needs recovery; use Quick Task for a bounded non-development task, Todo List for a supplied checklist, or Software Development Flow for one complete repository implementation lifecycle.",
+    "version": "10.1.0",
+    "description": "Start Robust Task before analyzing one long, critical or interruption-prone non-development assignment. It recovers the original decisions and constraints, prepares a durable filesystem workspace and reviews the plan, individual outcomes and whole result independently. It preserves completed work on revision, checks related attempts before retrying and distinguishes a verified result from a handoff with open work. Interactive mode includes plan approval and recovery choices. Autonomous mode decides within existing authority. Use Quick Task for smaller bounded work, Todo List for a known checklist or Software Development Flow for a repository implementation.",
     "tags": [
       "задача",
       "исполнение",
@@ -37,7 +37,7 @@
     {
       "id": "initialize-workspace",
       "type": "agent-directive",
-      "directive": "Establish or resume exactly one durable workspace for this Robust Task. Read the user's complete request and applicable local instructions; resolve only ambiguity that materially changes the result. Use ./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/ and correlate it by process-id.txt containing {{executionId}}. Write the authoritative frozen active request to task-requirements.md, read it back, and verify its completeness. Return the trailing-slash workspace_path and operating_mode as the functional intake response. Before completing this intake, actually persist the human task name you established. Read execution({ action: \"execution_context\", executionId }), then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using its revision and metadataRevisions.taskIdentity. Use trimmed nonempty text of at most 500 characters without forbidden controls. This active-owner metadata action preserves the current Step attempt and unrelated revisions; reread authoritative context and reconcile stale guards rather than bypassing them. The canonical guide is delivered next, so do not wait for that file to perform this first naming operation. An optional `execution_note` remains arbitrary bounded text independent of the task name; never infer the name from a caller note. Do not plan or execute the task.\n\nResolve operating_mode once in this turn: reuse an explicit mode, infer an unambiguous mode including an autonomous parent execution, or ask once if neither is possible. Autonomous mode removes intermediate waits but never lowers review, recovery, disclosure, or side-effect authority. Interactive mode retains the workflow's decisions.\n\nReturn `goal_summary`: the outcome the task must achieve, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it opens the plan message people receive.\nProgress outcome ownership: Return progress_intake_outcome as a concise truthful synopsis of the established task, authority, workspace, and operating mode. Replace the prior value; do not append history or duplicate the durable requirements.",
+      "directive": "Establish or resume exactly one durable workspace for this Robust Task. Read the user's complete request and applicable local instructions; resolve only ambiguity that materially changes the result. Use ./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/ and correlate it by process-id.txt containing {{executionId}}. Before guide delivery, recover the full discussion, including decisions accepted together, later corrections and withdrawals. Separate proposals from obligations. Write the frozen active request to task-requirements.md. Give a fresh agent the intended outcome, recipient, relevant inputs, constraints, required checks and authority without relying on chat history. Preserve the relevant original words or an exact authorized reference there. Verify the record against the originals. If the task continues earlier work, link it to the originating requirement and records of related attempts. Hold dependent action if the basis is unavailable. Keep protected details out of headings and visible summaries. Return the trailing-slash workspace_path and operating_mode as the functional intake response. Before completing this intake, actually persist the human task name you established. Read execution({ action: \"execution_context\", executionId }), then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using its revision and metadataRevisions.taskIdentity. Use trimmed nonempty text of at most 500 characters without forbidden controls. This active-owner metadata action preserves the current Step attempt and unrelated revisions; reread authoritative context and reconcile stale guards rather than bypassing them. The canonical guide is delivered next, so do not wait for that file to perform this first naming operation. An optional `execution_note` remains arbitrary bounded text independent of the task name; never infer the name from a caller note. Do not plan or execute the task.\n\nResolve operating_mode once in this turn: reuse an explicit mode, infer an unambiguous mode including an autonomous parent execution, or ask once if neither is possible. Autonomous mode removes intermediate waits but never lowers review, recovery, disclosure, or side-effect authority. Interactive mode retains the workflow's decisions.\n\nReturn `goal_summary`: the outcome the task must achieve, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it records the starting goal. The current reviewed goal owns plan announcements.\nProgress outcome ownership: Return progress_intake_outcome as historical facts about the original request, workspace, initial authority and operating mode. Leave current scope to the reviewed plan. Replace the prior value; do not append history or duplicate the durable requirements.\n\nWhen a material answer is genuinely missing, call execution action await-user at the question, give the options, consequences and a recommendation, and ask in chat. Save the exact answer before relying on it. Reconcile existing records on resume. Never infer consent from silence.",
       "completionCondition": "One recoverable execution-correlated workspace contains complete frozen requirements, and the returned path and mode are exact; the established human task name is actually persisted with fresh execution/task-identity guards",
       "inputSchema": {
         "type": "object",
@@ -53,7 +53,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 300,
-            "description": "The outcome the task must achieve, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values; it opens the plan message people receive"
+            "description": "The original requested outcome in one sentence, used as the historical baseline in plan review."
           }
         },
         "required": [
@@ -104,51 +104,118 @@
     {
       "id": "create-plan",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, {{workspace_path}}task-requirements.md, the real task or project context, and the primary sources needed to understand the work. Create the next unused plans/NNN/plan.md as the complete current plan, preserving every earlier plan version. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it); do not return the plan body. If the plan cannot satisfy the canonical guide and frozen request, report the blocker and do not call execution({ action: \"step\", processId, attemptId, input }).\n\nProgress outcome ownership: Return progress_plan_outcome as the exact plan step count and a concise semantic synopsis of its step outcomes. Replace the prior value; do not append history or return only a generic creation status.",
-      "completionCondition": "A complete next immutable plan satisfying the frozen request and canonical guide exists at current_plan_file, and plan_steps lists a short title for each of its steps, in plan order",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), {{workspace_path}}task-requirements.md, the real task or project context, and the primary sources needed to understand the work. If guidance is absent or outdated, preserve the old copy and verify workflow_guide through workflow action get-variable on the current definition, checking the same revision before and after. Restore the applicable text to workflow-guide.md before any dependent work. Hold if unresolved. Create the next unused plans/NNN/plan.md as the complete current plan, preserving every earlier plan version. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it); do not return the plan body. Verify an existing first plan and reuse it on a matching retry.\n\nProgress outcome ownership: Return progress_plan_outcome as the exact plan step count and a concise semantic synopsis of its step outcomes. Replace the prior value; do not append history or return only a generic creation status.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: A complete next immutable plan satisfying the frozen request and canonical guide exists at current_plan_file, and plan_steps lists a short title for each of its steps, in plan order",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
           "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
           "plan_steps",
           "progress_plan_outcome"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps"
+              ]
+            }
+          }
         ]
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Create plan",
       "progressActiveContent": {
         "summary": "Create the first complete immutable plan",
-        "next": "Independently review the complete plan"
+        "next": "Independently review the plan or hand off the unresolved work"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "create-plan.blocked_reason"
+            }
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "blocked": "no viable plan or new basis"
       }
     },
     {
-      "id": "reset-plan-review-round",
-      "type": "expression",
+      "id": "check-new-plan",
+      "type": "condition",
       "expressions": [
-        "plan_review_round = 1",
-        "step_retry = 0",
         "total_steps = plan_steps.length"
       ],
       "connections": {
-        "default": "review-plan"
+        "default": "reset-plan-review-round",
+        "no-open-work": "mark-incomplete"
       },
-      "progressNodeId": "plan"
+      "progressNodeId": "plan",
+      "cases": [
+        {
+          "when": {
+            "operator": "gt",
+            "left": {
+              "contextPath": "current_step"
+            },
+            "right": {
+              "contextPath": "total_steps"
+            }
+          },
+          "output": "no-open-work"
+        }
+      ],
+      "connectionLabels": {
+        "no-open-work": "replacement has no open position"
+      }
     },
     {
       "id": "review-plan",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md. Delegate an independent review of the exact complete plan at {{workspace_path}}{{current_plan_file}} and keep the same reviewer context for rereview of this plan chain where the host supports it. The reviewer reads frozen requirements, real context, primary sources, and the complete plan. Overwrite review.md beside this plan version with the complete current reproducible blocking set; zero findings is normal. Do not mutate the plan.\n\nReturn review_outcome=pass only with no blocker; repair only when every blocker is owned by this plan under a sound upstream contract; replan for any upstream, mixed, invalid-criterion, or evidence-model cause. Do not return counts.\n\nWhen the review is not a pass, also return `failure_summary`: what keeps the plan from passing, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is sent to people when the plan review keeps failing.\nProgress outcome ownership: Return progress_plan_outcome as the current plan synopsis together with the actual independent review disposition. Replace the prior value; retain only still-true completed outcomes and do not append history or return only a generic review status.",
-      "completionCondition": "An independent complete cause-classified review exists beside the exact plan and review_outcome matches pass, owned repair, or replan",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding). Check related attempts before delegation. Obtain an independent review of the exact complete plan at {{workspace_path}}{{current_plan_file}} and keep the same reviewer context for rereview of this plan chain where the host supports it. Before forming any judgment, the independent reviewer must personally read {{workspace_path}}workflow-guide.md. Have the reviewer read the complete plan and judge unit clarity in isolation before checking completeness against the primary request, changes, frozen requirements and actual context. Apply the guide's independent premise check on every edition. Write or verify the matching review.md beside this plan version with the complete current reproducible blocking set; zero findings is normal. Do not mutate the plan.\n\nReturn review_outcome=pass only with no blocker; repair only when every blocker is owned by this plan under a sound upstream contract; replan for any upstream, mixed, invalid-criterion, or evidence-model cause. Do not return counts.\n\nWhen the review is not a pass, also return `failure_summary`: what keeps the plan from passing, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is sent to people when the plan review keeps failing.\nProgress outcome ownership: Return progress_plan_outcome as the current plan synopsis together with the actual independent review disposition. Replace the prior value; retain only still-true completed outcomes and do not append history or return only a generic review status.\n\nApply the guide's changed-knowledge test. Use blocked with failure_summary and the exact review record when no useful correction, decision or material replan is available. Preserve outstanding obligations. Never claim a pass on the same unresolved cause.\n\nOn pass also return goal_summary. Reconcile the original request, current requirements, decisions and exact plan before writing the current goal in one public sentence. Omit internal paths and withdrawn claims. Ensure the current plan outcome reflects it.\n\nCompare against the starting goal ({{initialize-workspace.goal_summary}}). Keep it as history when superseded. Only the current verified goal is announced.",
+      "completionCondition": "An independent complete cause-classified review exists beside the exact plan and review_outcome matches pass, owned repair, or replan. A documented blocker with no useful next attempt may instead be returned as blocked.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -158,7 +225,8 @@
             "enum": [
               "pass",
               "repair",
-              "replan"
+              "replan",
+              "blocked"
             ]
           },
           "failure_summary": {
@@ -166,6 +234,12 @@
             "minLength": 1,
             "maxLength": 300,
             "description": "What keeps the plan from passing review, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values; sent to people when the plan review keeps failing"
+          },
+          "goal_summary": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 300,
+            "description": "Current verified goal for the plan announcement without internal values"
           }
         },
         "required": [
@@ -182,7 +256,8 @@
                 "review_outcome": {
                   "enum": [
                     "repair",
-                    "replan"
+                    "replan",
+                    "blocked"
                   ]
                 }
               },
@@ -195,21 +270,56 @@
                 "failure_summary"
               ]
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "pass"
+                }
+              },
+              "required": [
+                "review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "goal_summary"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "goal_summary"
+                ]
+              }
+            }
           }
         ]
       },
       "connections": {
         "replan-from-plan-review": "replan-from-plan-review",
         "check-plan-review-limit": "check-plan-review-limit",
-        "success": "route-operating-mode-plan-approval"
+        "success": "route-operating-mode-plan-approval",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
-      "progressActiveLabel": "Review plan · {{plan_review_round}}/{{max_review_rounds}}",
+      "progressActiveLabel": "Review plan · round {{plan_review_round}}",
       "progressActiveContent": {
         "summary": "Independently review the exact current complete plan",
-        "next": "Approve a clean plan, repair it, or replace it from an upstream cause"
+        "next": "Follow the verdict or hand off a documented blocker"
       },
       "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-plan.review_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -230,7 +340,10 @@
           },
           "output": "check-plan-review-limit"
         }
-      ]
+      ],
+      "connectionLabels": {
+        "blocked": "no viable correction or changed basis"
+      }
     },
     {
       "id": "check-plan-review-limit",
@@ -258,7 +371,7 @@
     {
       "id": "ask-plan-review-limit",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact current plan at {{workspace_path}}{{current_plan_file}}, and review.md beside it. The configured plan-review bound has been reached with unresolved blockers. In interactive mode ask whether to authorize one more materially changed repair or finish truthfully incomplete; in autonomous mode choose repair only when the reproduced plan-owned cause has changed relevant knowledge and can be corrected now, otherwise choose finish_incomplete. Record the decision, exact unresolved scope, and reason in review-limit-decision.md beside the plan. Never route a blocked plan to approval.\n\nProgress outcome ownership: Return progress_plan_outcome as the unchanged current plan synopsis together with the actual bounded decision and unresolved scope. Replace the prior value; do not reset downstream outcomes or claim the plan is ready.\n\nAlso return `decision_summary`: the decision and its reason in one sentence a person understands without the workspace — in autonomous mode it is sent to them as the decision taken for them.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact current plan at {{workspace_path}}{{current_plan_file}}, and review.md beside it. The configured plan-review bound has been reached with unresolved blockers. In interactive mode ask whether to authorize one more materially changed repair or finish truthfully incomplete; in autonomous mode choose repair only when the reproduced plan-owned cause has changed relevant knowledge and can be corrected now, otherwise choose finish_incomplete. Record the decision, exact unresolved scope, and reason in review-limit-decision.md beside the plan. Never route a blocked plan to approval.\n\nProgress outcome ownership: Return progress_plan_outcome as the unchanged current plan synopsis together with the actual bounded decision and unresolved scope. Replace the prior value; do not reset downstream outcomes or claim the plan is ready.\n\nAlso return `decision_summary`: the decision and its reason in one sentence a person understands without the workspace — in autonomous mode it is sent to them as the decision taken for them.\n\nApply the guide's one-correction rule. Use the exact current records. Recommend a choice with reasons. Preserve the actual response before continuing and reuse it only for that same decision. Do not offer an unsupported retry.",
       "completionCondition": "The bounded decision is durable and unresolved blockers lead only to another justified repair or truthful incomplete delivery",
       "inputSchema": {
         "type": "object",
@@ -311,21 +424,10 @@
       }
     },
     {
-      "id": "reset-plan-review-for-repair",
-      "type": "expression",
-      "expressions": [
-        "plan_review_round = 1"
-      ],
-      "connections": {
-        "default": "fix-plan"
-      },
-      "progressNodeId": "plan"
-    },
-    {
       "id": "fix-plan",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the complete review.md beside {{workspace_path}}{{current_plan_file}}, the reviewed plan, frozen requirements, and primary sources. Reproduce and classify every finding before mutation and inspect the current plan chain for the same root.\n\nReturn repair_outcome=changed only when every blocker is plan-owned and a complete next unused plans/NNN/plan.md corrects all in-scope manifestations while preserving unaffected decisions and already executed steps; return its current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). Return repair_outcome=reassess without changing the plan when the guide requires replanning; write only the superseding cause and reproduced observation to repair.md beside the reviewed plan and return reassessment_file. Do not copy the review into another artifact.\n\nProgress outcome ownership: Always return progress_plan_outcome as the current plan synopsis and actual changed or reassess disposition. Only when repair_outcome=changed, atomically return progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with an explicitly still-valid completed prefix or truthful pending state for the replacement plan. On reassess, do not return or reset those downstream outcomes.",
-      "completionCondition": "Every finding is reproduced and either a complete changed plan satisfying the canonical guide exists or a durable reassessment reaches its planning owner without plan mutation",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the complete review.md beside {{workspace_path}}{{current_plan_file}}, the reviewed plan, frozen requirements, and primary sources. Reproduce and classify every finding before mutation and inspect the current plan chain for the same root.\n\nReturn repair_outcome=changed only when every blocker is plan-owned and a complete next unused plans/NNN/plan.md corrects all in-scope manifestations while preserving unaffected decisions and already executed steps; return its current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). Return repair_outcome=reassess without changing the plan when the guide requires replanning; write only the superseding cause and reproduced observation to repair.md beside the reviewed plan and return reassessment_file. Do not copy the review into another artifact.\n\nProgress outcome ownership: Always return progress_plan_outcome as the current plan synopsis and actual changed or reassess disposition. Only when repair_outcome=changed, atomically return progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with an explicitly still-valid completed prefix or truthful pending state for the replacement plan. On reassess, do not return or reset those downstream outcomes.\n\nApply the guide's changed-knowledge test before mutation. If neither a useful correction nor a justified new basis exists, return repair_outcome=blocked. Use the same reassessment_file format as reassess, recording the specific obstacle and outstanding work without changing the result or creating an attempt. Do not submit replacement data on either unchanged branch.",
+      "completionCondition": "Every finding is reproduced and either a complete changed plan satisfying the canonical guide exists or a durable reassessment reaches its planning owner without plan mutation. A documented blocker without mutation may instead be returned for incomplete delivery.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -334,7 +436,8 @@
             "type": "string",
             "enum": [
               "changed",
-              "reassess"
+              "reassess",
+              "blocked"
             ]
           },
           "reassessment_file": {
@@ -365,21 +468,14 @@
                 "progress_final_review_outcome",
                 "progress_step_review_outcome",
                 "plan_steps"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "repair_outcome": {
-                  "const": "reassess"
-                }
-              },
-              "required": [
-                "repair_outcome"
-              ]
+              ],
+              "not": {
+                "required": [
+                  "reassessment_file"
+                ]
+              }
             },
-            "then": {
+            "else": {
               "required": [
                 "reassessment_file"
               ],
@@ -387,7 +483,17 @@
                 "anyOf": [
                   {
                     "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
                       "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
                     ]
                   },
                   {
@@ -397,7 +503,7 @@
                   },
                   {
                     "required": [
-                      "progress_final_review_outcome"
+                      "plan_steps"
                     ]
                   }
                 ]
@@ -412,19 +518,34 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
         "replan-from-plan-reassess": "replan-from-plan-reassess",
-        "success": "increment-plan-review-round"
+        "success": "check-repaired-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
-      "progressActiveLabel": "Repair plan · {{plan_review_round}}/{{max_review_rounds}}",
+      "progressActiveLabel": "Repair plan · {{plan_review_round}}",
       "progressActiveContent": {
         "summary": "Repair the current plan or return its cause to planning",
-        "next": "Repeat independent plan review or replace the plan from reassessment"
+        "next": "Review the change, revise the plan or hand off the unresolved work"
       },
       "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "fix-plan.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -435,33 +556,44 @@
           },
           "output": "replan-from-plan-reassess"
         }
-      ]
+      ],
+      "connectionLabels": {
+        "blocked": "no sound repair or new basis"
+      }
     },
     {
-      "id": "increment-plan-review-round",
-      "type": "expression",
+      "id": "check-repaired-plan",
+      "type": "condition",
       "expressions": [
-        "plan_review_round = plan_review_round + 1",
         "total_steps = plan_steps.length"
       ],
       "connections": {
-        "default": "review-plan"
+        "default": "increment-plan-review-round",
+        "no-open-work": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "connectionLabels": {
-        "default": {
-          "label": "plan repaired, review again",
-          "cycle": {
-            "cause": "The plan was repaired inside the review budget, so it is reviewed again.",
-            "exit": "The plan review passes or its limit is reached."
-          }
+        "no-open-work": "replacement has no open position"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "gt",
+            "left": {
+              "contextPath": "current_step"
+            },
+            "right": {
+              "contextPath": "total_steps"
+            }
+          },
+          "output": "no-open-work"
         }
-      }
+      ]
     },
     {
       "id": "approve-plan",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md and apply its execution task-name contract.\n\nShow the user the complete reviewed plan at {{workspace_path}}{{current_plan_file}} and the review and review-limit decision beside it when present. Ask for explicit approval or rejection. Record the exact response in decision.md beside this plan. Return decision=yes only for unqualified approval; any feedback or requested change is decision=no and remains in the durable decision file rather than workflow context.\n\nProgress outcome ownership: Return progress_plan_outcome as the unchanged current plan synopsis together with the actual approval disposition. Replace the prior value; do not reset downstream outcomes, predict the route, or claim approval that did not occur.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding) and apply its execution task-name contract.\n\nShow the user the complete reviewed plan at {{workspace_path}}{{current_plan_file}} and the review and review-limit decision beside it when present. Ask for explicit approval or rejection. Record the exact response in decision.md beside this plan. Return decision=yes only for unqualified approval; any feedback or requested change is decision=no and remains in the durable decision file rather than workflow context.\n\nProgress outcome ownership: Return progress_plan_outcome as the unchanged current plan synopsis together with the actual approval disposition. Replace the prior value; do not reset downstream outcomes, predict the route, or claim approval that did not occur.\n\nExplain the choices and recommend one based on the actual review and the current request.",
       "completionCondition": "The user explicitly approved or rejected the exact current plan and the complete response is durable beside it.",
       "inputSchema": {
         "type": "object",
@@ -518,19 +650,21 @@
     {
       "id": "revise-plan",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md and decision.md beside {{workspace_path}}{{current_plan_file}}. Apply the user's exact feedback in a new complete plan version, preserving completed steps before {{current_step}}. Change task-requirements.md only when the response explicitly authorizes the exact contract change, and preserve that authorization and reason in the new plan directory. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it).\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "The exact user feedback is reflected in a new complete plan satisfying the canonical guide; any requirements change is explicitly authorized and durable, and completed work remains preserved; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding) and decision.md beside {{workspace_path}}{{current_plan_file}}. Apply the user's exact feedback in a new complete plan version, preserving completed steps before {{current_step}}. Change task-requirements.md only when the response explicitly authorizes the exact contract change, and preserve that authorization and reason in the new plan directory. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it).\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: The exact user feedback is reflected in a new complete plan satisfying the canonical guide; any requirements change is explicitly authorized and durable, and completed work remains preserved; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -539,26 +673,92 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Revise plan",
       "progressActiveContent": {
         "summary": "Replace the plan from exact user feedback",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
           "label": "plan revised after user feedback",
           "cycle": {
             "cause": "The user did not approve the plan, so it is revised and reviewed again.",
-            "exit": "The user approves the plan."
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "revise-plan.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "check-all-steps-done",
@@ -589,7 +789,7 @@
     {
       "id": "execute-step",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the complete current step {{current_step}} of {{total_steps}} from {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, the latest applicable decision, and only earlier attempts whose result, hypothesis, or verdict affects this execution. Produce and verify the complete plan-qualified step outcome against the real artifact.\n\nDerive the plan version from current_plan_file, create the next unused numeric attempt directory under steps/{{current_step}}/plans/<plan-version>/attempts/, preserve earlier evidence and verdicts, and write concise evidence.md for this attempt. Return evidence_file. If the step remains incomplete or blocked, disclose the verified cause and do not call execution({ action: \"step\", processId, attemptId, input }).\n\nProgress outcome ownership: Return progress_execution_outcome as a concise truthful semantic outcome of the current plan-qualified step attempt and its direct evidence. Replace the prior value; do not append history, predict review, or claim incomplete work.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the complete current step {{current_step}} of {{total_steps}} from {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, the latest applicable decision, and prior attempts at this requirement across runs. Reconcile what was actually handed to you with the original decisions. Check material premises and existing answers before acting. Choose a better method if the assignment and required checks remain intact. If a mistaken premise, redundant unit or missing condition invalidates the plan, initiate teleport-replan yourself without input before acting or advancing. Keep the current position. Never bypass a pending decision or a required correction.\n\nProduce and verify the complete plan-qualified step outcome against the real artifact.\n\nDerive the plan version from current_plan_file, create the next unused numeric attempt directory under steps/{{current_step}}/plans/<plan-version>/attempts/, preserve earlier evidence and verdicts, and write concise evidence.md for this attempt. Return evidence_file. If the step remains incomplete or blocked, disclose the verified cause and do not call execution({ action: \"step\", processId, attemptId, input }).\n\nProgress outcome ownership: Return progress_execution_outcome as a concise truthful semantic outcome of the current plan-qualified step attempt and its direct evidence. Replace the prior value; do not append history, predict review, or claim incomplete work.",
       "completionCondition": "The current step outcome and foreseeable supporting work are complete enough for review, and a new immutable plan-qualified direct evidence file exists",
       "inputSchema": {
         "type": "object",
@@ -615,13 +815,16 @@
       },
       "connectionLabels": {
         "success": "step attempted"
-      }
+      },
+      "expressions": [
+        "evidence_retry = 0"
+      ]
     },
     {
       "id": "review-step",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md. Delegate independent review of the exact attempt at {{workspace_path}}{{evidence_file}} and keep the same reviewer context for rereview of this repair chain where supported. The reviewer reads frozen requirements, the current plan at {{workspace_path}}{{current_plan_file}}, the real result, relevant completed outcomes and decisions, and direct evidence. Write the complete current verdict beside evidence.md as verdict.md. Do not mutate the result or return counts.\n\nReturn review_outcome=pass only when the complete step outcome satisfies its gate. Return repair only when every blocker has one local owner under a sound upstream contract; return repair_owner=result for the real step outcome or evidence_projection for its locally correctable supporting source. Return replan when the canonical guide assigns the cause upstream.\n\nWhen the review is not a pass, also return `failure_summary`: what keeps the step's result from passing, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is sent to people when the step keeps failing.\nProgress outcome ownership: Return progress_step_review_outcome as a concise truthful synopsis of the current verdict, repair owner when applicable, and disposition. Replace the prior value; do not append history, predict repair, or claim pass with blockers.",
-      "completionCondition": "The same independent reviewer has a complete cause-classified verdict for the exact attempt and returns pass, one locally owned repair scope, or replan",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding). Check related attempts before delegation. Obtain independent review of the exact attempt at {{workspace_path}}{{evidence_file}} and keep the same reviewer context for rereview of this repair chain where supported. Before forming any judgment, the independent reviewer must personally read {{workspace_path}}workflow-guide.md. The reviewer reads the primary request, amendments, frozen requirements, the current plan at {{workspace_path}}{{current_plan_file}}, the real result, relevant completed outcomes and decisions, and direct evidence. Write the complete current verdict beside evidence.md as verdict.md. Do not mutate the result or return counts.\n\nReturn review_outcome=pass only when the complete step outcome satisfies its gate. Return repair only when every blocker has one local owner under a sound upstream contract; return repair_owner=result for the real step outcome or evidence_projection for its locally correctable supporting source. Return replan when the canonical guide assigns the cause upstream.\n\nWhen the review is not a pass, also return `failure_summary`: what keeps the step's result from passing, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is sent to people when the step keeps failing.\nProgress outcome ownership: Return progress_step_review_outcome as a concise truthful synopsis of the current verdict, repair owner when applicable, and disposition. Replace the prior value; do not append history, predict repair, or claim pass with blockers.\n\nApply the guide's changed-knowledge test. Use blocked with failure_summary and the exact review record when no useful correction, decision or material replan is available. Preserve outstanding obligations. Never claim a pass on the same unresolved cause.",
+      "completionCondition": "An independent reviewer has a complete cause-classified verdict for the exact attempt and returns pass, one locally owned repair scope, or replan. A documented blocker with no useful next attempt may instead be returned as blocked.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -637,7 +840,8 @@
             "enum": [
               "pass",
               "repair",
-              "replan"
+              "replan",
+              "blocked"
             ]
           },
           "repair_owner": {
@@ -664,26 +868,10 @@
             "if": {
               "properties": {
                 "review_outcome": {
-                  "const": "repair"
-                }
-              },
-              "required": [
-                "review_outcome"
-              ]
-            },
-            "then": {
-              "required": [
-                "repair_owner"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "review_outcome": {
                   "enum": [
                     "repair",
-                    "replan"
+                    "replan",
+                    "blocked"
                   ]
                 }
               },
@@ -696,6 +884,30 @@
                 "failure_summary"
               ]
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "repair"
+                }
+              },
+              "required": [
+                "review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_owner"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "repair_owner"
+                ]
+              }
+            }
           }
         ],
         "globalInputs": [
@@ -705,16 +917,26 @@
       "connections": {
         "replan-from-verdict": "replan-from-verdict",
         "close-step": "close-step",
-        "check-step-retry-limit": "check-step-retry-limit",
-        "success": "repair-step"
+        "success": "check-step-retry-limit",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "step-review",
       "progressActiveLabel": "Review step {{current_step}}/{{total_steps}}",
       "progressActiveContent": {
         "summary": "Independently review the exact current step attempt",
-        "next": "Close, repair, recover, or replace the plan from the classified cause"
+        "next": "Follow the verdict or hand off a documented blocker"
       },
       "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-step.review_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -734,16 +956,6 @@
             "right": "pass"
           },
           "output": "close-step"
-        },
-        {
-          "when": {
-            "operator": "eq",
-            "left": {
-              "contextPath": "review-step.repair_owner"
-            },
-            "right": "result"
-          },
-          "output": "check-step-retry-limit"
         }
       ],
       "connectionLabels": {
@@ -751,9 +963,10 @@
           "label": "reviewer requires a replan",
           "cycle": {
             "cause": "The step review found the plan itself wrong, not just the attempt.",
-            "exit": "The replaced plan is reviewed and approved again."
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
-        }
+        },
+        "blocked": "no viable correction or changed basis"
       }
     },
     {
@@ -761,7 +974,9 @@
       "type": "expression",
       "expressions": [
         "current_step = current_step + 1",
-        "step_retry = 0"
+        "step_retry = 0",
+        "step_index = current_step - 1",
+        "evidence_retry = 0"
       ],
       "connections": {
         "default": "check-all-steps-done"
@@ -769,10 +984,10 @@
       "progressNodeId": "step-review",
       "connectionLabels": {
         "default": {
-          "label": "step accepted, next step",
+          "label": "step accepted",
           "cycle": {
-            "cause": "The step passed review, so execution continues with the next plan step.",
-            "exit": "Every plan step is done."
+            "cause": "Check for remaining work after the accepted step.",
+            "exit": "With no open step, start final review."
           }
         }
       }
@@ -789,10 +1004,10 @@
       "progressNodeId": "step-review",
       "connectionLabels": {
         "default": {
-          "label": "repaired, review the step again",
+          "label": "result corrected",
           "cycle": {
-            "cause": "The step was repaired within its retry budget, so it is reviewed again.",
-            "exit": "The step is accepted or the retry budget runs out."
+            "cause": "A permitted repair changed the step result.",
+            "exit": "Review passes, requires a new plan or reaches the next decision, or work ends incomplete."
           }
         }
       }
@@ -804,13 +1019,27 @@
       "cases": [
         {
           "when": {
-            "operator": "gte",
-            "left": {
-              "contextPath": "step_retry"
-            },
-            "right": {
-              "contextPath": "max_retries"
-            }
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "gte",
+                "left": {
+                  "contextPath": "step_retry"
+                },
+                "right": {
+                  "contextPath": "max_retries"
+                }
+              },
+              {
+                "operator": "gte",
+                "left": {
+                  "contextPath": "evidence_retry"
+                },
+                "right": {
+                  "contextPath": "max_retries"
+                }
+              }
+            ]
           },
           "output": "true"
         }
@@ -823,7 +1052,7 @@
     {
       "id": "notify-escalation",
       "type": "user-notification",
-      "message": "⚠️ *Step needs your decision* — step {{current_step}} “{{current_step_title}}” keeps failing its review: {{review-step.failure_summary}}\n\nChoose: try it again, change the plan, or finish with this step incomplete.",
+      "message": "⚠️ *Step needs your decision* — step {{current_step}} “{{current_step_title}}” reached its repair limit. {{review-step.failure_summary}}\n\nChoose: correct {{#eq review-step.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once, change the plan, or finish with this step incomplete. I recommend replanning if the premise is wrong, since a local correction cannot resolve it. Otherwise try a correction only with new evidence.",
       "format": "markdown",
       "connections": {
         "default": "ask-retry-decision"
@@ -833,7 +1062,7 @@
     {
       "id": "ask-retry-decision",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, the exact failed verdict at {{workspace_path}}{{review-step.verdict_file}}, relevant plan-qualified attempts and repair records, and any earlier exhausted decision. The result-owned repair budget for step {{current_step}} is exhausted. In interactive mode ask for retry, replan, or finish_incomplete; in autonomous mode decide from the same evidence without asking.\n\nGround retry in the changed knowledge that makes another result repair useful, replan in the invalidated upstream contract, or finish_incomplete in the exact unresolved scope. Write the decision, basis, current plan reference, and reason to the next unused steps/{{current_step}}/decisions/NNN.md. Return decision and decision_file. Changing the original task boundary still requires explicit user authorization.\n\nProgress outcome ownership: Return progress_step_review_outcome as a concise truthful synopsis of the actual retry, replan, or incomplete recovery decision and its changed knowledge or unresolved scope. Replace the prior value; do not append history or predict the chosen route's result.\n\nAlso return `decision_summary`: the decision and its reason in one sentence a person understands without the workspace — in autonomous mode it is sent to them as the decision taken for them.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, the exact failed verdict at {{workspace_path}}{{review-step.verdict_file}}, relevant plan-qualified attempts and repair records, and any earlier exhausted decision. The result or evidence repair budget for step {{current_step}} is exhausted. In interactive mode ask for retry, replan, or finish_incomplete; in autonomous mode decide from the same evidence without asking.\n\nGround retry in the changed knowledge that makes one more correction by the selected owner useful, replan in the invalidated upstream contract, or finish_incomplete in the exact unresolved scope. Write the decision, basis, current plan reference, and reason to the next unused steps/{{current_step}}/decisions/NNN.md. Return decision and decision_file. Changing the original task boundary still requires explicit user authorization.\n\nProgress outcome ownership: Return progress_step_review_outcome as a concise truthful synopsis of the actual retry, replan, or incomplete recovery decision and its changed knowledge or unresolved scope. Replace the prior value; do not append history or predict the chosen route's result.\n\nAlso return `decision_summary`: the decision and its reason in one sentence a person understands without the workspace — in autonomous mode it is sent to them as the decision taken for them.\n\nApply the guide's one-correction rule. Use the exact current records. Recommend a choice with reasons. Preserve the actual response before continuing and reuse it only for that same decision. Do not offer an unsupported retry.",
       "completionCondition": "One bounded retry, replan, or finish-incomplete decision is durably grounded in changed knowledge or exact unresolved scope",
       "inputSchema": {
         "type": "object",
@@ -878,7 +1107,7 @@
       "progressNodeId": "step-review",
       "progressActiveLabel": "Recovery · step {{current_step}}/{{total_steps}}",
       "progressActiveContent": {
-        "summary": "Resolve exhausted result-repair recovery from changed knowledge or exact unresolved scope",
+        "summary": "Resolve the step's repair limit from the exact outstanding cause",
         "next": "Retry with changed knowledge, replace the plan, or deliver truthfully incomplete"
       },
       "cases": [],
@@ -896,32 +1125,23 @@
       }
     },
     {
-      "id": "reset-step-retry",
-      "type": "expression",
-      "expressions": [
-        "step_retry = 0"
-      ],
-      "connections": {
-        "default": "repair-step"
-      },
-      "progressNodeId": "step-review"
-    },
-    {
       "id": "replan-from-verdict",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact failed verdict at {{workspace_path}}{{review-step.verdict_file}}, frozen requirements, current plan at {{workspace_path}}{{current_plan_file}}, real result, direct evidence, and completed outcomes. Create a distinct complete plan version that resolves the current verdict's upstream or mixed cause without changing the original task boundary or consuming an ordinary result retry. Preserve completed outcomes and return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). Historical repair reassessments are not sources for this direct-verdict transition.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "A complete new plan satisfying the canonical guide resolves the current verifier verdict cause, preserves completed outcomes and the original task boundary, and consumes no ordinary result retry; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact failed verdict at {{workspace_path}}{{review-step.verdict_file}}, frozen requirements, current plan at {{workspace_path}}{{current_plan_file}}, real result, direct evidence, and completed outcomes. Create a distinct complete plan version that resolves the current verdict's upstream or mixed cause without changing the original task boundary or consuming an ordinary result retry. Preserve completed outcomes and return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). Historical repair reassessments are not sources for this direct-verdict transition.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: A complete new plan satisfying the canonical guide resolves the current verifier verdict cause, preserves completed outcomes and the original task boundary, and consumes no ordinary result retry; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -930,43 +1150,111 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from step verdict",
       "progressActiveContent": {
         "summary": "Replace the open plan from the exact independent step verdict",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "step verdict requires revision",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "The step reviewer identified a problem with the plan.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-verdict.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "replan-from-decision",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact replan decision at {{workspace_path}}{{ask-retry-decision.decision_file}}, the current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, and completed outcomes. Create a distinct complete plan version that preserves completed steps and reshapes only the open step and unfinished tail. Change task-requirements.md only when the durable decision explicitly authorizes the exact change and reason. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it).\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "The durable replan decision is fully applied in a complete new plan satisfying the canonical guide; completed work is preserved and requirements change only under exact explicit authorization; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact replan decision at {{workspace_path}}{{ask-retry-decision.decision_file}}, the current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, and completed outcomes. Create a distinct complete plan version that preserves completed steps and reshapes only the open step and unfinished tail. Change task-requirements.md only when the durable decision explicitly authorizes the exact change and reason. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it).\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: The durable replan decision is fully applied in a complete new plan satisfying the canonical guide; completed work is preserved and requirements change only under exact explicit authorization; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -975,78 +1263,132 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from recovery decision",
       "progressActiveContent": {
         "summary": "Replace the open plan from the exact durable recovery decision",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "recovery decision requires revision",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "The recovery decision calls for a different plan.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-decision.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "teleport-replan",
       "type": "teleport",
-      "hint": "Use during execution whenever new facts, missed scope, or the result of earlier work makes the unfinished plan inaccurate. Do not use it to reject a plan at the approval gate.",
-      "directive": "Read {{workspace_path}}workflow-guide.md and reassess the current plan at {{workspace_path}}{{current_plan_file}} against the real work and frozen requirements. Use this jump only when new facts, missed scope, or an earlier outcome makes the unfinished plan inaccurate, not to reject a plan at approval or escape a local finding. Record the concrete reason in the next plan-version directory, preserve completed steps before {{current_step}}, reshape only the open step and unfinished tail, and create the complete new plan. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it).\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "A justified complete new plan satisfying the canonical guide preserves completed work and is ready for independent review and approval; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "hint": "Use during active work with an established plan when a newly discovered fact, mistaken premise or missed obligation invalidates the remaining plan. Never use to escape review, a pending decision or an incomplete handoff.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding). Identify the source visit from execution action progress. Return replan_reason with the specific invalidated assumption, obligation or change of facts or scope and affected obligations, and progress_plan_outcome with the current disposition. Do not write a plan, change the task, reset evidence or perform any work here. If an incomplete handoff has been fixed, preserve its basis and state that revision is unavailable. At position {{current_step}}, if no further position fits, preserve the actual reason for the outstanding work. Neither case authorizes a restart.\n\nTask naming responsibility: Keep the name unchanged here. The revision owner verifies any actual authorized scope change and applies the guide's naming contract.",
+      "completionCondition": "The cause and outstanding work are recorded without changing the plan or rerunning the task.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "replan_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "replan_reason",
+          "progress_plan_outcome"
         ],
         "globalInputs": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ]
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-teleport-plan"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from changed reality",
       "progressActiveContent": {
-        "summary": "Replace the unfinished plan because new facts made it inaccurate",
-        "next": "Independently review the complete replacement plan"
-      },
-      "connectionLabels": {
-        "success": {
-          "label": "replan requested, review again",
-          "cycle": {
-            "cause": "A replan was requested from outside the plan block.",
-            "exit": "The plan review passes."
-          }
-        }
+        "summary": "Identify what changed without replacing the plan",
+        "next": "Check whether revision is still available"
       }
     },
     {
       "id": "final-review",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md. Delegate one independent final semantic review and keep the same reviewer context for rereview after local change where supported. The reviewer reads frozen active requirements, the approved current plan at {{workspace_path}}{{current_plan_file}}, real deliverable, completed outcomes, relevant direct attempt evidence and verdicts, requirement changes, exhausted-retry decisions, and accepted-incomplete records. Write the complete current finding set to the next unused final/reviews/NNN-review.md; zero findings is normal. Do not mutate or return counts.\n\nReturn review_outcome=pass only with no active unaccepted blocker. Return repair only when every blocker has one local owner under sound upstream contracts; return repair_owner=deliverable for the real result or evidence_projection for its locally correctable supporting source. Return replan when the canonical guide assigns any cause upstream.\n\nWhen the review is not a pass, also return `failure_summary`: what keeps the result from passing, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is sent to people when the final review keeps failing.\nProgress outcome ownership: Return progress_final_review_outcome as a concise truthful synopsis of the current independent final-review disposition and repair owner when applicable. Replace the prior value; do not append history, predict repair, or claim pass with active blockers.",
-      "completionCondition": "One independent cause-classified semantic review judges the real deliverable and every active obligation, and returns pass, one local repair owner, or replan",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding). Check related attempts before delegation. Obtain one independent final semantic review and keep the same reviewer context for rereview after local change where supported. Before forming any judgment, the independent reviewer must personally read {{workspace_path}}workflow-guide.md. The reviewer first recovers obligations from the original discussion and amendments, then checks the whole result against them. Read frozen active requirements, the approved current plan at {{workspace_path}}{{current_plan_file}}, real deliverable, completed outcomes, relevant direct attempt evidence and verdicts, requirement changes, exhausted-retry decisions, and accepted-incomplete records. Write the complete current finding set to the next unused final/reviews/NNN-review.md; zero findings is normal. Do not mutate or return counts.\n\nReturn review_outcome=pass only with no open obligation or active blocker. Return repair only when every blocker has one local owner under sound upstream contracts; return repair_owner=deliverable for the real result or evidence_projection for its locally correctable supporting source. Return replan when the canonical guide assigns any cause upstream.\n\nWhen the review is not a pass, also return `failure_summary`: what keeps the result from passing, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is sent to people when the final review keeps failing.\nProgress outcome ownership: Return progress_final_review_outcome as a concise truthful synopsis of the current independent final-review disposition and repair owner when applicable. Replace the prior value; do not append history, predict repair, or claim pass with active blockers.\n\nApply the guide's changed-knowledge test. Use blocked with failure_summary and the exact review record when no useful correction, decision or material replan is available. Preserve outstanding obligations. Never claim a pass on the same unresolved cause.",
+      "completionCondition": "One independent cause-classified semantic review judges the real deliverable and every active obligation, and returns pass, one local repair owner, or replan. A documented blocker with no useful next attempt may instead be returned as blocked.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1062,7 +1404,8 @@
             "enum": [
               "pass",
               "repair",
-              "replan"
+              "replan",
+              "blocked"
             ]
           },
           "repair_owner": {
@@ -1089,26 +1432,10 @@
             "if": {
               "properties": {
                 "review_outcome": {
-                  "const": "repair"
-                }
-              },
-              "required": [
-                "review_outcome"
-              ]
-            },
-            "then": {
-              "required": [
-                "repair_owner"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "review_outcome": {
                   "enum": [
                     "repair",
-                    "replan"
+                    "replan",
+                    "blocked"
                   ]
                 }
               },
@@ -1121,6 +1448,30 @@
                 "failure_summary"
               ]
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "repair"
+                }
+              },
+              "required": [
+                "review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_owner"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "repair_owner"
+                ]
+              }
+            }
           }
         ],
         "globalInputs": [
@@ -1130,15 +1481,50 @@
       "connections": {
         "deliver-result": "deliver-result",
         "replan-from-final-review": "replan-from-final-review",
-        "success": "check-final-review-limit"
+        "success": "check-final-review-limit",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "final-review",
-      "progressActiveLabel": "Final review · {{final_review_round}}/{{max_review_rounds}}",
+      "progressActiveLabel": "Final review · round {{final_review_round}}",
       "progressActiveContent": {
         "summary": "Independently review the real deliverable and every active obligation",
-        "next": "Deliver, repair locally, or replace the plan from the classified cause"
+        "next": "Follow the verdict or hand off a documented blocker"
       },
       "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "final-review.review_outcome"
+                },
+                "right": "blocked"
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "final-review.review_outcome"
+                    },
+                    "right": "replan"
+                  },
+                  {
+                    "operator": "gt",
+                    "left": {
+                      "contextPath": "current_step"
+                    },
+                    "right": 30
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -1166,9 +1552,10 @@
           "label": "final review requires a replan",
           "cycle": {
             "cause": "The final review found a defect whose cause lies in the plan.",
-            "exit": "The replaced plan is reviewed and approved again."
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
-        }
+        },
+        "blocked": "no viable change or no space for replanning"
       }
     },
     {
@@ -1197,7 +1584,7 @@
     {
       "id": "ask-final-review-limit",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the complete exact report at {{workspace_path}}{{final-review.review_file}}, and the real result. The configured final-review bound has been reached with unresolved findings. In interactive mode ask whether to authorize another materially changed repair or accept the exact remaining scope as incomplete; in autonomous mode choose repair only when a reproduced locally owned cause has changed relevant knowledge and can be corrected now, otherwise accept_incomplete. Record the decision, scope, and reason in final/reviews/acceptance.md when accepting or beside the current review when continuing. A bound never makes unresolved work complete.\n\nProgress outcome ownership: Return progress_final_review_outcome as a concise truthful synopsis of the actual bounded decision and exact unresolved final scope. Replace the prior value; do not append history or convert unresolved findings into complete delivery.\n\nAlso return `decision_summary`: the decision and its reason in one sentence a person understands without the workspace — in autonomous mode it is sent to them as the decision taken for them.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the complete exact report at {{workspace_path}}{{final-review.review_file}}, and the real result. The configured final-review bound has been reached with unresolved findings. In interactive mode ask whether to authorize another materially changed repair or accept the exact remaining scope as incomplete; in autonomous mode choose repair only when a reproduced locally owned cause has changed relevant knowledge and can be corrected now, otherwise accept_incomplete. Record the decision, scope, and reason in final/reviews/acceptance.md when accepting or beside the current review when continuing. A bound never makes unresolved work complete.\n\nProgress outcome ownership: Return progress_final_review_outcome as a concise truthful synopsis of the actual bounded decision and exact unresolved final scope. Replace the prior value; do not append history or convert unresolved findings into complete delivery.\n\nAlso return `decision_summary`: the decision and its reason in one sentence a person understands without the workspace — in autonomous mode it is sent to them as the decision taken for them.\n\nApply the guide's one-correction rule. Use the exact current records. Recommend a choice with reasons. Preserve the actual response before continuing and reuse it only for that same decision. Do not offer an unsupported retry.",
       "completionCondition": "The bounded decision is durable and unresolved findings lead only to changed repair or explicitly incomplete delivery",
       "inputSchema": {
         "type": "object",
@@ -1238,7 +1625,7 @@
       },
       "cases": [],
       "humanGate": {
-        "label": "Decide: fix the result again or accept it",
+        "label": "Decide on one correction or an incomplete result",
         "when": {
           "operator": "neq",
           "left": {
@@ -1251,21 +1638,10 @@
       }
     },
     {
-      "id": "reset-final-for-repair",
-      "type": "expression",
-      "expressions": [
-        "final_review_round = 1"
-      ],
-      "connections": {
-        "default": "fix-final-review"
-      },
-      "progressNodeId": "final-review"
-    },
-    {
       "id": "fix-final-review",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the complete report at {{workspace_path}}{{final-review.review_file}}, frozen requirements, current plan at {{workspace_path}}{{current_plan_file}}, real deliverable, and relevant direct evidence. Reproduce and classify every finding before mutation and inspect the current final repair chain for the same root.\n\nReturn repair_outcome=changed only after the selected {{final-review.repair_owner}} makes its complete permitted correction. Write the next unused final/reviews/NNN-fix.md and return to the same reviewer. Return repair_outcome=reassess without result or supporting-evidence mutation when the guide assigns the cause upstream; write only the superseding cause and reproduced observation to the next unused final/reviews/NNN-reassess.md and return reassessment_file.\n\nProgress outcome ownership: Return progress_final_review_outcome as a concise truthful synopsis of the changed final repair or reassessment disposition. Replace the prior value; do not append history, predict rereview, or claim an unreproduced finding was fixed.",
-      "completionCondition": "Every finding is reproduced and either its selected local owner changed the correct artifact or a durable reassessment reaches replan without result mutation",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the complete report at {{workspace_path}}{{final-review.review_file}}, frozen requirements, current plan at {{workspace_path}}{{current_plan_file}}, real deliverable, and relevant direct evidence. Reproduce and classify every finding before mutation and inspect the current final repair chain for the same root.\n\nReturn repair_outcome=changed only after the selected {{final-review.repair_owner}} makes its complete permitted correction. Write the next unused final/reviews/NNN-fix.md and return to the same reviewer. Return repair_outcome=reassess without result or supporting-evidence mutation when the guide assigns the cause upstream; write only the superseding cause and reproduced observation to the next unused final/reviews/NNN-reassess.md and return reassessment_file.\n\nProgress outcome ownership: Return progress_final_review_outcome as a concise truthful synopsis of the changed final repair or reassessment disposition. Replace the prior value; do not append history, predict rereview, or claim an unreproduced finding was fixed.\n\nApply the guide's changed-knowledge test before mutation. If neither a useful correction nor a justified new basis exists, return repair_outcome=blocked. Use the same reassessment_file format as reassess, recording the specific obstacle and outstanding work without changing the result or creating an attempt. Do not submit replacement data on either unchanged branch.",
+      "completionCondition": "Every finding is reproduced and either its selected local owner changed the correct artifact or a durable reassessment reaches replan without result mutation. A documented blocker without mutation may instead be returned for incomplete delivery.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1274,7 +1650,8 @@
             "type": "string",
             "enum": [
               "changed",
-              "reassess"
+              "reassess",
+              "blocked"
             ]
           },
           "reassessment_file": {
@@ -1293,7 +1670,7 @@
             "if": {
               "properties": {
                 "repair_outcome": {
-                  "const": "reassess"
+                  "const": "changed"
                 }
               },
               "required": [
@@ -1301,6 +1678,13 @@
               ]
             },
             "then": {
+              "not": {
+                "required": [
+                  "reassessment_file"
+                ]
+              }
+            },
+            "else": {
               "required": [
                 "reassessment_file"
               ]
@@ -1313,15 +1697,50 @@
       },
       "connections": {
         "replan-from-final-reassess": "replan-from-final-reassess",
-        "success": "increment-final-review-round"
+        "success": "increment-final-review-round",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "final-review",
-      "progressActiveLabel": "Repair final result · {{final_review_round}}/{{max_review_rounds}}",
+      "progressActiveLabel": "Correct final findings · round {{final_review_round}}",
       "progressActiveContent": {
         "summary": "Repair the selected final owner or return its cause to planning",
-        "next": "Repeat independent final review or replace the plan from reassessment"
+        "next": "Review the change, revise the plan or hand off the unresolved work"
       },
       "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "fix-final-review.repair_outcome"
+                },
+                "right": "blocked"
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "fix-final-review.repair_outcome"
+                    },
+                    "right": "reassess"
+                  },
+                  {
+                    "operator": "gt",
+                    "left": {
+                      "contextPath": "current_step"
+                    },
+                    "right": 30
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -1338,9 +1757,10 @@
           "label": "final repair exposed a plan defect",
           "cycle": {
             "cause": "Repairing a final finding showed that the plan must change.",
-            "exit": "The replaced plan is reviewed and approved again."
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
-        }
+        },
+        "blocked": "no safe repair or no space for replanning"
       }
     },
     {
@@ -1355,10 +1775,10 @@
       "progressNodeId": "final-review",
       "connectionLabels": {
         "default": {
-          "label": "final findings fixed, review again",
+          "label": "final correction ready for review",
           "cycle": {
-            "cause": "Final findings were fixed inside the review budget, so the final review runs again.",
-            "exit": "The final review passes or its limit is reached."
+            "cause": "The final reviewer needs to assess a permitted change.",
+            "exit": "Final review passes, requires a new plan or reaches the next decision, or work ends incomplete."
           }
         }
       }
@@ -1366,19 +1786,12 @@
     {
       "id": "deliver-result",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md and derive the truthful final result from {{workspace_path}}task-requirements.md, the approved current plan at {{workspace_path}}{{current_plan_file}}, durable plan, step, and final decisions, completed outcomes, latest applicable evidence and verdicts, explicit requirement changes, final independent review, and incomplete-acceptance records. When execution stopped at a plan-review or step-retry bound, read that exact decision, perform no further task mutation, use delivery_status=incomplete, and disclose every open obligation and reason. Otherwise use complete only when no active obligation remains unresolved.\n\nWrite the bounded user result once to {{workspace_path}}final/delivery.md. Return delivery_file, delivery_status, and concise truthful summary.\n\nReturn `result_summary`: what was achieved and, when incomplete, what stays open, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values — it is the finish message people receive.\nProgress outcome ownership: Return progress_delivery_outcome as a concise truthful synopsis of the actual complete or incomplete delivery and material unresolved scope. Replace the prior value; do not append history or hide an open obligation.",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding) and its handoff rules, {{workspace_path}}task-requirements.md, the approved plan {{workspace_path}}{{current_plan_file}} and the current clean review {{workspace_path}}{{final-review.review_file}}. Verify every active obligation against the primary request and amendments before writing {{workspace_path}}final/delivery.md. Return the guide's delivery fields. Use complete only with no open obligation. Report any remaining limitation truthfully and use incomplete for unresolved work. A previous binding stop requires the dedicated incomplete handoff.",
       "completionCondition": "The single durable delivery accurately projects the latest real outcome and discloses every unresolved or accepted-incomplete obligation",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {
-          "result_summary": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 300,
-            "description": "The result: what was achieved and, when incomplete, what stays open, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values; it is the finish message people receive"
-          }
-        },
+        "properties": {},
         "required": [
           "delivery_file",
           "delivery_status",
@@ -1390,7 +1803,8 @@
           "delivery_file",
           "delivery_status",
           "progress_delivery_outcome",
-          "summary"
+          "summary",
+          "result_summary"
         ]
       },
       "connections": {
@@ -1406,7 +1820,7 @@
     {
       "id": "notify-completion",
       "type": "user-notification",
-      "message": "🏁 *{{#eq delivery_status 'complete'}}Completed{{else}}Completed with open items{{/eq}}* — {{deliver-result.result_summary}}",
+      "message": "🏁 *{{#eq delivery_status 'complete'}}Completed{{else}}Completed with open items{{/eq}}* — {{result_summary}}",
       "format": "markdown",
       "connections": {
         "default": "end"
@@ -1435,25 +1849,27 @@
         "default": "notify-plan-approval"
       },
       "connectionLabels": {
-        "true": "autonomous mode, plan accepted"
+        "true": "autonomous start after review"
       }
     },
     {
       "id": "replan-from-plan-review",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, primary sources, and the exact current review.md beside that plan which directly selected replan. Create the next unused complete plans/NNN/plan.md that resolves the current review's upstream or mixed cause, preserves valid requirements and completed outcomes, and keeps the original task boundary unless the user explicitly authorizes a change. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). Historical repair reassessments are not sources for this direct-review transition.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "A complete new plan satisfying the canonical guide resolves the reproduced upstream planning cause and preserves valid requirements and completed outcomes; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, primary sources, and the exact current review.md beside that plan which directly selected replan. Create the next unused complete plans/NNN/plan.md that resolves the current review's upstream or mixed cause, preserves valid requirements and completed outcomes, and keeps the original task boundary unless the user explicitly authorizes a change. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). Historical repair reassessments are not sources for this direct-review transition.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: A complete new plan satisfying the canonical guide resolves the reproduced upstream planning cause and preserves valid requirements and completed outcomes; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -1462,32 +1878,98 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from plan review",
       "progressActiveContent": {
         "summary": "Replace the plan from the exact independent plan-review cause",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "plan reviewer requires revision",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "The reviewer identified a change to the planning basis.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-plan-review.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "repair-step",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact failed verdict at {{workspace_path}}{{review-step.verdict_file}}, its evidence, the real result, current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, and relevant prior repair knowledge. Reproduce and classify every blocker before mutation and confirm the selected {{review-step.repair_owner}} ownership.\n\nReturn repair_outcome=changed only after the selected owner makes its complete permitted correction and write the next unused plan-qualified attempt evidence.md; return evidence_file. Return repair_outcome=reassess without product, supporting-evidence, or attempt mutation when the guide assigns the cause upstream; write only the superseding cause and reproduced observation to repair.md beside the failed attempt and return reassessment_file.\n\nProgress outcome ownership: Return progress_step_review_outcome as a concise truthful synopsis of the changed step repair or reassessment disposition. Replace the prior value; do not append history, predict rereview, or claim an unreproduced finding was fixed.",
-      "completionCondition": "The finding is reproduced before mutation and either the selected owner made a complete changed repair with immutable evidence or a durable reassessment reaches replan without an attempt",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact failed verdict at {{workspace_path}}{{review-step.verdict_file}}, its evidence, the real result, current plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, and relevant prior repair knowledge. Reproduce and classify every blocker before mutation and confirm the selected {{review-step.repair_owner}} ownership.\n\nReturn repair_outcome=changed only after the selected owner makes its complete permitted correction and write the next unused plan-qualified attempt evidence.md; return evidence_file. Return repair_outcome=reassess without product, supporting-evidence, or attempt mutation when the guide assigns the cause upstream; write only the superseding cause and reproduced observation to repair.md beside the failed attempt and return reassessment_file.\n\nProgress outcome ownership: Return progress_step_review_outcome as a concise truthful synopsis of the changed step repair or reassessment disposition. Replace the prior value; do not append history, predict rereview, or claim an unreproduced finding was fixed.\n\nFor a changed attempt, replace progress_execution_outcome with the verified current attempt and evidence, even when only supporting evidence changed. Keep the prior execution outcome on reassessment or a blocker.\n\nApply the guide's changed-knowledge test before mutation. If neither a useful correction nor a justified new basis exists, return repair_outcome=blocked. Use the same reassessment_file format as reassess, recording the specific obstacle and outstanding work without changing the result or creating an attempt. Do not submit replacement data on either unchanged branch.",
+      "completionCondition": "The finding is reproduced before mutation and either the selected owner made a complete changed repair with immutable evidence or a durable reassessment reaches replan without an attempt. A documented blocker without mutation may instead be returned for incomplete delivery.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1496,7 +1978,8 @@
             "type": "string",
             "enum": [
               "changed",
-              "reassess"
+              "reassess",
+              "blocked"
             ]
           },
           "reassessment_file": {
@@ -1524,45 +2007,65 @@
             },
             "then": {
               "required": [
-                "evidence_file"
-              ]
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "repair_outcome": {
-                  "const": "reassess"
-                }
-              },
-              "required": [
-                "repair_outcome"
-              ]
+                "evidence_file",
+                "progress_execution_outcome"
+              ],
+              "not": {
+                "required": [
+                  "reassessment_file"
+                ]
+              }
             },
-            "then": {
+            "else": {
               "required": [
                 "reassessment_file"
-              ]
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "evidence_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  }
+                ]
+              }
             }
           }
         ],
         "globalInputs": [
           "evidence_file",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "progress_execution_outcome"
         ]
       },
       "connections": {
         "replan-from-step-reassess": "replan-from-step-reassess",
         "increment-step-retry": "increment-step-retry",
-        "success": "review-step"
+        "success": "increment-evidence-retry",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "step-review",
       "progressActiveLabel": "Repair step {{current_step}}/{{total_steps}}",
       "progressActiveContent": {
         "summary": "Repair the selected step owner or return its cause to planning",
-        "next": "Repeat independent step review or replace the plan from reassessment"
+        "next": "Review the change, revise the plan or hand off the unresolved work"
       },
       "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-step.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -1589,16 +2092,10 @@
           "label": "repair exposed a plan defect",
           "cycle": {
             "cause": "Repairing the step showed that the plan must change.",
-            "exit": "The replaced plan is reviewed and approved again."
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
         },
-        "success": {
-          "label": "repaired, review again without a retry",
-          "cycle": {
-            "cause": "The repair did not consume a retry, so the step is reviewed again.",
-            "exit": "The step is accepted."
-          }
-        }
+        "blocked": "no sound repair or new basis"
       }
     },
     {
@@ -1615,19 +2112,21 @@
     {
       "id": "replan-from-final-review",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the current approved plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, real deliverable, primary artifacts, and the exact current report at {{workspace_path}}{{final-review.review_file}} which directly selected replan. Create the next unused complete plan version whose open step and unfinished tail resolves the current report's upstream cause, preserves completed outcomes and valid requirements, and keeps the original task boundary. Write plan_steps so execution resumes at the current open cursor (the step count follows from it). Historical final reassessments are not sources for this direct-review transition.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "The unresolved final cause is owned by a complete new plan satisfying the canonical guide while completed outcomes and the original task boundary remain preserved; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the current approved plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, real deliverable, primary artifacts, and the exact current report at {{workspace_path}}{{final-review.review_file}} which directly selected replan. Create the next unused complete plan version whose open step and unfinished tail resolves the current report's upstream cause, preserves completed outcomes and valid requirements, and keeps the original task boundary. Write plan_steps so execution resumes at the current open cursor (the step count follows from it). Historical final reassessments are not sources for this direct-review transition.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: The unresolved final cause is owned by a complete new plan satisfying the canonical guide while completed outcomes and the original task boundary remain preserved; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -1636,43 +2135,111 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from final review",
       "progressActiveContent": {
         "summary": "Replace the unfinished plan from the exact independent final-review cause",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "final reviewer requires revision",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "Final review identified missing work with an upstream cause.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-final-review.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "replan-from-plan-reassess",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact current {{workspace_path}}{{fix-plan.reassessment_file}}, its superseded review.md and plan, frozen requirements, completed outcomes, primary sources, and the current plan at {{workspace_path}}{{current_plan_file}}. Create the next unused complete plans/NNN/plan.md that resolves the superseding current cause, preserves valid requirements and completed outcomes, and keeps the original task boundary unless the user explicitly authorizes a change. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). This branch consumes only the reassessment that immediately routed here.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "The exact current plan-repair reassessment owns a complete new plan satisfying the canonical guide without stale source selection; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact current {{workspace_path}}{{fix-plan.reassessment_file}}, its superseded review.md and plan, frozen requirements, completed outcomes, primary sources, and the current plan at {{workspace_path}}{{current_plan_file}}. Create the next unused complete plans/NNN/plan.md that resolves the superseding current cause, preserves valid requirements and completed outcomes, and keeps the original task boundary unless the user explicitly authorizes a change. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). This branch consumes only the reassessment that immediately routed here.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: The exact current plan-repair reassessment owns a complete new plan satisfying the canonical guide without stale source selection; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -1681,43 +2248,111 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from plan reassessment",
       "progressActiveContent": {
         "summary": "Replace the plan from the exact current plan-repair reassessment",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "plan correction needs a new basis",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "The plan author identified an invalid premise during repair.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-plan-reassess.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "replan-from-step-reassess",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact current {{workspace_path}}{{repair-step.reassessment_file}}, its superseded verdict and attempt evidence, frozen requirements, current plan at {{workspace_path}}{{current_plan_file}}, real result, and completed outcomes. Create a distinct complete plan version that resolves the superseding current upstream cause, preserves completed outcomes and the original task boundary, and consumes no ordinary result retry. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). This branch consumes only the reassessment that immediately routed here.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "The exact current step-repair reassessment owns a complete new plan satisfying the canonical guide without stale source selection or retry consumption; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact current {{workspace_path}}{{repair-step.reassessment_file}}, its superseded verdict and attempt evidence, frozen requirements, current plan at {{workspace_path}}{{current_plan_file}}, real result, and completed outcomes. Create a distinct complete plan version that resolves the superseding current upstream cause, preserves completed outcomes and the original task boundary, and consumes no ordinary result retry. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). This branch consumes only the reassessment that immediately routed here.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: The exact current step-repair reassessment owns a complete new plan satisfying the canonical guide without stale source selection or retry consumption; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -1726,43 +2361,111 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from step reassessment",
       "progressActiveContent": {
         "summary": "Replace the open plan from the exact current step-repair reassessment",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "step correction needs a new basis",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "The step repair exposed an upstream cause.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-step-reassess.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "replan-from-final-reassess",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}workflow-guide.md, the exact current {{workspace_path}}{{fix-final-review.reassessment_file}}, its superseded final review, current approved plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, real deliverable, and primary artifacts. Create the next unused complete plan version whose open step and unfinished tail resolves the superseding current cause, preserves completed outcomes, valid requirements, and the original task boundary, and writes plan_steps so execution resumes at the current open cursor. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). This branch consumes only the reassessment that immediately routed here.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the execution task-name contract in {{workspace_path}}workflow-guide.md. If this responsibility's existing authority permits an actual task scope change, update this run's persisted task name with fresh canonical guards before completing that changed contract. Ordinary progress, repair, tactics and reorder alone retain the name; naming grants no new authority.",
-      "completionCondition": "The exact current final-repair reassessment owns a complete new plan satisfying the canonical guide without stale source selection; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding), the exact current {{workspace_path}}{{fix-final-review.reassessment_file}}, its superseded final review, current approved plan at {{workspace_path}}{{current_plan_file}}, frozen requirements, completed outcomes, real deliverable, and primary artifacts. Create the next unused complete plan version whose open step and unfinished tail resolves the superseding current cause, preserves completed outcomes, valid requirements, and the original task boundary, and writes plan_steps so execution resumes at the current open cursor. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it). This branch consumes only the reassessment that immediately routed here.\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: The exact current final-repair reassessment owns a complete new plan satisfying the canonical guide without stale source selection; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
         "required": [
-          "current_plan_file",
-          "plan_steps",
-          "progress_execution_outcome",
-          "progress_final_review_outcome",
-          "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_plan_outcome"
         ],
         "globalInputs": [
           "current_plan_file",
@@ -1771,26 +2474,92 @@
           "progress_final_review_outcome",
           "progress_plan_outcome",
           "progress_step_review_outcome"
-        ]
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
       },
       "connections": {
-        "success": "reset-plan-review-round"
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Replan from final reassessment",
       "progressActiveContent": {
         "summary": "Replace the unfinished plan from the exact current final-repair reassessment",
-        "next": "Independently review the complete replacement plan"
+        "next": "Independently review the plan or hand off the unresolved work"
       },
       "connectionLabels": {
         "success": {
-          "label": "replaced plan, review again",
+          "label": "final correction needs a new basis",
           "cycle": {
-            "cause": "A replaced plan starts a fresh review round.",
-            "exit": "The plan review passes."
+            "cause": "The final repair identified a problem in the plan.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-final-reassess.blocked_reason"
+            }
+          },
+          "output": "blocked"
         }
-      }
+      ]
     },
     {
       "id": "notify-plan-approval",
@@ -1798,7 +2567,7 @@
       "progressNodeId": "plan",
       "format": "markdown",
       "planList": "full",
-      "message": "📋 *Plan ready for your approval* — approve it and the work goes ahead, or reject it with feedback and the plan is revised.\n\n🎯 Goal: {{initialize-workspace.goal_summary}}",
+      "message": "📋 *Plan ready for your approval* — approve it and the work goes ahead, or reject it with feedback and the plan is revised.\n\n🎯 Goal: {{review-plan.goal_summary}}\n\nThe independent review found no blockers. I recommend approval if the plan matches your intended outcome.",
       "connections": {
         "default": "approve-plan"
       }
@@ -1809,7 +2578,7 @@
       "progressNodeId": "execute",
       "format": "markdown",
       "planList": "full",
-      "message": "▶️ *Plan approved — the work goes ahead.*\n\n🎯 Goal: {{initialize-workspace.goal_summary}}",
+      "message": "▶️ *Plan reviewed — the work goes ahead.*\n\n🎯 Goal: {{review-plan.goal_summary}}",
       "connections": {
         "default": "check-all-steps-done"
       }
@@ -1874,7 +2643,7 @@
       "progressNodeId": "step-review",
       "format": "markdown",
       "planList": "progress",
-      "message": "🔁 *Decided for you* — step {{current_step}} “{{current_step_title}}”: {{#eq ask-retry-decision.decision 'retry'}}trying it again{{/eq}}{{#eq ask-retry-decision.decision 'replan'}}changing the plan{{/eq}}{{#eq ask-retry-decision.decision 'finish_incomplete'}}finishing with this step incomplete{{/eq}}. {{ask-retry-decision.decision_summary}}",
+      "message": "🔁 *Decided for you* — step {{current_step}} “{{current_step_title}}”: {{#eq ask-retry-decision.decision 'retry'}}correcting {{#eq review-step.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once{{/eq}}{{#eq ask-retry-decision.decision 'replan'}}changing the plan{{/eq}}{{#eq ask-retry-decision.decision 'finish_incomplete'}}finishing with this step incomplete{{/eq}}. {{ask-retry-decision.decision_summary}}",
       "connections": {
         "default": "route-retry-decision"
       }
@@ -1892,7 +2661,7 @@
             },
             "right": "retry"
           },
-          "output": "reset-step-retry"
+          "output": "repair-step"
         },
         {
           "when": {
@@ -1906,19 +2675,26 @@
         }
       ],
       "connections": {
-        "reset-step-retry": "reset-step-retry",
         "replan-from-decision": "replan-from-decision",
-        "default": "deliver-result"
+        "default": "mark-incomplete",
+        "repair-step": "repair-step"
       },
       "connectionLabels": {
         "replan-from-decision": {
           "label": "decided to replan",
           "cycle": {
             "cause": "After the retry budget ran out the decision was to replan instead of stopping.",
-            "exit": "The replaced plan is reviewed and approved again."
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
         },
-        "default": "decided to stop"
+        "default": "decided to stop",
+        "repair-step": {
+          "label": "one additional correction",
+          "cycle": {
+            "cause": "A new basis supports one more attempt.",
+            "exit": "Review passes, replanning is required or another decision is needed."
+          }
+        }
       }
     },
     {
@@ -1948,7 +2724,7 @@
       "progressNodeId": "plan",
       "format": "markdown",
       "planList": "progress",
-      "message": "⚠️ *The plan keeps failing review* — {{review-plan.failure_summary}}\n\nChoose: fix the plan once more, or finish with the plan incomplete.",
+      "message": "⚠️ *Plan review limit reached* — {{review-plan.failure_summary}}\n\nChoose: fix the plan once more, or finish with the plan incomplete. I recommend another correction only with a new basis, because repeating the same review cannot resolve this finding.",
       "connections": {
         "default": "ask-plan-review-limit"
       }
@@ -1998,15 +2774,22 @@
             },
             "right": "repair"
           },
-          "output": "reset-plan-review-for-repair"
+          "output": "fix-plan"
         }
       ],
       "connections": {
-        "reset-plan-review-for-repair": "reset-plan-review-for-repair",
-        "default": "deliver-result"
+        "default": "mark-incomplete",
+        "fix-plan": "fix-plan"
       },
       "connectionLabels": {
-        "default": "plan review limit reached, stop"
+        "default": "plan review limit reached, stop",
+        "fix-plan": {
+          "label": "one additional correction",
+          "cycle": {
+            "cause": "A new basis supports one more attempt.",
+            "exit": "Review passes, replanning is required or another decision is needed."
+          }
+        }
       }
     },
     {
@@ -2036,7 +2819,7 @@
       "progressNodeId": "final-review",
       "format": "markdown",
       "planList": "progress",
-      "message": "⚠️ *The result keeps failing the final review* — {{final-review.failure_summary}}\n\nChoose: fix the result once more, or accept it with its open items.",
+      "message": "⚠️ *Final review limit reached* — {{final-review.failure_summary}}\n\nChoose: fix {{#eq final-review.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once more, or accept the remaining work as incomplete. I recommend stopping unless new information can resolve the finding.",
       "connections": {
         "default": "ask-final-review-limit"
       }
@@ -2068,7 +2851,7 @@
       "progressNodeId": "final-review",
       "format": "markdown",
       "planList": "progress",
-      "message": "🔁 *Decided for you* — {{#eq ask-final-review-limit.decision 'repair'}}fixing the result once more{{else}}accepting the result with its open items{{/eq}}. {{ask-final-review-limit.decision_summary}}",
+      "message": "🔁 *Decided for you* — {{#eq ask-final-review-limit.decision 'repair'}}fixing {{#eq final-review.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once more{{else}}finishing with open items{{/eq}}. {{ask-final-review-limit.decision_summary}}",
       "connections": {
         "default": "route-final-limit-decision"
       }
@@ -2086,15 +2869,278 @@
             },
             "right": "repair"
           },
-          "output": "reset-final-for-repair"
+          "output": "fix-final-review"
         }
       ],
       "connections": {
-        "reset-final-for-repair": "reset-final-for-repair",
-        "default": "deliver-result"
+        "default": "mark-incomplete",
+        "fix-final-review": "fix-final-review"
       },
       "connectionLabels": {
-        "default": "final review limit reached, stop"
+        "default": "final review limit reached, stop",
+        "fix-final-review": {
+          "label": "one additional correction",
+          "cycle": {
+            "cause": "A new basis supports one more attempt.",
+            "exit": "Review passes, replanning is required or another decision is needed."
+          }
+        }
+      }
+    },
+    {
+      "id": "replan-from-reality",
+      "type": "agent-directive",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding) and reassess the current plan at {{workspace_path}}{{current_plan_file}} against the real work and frozen requirements. Check the exact reason for this visit: {{teleport-replan.replan_reason}}. Verify its material impact and authority before replacing anything. Record the concrete reason in the next plan-version directory, preserve completed steps before {{current_step}}, reshape only the open step and unfinished tail, and create the complete new plan. Return current_plan_file and `plan_steps` (one short title per step, in plan order, naming each step's outcome as a person reads it in the plan list of a notification; the workflow derives the step count from it).\n\nProgress outcome ownership: Return progress_plan_outcome as the replacement plan's bounded current synopsis and disposition. In the same response, atomically replace progress_execution_outcome, progress_step_review_outcome, and progress_final_review_outcome with only an explicitly still-valid completed prefix or a truthful pending state for this replacement plan. Do not append history, preserve a superseded attempt or verdict, predict unfinished work, or clear a still-valid completed outcome mechanically.\n\nTask naming responsibility: Apply the Execution task name section of the guide within this revision's authority.\n\nApply the guide's planning and blocked_reason alternative first. Do not write a replacement or reset progress when no justified work fits.",
+      "completionCondition": "Either the guide's planning obstacle is recorded and outstanding work remains explicit, or the ordinary condition holds: A justified complete new plan satisfying the canonical guide preserves completed work and is ready for independent review and approval; any actual task scope change permitted by the existing authority is reflected in the persisted name with fresh canonical guards, while unchanged scope retains it",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "blocked_reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S",
+            "description": "Concrete planning blocker with the durable record reference"
+          }
+        },
+        "required": [
+          "progress_plan_outcome"
+        ],
+        "globalInputs": [
+          "current_plan_file",
+          "plan_steps",
+          "progress_execution_outcome",
+          "progress_final_review_outcome",
+          "progress_plan_outcome",
+          "progress_step_review_outcome"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "blocked_reason"
+              ]
+            },
+            "then": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "current_plan_file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "plan_steps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_execution_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_final_review_outcome"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "progress_step_review_outcome"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "current_plan_file",
+                "plan_steps",
+                "progress_execution_outcome",
+                "progress_final_review_outcome",
+                "progress_step_review_outcome"
+              ]
+            }
+          }
+        ],
+        "xPreservePlanPrefix": {
+          "planProperty": "plan_steps",
+          "boundaryContextProperty": "step_index"
+        }
+      },
+      "connections": {
+        "success": "check-new-plan",
+        "blocked": "mark-incomplete"
+      },
+      "progressNodeId": "plan",
+      "progressActiveLabel": "Revise after new information",
+      "progressActiveContent": {
+        "summary": "Replace the unfinished plan using the verified change in circumstances",
+        "next": "Independently review the plan or hand off the unresolved work"
+      },
+      "connectionLabels": {
+        "success": {
+          "label": "new information changes the plan",
+          "cycle": {
+            "cause": "A deliberate jump identified changed facts or missing work.",
+            "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
+          }
+        },
+        "blocked": "no viable plan or new basis"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "exists",
+            "value": {
+              "contextPath": "replan-from-reality.blocked_reason"
+            }
+          },
+          "output": "blocked"
+        }
+      ]
+    },
+    {
+      "id": "check-teleport-plan",
+      "type": "condition",
+      "progressNodeId": "plan",
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "delivery_status"
+                },
+                "right": "incomplete"
+              },
+              {
+                "operator": "gt",
+                "left": {
+                  "contextPath": "current_step"
+                },
+                "right": 30
+              }
+            ]
+          },
+          "output": "closed"
+        }
+      ],
+      "connections": {
+        "closed": "mark-incomplete",
+        "default": "replan-from-reality"
+      },
+      "connectionLabels": {
+        "closed": "prior stop or no room for another step"
+      }
+    },
+    {
+      "id": "deliver-incomplete",
+      "type": "agent-directive",
+      "directive": "Read {{workspace_path}}workflow-guide.md (require Assignment and history before proceeding) and its handoff rules. This route can only finish incomplete. Inspect {{workspace_path}}task-requirements.md and {{#if current_plan_file}}the current plan {{workspace_path}}{{current_plan_file}}{{else}}the original planning blocker without assuming a plan was approved{{/if}}. Trace the first incoming stop through execution action progress, including the exact limit decision, review, reassessment or planning obstacle. Do not treat a later jump as permission to resume. Verify the source records and the remaining work before writing {{workspace_path}}final/delivery.md. Return the guide's delivery fields with delivery_status=incomplete. Do not claim user acceptance in autonomous mode.",
+      "completionCondition": "The verified delivery record preserves the reason for stopping, completed evidence, outstanding obligations and an actionable continuation without claiming full completion.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "delivery_file",
+          "delivery_status",
+          "progress_delivery_outcome",
+          "result_summary",
+          "summary"
+        ],
+        "globalInputs": [
+          "delivery_file",
+          "delivery_status",
+          "progress_delivery_outcome",
+          "summary",
+          "result_summary"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "delivery_status": {
+                "const": "incomplete"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "notify-completion"
+      },
+      "progressNodeId": "deliver",
+      "progressActiveLabel": "Hand off open work",
+      "progressActiveContent": {
+        "summary": "Identify the remaining work and how to continue without repeating verified steps",
+        "next": "Report the incomplete outcome"
+      }
+    },
+    {
+      "id": "mark-incomplete",
+      "type": "expression",
+      "progressNodeId": "deliver",
+      "expressions": [
+        "delivery_status = 'incomplete'"
+      ],
+      "connections": {
+        "default": "deliver-incomplete"
+      }
+    },
+    {
+      "id": "increment-evidence-retry",
+      "type": "expression",
+      "progressNodeId": "step-review",
+      "expressions": [
+        "evidence_retry = evidence_retry + 1"
+      ],
+      "connections": {
+        "default": "review-step"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "evidence corrected",
+          "cycle": {
+            "cause": "A supporting source changed without changing the step result.",
+            "exit": "Review passes, replanning is required or a bound is reached, or work ends incomplete."
+          }
+        }
+      }
+    },
+    {
+      "id": "reset-plan-review-round",
+      "type": "expression",
+      "progressNodeId": "plan",
+      "expressions": [
+        "plan_review_round = 1",
+        "step_retry = 0",
+        "evidence_retry = 0"
+      ],
+      "connections": {
+        "default": "review-plan"
+      }
+    },
+    {
+      "id": "increment-plan-review-round",
+      "type": "expression",
+      "progressNodeId": "plan",
+      "expressions": [
+        "plan_review_round = plan_review_round + 1"
+      ],
+      "connections": {
+        "default": "review-plan"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "plan corrected",
+          "cycle": {
+            "cause": "A permitted correction changes the reviewed plan.",
+            "exit": "A clean review, a change of basis or the next limit decision, or work ends incomplete."
+          }
+        }
       }
     }
   ],
@@ -2236,7 +3282,7 @@
     "workflow_guide": {
       "type": "string",
       "description": "Canonical domain-neutral Robust Task execution, evidence, review, repair, recovery, reporting, and authority guide.",
-      "default": "# Robust Task guide\n\nThese rules define outcomes for a general Robust Task. A rule that does not apply to the current task is already satisfied and requires no artifact or evidence of inapplicability.\n\n## Plan the complete outcome\n\nThe current plan owns the complete requested outcome, active obligations, dependencies, authority boundaries, material risks, and fitting acceptance evidence while leaving exploration, tools, edit order, and intellectual method to the executor. Otherwise review becomes the first place missing work is designed, and the run repeatedly repairs omissions that should have been visible before execution.\n\nEach plan step states what must become true, what it depends on, and what observation would accept it; it does not contain the deliverable itself. This keeps execution substantive, especially when both plan and result are prose, and prevents later turns from satisfying a step by copying its text from the plan.\n\n## Use evidence that distinguishes the result\n\nFor each contractual claim, identify the required state, a plausible wrong state that can look similar, and an observation that differs between them. Match evidence to the property: deterministic structure uses mechanical checks, behavior uses real execution, semantics and architecture use primary-source judgment, and user preference uses explicit acceptance. Otherwise a convenient surrogate can pass while the claimed result is still wrong.\n\nValidation supports the requested result unless validation is itself the requested outcome with a real consumer and distinguishing observation. This prevents proof machinery from becoming a second product that only demonstrates another check ran.\n\n## Review independently and classify the earliest cause\n\nAn independent reviewer reads the real result, current plan, frozen requirements, applicable decisions, and primary evidence. It records the complete current reproducible blocking set; zero findings is normal. The reviewer does not mutate what it judges, because a reviewer that repairs its own finding cannot independently confirm the changed result.\n\nClassify each blocker before mutation. A locally owned result defect may repair the result; a correct result with a locally repairable test, validation, or evidence projection may repair that supporting source; an invalid criterion, non-discriminating evidence model, upstream or mixed cause, or correction needing new proof machinery must replan. This keeps work with the owner capable of changing its cause and prevents valid results from expanding against a broken contract.\n\n## Repair a bounded cause with changed knowledge\n\nA confirmed finding identifies a root class within the current task. Repair every real in-scope manifestation while preserving unaffected work, but do not invent a universal detector for a semantic property. A contextual defect needs judgment over the bounded artifact; a general scanner would merely create a new unreliable contract.\n\nA repeated review requires changed relevant knowledge: a changed source of truth, external fact, distinguishing observation, testable hypothesis, or materially changed result. Changed bytes alone are insufficient. Without stronger knowledge the same loop repeats its cause and hides the need to reassess the plan or evidence model.\n\n## Replan without eroding the request\n\nWhen the plan, criterion, evidence model, ownership, or process contract is wrong, create a new complete plan version that corrects the earliest cause, preserves completed outcomes, and keeps the user's original task and authority boundary unless an exact change was explicitly authorized. Replan is a quality-preserving route, not permission to lower acceptance until the run passes.\n\n## Preserve meaningful history and recovery\n\nKeep immutable numeric plan versions, plan-qualified attempts, verdicts, repairs or reassessments, recovery decisions, and final-review editions when later readers need them to resume or distinguish changed knowledge. Reuse an unchanged current edition on resume. This history is functional because it anchors the current result and recovery route; an activity diary, copied log, hash ledger, or decorative count is not.\n\nFunctional cursors, retry rounds, review rounds, repair owners, and decisions remain exact because the engine routes on them. Do not replace them with prose or add parallel statuses and receipts. Duplicate state drifts and makes recovery ambiguous.\n\n## Keep artifacts and delivery consumer-oriented\n\nDurable evidence states the semantic result, material change, distinguishing observation, and unresolved scope. Reviews state current blockers, evidence, cause, and required correction. Repair and decision records state changed knowledge or unresolved cause. Delivery states the user result, material evidence, limitations, and every unresolved obligation. Exclude tool transcripts, search history, copied raw output, decorative command/file/action inventories, timings, hashes, and nonfunctional volume metrics because later readers cannot use them to choose a route or judge the result.\n\nAn inventory, metric, or log analysis remains valid when it is the requested domain result. Only process noise about producing it is excluded; otherwise a general anti-noise rule would silently narrow the workflow's purpose.\n\n## Preserve authority\n\nThe originating request is the authority ceiling. Plan approval, autonomous mode, and tool availability do not authorize unrelated publication, production mutation, destructive action, environment change, or VCS operation. Autonomous mode removes human waits only; independent review, recovery, disclosure, and side-effect authority remain. This prevents unattended execution from converting convenience into permission.\n\n## Execution task name\n\nA run has one persisted human task name, independent of its workflow name, current item and arbitrary execution note. At the first evidence-bearing intake, actually establish that name before completing the intake. Read execution({ action: \"execution_context\", executionId }) for this process, then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with its revision and metadataRevisions.taskIdentity. Use trimmed nonempty text of at most 500 characters without forbidden control characters. The authenticated execution owner may name an active run; finished runs refuse mutation. On stale guards, reread authoritative context and reconcile the actual task before retrying; never bypass continuation guards.\n\nThe server owns taskIdentity, its change time and change token. Naming preserves the presented Step attempt and step revision, the person's question, context, parent and reminder revisions. An identical normalized name changes neither metadata revision, activity nor events; a real rename contributes activity. Do not create a title variable, parse a note, or return a competing name in node output.\n\nWhen an authorized actual task scope changes, its requirements or revision owner updates the same persisted name with fresh guards before completing that changed contract. Reordering, implementation tactics and ordinary progress alone retain the name. The name never grants authority to change scope. Producers and reviewers apply this contract to the actual intake and scope-changing responsibilities, rather than merely suggesting a future API call.\n\nCanonical headings prefer explicit task identity, then the resolved authored progress title, then this execution's own workflow name. Notes never supply headings and remain arbitrary separately inspectable text. Older runs without identity keep that truthful fallback. Notifications and progress consume the same identity; sent messages retain their historical name.\n"
+      "default": "# Robust Task guide\n\nThese rules define outcomes for a general Robust Task. A rule that does not apply to the current task is already satisfied and requires no artifact or evidence of inapplicability.\n\n## Assignment and history\n\nRead the original request and amendments directly, including those preserved or located by the intake record. Reconstruct the active obligations, recipient, constraints, authority, required methods and withdrawals. A summary can omit a requirement before planning even begins. Keep original words private. Recover a missing source or hold dependent work. A proposal alone changes nothing. A correction to the interpretation belongs in the current plan with its basis, not in a rewrite of history. An actual change needs the owner's authority. Check the exact outgoing assignment, current name, reminders, scope and safe wording before automatic messages.\n\nBefore a return, delegation or new preparation, including independent review, recover the history of the same unresolved requirement across all related runs. Use existing decisions and evidence. Keep the assigned purpose, child execution ID, edition and source of the outcome together there. Recover an uncertain operation by its original identity first. Check the actual state and result of the linked work even when its outcome never reached the parent. Do not start a replacement to resolve uncertainty.\n\nCompare the proposed action with earlier causes, methods and observations, including attempts before the last one. Returning to A after B, a renamed assignment, a different executor or fresh local budget supplies no new knowledge. What changed and what observation could now distinguish success from the previous failure? Reuse applicable evidence. A genuine correction, new fact, decision that removes the obstacle or stronger check allows focused work within existing limits. Independent review of a changed result still applies.\n\nIf history is unavailable or the outcome remains uncertain, hold affected work and delivery before another attempt. Recover the missing basis first. If the history shows no progress and no justified next attempt, stop automatic repeats. Use the current step's blocked or incomplete route where supported, respecting pending decisions and mandatory evidence. Otherwise stay on the step without claiming success. In either case preserve valid work, state the remaining obligation, cause, responsible party and condition for continuing. Keep release on hold, including a pull request.\n\n## Plan the complete outcome\n\nThe current plan owns the complete requested outcome, active obligations, dependencies, authority boundaries, material risks, and fitting acceptance evidence while leaving exploration, tools, edit order, and intellectual method to the executor. Otherwise review becomes the first place missing work is designed, and the run repeatedly repairs omissions that should have been visible before execution.\n\nEach plan step states what must become true, what it depends on, and what observation would accept it; it does not contain the deliverable itself. This keeps execution substantive, especially when both plan and result are prose, and prevents later turns from satisfying a step by copying its text from the plan.\n\nWrite each assignment for a fresh agent without the chat or adjacent items. Distinguish what the agent receives, what it refers to and what must be established. Include relevant constraints and dependencies. A title, link or list of operations alone can leave a choice that changes the result. Keep the method open unless a real constraint or the owner requires it.\n\nOn every initial, repaired or revised plan, the author and the independent reviewer each question material assumptions using the actual sources. Could another approach substantially improve the result or its proof for the recipient? Prefer the simplest sufficient path. An extra step may be necessary for a real guarantee. Repeating the same lookup cannot establish independent confirmation. An obvious choice needs no comparison exercise or new record.\n\n## Use evidence that distinguishes the result\n\nFor each contractual claim, identify the required state, a plausible wrong state that can look similar, and an observation that differs between them. Match evidence to the property: deterministic structure uses mechanical checks, behavior uses real execution, semantics and architecture use primary-source judgment, and user preference uses explicit acceptance. Otherwise a convenient surrogate can pass while the claimed result is still wrong.\n\nValidation supports the requested result unless validation is itself the requested outcome with a real consumer and distinguishing observation. This prevents proof machinery from becoming a second product that only demonstrates another check ran.\n\n## Review independently and classify the earliest cause\n\nFor plan review, first judge each assignment from its own words. Two plausible readings that change the input or required outcome are a blocking issue even if supporting materials reveal the intended meaning. Different valid methods are fine. For a closed position, keep the historical text and assess whether any affected outcome needs new work.\n\nFor every review independently recover the live obligations from the primary request and amendments before trusting summaries. Compare the actual assignment received and the applicable result with them, including any omissions in the frozen requirements themselves. Inspect the complete plan, relevant decisions and direct evidence. Final review covers the whole result and dependent conclusions, even after a local correction. A reviewer must be independent of the work judged. If unavailable, keep the review pending. The reviewer records the complete current reproducible blocking set; zero findings is normal. The reviewer does not mutate what it judges, because a reviewer that repairs its own finding cannot independently confirm the changed result.\n\nClassify each blocker before mutation. A locally owned result defect may repair the result; a correct result with a locally repairable test, validation, or evidence projection may repair that supporting source; an invalid criterion, non-discriminating evidence model, upstream or mixed cause, or correction needing new proof machinery must replan. This keeps work with the owner capable of changing its cause and prevents valid results from expanding against a broken contract.\n\n## Repair a bounded cause with changed knowledge\n\nA confirmed finding identifies a root class within the current task. Repair every real in-scope manifestation while preserving unaffected work, but do not invent a universal detector for a semantic property. A contextual defect needs judgment over the bounded artifact; a general scanner would merely create a new unreliable contract.\n\nA repeated review requires changed relevant knowledge: a changed source of truth, external fact, distinguishing observation, testable hypothesis, or materially changed result. Changed bytes alone are insufficient. Without stronger knowledge the same loop repeats its cause and hides the need to reassess the plan or evidence model.\n\nBefore changing or submitting anything, reconcile the current visit, immutable records and actual effects. Never duplicate work or a decision after a lost reply. Verify the execution, plan, step, attempt and revision in every reference. Hold on uncertainty. Use execution action progress and the completed incoming visit in its route to identify the applicable source. If a new decision supersedes an unsubmitted review, preserve that review under a distinct historical name beside the original, record what superseded it and restore the canonical location only with an independent review on the current basis. Preserve the link in the new review. On interruption reconcile both records before acting. Hold on any conflict. A record from a different branch is historical.\n\nIn the existing decision or repair record explain which observation or testable change can now resolve the cause. A new number, another authorization or the same evidence in different words cannot justify a fresh budget. Use a genuine upstream reassessment for a changed premise. If no useful change is available, preserve the unresolved cause and report it as blocked. At a configured limit preserve the decision when there is a choice. An autonomous decision without a useful next attempt must finish incomplete. Never bypass an outstanding decision by jumping.\n\nPlan and final review have separate round limits. Within a step count changed repairs of the result separately from changes to its supporting evidence. Reaching either limit requires a decision before any further local repair of that step, even if the owner changes. Each extra authorization covers one correction and its independent review. A failed correction needs a fresh decision. Reuse an existing decision only for its own attempt. Record the exact response, issuer, basis, remaining work and revision before acting. A choice made in autonomous mode is the agent's decision.\n\n## Replan without eroding the request\n\nWhen the plan, criterion, evidence model, ownership, or process contract is wrong, create a new complete plan version that corrects the earliest cause, preserves completed outcomes, and keeps the user's original task and authority boundary unless an exact change was explicitly authorized. Replan is a quality-preserving route, not permission to lower acceptance until the run passes.\n\nA plan has 1–30 positions. Compare with the last approved facts, preserve each completed position, exact title, outcome and original evidence, and identify any invalidated conclusion. Preserve superseded requirements and their authorization before replacing the active contract. Link the exact source of revision. A replacement needs room for real work at the current cursor. Review a new plan only after a material change to its basis. Keep downstream outcomes truthful for the current edition. Neither an empty tail nor a cosmetically changed plan resolves a blocker.\n\nWhen a plan author cannot produce a useful plan within the available positions or has no changed basis for another revision, leave the prior plan intact. Record the specific cause and outstanding obligations in a fresh numbered record under final/open/ with the triggering source and revision. Return only blocked_reason and progress_plan_outcome, including the record reference in blocked_reason. This alternative takes precedence over ordinary plan creation. A temporary inability to read or verify a required source is a reason to hold the step.\n\n## Preserve meaningful history and recovery\n\nKeep immutable numeric plan versions, plan-qualified attempts, verdicts, repairs or reassessments, recovery decisions, and final-review editions when later readers need them to resume or distinguish changed knowledge. Reuse an unchanged current edition on resume. This history is functional because it anchors the current result and recovery route; an activity diary, copied log, hash ledger, or decorative count is not.\n\nFunctional cursors, retry rounds, review rounds, repair owners, and decisions remain exact because the engine routes on them. Do not replace them with prose or add parallel statuses and receipts. Duplicate state drifts and makes recovery ambiguous.\n\n## Keep artifacts and delivery consumer-oriented\n\nDurable evidence states the semantic result, material change, distinguishing observation, and unresolved scope. Reviews state current blockers, evidence, cause, and required correction. Repair and decision records state changed knowledge or unresolved cause. Delivery states the user result, material evidence, limitations, and every unresolved obligation. Exclude tool transcripts, search history, copied raw output, decorative command/file/action inventories, timings, hashes, and nonfunctional volume metrics because later readers cannot use them to choose a route or judge the result.\n\nAn inventory, metric, or log analysis remains valid when it is the requested domain result. Only process noise about producing it is excluded; otherwise a general anti-noise rule would silently narrow the workflow's purpose.\n\n## Hand off a verified result\n\nCheck the effective route, frozen request and authorized revisions, exact plan when available, decisions and the latest applicable reports, attempts, outcomes and evidence. For an incomplete route trace back to the original decision or finding that first fixed that disposition, even after a later jump. A subsequent clarification cannot turn that run into a complete one. Distinguish a missing prerequisite from a missing record needed to prove the decision. For the latter, hold delivery until the source can be checked. Never change task work during delivery.\n\nWrite final/delivery.md once. Include precise source locations, verified results, limits and every open obligation with its reason, owner, required change, next feasible action and acceptance evidence. A caller must be able to resume the remaining work without repeating the completed prefix. Preserve the existing record on a matching retry. Hold on conflict. Return delivery_file relative to this workspace, delivery_status, a truthful summary, progress_delivery_outcome describing the current outcome and result_summary for the person receiving the message. Keep the last field to one sentence on results and open work, without paths, private decisions or internal names. Neither delivery nor technical completion grants external authority.\n\n## Preserve authority\n\nThe originating request is the authority ceiling. Plan approval, autonomous mode, and tool availability do not authorize unrelated publication, production mutation, destructive action, environment change, or VCS operation. Autonomous mode removes human waits only; independent review, recovery, disclosure, and side-effect authority remain. This prevents unattended execution from converting convenience into permission.\n\n## Execution task name\n\nA run has one persisted human task name, independent of its workflow name, current item and arbitrary execution note. At the first evidence-bearing intake, actually establish that name before completing the intake. Read execution({ action: \"execution_context\", executionId }) for this process, then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with its revision and metadataRevisions.taskIdentity. Use trimmed nonempty text of at most 500 characters without forbidden control characters. The authenticated execution owner may name an active run; finished runs refuse mutation. On stale guards, reread authoritative context and reconcile the actual task before retrying; never bypass continuation guards.\n\nThe server owns taskIdentity, its change time and change token. Naming preserves the presented Step attempt and step revision, the person's question, context, parent and reminder revisions. An identical normalized name changes neither metadata revision, activity nor events; a real rename contributes activity. Do not create a title variable, parse a note, or return a competing name in node output.\n\nWhen an authorized actual task scope changes, its requirements or revision owner updates the same persisted name with fresh guards before completing that changed contract. Reordering, implementation tactics and ordinary progress alone retain the name. The name never grants authority to change scope. Producers and reviewers apply this contract to the actual intake and scope-changing responsibilities, rather than merely suggesting a future API call.\n\nCanonical headings prefer explicit task identity, then the resolved authored progress title, then this execution's own workflow name. Notes never supply headings and remain arbitrary separately inspectable text. Older runs without identity keep that truthful fallback. Notifications and progress consume the same identity; sent messages retain their historical name.\n"
     },
     "plan_steps": {
       "type": "array",
@@ -2269,6 +3315,19 @@
       "type": "string",
       "description": "Title of the current step, projected from plan_steps for the texts that name it",
       "default": ""
+    },
+    "evidence_retry": {
+      "type": "number",
+      "description": "Changed repairs of the supporting evidence for the current step, separate from changes to the result.",
+      "minimum": 0,
+      "multipleOf": 1,
+      "default": 0
+    },
+    "result_summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "The result: what was achieved and, when incomplete, what stays open, in one sentence a person understands without the workspace — no file names, no repair owners, no other internal values; it is the finish message people receive"
     }
   },
   "progress": {
@@ -2277,9 +3336,9 @@
     "nodes": [
       {
         "id": "intake",
-        "label": "Intake",
+        "label": "Original request",
         "content": {
-          "summary": "Establish the durable task workspace, frozen requirements, authority, and operating mode",
+          "summary": "Record the starting request, authority and operating mode and deliver the guide.",
           "outcome": "{{progress_intake_outcome}}",
           "next": "Create and independently review the complete plan"
         },
@@ -2293,7 +3352,7 @@
         "content": {
           "summary": "Create, review, approve, repair, or replace the authoritative complete plan",
           "outcome": "{{progress_plan_outcome}}",
-          "next": "Execute the current approved plan"
+          "next": "Start reviewed work or report unresolved planning obligations"
         },
         "connections": {
           "default": "execute"
@@ -2345,7 +3404,7 @@
         "id": "deliver",
         "label": "Deliver",
         "content": {
-          "summary": "Project the latest real outcome and disclose every unresolved obligation",
+          "summary": "Report the verified result and the exact work left open, preserving any decision to stop.",
           "outcome": "{{progress_delivery_outcome}}"
         }
       }

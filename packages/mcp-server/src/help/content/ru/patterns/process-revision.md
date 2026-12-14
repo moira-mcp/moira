@@ -23,7 +23,11 @@ flowchart LR
 
 Три части: вход, владелец и возврат.
 
-Фрагменты предполагают объявленные в variableRegistry tasks (array), resume_from_task (integer), total_tasks и current_task (числа), с описаниями, подходящими границами и начальными значениями. Владелец проверяет позицию продолжения по реальному списку; постоянная граница схемы не проверяет динамическую длину списка.
+Ниже приведены упрощённые фрагменты `moira/todo-list`. В реестре `variableRegistry` объявлены
+чеклист (`tasks`), его длина (`total_tasks`), текущая позиция (`current_task`, начиная с 1),
+индекс в массиве (`projection_index`) и две сводки о ходе работы. При подготовке очередного
+пункта движок вычисляет `projection_index = current_task - 1`. Этот индекс равен числу
+выполненных пунктов.
 
 ## 1. Вход — нода teleport
 
@@ -38,65 +42,82 @@ flowchart LR
 {
   "id": "teleport-revise-tasks",
   "type": "teleport",
-  "hint": "Jump here when the checklist itself no longer describes the work that must happen: remaining tasks turned out wrong, obsolete, missing, or in the wrong order. Not for a task that is merely hard, blocked, or failing — report that blocker to the user and stay on the task.",
-  "directive": "You jumped here because the checklist no longer matches the work that must happen. Return the complete corrected checklist and the position to continue from.",
-  "completionCondition": "The complete corrected checklist preserves already executed tasks in their original positions, and the position to continue from is returned",
+  "hint": "Revise an accepted checklist only when it misstates the remaining work or its order. Report blockers and stay on the blocked task.",
+  "directive": "Return {} before checklist acceptance or to abandon the jump. Otherwise verify authority for the change. Before removing all remaining work, obtain a positive independent review of the entire current assignment against the original decisions and changes. Hold if unresolved. Return the whole revised checklist and both progress summaries. Keep completed items exactly as written and in place.",
+  "completionCondition": "The jump was abandoned or the revision preserves completed work and accounts for all remaining obligations, with independent confirmation of the whole result before closing.",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {},
-    "required": ["tasks", "resume_from_task"],
-    "globalInputs": ["tasks", "resume_from_task"]
+    "globalInputs": ["progress_checklist_outcome", "progress_execution_outcome", "tasks"],
+    "oneOf": [
+      { "maxProperties": 0 },
+      { "required": ["progress_checklist_outcome", "progress_execution_outcome", "tasks"] }
+    ],
+    "xPreservePlanPrefix": {
+      "planProperty": "tasks",
+      "boundaryContextProperty": "projection_index"
+    }
   },
-  "connections": { "success": "derive-revised-plan-state" }
+  "connections": { "success": "check-revision-basis" }
 }
 ```
 
 ## 2. Владелец собирает изменённый контракт типизированными глобалами
 
-Пересмотр передаётся как объявленные глобальные переменные реестра, поэтому движок валидирует новое
-состояние той же схемой, которая охраняла исходное. Поскольку teleport несёт собственную директиву и
-валидируемую `inputSchema`, владельцем оказывается сам teleport, когда пересмотр — одна
-типизированная подача: это пример выше из `moira/todo-list`. Когда пересмотр — содержательная работа
-с собственным артефактом, владельцем становится нода, на которую teleport садится, а сам переход
-только обосновывает изменение. Такова форма в `moira/quick-task`, где `teleport-replan` фиксирует,
-почему согласованный план больше не подходит, и садится на существующую `revise-plan`, публикующую
-следующую неизменяемую итерацию плана.
+Движок проверяет исправленный список по той же схеме из реестра, что и при первом приёме.
+В Todo List за пересмотр отвечает сама нода `teleport`. Агент возвращает весь список и две сводки.
+В `progress_checklist_outcome` он объясняет, что изменилось и почему. В `progress_execution_outcome`
+указывает последний по-прежнему верный результат выполненной работы или `Pending`.
+Не передавайте `resume_from_task`. В упрощённой схеме это поле опущено. Todo List принимает его
+от старых клиентов и игнорирует.
+
+Если для пересмотра нужно подготовить отдельный артефакт, за него отвечает целевая нода,
+а на входе агент лишь обосновывает изменение. В `moira/quick-task` агент на шаге `teleport-replan`
+объясняет, почему согласованный план больше не подходит, и переходит к существующей ноде
+`revise-plan`, которая публикует следующую неизменяемую редакцию плана.
 
 :::caution
-Не передавайте `input` при прыжке. Teleport покажет собственную директиву, когда переход
-выполнится, а контекст запуска сохраняется целиком.
+Не передавайте `input` при прыжке. Ответьте на директиву ноды `teleport` на следующем шаге.
+В Todo List отправьте на этом шаге `{}`, если вы перешли по ошибке или чеклист ещё не принят.
 :::
 
 ## 3. Возврат — существующая нода
 
-После пересмотра управление возвращается в ноду, которая у флоу уже есть: в его проверку курсора или
-независимое ревью, а не в частную копию этой логики. Тогда один контракт пересмотра обслуживает все
-маршруты, которым он нужен. В `moira/todo-list` вычисление продолжается в существующую
-`check-tasks-remaining`; в `moira/quick-task` переизданный план снова проходит `plan-review`, а в
-режиме interactive — и согласование пользователем, поэтому пересмотренный план никогда не выполняется
-без ревью.
+Используйте обычные проверки процесса. В Todo List нода `check-revision-basis` проверяет,
+задана ли `current_task`. Если позиция ещё не задана, процесс снова выдаёт руководство и
+возвращается к приёму чеклиста. Если список уже принят, процесс пересчитывает его длину и
+возвращается к `check-tasks-remaining`. При пустом ответе текущий пункт остаётся прежним.
+
+В `moira/quick-task` исправленный план перед выполнением снова проходит `plan-review`,
+а в интерактивном режиме ещё и согласование с пользователем.
 
 ## Два инварианта
 
-**Производное состояние вычисляет движок, а не агент рядом с источником.** Если агент вернёт и новый
-список, и его длину, значения могут разойтись, и этого никто не заметит. Пусть агент возвращает
-источник истины, а остальное выводит нода `expression`:
+**Производное состояние пересчитывает движок.** Если агент вернёт и новый список, и его длину,
+значения могут разойтись. Пусть нода `expression` вычисляет длину по самому списку.
 
 ```json
 {
   "id": "derive-revised-plan-state",
   "type": "expression",
-  "expressions": ["total_tasks = tasks.length", "current_task = resume_from_task"],
+  "expressions": ["total_tasks = tasks.length"],
   "connections": { "default": "check-tasks-remaining" }
 }
 ```
 
-**Выполненное сохраняется, позиция возобновления названа явно.** Пересмотр обязан сказать, что
-происходит с прогрессом, иначе запуск либо повторяет сделанное, либо теряет своё место. Там, где
-позиция служит идентификатором — нумерованный чеклист, упорядоченный план, — пересмотр оставляет
-выполненные пункты на их местах и возвращает позицию, с которой продолжать, а движок проверяет её по
-границам, объявленным в `variableRegistry`.
+**Сохраните выполненное и определите, откуда продолжать.** Когда позиция служит идентификатором
+пункта, правило `xPreservePlanPrefix` запрещает менять или удалять выполненные пункты, включая
+их ожидаемые результаты. Перед удалением или заменой невыполненного пункта агент проверяет
+основание и полномочия для изменения. Правка списка не останавливает дочерний процесс и
+не отменяет его действий.
+
+После первого из трёх пунктов Todo List сохраняет `current_task` равной 2. Если поменять
+оставшиеся пункты местами, следующим выполнится бывший третий пункт. Если заказчик отозвал
+оба оставшихся поручения, сначала получите положительное независимое заключение о выполнении
+всего актуального задания. Рецензент сверяет результат с исходным поручением и поправками.
+Пока есть сомнения, оставьте шаг открытым. После подтверждения верните первый пункт без изменений.
+Позиция 2 превысит длину списка, и процесс перейдёт к итоговому уведомлению без новой остановки.
 
 ## Почему не API, записывающий переменные напрямую
 

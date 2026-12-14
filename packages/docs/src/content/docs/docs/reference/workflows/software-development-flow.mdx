@@ -1,9 +1,9 @@
 ---
 title: Software Development Flow
-description: Complete development-only repository implementation with plan-owned visual evidence, reports, review, and authority-bound local VCS closure.
+description: Plan, implement and review a repository change. Check a working sample when required and hand the verified result back to the caller.
 ---
 
-Software Development Flow implements one complete software change as independently accepted vertical units. It owns the full repository result—production code, tests, coverage, documentation, schemas and types, generated or configuration outputs, compatibility, and integration consequences—rather than splitting one lifecycle across several task workflows.
+Software Development Flow (SDF) implements one repository change in independently reviewed units. The same run covers code, tests, coverage, documentation, schemas, types, configuration, generated files, compatibility and integration. Run it on its own or give it a product assignment with a named reviewer. For a child run, use the parent execution ID in place of `none`.
 
 ```bash
 mcp__moira__execution({
@@ -16,20 +16,43 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Lifecycle
 
+Start SDF when you receive the implementation assignment, before investigating the code or drafting a plan. At intake, recover the agreements from the discussion, including later corrections and decisions accepted by reference. Preserve access to the authorized originals. Write each requirement and plan item so an agent without the conversation can identify the outcome and constraints. A title in the progress view is only a summary.
+
 The flow captures source-grounded requirements and authority, resolves one simple visual preference (`disabled`, `screenshots`, or `html_report`), creates and independently reviews an architecture-aware plan, and then treats that current plan as the sole source of each unit's visual and user-approval policy. It prepares every unit from the real repository before mutation, implements complete vertical behavior with its tests, and runs producer completion before validation. Once the applicable checks converge, it updates affected permanent documentation before independent unit completeness review. A product defect discovered while documenting returns to implementation and the checks it invalidates.
 
-`screenshots` captures and actually inspects the required states once. `html_report` reuses those same accepted images in a self-contained report, uploads it through Moira's Artifact API, and sends the public URL through the current user's configured communication channels; it never performs a second screenshot pass. Artifact upload failure blocks the unit. Missing channels or send failure at a reached notification node is non-blocking. Interactive plan, selected-unit, and final approvals receive attention notifications and wait in ordinary directives. Autonomous mode has no human-approval directives. Ending the whole run early is the exception and is not an approval: where a blocker cannot be cleared or a unit cannot close, the flow states what ending it now leaves incomplete and ends only on the user's explicit confirmation, which autonomous mode never infers for itself.
+The `disabled` setting skips visual checks. With `screenshots`, the agent captures and inspects the required states once. With `html_report`, it embeds those same images in a self-contained unit report. SDF also produces a final HTML report for the reviewed change. The agent checks disclosure permission before uploading a report through Moira's Artifact API. A required upload that cannot be confirmed blocks progress. A local file cannot stand in for the report URL.
 
-Findings are classified as product, test/validation, evidence, documentation/projection, invalid criterion, or upstream plan/process defects. Product repair returns through producer completion. Verification-only or gate-local repair reruns only stale evidence. Mixed or invalid causes trigger quality-preserving replan rather than expanding implementation against a broken contract.
+Runtime, browser, visual, integration, performance and full-suite checks depend on the change and repository. Product repairs return through implementation checks. A correction confined to verification, evidence or documentation repeats the checks it invalidated. An invalid criterion or a faulty premise calls for a revised plan. The final review covers the whole change, including documentation across units.
 
-Every current-unit producer, validator, reviewer, repair role, checkpoint, and report role resolves its complete approved unit from `plans/{{plan_revision}}/plan.md`. This active revision remains authoritative after any replan; remembered wording and `previous_plan_revision` are not execution inputs. Only the five revision writers intentionally read both revisions: they preserve the historical source while writing the already-advanced current plan. Cross-revision final review may use origin-qualified historical evidence, but it does not replace the active plan contract.
+### Revising the plan
 
-When the originating request already authorizes a later caller-owned push, pull request, publication, release, or deployment, SDF records that intent through the `execution` reminder API during intake. The write requires the current workflow-step revision but does not advance that revision or invalidate the presented Step attempt. The reminder is returned under `Next requested actions` on ordinary completion for both standalone and child runs. It never becomes a development-plan unit, changes `vcs_commits_authorized`, performs the effect, or grants new authority.
+Each role reads the active plan at `plans/{{plan_revision}}/plan.md`. When the assignment changes, preserve the original sources and prior decisions. Review the effect on completed work and identify the original revision and position of each result that still applies. Completed units retain their titles and order. Put corrective work after them. If the owner withdraws all remaining work, the run can move to whole-change checks once the retained work is verified.
 
-Runtime, browser, visual, integration, performance, and full-suite checks remain conditional on the feature and repository. Permanent documentation closes with its vertical unit. One unified final semantic review checks the complete result against the requirements, including cross-unit documentation; there is no separate documentation-only reconciliation. Finalization covers feature-wide validation, requirements coverage, factual reporting, and authority-bound local VCS reconciliation. A run ends in one of three ways, and each sends a best-effort notification through the configured
-user channels: it completes; it ends early on the user's explicit confirmation; or it finishes the
-development work while local finalization stays blocked, which is reported as such rather than as a
-complete run.
+Before either plan announcement, the reviewer checks the current goal, task name, outstanding requests and review obligations. The revised message identifies the replacement and states what now applies. Earlier messages remain historical. On resumption, check the installed standards against the current definition. If the source or authority is uncertain, keep the step open.
+
+If the workspace guides are missing or stale, keep the old copies and follow the recovery instructions in `review-plan`. Use `workflow` with `get-variable` for the active definition. Verify the same revision before and after restoring the planning, engineering, test, documentation and review standards. A saved execution can still contain the old defaults.
+
+Before delegating or repeating work, trace the same unresolved requirement across earlier attempts and related runs. Recover an uncertain operation before starting another. Returning to an earlier approach after trying a different one requires a new reason. If none exists, hold the affected work and delivery. Explain what remains, who can resolve it and what would justify continuing.
+
+When several repairs share an iteration, match the diagnosis to the incoming visit in `execution` with `action: "progress"`. Use the visit number (`seq`), node, exit and recorded outcome. Preserve earlier causes when updating the repair account. Keep the step open if the current diagnosis is missing.
+
+### Product decisions during development
+
+When [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) leads the work, keep this run open at `decide-sample` or `decide-product`. Return to the parent's current step with the exact request. Waiting for the developer to finish first would leave both runs waiting on each other.
+
+At intake, record who judges the product, which choices the user reserved and whether a sample is required. The plan reviewer confirms `product_review` in both operating modes.
+
+| Agreement | When the product lead decides |
+| --- | --- |
+| `standalone` | Ordinary engineering work has no product decision step. |
+| `final` | After independent review of the whole change, before the final report. |
+| `sample_and_final` | Also after independent review of the first pending unit, before its report, local checkpoint or further work. A plan with no open unit returns for correction before announcement. |
+
+For example, if the goal is to show export fields before a format is chosen, let the lead try that interaction on one dataset. An approved explanation of the fields can remain in the plan while the working sample is still due.
+
+Keep the development step open while the lead checks the assignment, execution, plan revision, unit, exact candidate and evidence. Record the decision, reasons, limits and owner. Return the reference, plan and unit the lead actually reviewed. A mismatch keeps the step open. A changed candidate needs a new review. A defect in the sample returns to implementation in the same run. Insufficient evidence requires fresh observations and independent review. A changed requirement or a correction to closed work returns to planning.
+
+A lead may return `limited` at final review only when engineering obligations are met and the outstanding constraint is external to them. Record the limitation and its owner. Delivery, including a pull request, stays on hold. If the missing evidence could change the implementation, keep the decision open.
 
 ## Architecture and behavior review
 
@@ -39,30 +62,47 @@ The independent plan reviewer compares the proposed design with the simplest one
 
 The architecture reviewer checks the guarantees in the original code, locates each decision in the new code and asks which callers must know the order of internal operations. Tracing a change to one rule shows which callers would also need edits. A defect in the implementation goes back for repair. A defect in the design goes back to planning.
 
-The final report gives separate verdicts on functionality and architecture for the whole original task, including how the completed units work together. A material architectural defect within that scope blocks completion even when the behavioral tests pass. The run resolves it before handing the result over for pull-request review.
+The final report gives separate verdicts on functionality and architecture for the whole original task, including how the completed units work together. A material architectural defect within that scope blocks completion even when the behavioral tests pass. The run resolves it before handing the result back to the caller.
+
+For an agent-facing tool, try the ordinary task with the existing operations. If a booking already contains its date, showing it in the first response may remove a second call. If the owner requires independent confirmation, reading the same record twice is insufficient. Preserve the confirmation and consider whether the tool can handle it for the caller.
+
+When the interface is ambiguous, give a fresh agent the task and the information a caller actually sees. Record the expected effect before explaining the implementation. Compare it with the real response and recovery path. Review any extra choices introduced during implementation. If new evidence invalidates the plan, initiate a revision before adding a workaround.
+
+For a disputed test, establish how the state could arise. A mock may create a combination the actual source excludes. Losing a reply after a successful write is a credible failure even when rare. Preserve the guarantee against a duplicate write.
 
 ## Notifications
 
-Intake persists the [task name](/docs/concepts/workflows/#execution-task-name) with fresh guards before completing. Only an authorized scope change renames it; optional `execution_note` (up to 120 characters) remains separate.
+Intake saves the [task name](/docs/concepts/workflows/#execution-task-name) before advancing. Rename it only for an authorized change of scope. An optional `execution_note` of up to 120 characters is separate.
 
-Configured channels receive English text with the flow/task heading, run link, goal, unit list, current result or blocker, and report links, without images or internal variable names. Revised plans are announced again. Interactive plan, selected-unit and final acceptance messages explain their choices; autonomous runs do not ask for those approvals.
-
-Blocker gates wait for the person in both modes: repair the external condition and retry, or explicitly end the whole run. Blocked finalization additionally offers finishing without the final local commit. An interactive unit closure requests approval to revise the plan; an autonomous closure follows the confirmed cause or asks whether to end the run. Finishing, finishing without the commit and user-confirmed early termination are reported distinctly, with limitations, local commit state and follow-ups; terminal lists show no unit still in progress.
-
-Final and unit HTML reports are self-contained Artifact API publications; URLs use the instance's HTTP or HTTPS scheme. Missing channels refuse start unless a new prepare explicitly uses `skipNotificationCheck: true`; notification delivery failure does not stop the run.
+Configured channels receive English messages with the run link, goal, plan or progress, result, limitations and applicable report links. Plan and closing messages can shorten long titles or fold part of the list to fit the channel. Consult the current plan for the complete assignment. Intermediate questions show progress. Missing channels block startup unless a new prepare explicitly uses `skipNotificationCheck: true`. Skipping this check does not disable delivery. A send failure at a notification step does not stop the run. In autonomous mode the plan message confirms review before activation. Accepting the final result can still leave authorized local work pending.
 
 ### Waiting for you
 
-The steps where SDF waits for your decision are marked as waiting for you: confirming the
-requirements, the plan approval, a unit's approval, the unit closure, the final acceptance, and the
-blocker steps (health check, runtime, broad and final checks, finalization). While a run stands on
-one, the run page and the run's progress say **waiting for you** with what you are asked, and the
-message that asks ends with `🙋 waiting for you`. The blocker steps wait for you in autonomous runs
-too — only you can change the external state or end the run — so they are marked in both modes; an
-autonomous run decides the unit closure itself and is not shown as waiting there. Where the flow sends
-its own message before the step, that message is the first notification; confirming the requirements
-has none, so Moira notifies you itself. If nobody answers for a day, Moira sends one reminder with a
-link to the run.
+Interactive runs ask you to confirm requirements, approve the plan, review selected units and accept the result. If a unit cannot close, the flow explains the consequences of revising the plan. Autonomous runs handle those reviews within the authority you gave them. The product lead's decision alone does not mark the run as waiting for you.
+
+For an external blocker, an interactive run asks how to proceed. An autonomous agent checks what changed and announces a retry only when it has evidence. If a decision is yours, the agent asks and waits. Only you can authorize ending the entire run early or finishing without blocked local finalization.
+
+When the run needs your answer, the run page and progress show **waiting for you** and the question. Moira uses the workflow's own notification when available. For a built-in wait with `remindAfter`, Moira schedules one reminder if the step is still waiting after a day. A separate question raised by the agent through `await-user` gets an initial notification only.
+
+## Reading the result
+
+When SDF reaches an ending, the last step can say `Workflow completed successfully` even after a user-confirmed early stop. To retrieve the engineering result, use the execution ID from that message.
+
+```js
+mcp__moira__execution({ action: "execution_context", executionId: "<Process ID>" })
+```
+
+Read `context.variables.end` for normal or partial closure and `context.variables["end-aborted"]` for a confirmed early stop. If the result or a required field is missing, verify the run and its definition before acting.
+
+Check `technical_status` and `local_closure` together. Read `checked_scope`, `result_ref`, `handoff_summary` and `next_owner` for what was checked, the reviewed result or stopping diagnosis, limitations and who acts next. The result also includes `workspace_path`.
+
+| Technical status | Local closure | Meaning |
+| --- | --- | --- |
+| `passed` | `settled` | Engineering checks passed and authorized local work is settled. A commit may have been unnecessary. |
+| `passed` | `incomplete` | The user chose to finish with local work outstanding. |
+| `stopped` | `aborted` | The user ended the run early. Consult the diagnosis for unfinished obligations. |
+
+At intake the agent records authorized follow-ups as execution reminders. Before each ending, including an early stop, it reconciles the active requests with the current instructions. It removes withdrawn reminders by ID and preserves unrelated ones. The caller must check current product acceptance, target and permission before each delivery action. A reminder, an earlier receipt or a technical pass cannot grant that permission.
 
 ## Execution progress
 

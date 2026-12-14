@@ -21,12 +21,13 @@ import { extractPromptContext } from "./utils/prompt-context.js";
 export const MCP_SERVER_VERSION = getMcpServerVersion() || "0.0.0";
 const logger = createLogger({ component: "MCPServer" });
 
-export interface AuthenticatedCatalogCredential {
-  kind: "oauth" | "persistent";
+export type AuthenticatedCatalogCredential = (
+  { kind: "oauth"; clientName: string | null } | { kind: "persistent" }
+) & {
   id: string;
   toolsVersion: string | null;
   stampRevision: () => Promise<boolean>;
-}
+};
 
 export async function handleAuthenticatedMcpRequest(
   req: Request,
@@ -71,7 +72,10 @@ export async function handleAuthenticatedMcpRequest(
     toolArgs = parsed.data;
     mcpParams.arguments = toolArgs;
   }
-  const promptContext = await extractPromptContext(req);
+  const promptContext = extractPromptContext(
+    req,
+    credential.kind === "oauth" ? credential.clientName : null,
+  );
   const userContext = {
     ...identity,
     agent: promptContext.agent,

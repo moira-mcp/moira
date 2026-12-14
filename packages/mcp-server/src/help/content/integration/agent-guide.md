@@ -31,35 +31,17 @@ Workflow and delivery tools include:
 
 ### 1. Prepare and Start Workflow
 
-```json
-execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" })
+```js
+execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" });
 ```
 
-Preparation validates the request and reserves a Start attempt for 15 minutes without creating an
-execution or running any workflow node. It returns `startAttemptId` independently of mutable
-notification and trusted-lock readiness. Execute that exact attempt to run those preflight checks:
+Preparation reserves a Process ID and a Start attempt ID without running a node. Read the expiry and copy the Start attempt ID into `startAttemptId`. For a child, replace `none` with the actual running parent's Process ID at preparation.
 
-```json
-execution({ action: "execute", startAttemptId: "start-attempt-123" })
+```js
+execution({ action: "execute", startAttemptId });
 ```
 
-The successful execution response contains:
-
-```json
-{
-  "processId": "abc-123-def",
-  "attemptId": "attempt-456",
-  "directive": "Break down the task into steps...",
-  "completionCondition": "Task breakdown complete with 3+ steps",
-  "inputSchema": {
-    "type": "object",
-    "properties": {
-      "steps": { "type": "array" }
-    },
-    "required": ["steps"]
-  }
-}
-```
+On success, read the Process ID, Step attempt ID and first instruction in the returned text. Start the work from that instruction.
 
 During `execute`, a generic notification workflow with no configured user channel returns a stable
 `START_PRECONDITION_CHANGED` receipt containing Settings > Notifications guidance and creates no
@@ -74,18 +56,13 @@ intentional request for a separate execution.
 
 ### 2. Execute Step
 
-After completing the work described in `directive`:
+Complete the current instruction and check its success criteria. Pass the Process ID as `processId`, the Step attempt ID as `attemptId` and the answer matching the current schema as `input`.
 
-```json
-execution({ action: "step", processId: "abc-123-def",
-  attemptId: "attempt-456",
-  input: {
-    "steps": ["Step 1", "Step 2", "Step 3"]
-  }
-})
+```js
+execution({ action: "step", processId, attemptId, input });
 ```
 
-Returns next directive or completion status.
+Read the next instruction or the completion message.
 
 ### 3. Continue Until Complete
 
@@ -104,15 +81,7 @@ only when the particular schema requires text.
 
 ## Response Format
 
-Every workflow step returns:
-
-| Field                 | Description                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `processId`           | UUID for this execution, use in all `execution({ action: "step", processId, attemptId, input })` calls |
-| `attemptId`           | Identity of this exact presented step                                                                  |
-| `directive`           | What to do (the instruction)                                                                           |
-| `completionCondition` | When you're done (success criteria)                                                                    |
-| `inputSchema`         | How to structure your response (JSON Schema)                                                           |
+Read the labels in the presented text. The identifiers belong to the run and its current attempt. The instruction (`directive`) explains what to do. The success criteria (`completionCondition`) tell you what to check. When present, the input schema (`inputSchema`) describes the answer. A completion message has no next step.
 
 ## Understanding Directives vs Conditions
 
@@ -167,8 +136,8 @@ Submit one object matching the presented schema, with every required property pr
 
 ### List Executions
 
-```json
-execution({ action: "executions" })
+```js
+execution({ action: "executions" });
 ```
 
 Returns the first page of active executions for the current user with status, workflow ID, and
@@ -178,24 +147,28 @@ notes. Use `limit` and `offset` for additional pages.
 
 Resume workflow after interruption:
 
-```json
-execution({ action: "current_step", executionId: "abc-123" })
+```js
+execution({ action: "current_step", executionId: "abc-123" });
 ```
 
 Returns the current agent-facing step presentation without advancing the workflow, including the
 Process ID, Step attempt ID, directive, success criteria, and input schema when present. Applicable child-workflow,
 system-reminder, and teleport context is included as well.
 
+The child list reflects the time the step was presented. A listed child may already have finished.
+Before waiting or assigning work again, use the child's Process ID with `execution_context`.
+Check its parent, status, stop reason and actual result. Recover any unrecorded result on that same run.
+
 ### Get Full Context
 
-```json
-execution({ action: "execution_context", executionId: "abc-123" })
+```js
+execution({ action: "execution_context", executionId: "abc-123" });
 ```
 
-Returns execution state including context variables, history, the workflow-step `revision`, and
+Returns execution state including context variables, the workflow-step `revision`, and
 independent task-identity, parent, context, and reminder revisions. Supply the matching target revision together
 with `expectedRevision` when changing that metadata; successful writes return the next target
-revision without changing the step revision.
+revision without changing the step revision. Use `progress` for the recorded route and `reminders` for current requests.
 
 ## Naming the task
 
@@ -217,33 +190,10 @@ ordinary progress retains the name and the current step attempt. Notes below rem
 
 ## Execution Notes
 
-Track execution progress with notes:
+Use the optional `note` in a new `prepare` request to identify the work. To change it during a step, include `execution_note` with the other required answers only if that step declares it. For a separate note update, use the actual Process ID as `executionId`.
 
-```json
-execution({ action: "prepare", workflowId: "dev-flow", note: "Feature: auth system", parentExecutionId: "none" })
-execution({ action: "execute", startAttemptId: "start-attempt-123" })
-```
-
-Update note during execution via `execution({ action: "step", processId, attemptId, input })` input only when that step's schema declares `execution_note`:
-
-```json
-execution({ action: "step", processId: "abc-123",
-  attemptId: "attempt-456",
-  input: {
-    "task_result": "done",
-    "execution_note": "Step 3: Integration tests"
-  }
-})
-```
-
-Or through the execution tool:
-
-```json
-execution({
-  action: "update-note",
-  executionId: "abc-123",
-  note: "Step 3: Integration tests"
-})
+```js
+execution({ action: "update-note", executionId, note: "Checking integration" });
 ```
 
 ## Waiting for the User
@@ -251,13 +201,13 @@ execution({
 When you cannot continue without the user — a requirement you do not understand, access you lack,
 a choice only they can make — raise your question on the run and ask it in the chat as well:
 
-```json
+```js
 execution({
   action: "await-user",
   executionId: "abc-123",
   question: "Which environment should the release go to?",
-  options: ["staging", "production"]
-})
+  options: ["staging", "production"],
+});
 ```
 
 The run is then shown as waiting for the user, with your question and choices, instead of looking
@@ -272,13 +222,13 @@ step. The call does not change the step revision, so your current Step attempt s
 When the user cancels the run or asks to continue outside it, read its `revision` with
 `execution({ action: "execution_context", executionId })`, then stop that owned run:
 
-```json
+```js
 execution({
   action: "stop-execution",
   executionId: "abc-123",
   expectedRevision: 4,
-  reason: "The user cancelled this workflow and asked to continue directly."
-})
+  reason: "The user cancelled this workflow and asked to continue directly.",
+});
 ```
 
 Use the actual returned revision. The reason is required and contains 1–500 characters after
@@ -352,36 +302,15 @@ other `workflow` actions.
 
 ## Common Patterns
 
-### Start and Execute First Step
-
-```json
-// 1. Prepare without creating an execution
-execution({ action: "prepare", workflowId: "moira/verified-research", parentExecutionId: "none" })
-// → { startAttemptId: "start-1", expiresAt: "..." }
-
-// 2. Execute that exact prepared start
-execution({ action: "execute", startAttemptId: "start-1" })
-// → { processId: "xyz", attemptId: "attempt-1", directive: "...", ... }
-
-// 3. Do work, then advance
-execution({ action: "step", processId: "xyz", attemptId: "attempt-1", input: { findings: "..." } })
-// → { attemptId: "attempt-2", directive: "next step...", ... }
-```
-
 ### Resume After Interruption
 
-```json
-// 1. Find your execution
-execution({ action: "executions" })
-// → a page of active executions; choose the exact original Process ID
+Find the original Process ID with `executions` and use it as `executionId`.
 
-// 2. Get current step
-execution({ action: "current_step", executionId: "xyz" })
-// → { attemptId: "attempt-current", directive: "...", completionCondition: "...", ... }
-
-// 3. Continue
-execution({ action: "step", processId: "xyz", attemptId: "attempt-current", input: { ... } })
+```js
+execution({ action: "current_step", executionId });
 ```
+
+Check which work is already complete and reconcile outstanding effects before answering with the returned Step attempt ID. For an example of coordinating a developer and checking the final result, see [Product Orchestrator](/docs/reference/workflows/product-orchestrator/).
 
 ## Validation Errors
 

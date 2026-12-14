@@ -2,12 +2,13 @@
   "id": "bc9be4e1-78d3-43e0-a512-6a571c24f7e2",
   "metadata": {
     "name": "PRD Creation Workflow",
-    "version": "2.2.0",
-    "description": "Creates an independently reviewed, evidence-grounded Product Requirements Document (PRD) for a product problem, feature, change, API, page, module, or system. It inspects supplied requirements and authorized project or research evidence, records honest evidence gaps and applicability decisions, and defines problem, personas, urgency, cost of inaction, solution rationale and alternatives, in and out scope, constraints, dependencies, traceable prioritized requirements and observable acceptance criteria, linked user stories, relevant edge and recovery behavior, measurable metrics, assumptions, risks, open questions, limitations, and readiness. In one traversal-safe local workspace it writes prd-requirements.md, addressed prd-standards.md, a strict canonical prd.contract.json, and its readable prd.md projection. An independent file-backed reviewer checks evidence, traceability, completeness, internal consistency, JSON-to-Markdown equality, and authority; any finding enters repair and the same review repeats, so delivery is unreachable while known blocking gaps remain. The terminal result identifies the accepted durable PRD. This workflow creates only local PRD artifacts: it does not implement the product, modify project files, execute tests, use VCS, publish, notify, or deploy. Choose PRD Creation when the deliverable is reviewed product requirements; choose UX Design for experience design, Architecture Design for technical architecture, Test Planning or Test Generation for verification artifacts, or Software Development Flow for implementation with tests and documentation.",
+    "version": "3.1.0",
+    "description": "Start PRD Creation before defining requirements when a reviewed Product Requirements Document (PRD) is itself needed. It clarifies the problem, consumers, scope and evidence, then writes individually usable requirements with observable criteria. An independent reviewer checks the structured PRD and readable version against original decisions, amendments and withdrawals. Document defects return for correction. An unresolved basis goes to the requirements owner. The result identifies the local edition, open questions and which requirements are eligible or held. Acceptance grants no implementation authority. No project edits, tests, VCS, publication, notifications or deployment. Use UX Design for experience design, Architecture Design for technical architecture, Test Planning or Test Generation for verification artifacts, or Software Development Flow for implementation.",
     "tags": [
       "требования",
       "продукт",
-      "документ"
+      "документ",
+      "complexity:complex"
     ],
     "schemaVersion": 1
   },
@@ -25,15 +26,18 @@
       "type": "end",
       "finalOutput": [
         "workspace_path",
-        "result_summary"
+        "result_summary",
+        "document_status",
+        "readiness",
+        "handoff"
       ],
       "progressNodeId": "deliver"
     },
     {
       "id": "author",
       "type": "agent-directive",
-      "directive": "Create an evidence-grounded Product Requirements Document for the user's requested product problem, feature, change, API, page, module, or system. First inspect the available task text, specifications, project documentation, code, analytics, research, interviews, support material, and other authorized non-mutating primary evidence. Resolve discoverable gaps yourself and ask only when an unknown materially changes the PRD and cannot be discovered. Never invent sources, quotes, analytics, baselines, targets, competitor behavior, or supporting facts.\n\nCreate exactly one safe relative workspace named `./moira-ws/prd-creation-<suffix>`, where `<suffix>` begins with a letter or digit and otherwise contains only letters, digits, underscores, or hyphens. Write `prd-requirements.md` with the requested scope, primary evidence references, evidence gaps, applicability decisions, assumptions, and material unknowns. Write `prd-standards.md` as the addressed standards used by every later role: problem-first framing; evidence-linked decisions; stable IDs and traceability; explicit in/out scope, constraints, dependencies, alternatives, and previous attempts; observable acceptance criteria; relevant edge/error/recovery behavior; measurable metrics with baseline or an honest missing-baseline limitation, target, method, and timeframe; assumptions with validation and impact; risks with likelihood, impact, and mitigation; honest non-applicability and limitations; and no fabricated padding or unsupported readiness claim.\n\nWrite `prd.contract.json` as the canonical structured PRD and `prd.md` as its readable projection. Preserve all contract content in Markdown exactly, then add narrative rationale, traceability, applicability explanations, evidence gaps, limitations, readiness, and recommended separately authorized follow-on work. JSON is the source of truth for overlapping fields. Scope determines the number of records: do not manufacture sources, stories, cases, or comparisons to reach a count. A required minimum record represents a core PRD domain, not permission to invent it; if a core fact is materially unavailable, obtain it or stop with the blocker.\n\nReturn only `workspace_path` and `prd_contract` exactly as persisted in `prd.contract.json`; the engine validates both. Do not copy Markdown or evidence bodies into the response. This workflow may inspect authorized evidence and write only `prd-requirements.md`, `prd-standards.md`, `prd.contract.json`, and `prd.md` in its local workspace. It does not implement the product, modify project code or documentation, execute tests, use version control, publish or upload, notify, deploy, or administer systems. It may only recommend those actions to a separately authorized caller or workflow.",
-      "completionCondition": "The safe workspace contains complete evidence/requirements, addressed standards, a schema-valid canonical PRD, and an exact readable projection without fabricated claims",
+      "directive": "Create an evidence-grounded Product Requirements Document for the user's requested product problem, feature, change, API, page, module, or system. First inspect the available task text, specifications, project documentation, code, analytics, research, interviews, support material, and other authorized non-mutating primary evidence. Resolve discoverable gaps yourself and send missing material authority to the requirements owner. Never invent sources, quotes, analytics, baselines, targets, competitor behavior, or supporting facts.\n\nBefore the first answer, including a return for missing evidence, save a safe task name. Read execution({ action: \"execution_context\", executionId }) for {{executionId}}. Persist the actual task using execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with revision and metadataRevisions.taskIdentity. Use a concise safe title of at most 500 trimmed characters without control characters. On conflict reread the task and guards before reconciling. Never infer the title from a note. On a new visit use execution progress and execution_context to read the incoming resolve-source.changed_knowledge and the original obligations. Preserve the existing workspace path, previous basis and authorized decisions. Never create a second root. If a workspace exists, use its known path from execution_context or verified prior records. Before deciding or writing, read the full existing prd-requirements.md, prd-standards.md, prd.contract.json, prd.md and the matching review.md where present. Check any missing expected file and reconcile unfinished writes before relying on this edition. Never reuse a verdict for different bytes. Check ownership and prior effects before writing. Retain only truthful previous results and explicitly mark superseded material.\n\nCreate or resume exactly one safe relative workspace named `./moira-ws/prd-creation-<suffix>`, where `<suffix>` begins with a letter or digit and otherwise contains only letters, digits, underscores, or hyphens. Write `prd-requirements.md` with the requested scope, primary evidence references, evidence gaps, applicability decisions, assumptions, and material unknowns. Write `prd-standards.md` as the addressed standards used by every later role: problem-first framing; evidence-linked decisions; stable IDs and traceability; explicit in/out scope, constraints, dependencies, alternatives, and previous attempts; observable acceptance criteria; relevant edge/error/recovery behavior; measurable metrics with baseline or an honest missing-baseline limitation, target, method, and timeframe; assumptions with validation and impact; risks with likelihood, impact, and mitigation; honest non-applicability and limitations; and no fabricated padding or unsupported readiness claim.\n\nRecover the outcome from the original discussion, including later corrections. Separate accepted decisions, withdrawn work, proposals and open choices. A suggested tool, command or implementation becomes a constraint only with a real obligation such as an owner decision, compatibility or a binding procedure. Check what existing behavior already supplies before expanding the interface.\n\nIn prd-requirements.md preserve the original wording, current scope and revision history. Link each retained, replaced or withdrawn obligation to its actual source, decision owner, authority, affected dependencies and next action. Check every withdrawal against the original and the explicit authorizing decision. Never infer withdrawal from omission. Preserve prior evidence and superseded decisions before changing the current account. A fresh edition rechecks all affected claims against the primary sources and the same standards.\n\nApply this rule and include it in prd-standards.md for every edition. Read each requirement with its own acceptance criteria in isolation. A new agent must understand the consumer's task, relevant inputs and limits, required behavior and what observable result distinguishes success from a plausible mistake. Include decision-changing context in the item itself. References provide traceability. Keep implementation choices open within binding constraints. For an agent consumer, check how it can choose an action, interpret the response and recover when necessary using the information and authority actually available. Ground edge cases in reachable conditions or a real trust boundary.\n\nWrite `prd.contract.json` as the canonical structured PRD and `prd.md` as its readable projection. Preserve all contract content in Markdown exactly, then add narrative rationale, traceability, applicability explanations, evidence gaps, limitations, readiness, and recommended separately authorized follow-on work. JSON is the source of truth for overlapping fields. Scope determines the number of records: do not manufacture sources, stories, cases, or comparisons to reach a count. A required minimum record represents a core PRD domain, not permission to invent it; if a core fact is materially unavailable, return the source gap.\n\nUse author_outcome=draft with workspace_path, prd_contract and handoff, or author_outcome=source_gap with only source_issue alongside the outcome. If a required source, a sound method, independent access or authority is missing, explain the specific issue and affected decision in source_issue. Avoid sensitive details. Do not submit a partial candidate or fabricate a required record. A missing implementation prerequisite can be recorded honestly in an otherwise valid document.\n\nIn prd-standards.md include the following scope and readiness rules for every candidate. Reopen this file and apply it before producing or correcting a candidate. For a candidate only, supply the local prd_contract exactly as saved in prd.contract.json and the handoff for that same edition. Hash the exact saved bytes of prd-requirements.md and prd.contract.json with SHA-256. Use lowercase hexadecimal requirements_sha256 and contract_sha256. Copy open_questions exactly in order. Include all confirmed withdrawals as id, authority_ref and impact, even when the item no longer appears as an active requirement. Give return_owner as the person or role responsible for revisiting the scope. List all and only active requirements once across eligible_ids and held_ids. Exclude withdrawn, out-of-scope and wont items. Retain the source of each decision and its effect on dependent work in prd-requirements.md. Never embed raw evidence or whole files in the handoff.\n\nUse not-ready with all active work held when there is no justified independent portion. Use ready-with-limitations only with explicit limitations and a nonempty independent eligible portion, holding every dependent requirement. Use ready only when the full active scope is justified, with no outstanding questions, evidence gaps, limitations or held items. An eligible item still requires separate permission and current evidence. The caller must not start dependent work based on document acceptance alone.\n\nKeep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "completionCondition": "The current edition and handoff are complete in the verified workspace or the author identified a specific source gap without pretending the document is complete.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -872,96 +876,432 @@
               "readiness",
               "readiness_rationale"
             ]
+          },
+          "author_outcome": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "source_gap"
+            ]
+          },
+          "source_issue": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
           }
         },
         "required": [
-          "workspace_path",
-          "prd_contract"
+          "author_outcome"
         ],
         "globalInputs": [
-          "workspace_path"
+          "workspace_path",
+          "handoff"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "author_outcome": {
+                  "const": "draft"
+                }
+              },
+              "required": [
+                "author_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "workspace_path",
+                "prd_contract",
+                "handoff"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "source_issue"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "source_issue"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "workspace_path"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "prd_contract"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "handoff"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prd_contract"
+              ],
+              "properties": {
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "readiness": {
+                      "const": "ready"
+                    }
+                  },
+                  "required": [
+                    "readiness"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "handoff": {
+                  "type": "object",
+                  "properties": {
+                    "eligible_ids": {
+                      "type": "array",
+                      "minItems": 1
+                    },
+                    "held_ids": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "open_questions": {
+                      "type": "array",
+                      "maxItems": 0
+                    }
+                  }
+                },
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "evidence_gaps": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "open_questions": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "limitations": {
+                      "type": "array",
+                      "maxItems": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prd_contract"
+              ],
+              "properties": {
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "readiness": {
+                      "const": "ready-with-limitations"
+                    }
+                  },
+                  "required": [
+                    "readiness"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "handoff": {
+                  "type": "object",
+                  "properties": {
+                    "eligible_ids": {
+                      "type": "array",
+                      "minItems": 1
+                    }
+                  }
+                },
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "limitations": {
+                      "type": "array",
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prd_contract"
+              ],
+              "properties": {
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "readiness": {
+                      "const": "not-ready"
+                    }
+                  },
+                  "required": [
+                    "readiness"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "handoff": {
+                  "type": "object",
+                  "properties": {
+                    "eligible_ids": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "held_ids": {
+                      "type": "array",
+                      "minItems": 1
+                    }
+                  }
+                },
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          }
         ]
       },
       "connections": {
-        "success": "review"
+        "success": "resolve-source",
+        "candidate": "project-author"
       },
       "progressNodeId": "author",
       "connectionLabels": {
-        "success": "PRD artifacts written"
-      }
+        "success": "source needed to draft the PRD"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "author.author_outcome"
+            },
+            "right": "draft"
+          },
+          "output": "candidate"
+        }
+      ]
     },
     {
       "id": "review",
       "type": "agent-directive",
-      "directive": "Delegate an independent review in a separate host-supported context or child execution. Do not self-review and do not require a client-specific tool name or hard-coded subagent type. The reviewer must read complete current `{{workspace_path}}/prd-requirements.md`, `{{workspace_path}}/prd-standards.md`, `{{workspace_path}}/prd.contract.json`, `{{workspace_path}}/prd.md`, and relevant authorized primary evidence directly; do not send copied bodies.\n\nVerify completeness for the actual requested scope, evidence support and honest gaps, applicability decisions, problem/solution consistency, stable IDs and all cross-links, prioritized requirements and observable acceptance criteria, user-story traceability, relevant edge/error/recovery behavior, metric baseline/target/method/timeframe, assumptions, risks and mitigations, open questions, limitations, readiness honesty, exact JSON-to-Markdown representation, and local-only authority. Unsupported claims, fabricated padding, dangling or duplicate IDs, lost structured content, an unjustified omission, vague acceptance, unmeasurable success, hidden material uncertainty, or authority expansion is blocking.\n\nOverwrite `{{workspace_path}}/review.md` with the complete current reproducible blocking finding set. Diagnose only; do not edit any PRD artifact. Return `issues_count` exactly equal to the blocking findings; zero is valid only after the complete current files pass. The reviewer must not implement the product, modify project files, execute tests, use VCS, publish or upload, notify, deploy, or administer systems.",
-      "completionCondition": "An independent complete current review is stored in review.md and issues_count exactly matches its blocking findings",
+      "directive": "Delegate an independent review in a separate host-supported context or child execution. Do not self-review and do not require a client-specific tool name or hard-coded subagent type. The reviewer must read complete current `{{workspace_path}}/prd-requirements.md`, `{{workspace_path}}/prd-standards.md`, `{{workspace_path}}/prd.contract.json`, `{{workspace_path}}/prd.md`, and relevant authorized primary evidence directly; do not send copied bodies.\n\nFirst read each actual requirement with its criteria on its own, before using neighboring text to fill gaps. Could a fresh agent take a materially different action or accept a wrong result? Check both versions for a usable standalone item, including the consumer's inputs, limits, outcomes and relevant recovery. Flag unjustified implementation constraints as well as missing obligations.\n\nThen independently reconstruct the agreed task from the primary words, corrections and withdrawals. Compare that account with the requirements record, both projections and downstream decisions, even when the projections agree. Look for an omission shared by both or a proposal silently made mandatory. Apply the same checks to corrections. A clear obligation lost in the document belongs to repair. Unresolved authority or a faulty upstream criterion belongs to the requirements owner.\n\nVerify completeness for the actual requested scope, evidence support and honest gaps, applicability decisions, problem/solution consistency, stable IDs and all cross-links, prioritized requirements and observable acceptance criteria, user-story traceability, relevant edge/error/recovery behavior, metric baseline/target/method/timeframe, assumptions, risks and mitigations, open questions, limitations, readiness honesty, exact JSON-to-Markdown representation, and local-only authority. Unsupported claims, fabricated padding, dangling or duplicate IDs, lost structured content, an unjustified omission, vague acceptance, unmeasurable success, hidden material uncertainty, or authority expansion is blocking.\n\nCheck the actual incoming visit with execution action progress. Read the corresponding local candidate from author or repair in execution_context and the current handoff and readiness. Verify this exact edition against prd.contract.json, both file digests, the current user request and authorized revisions. Read original decisions directly, including withdrawn or superseded requirements, dates, authority and downstream effects. Verify open_questions exactly, the actual return owner and the complete disjoint partition of active IDs with no withdrawn, excluded or wont entries. Do not treat a correctly recorded implementation obstacle as a defect in the document. No eligible IDs are allowed for not-ready. For ready-with-limitations require evidence that each eligible part is independent of every listed obstacle. For ready verify every prerequisite. Neither document acceptance nor readiness confers permission to act. When reviewing a correction, read repair.root_cause_class and repair.changed_knowledge for that visit and verify that the original failure is now addressed. Keep the candidate fixed throughout review. On any change during review discard the verdict and return the cause for reassessment.\n\nHave the independent reviewer write the complete current set of findings and the actual decision in {{workspace_path}}/review.md. Identify the exact reviewed bytes of all four files by SHA-256 and the corresponding handoff values and source decisions. Diagnose only. Return only review_outcome=pass for zero blockers after full verification, or repair only when every finding is owned by this document under a sound contract. Return review_outcome=replan with source_issue for an upstream, mixed, unprovable or unavailable basis, including unavailable review or lost access. Never manufacture a report on behalf of an unavailable reviewer. Keep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "completionCondition": "The independent report identifies the exact edition and all blockers with the correct decision, or the real prerequisite preventing review is returned.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "review_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "repair",
+              "replan"
+            ]
+          },
+          "source_issue": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          }
+        },
         "required": [
-          "issues_count"
+          "review_outcome"
         ],
-        "globalInputs": [
-          "issues_count"
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "replan"
+                }
+              },
+              "required": [
+                "review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "source_issue"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "source_issue"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         ]
       },
       "connections": {
-        "success": "review-gate"
+        "pass": "present",
+        "repair": "repair",
+        "success": "resolve-source"
       },
-      "progressNodeId": "review"
-    },
-    {
-      "id": "review-gate",
-      "type": "condition",
       "progressNodeId": "review",
       "cases": [
         {
           "when": {
             "operator": "eq",
             "left": {
-              "contextPath": "issues_count"
+              "contextPath": "review.review_outcome"
             },
-            "right": 0
+            "right": "pass"
           },
-          "output": "true"
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review.review_outcome"
+            },
+            "right": "repair"
+          },
+          "output": "repair"
         }
       ],
-      "connections": {
-        "true": "present",
-        "default": "repair"
-      },
       "connectionLabels": {
-        "true": "no blocking findings",
-        "default": "review found blocking findings"
+        "pass": "no blocking document findings",
+        "repair": "confirmed document defects",
+        "success": "review needs a sound basis"
       }
     },
     {
       "id": "present",
       "type": "agent-directive",
-      "directive": "Read the accepted current `{{workspace_path}}/prd.md`, `{{workspace_path}}/prd.contract.json`, and `{{workspace_path}}/review.md`. Confirm the independent report has zero blocking findings. Present a concise result that identifies the durable PRD path, summarizes the problem, chosen scope, readiness, success metric, and any remaining limitations, and recommends only separately authorized follow-on work. Do not rewrite accepted artifacts, implement the product, modify project files, execute tests, use VCS, publish or upload, notify, deploy, or administer systems. Return only bounded `result_summary`; do not copy the PRD body.",
-      "completionCondition": "The accepted durable PRD is identified with an accurate bounded summary, readiness, and honest limitations",
+      "directive": "Read the full current {{workspace_path}}/prd-requirements.md, {{workspace_path}}/prd-standards.md, {{workspace_path}}/prd.contract.json, {{workspace_path}}/prd.md and {{workspace_path}}/review.md. Read the current request, primary decisions and execution_context. Confirm this exact independent pass with no blockers, the identity of the files by their reviewed digests, the handoff, the scope and the current source basis. Confirm readiness {{readiness}} matches this edition. Verify that every withdrawal has authority and the owner and remaining questions are current. Do not silently repair, reinterpret or substitute files during handoff.\n\nOn any missing, stale or inconsistent basis return present_outcome=stale with source_issue only. Otherwise return present_outcome=current with result_summary only. Identify the exact PRD path, problem, chosen scope, primary metric, readiness, eligible and held work, known limits and next owner. For not-ready make clear that implementation remains on hold. For limited scope name the dependency boundary. Tell the caller to reopen the referenced files, verify the digests and decisions before use, and obtain separate authority before any implementation. Recommend only justified follow-on work. Direct the consuming agent to retrieve each actual requirement together with its own criteria and current limits from the verified edition. An ID locates the item. It cannot replace the assignment or authorize work. Keep dependent work on hold if the recipient cannot verify the basis. Separate binding constraints from optional methods.\n\nKeep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "completionCondition": "The handed-off edition is still the exact independently accepted PRD with a truthful implementation boundary, or the current discrepancy goes back to its owner.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "present_outcome": {
+            "type": "string",
+            "enum": [
+              "current",
+              "stale"
+            ]
+          },
+          "source_issue": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          }
+        },
         "required": [
-          "result_summary"
+          "present_outcome"
         ],
         "globalInputs": [
           "result_summary"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "present_outcome": {
+                  "const": "current"
+                }
+              },
+              "required": [
+                "present_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "result_summary"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "source_issue"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "source_issue"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "result_summary"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         ]
       },
       "connections": {
-        "success": "end"
+        "current": "accept-document",
+        "success": "resolve-source"
       },
-      "progressNodeId": "deliver"
+      "progressNodeId": "deliver",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present.present_outcome"
+            },
+            "right": "current"
+          },
+          "output": "current"
+        }
+      ],
+      "connectionLabels": {
+        "success": "reviewed edition no longer matches"
+      }
     },
     {
       "id": "repair",
       "type": "agent-directive",
-      "directive": "Read the complete current `{{workspace_path}}/review.md`, `{{workspace_path}}/prd-requirements.md`, `{{workspace_path}}/prd-standards.md`, `{{workspace_path}}/prd.contract.json`, `{{workspace_path}}/prd.md`, and relevant authorized primary evidence. Reproduce every reported finding. Repair confirmed defects at their source: update the canonical JSON or explanatory requirements/evidence as required, then regenerate the Markdown projection so every overlapping field matches exactly. Preserve correct content, evidence honesty, stable IDs, traceability, applicability decisions, limitations, and authority boundaries.\n\nPersist changed `prd.contract.json` and `prd.md` in the same workspace, updating `prd-requirements.md` only when its evidence, assumptions, or unknowns actually changed. Update `prd-standards.md` only to correct a confirmed standards-artifact defect: reconcile it to the immutable workflow requirements and applicable authoring reference, and never weaken, delete, or rewrite a standard merely to evade a finding. Return only `prd_contract` exactly as persisted so the engine applies the same strict structural validation as initial authorship. Do not return Markdown or finding bodies. If a finding is false, explain that in current review evidence; if no meaningful authorized change can be made or the artifacts would remain unchanged, stop and report the factual blocker instead of submitting an unchanged loop.\n\nThis repair may change only the local PRD artifacts. It does not implement the product, modify project code or documentation, execute tests, use version control, publish or upload, notify, deploy, or administer systems. It may only recommend those actions to a separately authorized caller or workflow.",
-      "completionCondition": "Confirmed findings are repaired in changed canonical/projection artifacts and the returned contract exactly matches current JSON",
+      "directive": "Read the full current {{workspace_path}}/review.md, {{workspace_path}}/prd-requirements.md, {{workspace_path}}/prd-standards.md, {{workspace_path}}/prd.contract.json, {{workspace_path}}/prd.md and the authorized primary sources. Reproduce every blocker, verify its owner and compare with the last attempt before editing. A false, upstream, mixed or unreproducible finding, an unsound criterion or a repeated cause without new knowledge requires reassessment before any mutation. Return repair_outcome=reassess and only source_issue alongside it. If a required source, a sound method, independent access or authority is missing, explain the specific issue and affected decision in source_issue. Avoid sensitive details. Do not submit a partial candidate or fabricate a required record. A missing implementation prerequisite can be recorded honestly in an otherwise valid document.\n\nFor confirmed document defects fix the entire affected class at its source in this workspace. Keep valid content, evidence, stable IDs, traceability and authority intact. When explanatory facts change, retain their earlier basis and supersession in prd-requirements.md. Correct prd-standards.md only for a proven defect against the original requirements. Never lower the standard. Update the canonical document where necessary and regenerate the exact Markdown projection. Preserve every unchanged correct artifact. Never resolve a source gap by altering the request. Recheck that the handoff matches the new bytes.\n\nReapply the standalone requirement rule to each affected item and its criteria. Reconcile both versions with the original decisions and latest corrections, then recheck dependencies, stories, readiness and the actual handoff. Preserve binding constraints and remove any unjustified restriction on the implementer's method.\n\nReturn repair_outcome=changed only for a correction backed by a new observation, source or method. Name root_cause_class and changed_knowledge for the reviewer, including what changed and which previous failure it can now distinguish. Skip unchanged retries.\n\nFor changed, supply the local prd_contract exactly as saved in prd.contract.json. Apply the scope and readiness rules in prd-standards.md to that edition. Submit its complete handoff, including freshly calculated file digests, under the same schema. Treat an absent or conflicting basis for those rules as a reason to reassess before changing any files.\n\nKeep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "completionCondition": "A reproduced document defect was corrected and the edition resubmitted with new evidence, or its earliest cause was returned without mutation.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1800,25 +2140,429 @@
               "readiness",
               "readiness_rationale"
             ]
+          },
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess"
+            ]
+          },
+          "source_issue": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          },
+          "root_cause_class": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "\\S"
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "\\S"
           }
         },
         "required": [
-          "prd_contract"
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "handoff"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "prd_contract",
+                "handoff",
+                "root_cause_class",
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "source_issue"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "source_issue"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "prd_contract"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "handoff"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "root_cause_class"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "changed_knowledge"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prd_contract"
+              ],
+              "properties": {
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "readiness": {
+                      "const": "ready"
+                    }
+                  },
+                  "required": [
+                    "readiness"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "handoff": {
+                  "type": "object",
+                  "properties": {
+                    "eligible_ids": {
+                      "type": "array",
+                      "minItems": 1
+                    },
+                    "held_ids": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "open_questions": {
+                      "type": "array",
+                      "maxItems": 0
+                    }
+                  }
+                },
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "evidence_gaps": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "open_questions": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "limitations": {
+                      "type": "array",
+                      "maxItems": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prd_contract"
+              ],
+              "properties": {
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "readiness": {
+                      "const": "ready-with-limitations"
+                    }
+                  },
+                  "required": [
+                    "readiness"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "handoff": {
+                  "type": "object",
+                  "properties": {
+                    "eligible_ids": {
+                      "type": "array",
+                      "minItems": 1
+                    }
+                  }
+                },
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "limitations": {
+                      "type": "array",
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prd_contract"
+              ],
+              "properties": {
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {
+                    "readiness": {
+                      "const": "not-ready"
+                    }
+                  },
+                  "required": [
+                    "readiness"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "handoff": {
+                  "type": "object",
+                  "properties": {
+                    "eligible_ids": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "held_ids": {
+                      "type": "array",
+                      "minItems": 1
+                    }
+                  }
+                },
+                "prd_contract": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          }
         ]
       },
       "connections": {
-        "success": "review"
+        "success": "resolve-source",
+        "candidate": "project-repair"
       },
       "progressNodeId": "repair",
       "connectionLabels": {
-        "success": {
-          "label": "repaired PRD sent back for review",
+        "success": "finding requires reassessment"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "candidate"
+        }
+      ]
+    },
+    {
+      "id": "project-author",
+      "type": "expression",
+      "progressNodeId": "author",
+      "expressions": [
+        "readiness = author.prd_contract.readiness"
+      ],
+      "connections": {
+        "default": "review"
+      },
+      "connectionLabels": {
+        "default": "candidate ready for independent review"
+      }
+    },
+    {
+      "id": "project-repair",
+      "type": "expression",
+      "progressNodeId": "repair",
+      "expressions": [
+        "readiness = repair.prd_contract.readiness"
+      ],
+      "connections": {
+        "default": "review"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "corrected candidate needs review",
           "cycle": {
-            "cause": "The review recorded at least one blocking finding, so the confirmed defects are repaired in the canonical contract and its Markdown projection and the same review runs again.",
-            "exit": "A review that returns zero blocking findings, which routes the run to delivery."
+            "cause": "An owned defect required a correction to the requirements, contract, standards or readable projection.",
+            "exit": "The review passes or the reviewer or repairer sends the issue to the requirements owner."
           }
         }
       }
+    },
+    {
+      "type": "agent-directive",
+      "id": "resolve-source",
+      "progressNodeId": "source",
+      "directive": "Act as the requirements owner for the incoming issue. Identify the immediately preceding visit with execution action progress. Read that visit's source_issue on author, repair, review or present in execution_context. Check the original request, current decisions, authorized primary evidence and the actual affected records, including the matching review if one exists. A first refusal can precede any workspace. If a workspace exists, use its known path from execution_context or verified prior records. Before deciding or writing, read the full existing prd-requirements.md, prd-standards.md, prd.contract.json, prd.md and the matching review.md where present. Check any missing expected file and reconcile unfinished writes before relying on this edition. Never reuse a verdict for different bytes. For any existing candidate, apply the scope and readiness rules in prd-standards.md when assessing its basis. Avoid historical values left by other visits. Stop on uncertainty about a previous write or the identity of the workspace.\n\nTrace the same obligation across revisions, previous assignments and resumptions before another attempt. Recover uncertain outcomes first. A new execution or a different assignee alone supplies no new basis. Keep unaffected decisions and identify the dependent work that must wait or change.\n\nReconcile the earliest missing source, ambiguous criterion, invalid interpretation, unavailable independent review or change since review. Resolve only what the original authority and current facts support. Compare a proposed withdrawal with the original obligation and the actual decision of its owner. An inference, inconvenience or a missing file cannot cancel it. A correct record of a limitation may leave dependent implementation on hold. Do not waive a requirement or overstate readiness. Preserve the previous basis and its impact when an authorized decision supersedes it.\n\nReturn source_outcome=resolved with changed_knowledge only for a material new fact, corrected interpretation or discriminating method. Include its precise authorized reference, affected obligations and why this changes the next attempt. The author must reapply it to the full retained contract before a fresh review. For a real authorized change of task, update its name before completing the decision. Read execution({ action: \"execution_context\", executionId }) for {{executionId}}. Persist the actual task using execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with revision and metadataRevisions.taskIdentity. Use a concise safe title of at most 500 trimmed characters without control characters. On conflict reread the task and guards before reconciling. Never infer the title from a note. Keep the existing identity for ordinary corrections.\n\nWhen a decision, source or capability is still missing, the authority is unclear or no relevant knowledge has changed, return source_outcome=blocked with a safe blocked_reason explaining the obstacle and next step and return_owner identifying who can resolve it. Never repeat an unchanged cycle or fabricate evidence. No external contact, automatic follow-on work, product changes or edits to accepted files here.",
+      "completionCondition": "The requirements owner identified material new grounds for a fresh edition or named the unresolved prerequisite, owner and next step without weakening the request.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_outcome": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "source_outcome"
+        ],
+        "globalInputs": [
+          "blocked_reason",
+          "return_owner"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "source_outcome": {
+                  "const": "resolved"
+                }
+              },
+              "required": [
+                "source_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "blocked_reason"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "return_owner"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "blocked_reason",
+                "return_owner"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "changed_knowledge"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "resolved": "author",
+        "success": "block-document"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "resolve-source.source_outcome"
+            },
+            "right": "resolved"
+          },
+          "output": "resolved"
+        }
+      ],
+      "connectionLabels": {
+        "resolved": {
+          "label": "new basis for the PRD",
+          "cycle": {
+            "cause": "A verified decision or new evidence changed the active requirements or the way to check them.",
+            "exit": "The independently accepted edition is still current at handoff, or an unresolved issue ends the task with its owner."
+          }
+        }
+      }
+    },
+    {
+      "type": "expression",
+      "id": "accept-document",
+      "progressNodeId": "deliver",
+      "expressions": [
+        "document_status = 'accepted'"
+      ],
+      "connections": {
+        "default": "end"
+      }
+    },
+    {
+      "type": "expression",
+      "id": "block-document",
+      "progressNodeId": "source",
+      "expressions": [
+        "document_status = 'blocked'"
+      ],
+      "connections": {
+        "default": "end-blocked"
+      }
+    },
+    {
+      "type": "end",
+      "id": "end-blocked",
+      "progressNodeId": "source",
+      "finalOutput": [
+        "document_status",
+        "blocked_reason",
+        "return_owner"
+      ]
     }
   ],
   "variableRegistry": {
@@ -1829,17 +2573,127 @@
       "maxLength": 152,
       "pattern": "^\\./moira-ws/prd-creation-[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
     },
-    "issues_count": {
-      "type": "integer",
-      "description": "Current independent blocking finding count used by the review gate",
-      "minimum": 0,
-      "maximum": 10000
-    },
     "result_summary": {
       "type": "string",
       "description": "Bounded final summary identifying the accepted durable PRD, readiness, and limitations",
       "minLength": 1,
-      "maxLength": 2000
+      "maxLength": 2000,
+      "pattern": "\\S"
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requirements_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "contract_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "eligible_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 100
+        },
+        "held_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 100
+        },
+        "return_owner": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "\\S"
+        },
+        "open_questions": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "\\S"
+          }
+        },
+        "withdrawals": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+              },
+              "authority_ref": {
+                "type": "string",
+                "maxLength": 1000,
+                "pattern": "\\S"
+              },
+              "impact": {
+                "type": "string",
+                "maxLength": 1200,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "id",
+              "authority_ref",
+              "impact"
+            ]
+          }
+        }
+      },
+      "required": [
+        "requirements_sha256",
+        "contract_sha256",
+        "eligible_ids",
+        "held_ids",
+        "return_owner",
+        "open_questions",
+        "withdrawals"
+      ],
+      "description": "Reviewed scope for this edition. Match both file digests, the withdrawal decisions, open questions and allowed or held requirement IDs before relying on it."
+    },
+    "readiness": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "ready-with-limitations",
+        "not-ready"
+      ],
+      "description": "Implementation readiness taken from the canonical candidate under review. Usable only for the accepted edition."
+    },
+    "document_status": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "blocked"
+      ],
+      "description": "Disposition of this PRD, independent of the readiness of work it describes."
+    },
+    "return_owner": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "\\S",
+      "description": "Person or role able to supply the missing basis for a blocked PRD."
+    },
+    "blocked_reason": {
+      "type": "string",
+      "maxLength": 1200,
+      "pattern": "\\S",
+      "description": "Specific missing prerequisite and next action for a PRD that cannot be accepted."
     }
   },
   "progress": {
@@ -1857,21 +2711,28 @@
         "id": "review",
         "label": "Independent review",
         "content": {
-          "summary": "A reviewer who did not write the document reads the workspace files and the primary evidence directly, checks evidence support, traceability, completeness and JSON-to-Markdown equality, and returns the count of blocking findings that decides what happens next."
+          "summary": "An independent reviewer checks the actual files and their evidence, then separates document defects from a missing basis."
         }
       },
       {
         "id": "repair",
         "label": "Repair findings",
         "content": {
-          "summary": "Reproduce every reported finding, fix the confirmed defects in the canonical contract and regenerate the Markdown so both agree, then send the corrected document back for another review."
+          "summary": "Correct supported findings at their source and submit the revised edition, or return an upstream issue without changing the work."
         }
       },
       {
         "id": "deliver",
         "label": "Present the PRD",
         "content": {
-          "summary": "Confirm the review reports no blocking findings and hand over the durable PRD at its exact path with its problem, chosen scope, readiness, success metric and honest remaining limitations."
+          "summary": "Match the accepted edition against current decisions and identify which requirements can be considered for implementation."
+        }
+      },
+      {
+        "id": "source",
+        "label": "Resolve the source",
+        "content": {
+          "summary": "The requirements owner checks the original decision and either supplies new grounds or hands back the blocker with its owner."
         }
       }
     ]

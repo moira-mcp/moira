@@ -18,7 +18,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()));
 });
 
-function fixture() {
+function fixture(oauthClientName?: string) {
   const app = express();
   app.post("/mcp", createMcpLimiter({ skipLimits: false }), async (req, res) => {
     const principal = await readAuthenticatedMcpRequest(
@@ -33,17 +33,19 @@ function fixture() {
       res,
       principal,
       {
-        kind: "persistent",
+        ...(oauthClientName === undefined
+          ? { kind: "persistent" as const }
+          : { kind: "oauth" as const, clientName: oauthClientName }),
         id: "fixture-credential",
         toolsVersion: MCP_TOOLS_REVISION,
         stampRevision: async () => true,
       },
-      async () => {
+      async (context) => {
         const server = new McpServer(
           { name: "http-input-test", version: "1" },
           { capabilities: { tools: {} } },
         );
-        registerTools(server, undefined, () => null);
+        registerTools(server, context, () => null);
         servers.push(server);
         return server;
       },
@@ -56,6 +58,28 @@ function fixture() {
       .set("mcp-protocol-version", "2025-03-26")
       .send({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
 }
+
+test("the admitted OAuth client selects the prompt profile across authorization header variants", async () => {
+  const post = fixture("Cursor");
+  const original = TOOL_BINDINGS.help;
+  TOOL_BINDINGS.help = async () => {
+    const { agent, model } = getRequestContext()!;
+    return { success: true, data: `${agent}/${model}` };
+  };
+  try {
+    for (const scheme of ["Bearer", "bearer", "BEARER  "]) {
+      const result = await post("help", {})
+        .set("authorization", `${scheme} fixture-value`)
+        .set("x-model-name", "Model-A");
+      expect(result.status).toBe(200);
+      expect(result.text).toContain("cursor/model-a");
+    }
+    const standalone = await fixture()("help", {}).set("x-model-name", "Model-A");
+    expect(standalone.text).toContain("null/model-a");
+  } finally {
+    TOOL_BINDINGS.help = original;
+  }
+});
 
 test("HTTP admission and SDK dispatch deliver native and stringified workflow inputs identically", async () => {
   const post = fixture();

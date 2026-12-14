@@ -1,10 +1,9 @@
 /**
  * What a person receives from a Software Development Flow run, in both operating modes: the plan
- * with its goal when it is ready (to approve, or already started), each unit as its report or its
- * approval requires — one message when a unit needs both — every blocker with its reason and the
- * choices, the final result to approve, and the finish, the finish without the final commit or the
- * stop, each with the plan's units and their state. Every text is headed by the flow and the task,
- * linked to the run, with nothing internal in it; reports are linked by their URL.
+ * with its goal after review and before activation, each unit as its report or its
+ * approval requires — one message when a unit needs both — a blocker with choices or the agent's
+ * decision to retry, the final result to approve and the outcome with the plan's units and their
+ * state. Every text links the flow and the task to the run and keeps internal details private.
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -13,6 +12,7 @@ import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import {
   internalValues,
   runNotificationScenario,
+  type NotificationMockContext,
   type NotificationMockInput,
   type NotificationScenario,
   type NotificationScenarioResult,
@@ -28,6 +28,24 @@ const runScenario = (scenario: NotificationScenario) =>
     taskTitle: { atNode: "capture-task-and-context", title: taskTitle },
   });
 const UNITS = [{ title: "Add the export endpoint" }, { title: "Add the export button" }];
+const GOAL = "Users can download their data as a spreadsheet";
+const reviewedPlan = (goal: string) => ({
+  review_outcome: "pass",
+  product_review: "standalone",
+  goal_summary: goal,
+});
+const checkedExport = {
+  technical_status: "passed",
+  checked_scope: "Spreadsheet export from settings",
+  result_ref: "export-build-2",
+};
+const settledExport = {
+  ...checkedExport,
+  local_closure: "settled",
+  next_owner: "Maintainer",
+  handoff_summary:
+    "The export changes remain uncommitted in the working tree for maintainer review.",
+};
 const REPORT = "https://moira.example/artifacts/unit-report.html";
 const FINAL = "https://5bd31ded.static.moira.example/";
 const QUESTION = /\b(?:choose|approve|reject)\b|\?/iu;
@@ -55,12 +73,12 @@ function answers(
       operating_mode: mode,
       visual_validation_preference: "disabled",
       execution_note: note,
-      goal_summary: "Users can download their data as a spreadsheet",
+      goal_summary: GOAL,
     },
     "confirm-requirements": { requirements_approval: "yes" },
     "assess-project-health": { health_outcome: "pass" },
     "create-plan": { plan_units: UNITS },
-    "review-plan": { review_outcome: "pass" },
+    "review-plan": reviewedPlan(GOAL),
     "approve-plan": { plan_approval: "yes" },
     "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: false },
     "prepare-plan-unit-implementation": {
@@ -78,6 +96,7 @@ function answers(
     "update-unit-documentation": { documentation_outcome: "ready" },
     "review-unit-completeness": {
       review_outcome: "pass",
+      candidate_ref: "export-unit-snapshot",
       unit_result_summary: "The endpoint returns the data as a spreadsheet",
     },
     "create-and-upload-step-report": { report_url: REPORT },
@@ -86,6 +105,7 @@ function answers(
     "validate-feature-wide": { validation_outcome: "not_applicable" },
     "review-final-semantics": {
       review_outcome: "pass",
+      candidate_ref: checkedExport.result_ref,
       gaps_count: 0,
       review_file: "./moira-ws/sdf-notifications/final-reviews/001/review.md",
     },
@@ -96,14 +116,25 @@ function answers(
     },
     "report-and-accept-feature": { feature_decision: "accepted" },
     "finalize-feature": { finalization_outcome: "pass" },
+    "reconcile-completion": settledExport,
+    "reconcile-stop": {
+      technical_status: "stopped",
+      local_closure: "aborted",
+      checked_scope: "No final result accepted",
+      result_ref: "stop-record-1",
+      next_owner: "Task owner",
+      handoff_summary: "The task owner will decide when to resume.",
+    },
     ...extra,
   };
   return Object.fromEntries(
     Object.entries(mocks).map(([nodeId, mock]) => [
       nodeId,
-      Array.isArray(mock)
-        ? mock.map((item) => withProgress(nodeId, item))
-        : withProgress(nodeId, mock as Answer),
+      typeof mock === "function"
+        ? (ctx: NotificationMockContext) => withProgress(nodeId, mock(ctx))
+        : Array.isArray(mock)
+          ? mock.map((item) => withProgress(nodeId, item))
+          : withProgress(nodeId, mock),
     ]),
   );
 }
@@ -187,9 +218,10 @@ describe("Software Development Flow notifications", () => {
     expect(finalApproval).toContain("Users can export their data from the settings page");
     expect(finalApproval).toContain("Limitations: Exports larger than 10,000 rows");
     expect(finalApproval).toContain(`Final report: ${FINAL}`);
-    expect(finalApproval).toContain(ALL_DONE);
-    expect(finished).toMatch(/^\[[^\n]+\]\([^\n]+\)\n+🏁 \*Finished\* — Users can export/u);
-    expect(finished).toContain("No commits were made; the changes are in the working tree.");
+    expect(finalApproval).toContain("📝 2/2");
+    expect(finalApproval).not.toContain("✓ 1. Add the export endpoint");
+    expect(finished).toMatch(/^\[[^\n]+\]\([^\n]+\)\n+🏁 \*Finished\*/u);
+    expect(finished).toContain(settledExport.handoff_summary);
     expect(finished).toContain(`Final report: ${FINAL}`);
     expect(finished).toContain(ALL_DONE);
     // Every decision here is the person's.
@@ -202,10 +234,12 @@ describe("Software Development Flow notifications", () => {
     }
   });
 
-  test("autonomous: the work goes ahead with the goal, a report without stopping for approval, the finish with the commits — nothing asks", async () => {
+  test("autonomous: the reviewed plan and goal, a unit report without approval, then the local commit outcome", async () => {
+    const handoff = "The export changes were committed locally and await maintainer review.";
     const run = await runScenario({
       mockInputs: answers("autonomous", {
         "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: true },
+        "reconcile-completion": { ...settledExport, handoff_summary: handoff },
         "prepare-plan-unit-implementation": unitTwoPlan({
           visual_mode: "html_report",
           approval_required: true,
@@ -220,101 +254,134 @@ describe("Software Development Flow notifications", () => {
     expectClean(run);
     expect(run.route).not.toContain("review-plan-unit-with-user");
     const [started, report, finished] = run.notifications.map((m) => m.text);
-    expect(started).toContain("▶️ *Plan approved — the work goes ahead on this plan.*");
+    expect(started).toContain("▶️ *Plan review passed. Checking where to start.*");
     expect(started).toContain("🎯 Goal: Users can download their data as a spreadsheet");
     expect(started).toContain("○ 2. Add the export button");
     expect(report).toContain(
-      `🖼 *Unit 2 “Add the export button” is done* — The endpoint returns the data as a spreadsheet\n\nReport: ${REPORT}`,
+      `🖼 *Unit 2 “Add the export button” passed review* — The endpoint returns the data as a spreadsheet\n\nReport: ${REPORT}`,
     );
-    expect(finished).toContain("The work is committed locally.");
+    expect(finished).toContain(handoff);
     expect(finished).toContain(ALL_DONE);
     expect(run.pauses.filter((pause) => pause.gateWaiting)).toEqual([]);
   });
 
+  test("a corrected report and the actual local outcome supersede an earlier release request and commit authority", async () => {
+    const withdrawn = "Publish the export update now";
+    const corrected = "https://7ae19dc3.static.moira.example/";
+    const handoff =
+      "The working tree was already clean, so no commit was needed and release is no longer authorized.";
+    const run = await runScenario({
+      mockInputs: answers("autonomous", {
+        "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: true },
+        "create-final-report": {
+          final_report_url: FINAL,
+          outcome_summary: "Users can export their data from the settings page",
+          limitations_summary: withdrawn,
+        },
+        "reconcile-completion": {
+          ...settledExport,
+          handoff_summary: handoff,
+          corrected_report_url: corrected,
+        },
+      }),
+    });
+    const finished = text(run, "notify-workflow-complete");
+    expect(finished).toContain(handoff);
+    expect(finished).toContain(`Final report: ${corrected}`);
+    expect(finished).not.toContain(FINAL);
+    expect(finished).not.toContain(withdrawn);
+    expect(finished).not.toContain("The work is committed locally.");
+    expectClean(run);
+  });
+
+  const registryBlock = {
+    reason: "The package registry is unreachable",
+    change: "The registry is now reachable",
+    choices:
+      "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays.",
+  };
   test.each([
-    [
-      "the health check",
-      {
-        "assess-project-health": [
-          { health_outcome: "external_blocker" },
-          { health_outcome: "pass" },
+    {
+      ...registryBlock,
+      stage: "health",
+      source: "assess-project-health",
+      outcome: "health_outcome",
+      title: "🚧 *Blocked before planning*",
+    },
+    {
+      ...registryBlock,
+      stage: "runtime",
+      source: "validate-runtime",
+      outcome: "validation_outcome",
+      title: "🚧 *Unit 1 “Add the export endpoint” is blocked*",
+    },
+    {
+      ...registryBlock,
+      stage: "expensive",
+      source: "validate-expensive",
+      outcome: "validation_outcome",
+      title: "🚧 *Unit 1 “Add the export endpoint” is blocked*",
+    },
+    {
+      ...registryBlock,
+      stage: "feature",
+      source: "validate-feature-wide",
+      outcome: "validation_outcome",
+      title: "🚧 *The final checks are blocked*",
+    },
+    {
+      stage: "finalization",
+      source: "finalize-feature",
+      outcome: "finalization_outcome",
+      title: "🚧 *Finishing is blocked*",
+      reason: "The repository is locked by another process",
+      change: "The other process released the repository lock",
+      choices:
+        "Choose: fix it and let the agent try again, finish without the final local commit (the verified work stays), or end the whole run.",
+    },
+  ])(
+    "$stage blocker asks the person only in interactive mode and announces an autonomous retry after the decision",
+    async ({ stage, source, outcome, title, reason, change, choices }) => {
+      const question = `notify-${stage}-blocker`;
+      const retry = `notify-${stage}-retry`;
+      const waitStep =
+        stage === "finalization"
+          ? "resolve-finalization-blocker"
+          : `wait-for-${stage}-state-change`;
+      const blocked = {
+        "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: true },
+        [source]: [
+          { [outcome]: "external_blocker", blocker_summary: reason },
+          { [outcome]: "pass" },
         ],
-      },
-      "notify-health-blocker",
-      "🚧 *Blocked before planning* — The package registry is unreachable",
-      "assess-project-health",
-    ],
-    [
-      "runtime validation",
-      {
-        "validate-runtime": [
-          { validation_outcome: "external_blocker" },
-          { validation_outcome: "not_applicable" },
-          { validation_outcome: "not_applicable" },
-        ],
-      },
-      "notify-runtime-blocker",
-      "🚧 *Unit 1 “Add the export endpoint” is blocked* — The package registry is unreachable",
-      "validate-runtime",
-    ],
-    [
-      "broad validation",
-      {
-        "validate-expensive": [
-          { validation_outcome: "external_blocker" },
-          { validation_outcome: "not_applicable" },
-          { validation_outcome: "not_applicable" },
-        ],
-      },
-      "notify-expensive-blocker",
-      "🚧 *Unit 1 “Add the export endpoint” is blocked* — The package registry is unreachable",
-      "validate-expensive",
-    ],
-    [
-      "the final checks",
-      {
-        "validate-feature-wide": [
-          { validation_outcome: "external_blocker" },
-          { validation_outcome: "not_applicable" },
-        ],
-      },
-      "notify-feature-blocker",
-      "🚧 *The final checks are blocked* — The package registry is unreachable",
-      "validate-feature-wide",
-    ],
-  ] as const)(
-    "a blocker at %s is sent with its reason and the choices, in both modes",
-    async (_where, blocked, nodeId, words, source) => {
-      for (const mode of ["interactive", "autonomous"] as const) {
-        const [first, ...rest] = blocked[source as keyof typeof blocked] as unknown as Answer[];
-        const run = await runScenario({
-          mockInputs: answers(mode, {
-            [source]: [
-              { ...first, blocker_summary: "The package registry is unreachable" },
-              ...rest,
-            ],
-            [`wait-for-${nodeId.replace("notify-", "").replace("-blocker", "")}-state-change`]: {
-              blocker_decision: "retry",
-            },
-          }),
-        });
-        expect(ids(run).filter((id) => id === nodeId)).toHaveLength(1);
-        const message = text(run, nodeId);
-        expect(message).toContain(words);
-        expect(message).toContain(
-          "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays.",
-        );
-        // An external blocker waits for the person in both modes: the agent may retry on its own
-        // only once the state has changed, and only the person can change it or end the run.
-        const waitStep = `wait-for-${nodeId.replace("notify-", "").replace("-blocker", "")}-state-change`;
-        expect(gateMarks(run, waitStep)).toEqual([true]);
-        expect(message).toMatch(WAITING_FOR_YOU);
-        expectClean(run);
-      }
+        [waitStep]: { blocker_decision: "retry", retry_summary: change },
+      };
+      const interactive = await runScenario({ mockInputs: answers("interactive", blocked) });
+      expect(ids(interactive).filter((id) => id === question || id === retry)).toEqual([question]);
+      const message = text(interactive, question);
+      expect(message).toContain(`${title} — ${reason}`);
+      expect(message).toContain(choices);
+      expect(message).toMatch(WAITING_FOR_YOU);
+      expect(gateMarks(interactive, waitStep)).toEqual([true]);
+      expect(interactive.route[interactive.route.indexOf(waitStep) + 1]).toBe(source);
+      expectClean(interactive);
+
+      const autonomous = await runScenario({ mockInputs: answers("autonomous", blocked) });
+      expect(ids(autonomous).filter((id) => id !== "notify-implementation-started")).toEqual([
+        retry,
+        "notify-workflow-complete",
+      ]);
+      expect(gateMarks(autonomous, waitStep)).toEqual([false]);
+      const decision = autonomous.route.indexOf(waitStep);
+      expect(autonomous.route.slice(decision, decision + 3)).toEqual([waitStep, retry, source]);
+      expect(text(autonomous, retry)).toContain(change);
+      expect(text(autonomous, retry)).not.toContain("waiting for you");
+      expectClean(autonomous);
     },
   );
 
   test("finalization blocked: the choices include finishing without the final commit, and that finish says what is left", async () => {
+    const handoff = "The maintainer will decide when to commit the remaining export changes.";
     const run = await runScenario({
       mockInputs: answers("interactive", {
         "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: true },
@@ -327,12 +394,21 @@ describe("Software Development Flow notifications", () => {
           blocker_summary: "The repository is locked by another process",
         },
         "resolve-finalization-blocker": { blocker_decision: "finish_without_finalization" },
+        "reconcile-partial": {
+          ...checkedExport,
+          local_closure: "incomplete",
+          next_owner: "Maintainer",
+          handoff_summary: handoff,
+        },
       }),
     });
     expect(ids(run).slice(-2)).toEqual([
       "notify-finalization-blocker",
       "notify-workflow-finished-without-finalization",
     ]);
+    expect(text(run, "notify-final-approval")).toContain(
+      "Choose whether to accept the result and continue to local closure or request a revised plan with feedback.",
+    );
     expect(text(run, "notify-finalization-blocker")).toContain(
       "🚧 *Finishing is blocked* — The repository is locked by another process\n\nChoose: fix it and let the agent try again, finish without the final local commit",
     );
@@ -340,35 +416,10 @@ describe("Software Development Flow notifications", () => {
     expect(closed).toContain(
       "⚠️ *Finished without the final local commit* — The repository is locked by another process",
     );
-    expect(closed).toContain("committing the remaining changes is left to you");
+    expect(closed).toContain(handoff);
+    expect(closed).not.toContain("committing the remaining changes is left to you");
     expect(closed).toContain(ALL_DONE);
     expect(gateMarks(run, "resolve-finalization-blocker")).toEqual([true]);
-    expectClean(run);
-  });
-
-  test("autonomous: a blocked finish still waits for the person, and the agent retries once it changed", async () => {
-    const run = await runScenario({
-      mockInputs: answers("autonomous", {
-        "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: true },
-        "prepare-plan-unit-implementation": unitTwoPlan({
-          visual_mode: "disabled",
-          approval_required: false,
-        }),
-        "finalize-feature": [
-          {
-            finalization_outcome: "external_blocker",
-            blocker_summary: "The repository is locked by another process",
-          },
-          { finalization_outcome: "pass" },
-        ],
-        "resolve-finalization-blocker": { blocker_decision: "retry" },
-      }),
-    });
-    expect(ids(run).slice(-2)).toEqual(["notify-finalization-blocker", "notify-workflow-complete"]);
-    // Only the person can clear the external state or end the run, so the autonomous run is shown
-    // as waiting for them while it stands there.
-    expect(gateMarks(run, "resolve-finalization-blocker")).toEqual([true]);
-    expect(text(run, "notify-finalization-blocker")).toMatch(WAITING_FOR_YOU);
     expectClean(run);
   });
 
@@ -443,7 +494,9 @@ describe("Software Development Flow notifications", () => {
     expectClean(run);
   });
 
-  test("a unit that needs a plan change asks an interactive person, and an autonomous run tells what the agent does with it", async () => {
+  test("both modes announce the reviewed goal after a plan change, asking only for interactive closure", async () => {
+    const revisedGoal = "Users can queue large exports and keep working";
+    const closure = "Large exports need a background job before this unit can continue";
     const replan = {
       "review-architecture": [
         {
@@ -453,12 +506,12 @@ describe("Software Development Flow notifications", () => {
         { review_outcome: "pass" },
         { review_outcome: "pass" },
       ],
-      "approve-current-unit-closure": { closure_decision: "approved" },
-      "revise-plan-for-replan": { plan_units: UNITS },
-      "activate-reviewed-plan": [
-        { current_step_index: 1, vcs_commits_authorized: false },
-        { current_step_index: 1, vcs_commits_authorized: false },
-      ],
+      "approve-current-unit-closure": { closure_decision: "approved", closure_summary: closure },
+      "revise-plan-for-replan": {
+        plan_units: [{ title: "Queue an export job" }, UNITS[1]],
+        goal_summary: "Run exports in the background",
+      },
+      "review-plan": [reviewedPlan(GOAL), reviewedPlan(revisedGoal)],
     };
     const interactive = await runScenario({
       mockInputs: answers("interactive", replan),
@@ -466,8 +519,13 @@ describe("Software Development Flow notifications", () => {
     expect(text(interactive, "notify-unit-closure")).toContain(
       "🔀 *Unit 1 “Add the export endpoint” needs a plan change* — The export needs a background job the plan lacks\n\nChoose: approve closing this unit and revising the plan, or end the whole run",
     );
-    // The revised plan is put to the person again.
-    expect(ids(interactive).filter((id) => id === "notify-plan-approval")).toHaveLength(2);
+    expect(ids(interactive)).toEqual([
+      "notify-plan-approval",
+      "notify-unit-closure",
+      "notify-plan-approval",
+      "notify-final-approval",
+      "notify-workflow-complete",
+    ]);
     expect(gateMarks(interactive, "approve-current-unit-closure")).toEqual([true]);
     expect(text(interactive, "notify-unit-closure")).toMatch(WAITING_FOR_YOU);
     expectClean(interactive);
@@ -475,19 +533,35 @@ describe("Software Development Flow notifications", () => {
     const autonomous = await runScenario({
       mockInputs: answers("autonomous", replan),
     });
-    // Autonomous: the person is told before the gate, in words true whichever way it decides.
-    expect(ids(autonomous)).not.toContain("notify-unit-closure");
-    expect(text(autonomous, "notify-unit-closure-agent")).toContain(
-      "🔀 *Unit 1 “Add the export endpoint” needs a plan change* — The export needs a background job the plan lacks\n\nWhen the reason holds, the agent closes this unit and revises the plan; otherwise it will ask you whether to end the run.",
-    );
-    expect(autonomous.route.indexOf("notify-unit-closure-agent")).toBeLessThan(
-      autonomous.route.indexOf("approve-current-unit-closure"),
-    );
-    expect(ids(autonomous).filter((id) => id === "notify-implementation-started")).toHaveLength(2);
-    // The autonomous run decides the closure itself: nobody is waited for.
+    expect(ids(autonomous)).toEqual([
+      "notify-implementation-started",
+      "notify-unit-closure-agent",
+      "notify-implementation-started",
+      "notify-workflow-complete",
+    ]);
+    const decision = autonomous.route.indexOf("approve-current-unit-closure");
+    expect(autonomous.route.slice(decision, decision + 3)).toEqual([
+      "approve-current-unit-closure",
+      "notify-unit-closure-agent",
+      "advance-plan-revision-for-replan",
+    ]);
+    const message = text(autonomous, "notify-unit-closure-agent");
+    expect(message).toContain("Unit 1 “Add the export endpoint”");
+    expect(message).toContain(closure);
     expect(gateMarks(autonomous, "approve-current-unit-closure")).toEqual([false]);
-    expect(text(autonomous, "notify-unit-closure-agent")).not.toContain("waiting for you");
+    expect(message).not.toContain("waiting for you");
     expectClean(autonomous);
+
+    for (const { notifications } of [interactive, autonomous]) {
+      expect(notifications[0].text).toContain(`🎯 Goal: ${GOAL}`);
+      expect(notifications[0].text).not.toContain("replaces the previous plan");
+      const revised = notifications[2].text;
+      expect(revised).toContain("replaces the previous plan");
+      expect(revised).toContain("1. Queue an export job");
+      expect(revised).toContain(`🎯 Goal: ${revisedGoal}`);
+      expect(revised).not.toContain(GOAL);
+      expect(revised).not.toContain("Run exports in the background");
+    }
   });
 
   test("a replan that changes the units is put again with the new titles, keeping the closed unit done", async () => {
@@ -509,8 +583,11 @@ describe("Software Development Flow notifications", () => {
           { review_outcome: "pass" },
           { review_outcome: "pass" },
         ],
-        "approve-current-unit-closure": { closure_decision: "approved" },
-        "revise-plan-for-replan": { plan_units: revised },
+        "approve-current-unit-closure": {
+          closure_decision: "approved",
+          closure_summary: "Close this unit to add the missing background job",
+        },
+        "revise-plan-for-replan": { plan_units: revised, goal_summary: GOAL },
         "activate-reviewed-plan": [
           { current_step_index: 1, vcs_commits_authorized: false },
           { current_step_index: 2, vcs_commits_authorized: false },
@@ -566,6 +643,7 @@ describe("Software Development Flow notifications", () => {
           { requirements_approval: "yes" },
         ],
         "revise-requirements": { goal_summary: "Users can export only their own projects" },
+        "review-plan": ({ variables }) => reviewedPlan(String(variables.goal_summary)),
       }),
     });
     expect(text(run, "notify-plan-approval")).toContain(
@@ -586,6 +664,7 @@ describe("Software Development Flow notifications", () => {
   test.each([
     ["capture-task-and-context", "goal_summary", {}],
     ["create-plan", "plan_units", {}],
+    ["review-plan", "goal_summary", {}],
     ["review-unit-completeness", "unit_result_summary", {}],
     ["create-final-report", "final_report_url", {}],
     ["create-final-report", "outcome_summary", {}],
@@ -596,7 +675,9 @@ describe("Software Development Flow notifications", () => {
     ],
   ] as const)("%s refuses an answer without %s", async (nodeId, field, base) => {
     const all = answers("interactive", Object.keys(base).length ? { [nodeId]: base } : {});
-    const answer: Answer = { ...(all[nodeId] as Answer) };
+    const valid = all[nodeId];
+    if (typeof valid === "function" || Array.isArray(valid)) throw new Error("Expected one answer");
+    const answer = { ...valid };
     delete answer[field];
     await expect(runScenario({ mockInputs: { ...all, [nodeId]: answer } })).rejects.toThrow(
       new RegExp(`The answer for ${nodeId} \\(visit 1\\) was rejected`, "u"),

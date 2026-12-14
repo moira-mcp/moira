@@ -147,7 +147,7 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
       "review-workflow-quality",
     ]) {
       expect(directive(id)).toMatch(
-        /bind(s|ing)? (it|the list|each listed stage's list)|without binding it/u,
+        /bind(s|ing)? (it|the list|each listed stage's list|each working list)|without binding it/u,
       );
     }
   });

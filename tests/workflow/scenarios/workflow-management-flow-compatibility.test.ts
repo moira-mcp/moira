@@ -7,18 +7,21 @@
  * next step on the same execution: `diagnose` names the changed directive as blocking, `recover`
  * puts the run back on the step under the current wording, and an ordinary step moves it on.
  *
- * The earlier definition is the current bundled flow with one changed phrase of the step put back
- * as it read before: enough for the step's continuation surface to differ as it does after the real
- * change, which is what decides whether a paused run can continue.
+ * The wording tests isolate one changed phrase at a time. The delivery tests start from the
+ * complete 6.19.3 definition and reach their pauses by answering the original steps in order.
  */
 
 import { describe, expect, test } from "@jest/globals";
+import { readFileSync } from "node:fs";
 import {
   diagnoseContinuation,
   InMemoryRepository,
   MaterializeHandler,
   recoverContinuation,
+  renderMaterializeFiles,
   UniversalGraphExecutor,
+  UserCommunicationService,
+  UserNotificationHandler,
   type AgentDirectiveNode,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -26,6 +29,12 @@ import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
 const USER_ID = "wmf-compatibility-user";
 const current = catalogGraph("workflow-management-flow");
+const beforeDelivery = JSON.parse(
+  readFileSync(
+    "tests/fixtures/task-identity-earlier/workflow-management-flow-6.19.3.json.fixture",
+    "utf8",
+  ),
+) as WorkflowGraph;
 
 /** Per changed step: a sentence as it reads now, and as it read before the change. */
 const EARLIER: Record<string, Array<[now: string, before: string]>> = {
@@ -43,13 +52,13 @@ const EARLIER: Record<string, Array<[now: string, before: string]>> = {
   ],
   "create-workflow-json": [
     [
-      " Author each `humanGate` the design specifies with the CLI `update <node> --human-gate '<json>'`.",
+      " Author each `humanGate` required for the current assignment with the CLI `update <node> --human-gate '<json>'`.",
       "",
     ],
   ],
   "apply-workflow-changes": [
     [
-      " Author or remove each `humanGate` the plan specifies with the CLI `update <node> --human-gate '<json>'` (`none` removes it).",
+      " Author or remove each `humanGate` required for the current assignment with the CLI `update <node> --human-gate '<json>'` (`none` removes it).",
       "",
     ],
   ],
@@ -123,7 +132,9 @@ const ANSWERS: Record<string, Record<string, unknown>> = {
 function executorFor(repository: InMemoryRepository): UniversalGraphExecutor {
   const executor = new UniversalGraphExecutor(repository);
   const engine = (
-    executor as unknown as { graphEngine: { nodeHandlers: Map<string, MaterializeHandler> } }
+    executor as unknown as {
+      graphEngine: { nodeHandlers: Map<string, MaterializeHandler | UserNotificationHandler> };
+    }
   ).graphEngine;
   engine.nodeHandlers.set(
     "materialize",
@@ -132,7 +143,30 @@ function executorFor(repository: InMemoryRepository): UniversalGraphExecutor {
       () => "https://moira.example",
     ),
   );
+  engine.nodeHandlers.set(
+    "user-notification",
+    new UserNotificationHandler(new UserCommunicationService([])),
+  );
   return executor;
+}
+
+async function startAtBootstrap(before: WorkflowGraph) {
+  const repository = new InMemoryRepository();
+  const executor = executorFor(repository);
+  await repository.saveWorkflow(before, USER_ID);
+  const executionId = await executor.startWorkflow(before, undefined, USER_ID, "Release list");
+  const present = (id: string) =>
+    executor.executeStep(id, undefined, undefined, { userId: USER_ID, createPresentation: true });
+  const step = (presentation: string, input?: Record<string, unknown>) => {
+    const attemptId = presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
+    if (!attemptId) throw new Error("Missing step attempt in the presentation");
+    return executor.executeStep(executionId, input, undefined, { userId: USER_ID, attemptId });
+  };
+  const bootstrap = await step(await present(executionId), WORKSPACE);
+  expect((await repository.getExecution(executionId))!.currentNodeId).toBe(
+    "materialize-workspace-bootstrap",
+  );
+  return { repository, executionId, present, step, bootstrap };
 }
 
 function withDirective(
@@ -228,8 +262,6 @@ describe("Workflow Management Flow runs started before the authoring rules chang
   test("a run paused on the workspace bootstrap is untouched by the new progress reference", async () => {
     // The reference is a registry value a run copies when it starts, and the bootstrap step does
     // not declare it as an input: its wording is not part of what the paused step is bound to.
-    const repository = new InMemoryRepository();
-    const executor = executorFor(repository);
     const before: WorkflowGraph = {
       ...current,
       variableRegistry: {
@@ -240,18 +272,8 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         },
       },
     };
-    await repository.saveWorkflow(before, USER_ID);
-    const executionId = await executor.startWorkflow(before, undefined, USER_ID, "Release list");
-    const first = await executor.executeStep(executionId, undefined, undefined, {
-      userId: USER_ID,
-      createPresentation: true,
-    });
-    await executor.executeStep(executionId, WORKSPACE, undefined, {
-      userId: USER_ID,
-      attemptId: first.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
-    });
+    const { repository, executionId, step, bootstrap } = await startAtBootstrap(before);
     const paused = (await repository.getExecution(executionId))!;
-    expect(paused.currentNodeId).toBe("materialize-workspace-bootstrap");
 
     await repository.saveWorkflow(current, USER_ID);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
@@ -261,12 +283,106 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       causes: [],
     });
     // And the attempt it was presented before the update still moves it on.
-    await executor.executeStep(executionId, undefined, undefined, {
-      userId: USER_ID,
-      attemptId: attempt!.attemptId,
-    });
-    expect((await repository.getExecution(executionId))!.currentNodeId).not.toBe(
-      "materialize-workspace-bootstrap",
+    await step(bootstrap);
+    expect((await repository.getExecution(executionId))!.currentNodeId).toBe(
+      "gather-workflow-requirements",
     );
+  });
+});
+
+describe("Workflow Management Flow runs paused on 6.19.3", () => {
+  test("the original bootstrap attempt renders the current authority guide and continues", async () => {
+    const { repository, executionId, step, bootstrap } = await startAtBootstrap(beforeDelivery);
+    const paused = (await repository.getExecution(executionId))!;
+    const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
+    await repository.saveWorkflow(current, USER_ID);
+    expect(await diagnoseContinuation(repository, paused, attempt)).toMatchObject({
+      continuable: true,
+      causes: [],
+    });
+
+    const graph = (await repository.getWorkflowGraph(paused.workflowId, USER_ID))!;
+    const node = graph.nodes.find((candidate) => candidate.id === paused.currentNodeId);
+    if (node?.type !== "materialize") throw new Error("Expected workspace bootstrap");
+    const files = await renderMaterializeFiles(node, graph.variableRegistry, paused.globalContext);
+    const guide = files.find((file) => file.path === "reference/authority.md")!.content;
+    expect(guide).toBe(current.variableRegistry!.workflow_reference_authority.default);
+    expect(guide).not.toBe(beforeDelivery.variableRegistry!.workflow_reference_authority.default);
+
+    await step(bootstrap);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "6.19.3",
+      currentNodeId: "gather-workflow-requirements",
+    });
+  });
+
+  test("a changed upload decision is diagnosed, recovered and declined on the same run", async () => {
+    const { repository, executionId, present, step, bootstrap } =
+      await startAtBootstrap(beforeDelivery);
+    const requirements = await step(bootstrap);
+    const build = await step(requirements, {
+      complexity_tier: "simple",
+      planned_changes: [{ title: "Collect the release items" }],
+      progress_requirements_outcome: "One release list",
+    });
+    const review = await step(build, ANSWERS["create-workflow-json"]);
+    const approval = await step(review, {
+      light_review_outcome: "pass",
+      light_repair_pending: "",
+      progress_review_outcome: "Release list checked",
+    });
+    await step(approval, { work_approved: "yes", progress_delivery_outcome: "Approved" });
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe("ask-upload");
+    const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
+    await repository.saveWorkflow(current, USER_ID);
+    expect(await diagnoseContinuation(repository, paused, attempt)).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.inputSchema"]),
+        }),
+      ]),
+    });
+
+    // Refresh the saved reference explicitly. Recovery cannot replace a caller's local file.
+    const authority = current.variableRegistry!.workflow_reference_authority.default;
+    const recovered = await recoverContinuation(
+      repository,
+      paused,
+      "ask-upload",
+      { workflow_reference_authority: authority },
+      present,
+    );
+    if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
+    expect(recovered.result.presentation).toContain("sync_authorized");
+    await step(recovered.result.presentation, {
+      workflow_name: "Release list",
+      workflow_version: "1.0.0",
+      decision_summary: "The owner wants only the workspace file",
+      delivery_ref: "./moira-ws/wmf/delivery.md",
+      upload_confirmed: false,
+      upload_method: "none",
+      upload_success: "declined",
+      sync_authorized: false,
+      repository_result: "not_requested",
+      progress_delivery_outcome: "Kept only in the workspace",
+    });
+    const finished = (await repository.getExecution(executionId))!;
+    expect(finished).toMatchObject({ executionId, workflowVersion: "6.19.3", status: "completed" });
+    expect(finished.globalContext.variables).toMatchObject({
+      workflow_reference_authority: authority,
+      upload_success: "declined",
+      repository_result: "not_requested",
+    });
+    expect(finished.visits?.slice(paused.visits!.length - 1).map((visit) => visit.nodeId)).toEqual([
+      "ask-upload",
+      "route-local-sync",
+      "notify-finished",
+      "end",
+    ]);
   });
 });

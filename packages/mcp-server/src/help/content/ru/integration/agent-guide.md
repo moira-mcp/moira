@@ -31,35 +31,17 @@ sidebar:
 
 ### 1. Подготовка и запуск Workflow
 
-```json
-execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" })
+```js
+execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" });
 ```
 
-Подготовка проверяет запрос и резервирует Start attempt на 15 минут, но не создаёт execution и не
-выполняет ноды workflow. Она возвращает `startAttemptId` независимо от готовности изменяемых
-настроек уведомлений и доверенной блокировки. Выполните именно эту попытку, чтобы пройти эти проверки:
+Подготовка резервирует Process ID и Start attempt ID без выполнения шагов. Проверьте срок действия и передайте Start attempt ID в `startAttemptId`. Для дочернего процесса ещё при подготовке замените `none` на Process ID действующего родителя.
 
-```json
-execution({ action: "execute", startAttemptId: "start-attempt-123" })
+```js
+execution({ action: "execute", startAttemptId });
 ```
 
-Успешный ответ выполнения содержит:
-
-```json
-{
-  "processId": "abc-123-def",
-  "attemptId": "attempt-456",
-  "directive": "Разбей задачу на шаги...",
-  "completionCondition": "Задача разбита на 3+ шага",
-  "inputSchema": {
-    "type": "object",
-    "properties": {
-      "steps": { "type": "array" }
-    },
-    "required": ["steps"]
-  }
-}
-```
+Из текста успешного ответа возьмите Process ID, Step attempt ID и первое поручение. Начните работу с него.
 
 Во время `execute` generic notification workflow без настроенного пользовательского канала возвращает
 стабильный ответ `START_PRECONDITION_CHANGED` с инструкцией Settings > Notifications и не создаёт
@@ -74,18 +56,13 @@ Telegram для ноды `lock`.
 
 ### 2. Выполнение шага
 
-После выполнения работы описанной в `directive`:
+Выполните текущее поручение и проверьте критерии успеха. Передайте Process ID в `processId`, Step attempt ID в `attemptId`, ответ по текущей схеме в `input`.
 
-```json
-execution({ action: "step", processId: "abc-123-def",
-  attemptId: "attempt-456",
-  input: {
-    "steps": ["Шаг 1", "Шаг 2", "Шаг 3"]
-  }
-})
+```js
+execution({ action: "step", processId, attemptId, input });
 ```
 
-Возвращает следующую директиву или статус завершения.
+Прочтите следующее поручение или сообщение о завершении.
 
 ### 3. Продолжать до завершения
 
@@ -104,15 +81,7 @@ execution({ action: "step", processId: "abc-123-def",
 
 ## Формат ответа
 
-Каждый шаг workflow возвращает:
-
-| Поле                  | Описание                                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------------------- |
-| `processId`           | UUID выполнения, используйте во всех `execution({ action: "step", processId, attemptId, input })` вызовах |
-| `attemptId`           | Идентификатор именно этого предъявления шага                                                              |
-| `directive`           | Что делать (инструкция)                                                                                   |
-| `completionCondition` | Когда готово (критерии успеха)                                                                            |
-| `inputSchema`         | Как структурировать ответ (JSON Schema)                                                                   |
+Читайте подписи в тексте ответа. Идентификаторы относятся к запуску и текущей попытке. Поручение (`directive`) определяет работу. Критерии успеха (`completionCondition`) показывают, что проверить. Если есть схема (`inputSchema`), она описывает форму ответа. У сообщения о завершении нет следующего шага.
 
 ## Directive vs Condition
 
@@ -167,8 +136,8 @@ execution({ action: "step", processId: "abc-123-def",
 
 ### Список executions
 
-```json
-execution({ action: "executions" })
+```js
+execution({ action: "executions" });
 ```
 
 Возвращает первую страницу активных executions текущего пользователя со статусом, workflow ID и
@@ -178,24 +147,28 @@ execution({ action: "executions" })
 
 Возобновить workflow после прерывания:
 
-```json
-execution({ action: "current_step", executionId: "abc-123" })
+```js
+execution({ action: "current_step", executionId: "abc-123" });
 ```
 
 Возвращает текущее представление шага для агента без продвижения workflow: Process ID, Step attempt ID, directive,
 success criteria и input schema при её наличии. При необходимости ответ также содержит контекст
 дочерних workflow, system reminder и teleport.
 
+Список дочерних процессов отражает момент выдачи шага. Указанная работа уже могла завершиться.
+Перед ожиданием или повторным назначением запросите `execution_context` по Process ID дочернего запуска.
+Сверьте родителя, состояние, причину остановки и сам результат. Получите незаписанный результат из того же запуска.
+
 ### Получить полный контекст
 
-```json
-execution({ action: "execution_context", executionId: "abc-123" })
+```js
+execution({ action: "execution_context", executionId: "abc-123" });
 ```
 
-Возвращает состояние execution, включая переменные контекста, историю, ревизию шага `revision` и
+Возвращает состояние execution, включая переменные контекста, ревизию шага `revision` и
 отдельные ревизии названия задачи, родителя, контекста и напоминаний. При изменении метаданных передавайте ревизию
 соответствующей цели вместе с `expectedRevision`; успешная запись возвращает следующую ревизию цели,
-не меняя ревизию шага.
+не меняя ревизию шага. Для просмотра маршрута используйте `progress`, для текущих поручений — `reminders`.
 
 ## Название задачи
 
@@ -217,33 +190,10 @@ execution({
 
 ## Заметки Execution
 
-Отслеживайте прогресс execution с заметками:
+Чтобы пояснить задачу при подготовке запуска, передайте необязательное поле `note` в `prepare`. При ответе на шаг можно передать `execution_note` вместе с другими обязательными данными, только если это поле объявлено в схеме шага. Для отдельного изменения заметки укажите фактический Process ID в `executionId`.
 
-```json
-execution({ action: "prepare", workflowId: "dev-flow", note: "Фича: система авторизации", parentExecutionId: "none" })
-execution({ action: "execute", startAttemptId: "start-attempt-123" })
-```
-
-Обновить заметку через `execution({ action: "step", processId, attemptId, input })` input можно только когда схема этого шага объявляет `execution_note`:
-
-```json
-execution({ action: "step", processId: "abc-123",
-  attemptId: "attempt-456",
-  input: {
-    "task_result": "done",
-    "execution_note": "Шаг 3: Интеграционные тесты"
-  }
-})
-```
-
-Или через инструмент execution:
-
-```json
-execution({
-  action: "update-note",
-  executionId: "abc-123",
-  note: "Шаг 3: Интеграционные тесты"
-})
+```js
+execution({ action: "update-note", executionId, note: "Проверяю интеграцию" });
 ```
 
 ## Ожидание пользователя
@@ -251,13 +201,13 @@ execution({
 Если вы не можете продолжить без пользователя — непонятно требование, не хватает доступа, выбор
 может сделать только он, — поднимите вопрос на запуске и задайте его в чате:
 
-```json
+```js
 execution({
   action: "await-user",
   executionId: "abc-123",
   question: "В какое окружение выкладывать релиз?",
-  options: ["staging", "production"]
-})
+  options: ["staging", "production"],
+});
 ```
 
 Тогда запуск показывается ждущим пользователя, с вашим вопросом и вариантами, а не выглядит ждущим
@@ -272,13 +222,13 @@ execution({
 Если пользователь отменил запуск или попросил продолжить вне него, прочитайте его `revision`
 через `execution({ action: "execution_context", executionId })` и остановите свой запуск:
 
-```json
+```js
 execution({
   action: "stop-execution",
   executionId: "abc-123",
   expectedRevision: 4,
-  reason: "Пользователь отменил workflow и попросил продолжить работу напрямую."
-})
+  reason: "Пользователь отменил workflow и попросил продолжить работу напрямую.",
+});
 ```
 
 Используйте фактическую ревизию из ответа. Причина обязательна и содержит 1–500 символов после
@@ -353,36 +303,15 @@ webhook. Структурированный JSON должен переживат
 
 ## Типичные паттерны
 
-### Запуск и выполнение первого шага
-
-```json
-// 1. Подготовка без создания execution
-execution({ action: "prepare", workflowId: "moira/verified-research", parentExecutionId: "none" })
-// → { startAttemptId: "start-1", expiresAt: "..." }
-
-// 2. Выполнение именно этой подготовленной попытки
-execution({ action: "execute", startAttemptId: "start-1" })
-// → { processId: "xyz", attemptId: "attempt-1", directive: "...", ... }
-
-// 3. Выполнить работу, затем продвинуться
-execution({ action: "step", processId: "xyz", attemptId: "attempt-1", input: { findings: "..." } })
-// → { attemptId: "attempt-2", directive: "следующий шаг...", ... }
-```
-
 ### Возобновление после прерывания
 
-```json
-// 1. Найти execution
-execution({ action: "executions" })
-// → страница активных исполнений; выберите точный исходный Process ID
+Найдите исходный Process ID через `executions` и передайте его в `executionId`.
 
-// 2. Получить текущий шаг
-execution({ action: "current_step", executionId: "xyz" })
-// → { attemptId: "attempt-current", directive: "...", completionCondition: "...", ... }
-
-// 3. Продолжить
-execution({ action: "step", processId: "xyz", attemptId: "attempt-current", input: { ... } })
+```js
+execution({ action: "current_step", executionId });
 ```
+
+Сверьте сделанное и выясните исход незавершённых операций перед ответом с полученным Step attempt ID. Пример передачи работы разработчику и проверки результата приведён в [Product Orchestrator](/ru/docs/reference/workflows/product-orchestrator/).
 
 ## Ошибки валидации
 

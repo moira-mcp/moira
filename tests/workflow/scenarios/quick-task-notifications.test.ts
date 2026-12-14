@@ -57,6 +57,7 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
       review_file: `${ws(ctx)}/result-reviews/00${ctx.visit}/review.md`,
       issues_count: 0,
       progress_review_outcome: "Result reviewed clean",
+      result_ref: `${ws(ctx)}/answer-${ctx.visit}.md`,
       result_summary: "The settings page has a working dark_mode toggle",
     }),
     "present-autonomous-result": { progress_result_outcome: "Result presented" },
@@ -90,7 +91,7 @@ describe("Quick Task notifications", () => {
           decision_file: `${ws(ctx)}/result-reviews/00${ctx.visit}/decision.md`,
           progress_result_outcome: ctx.visit === 1 ? "Rework requested" : "Accepted",
         }),
-        rework: { progress_result_outcome: "Reworked" },
+        rework: { rework_outcome: "corrected", progress_result_outcome: "Reworked" },
       }),
     });
     expect(run.notifications.map((message) => message.nodeId)).toEqual([
@@ -126,7 +127,8 @@ describe("Quick Task notifications", () => {
       expect(text).toMatch(/🙋 waiting for you: [^\n]+$/u);
     }
     // The finish: the result and every unit done.
-    expect(finished).toContain("Finished");
+    expect(finished).toContain("Accepted");
+    expect(run.variables.result_ref).toMatch(/answer-2\.md$/u);
     expect(finished).toContain(
       "📝 3/3\n✓ 1. Add the setting\n✓ 2. Wire the toggle\n✓ 3. Document the toggle",
     );
@@ -149,7 +151,9 @@ describe("Quick Task notifications", () => {
         /\b(?:approve|reject|accept|rework)\b|your review|waiting for you|\?/iu,
       );
     }
-    expect(started).toContain("Plan approved — the work goes ahead");
+    expect(started).toContain("Plan reviewed — the work goes ahead");
+    expect(finished).toContain("Delivered");
+    expect(run.variables).not.toHaveProperty("present-to-user");
     expect(started).toContain("📝 0/2\n▶ 1. Add the setting\n○ 2. Wire the toggle");
     expect(finished).toContain("📝 2/2\n✓ 1. Add the setting\n✓ 2. Wire the toggle");
   });
@@ -173,7 +177,7 @@ describe("Quick Task notifications", () => {
     ]);
     const replanned = run.notifications[1].text;
     // The wording holds for a plan revised mid-run, and the list keeps the unit already done.
-    expect(replanned).toContain("Plan approved — the work goes ahead");
+    expect(replanned).toContain("Plan reviewed — the work goes ahead");
     expect(replanned).toContain(
       "📝 1/3\n✓ 1. Add the setting\n▶ 2. Wire the toggle\n○ 3. Document the toggle",
     );

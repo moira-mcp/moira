@@ -75,6 +75,30 @@ function useScenarioMaterializeGrant(engine: GraphExecutionEngine): void {
   );
 }
 
+const goal = "Users can export their data";
+const wholeChange = "tree:1c2a94b";
+const handoff = {
+  technical_status: "passed",
+  local_closure: "settled",
+  checked_scope: "Export and documentation",
+  next_owner: "Caller",
+  handoff_summary: "Export verified locally. Delivery needs separate approval.",
+  result_ref: wholeChange,
+};
+const partialHandoff = {
+  ...handoff,
+  local_closure: "incomplete",
+  handoff_summary: "Repository finalization is still blocked.",
+};
+const stoppedHandoff = {
+  technical_status: "stopped",
+  local_closure: "aborted",
+  checked_scope: "No complete result verified",
+  next_owner: "Task owner",
+  handoff_summary: "The owner stopped work. The export remains unaccepted.",
+  result_ref: "./moira-ws/example/stop.md",
+};
+
 function ordinaryInputs(): Record<string, MockInput> {
   return {
     "capture-task-and-context": {
@@ -142,6 +166,9 @@ function ordinaryInputs(): Record<string, MockInput> {
     "repair-finalization-repository": { repair_outcome: "gate_local" },
     "resolve-finalization-blocker": { blocker_decision: "retry" },
     "report-and-accept-feature": { feature_decision: "accepted" },
+    "reconcile-completion": handoff,
+    "reconcile-partial": partialHandoff,
+    "reconcile-stop": stoppedHandoff,
     "revise-plan-after-feedback": {},
     "teleport-replan": {
       replan_rationale:
@@ -205,9 +232,20 @@ function readerOutputsFor(nodeId: string, input: Record<string, unknown>): Recor
   const blocker = BLOCKER_OUTCOMES[nodeId];
   return {
     ...(nodeId === "capture-task-and-context"
-      ? { execution_note: "Add the export button", goal_summary: "Users can export their data" }
+      ? { execution_note: "Add the export button", goal_summary: goal }
       : {}),
-    ...(nodeId === "revise-requirements" ? { goal_summary: "Users can export their data" } : {}),
+    ...(nodeId === "revise-requirements" || nodeId.startsWith("revise-plan-")
+      ? { goal_summary: goal }
+      : {}),
+    ...(nodeId === "review-plan" && input.review_outcome === "pass"
+      ? { goal_summary: goal, product_review: "standalone" }
+      : {}),
+    ...(input.blocker_decision === "retry"
+      ? { retry_summary: "The required service is available again." }
+      : {}),
+    ...(input.closure_decision === "approved"
+      ? { closure_summary: "The export needs a revised data contract." }
+      : {}),
     ...(PLAN_WRITERS.has(nodeId) && input.repair_outcome !== "replan"
       ? { plan_units: ONE_UNIT }
       : {}),
@@ -215,7 +253,13 @@ function readerOutputsFor(nodeId: string, input: Record<string, unknown>): Recor
       ? { blocker_summary: "The service the change depends on is unavailable" }
       : {}),
     ...(nodeId === "review-unit-completeness" && input.review_outcome === "pass"
-      ? { unit_result_summary: "The unit is implemented and verified" }
+      ? {
+          unit_result_summary: "The unit is implemented and verified",
+          candidate_ref: "tree:c23d486",
+        }
+      : {}),
+    ...(nodeId === "review-final-semantics" && input.review_outcome === "pass"
+      ? { candidate_ref: wholeChange }
       : {}),
     ...(nodeId === "create-final-report"
       ? {
@@ -312,7 +356,270 @@ const activatedPlan: MockInput = {
   vcs_commits_authorized: false,
 };
 
+const samplePlan = { review_outcome: "pass", product_review: "sample_and_final" };
+const sample = "tree:383c25c";
+const correctedSample = "tree:d3345a2";
+const acceptedSample = "tree:e83bec5";
+const limitation = "Usability on touch screens still needs product review.";
+const limitedHandoff = { ...handoff, next_owner: "Product lead", handoff_summary: limitation };
+
+function decision(
+  outcome: "accept" | "repair" | "evidence" | "replan" | "limited",
+  ref: string,
+  plan: number,
+  unit: number,
+) {
+  return {
+    decision: outcome,
+    reviewed_ref: ref,
+    reviewed_plan: plan,
+    reviewed_unit: unit,
+    decision_file: `./moira-ws/example/decisions/${plan}-${unit}-${ref.slice(5)}-${outcome}.md`,
+  };
+}
+
+const firstApproval = decision("accept", sample, 1, 1);
+const sampleRepair = decision("repair", correctedSample, 1, 1);
+const sampleReplan = decision("replan", sample, 1, 1);
+const finalReplan = decision("replan", wholeChange, 2, 1);
+const limited = decision("limited", wholeChange, 1, 1);
+const sampleRoute = "user feedback invalidates a sample approval and the lead returns the repair";
+const acceptedRoute =
+  "an accepted autonomous sample permits the next unit and still needs final review";
+const replanRoute =
+  "a change of concept at either product decision reopens planning in the same run";
+const limitedRoute =
+  "a final-only contract can deliver limited engineering work after stronger evidence";
+const activationRoute = "an out-of-range activation must be corrected before any unit or VCS work";
+const carriedRoute = "removing the only remaining unit preserves the completed work for validation";
+const sampleRecoveryRoutes = [
+  ["interactive", "notify-plan-approval"],
+  ["autonomous", "notify-implementation-started"],
+].map(([mode, announcement]) => ({
+  name: `${mode} plan needs an open sample before announcement`,
+  interactive: mode === "interactive",
+  announcement,
+}));
+
+function withdrawSecondUnit(approvalRequired = true): Record<string, MockInput> {
+  const ready = {
+    preparation_outcome: "ready",
+    visual_mode: "disabled",
+    approval_required: approvalRequired,
+  };
+  return {
+    "create-plan": { plan_units: TWO_UNITS },
+    "prepare-plan-unit-implementation": [
+      ready,
+      { preparation_outcome: "replan", blocker_summary: "The owner withdrew the second unit" },
+      ready,
+    ],
+    "revise-plan-for-replan": { plan_units: ONE_UNIT },
+  };
+}
+
+const blockerRoute =
+  "autonomous retries announce each changed state before resuming the blocked work";
+const blockers = [
+  ["health", "assess-project-health", "wait-for-health-state-change"],
+  ["runtime", "validate-runtime", "wait-for-runtime-state-change"],
+  ["expensive", "validate-expensive", "wait-for-expensive-state-change"],
+  ["feature", "validate-feature-wide", "wait-for-feature-state-change"],
+  ["finalization", "finalize-feature", "resolve-finalization-blocker"],
+] as const;
+
 const scenarios: TestScenario[] = [
+  flow(
+    activationRoute,
+    {
+      "create-plan": { plan_units: TWO_UNITS },
+      "activate-reviewed-plan": ({ variables, visitCount }) => {
+        expect(variables.completed_units).toBe(0);
+        return [
+          { current_step_index: 3, vcs_commits_authorized: true },
+          { current_step_index: 2, vcs_commits_authorized: true },
+          activatedPlan,
+        ][visitCount];
+      },
+    },
+    ["prepare-plan-unit-implementation", "advance-plan-unit", "end"],
+    ["checkpoint-plan-unit", "finalize-feature"],
+  ),
+  flow(
+    carriedRoute,
+    {
+      ...withdrawSecondUnit(),
+      "activate-reviewed-plan": ({ variables, visitCount }) => {
+        expect(variables.completed_units).toBe([0, 1, 1][visitCount]);
+        return { ...activatedPlan, current_step_index: [1, 2, 1][visitCount] };
+      },
+    },
+    ["revise-plan-for-replan", "validate-feature-wide", "review-final-semantics", "end"],
+  ),
+  flow(
+    "a fully carried plan can still receive final product review",
+    {
+      ...withdrawSecondUnit(),
+      "review-plan": { review_outcome: "pass", product_review: "final" },
+      "decide-product": decision("accept", wholeChange, 2, 1),
+    },
+    ["revise-plan-for-replan", "validate-feature-wide", "decide-product", "end"],
+    ["repair-plan", "decide-sample"],
+  ),
+  ...sampleRecoveryRoutes.map(({ name, interactive }) =>
+    flow(
+      name,
+      {
+        ...(interactive ? {} : autonomousInputs()),
+        ...withdrawSecondUnit(interactive),
+        "review-plan": [{ review_outcome: "pass" }, samplePlan, samplePlan],
+        "repair-plan": {
+          repair_outcome: "changed",
+          plan_units: [...ONE_UNIT, { title: "Demonstrate the revised export on one dataset" }],
+        },
+        "activate-reviewed-plan": [activatedPlan, { ...activatedPlan, current_step_index: 2 }],
+        "review-unit-completeness": [sample, acceptedSample].map((candidate_ref) => ({
+          review_outcome: "pass",
+          candidate_ref,
+        })),
+        "decide-sample": decision("accept", acceptedSample, 2, 2),
+        "decide-product": decision("accept", wholeChange, 2, 2),
+      },
+      ["repair-plan", "decide-sample", "decide-product", "end"],
+    ),
+  ),
+  flow(
+    acceptedRoute,
+    autonomousInputs({
+      "create-plan": { plan_units: TWO_UNITS },
+      "review-plan": samplePlan,
+      "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
+      "review-unit-completeness": [sample, wholeChange].map((candidate_ref) => ({
+        review_outcome: "pass",
+        candidate_ref,
+      })),
+      "decide-sample": firstApproval,
+      "decide-product": decision("accept", wholeChange, 1, 2),
+    }),
+    ["decide-sample", "advance-plan-unit", "decide-product", "finalize-feature", "end"],
+    [
+      "repair-user-feedback",
+      "approve-plan",
+      "review-plan-unit-with-user",
+      "report-and-accept-feature",
+    ],
+  ),
+  flow(
+    sampleRoute,
+    {
+      "create-plan": { plan_units: TWO_UNITS },
+      "review-plan": samplePlan,
+      "review-unit-completeness": [sample, correctedSample, acceptedSample, wholeChange].map(
+        (candidate_ref) => ({ review_outcome: "pass", candidate_ref }),
+      ),
+      "decide-sample": ({ directive, visitCount }) => {
+        expect(directive).toContain(
+          [sample, correctedSample, correctedSample, acceptedSample][visitCount],
+        );
+        return [
+          firstApproval,
+          firstApproval,
+          sampleRepair,
+          decision("accept", acceptedSample, 1, 1),
+        ][visitCount];
+      },
+      "repair-user-feedback": ({ directive, visitCount }) => {
+        expect(directive).toContain(["user-feedback.md", sampleRepair.decision_file][visitCount]);
+        return { resolution: "in_plan" };
+      },
+      "review-plan-unit-with-user": [
+        { acceptance_decision: "rejected", user_feedback: "Export only the selected rows" },
+        { acceptance_decision: "accepted" },
+        { acceptance_decision: "accepted" },
+      ],
+      "decide-product": decision("accept", wholeChange, 1, 2),
+    },
+    ["decide-sample", "repair-user-feedback", "advance-plan-unit", "decide-product", "end"],
+  ),
+  flow(
+    replanRoute,
+    autonomousInputs({
+      "review-plan": samplePlan,
+      "revise-plan-for-replan": ({ directive, visitCount }) => {
+        expect(directive).toContain([sampleReplan, finalReplan][visitCount].decision_file);
+        return { plan_units: [ONE_UNIT, TWO_UNITS][visitCount] };
+      },
+      "activate-reviewed-plan": ({ variables, visitCount }) => {
+        expect(variables.completed_units).toBe([0, 0, 1, 1][visitCount]);
+        return { ...activatedPlan, current_step_index: [1, 1, 1, 2][visitCount] };
+      },
+      "review-unit-completeness": [sample, sample, sample, acceptedSample].map((candidate_ref) => ({
+        review_outcome: "pass",
+        candidate_ref,
+      })),
+      "decide-sample": [
+        sampleReplan,
+        firstApproval,
+        decision("evidence", sample, 2, 1),
+        decision("accept", sample, 2, 1),
+        decision("accept", acceptedSample, 3, 1),
+        decision("accept", acceptedSample, 3, 2),
+      ],
+      "review-final-semantics": [wholeChange, acceptedSample].map((candidate_ref, index) => ({
+        review_outcome: "pass",
+        gaps_count: 0,
+        review_file: `./moira-ws/example/final-reviews/00${index + 1}/review.md`,
+        candidate_ref,
+      })),
+      "decide-product": ({ directive, visitCount }) => {
+        expect(directive).toContain([wholeChange, acceptedSample][visitCount]);
+        return [
+          finalReplan,
+          {
+            ...decision("accept", acceptedSample, 3, 2),
+            decision_file: "./moira-ws/example/decisions/final-3-2.md",
+          },
+        ][visitCount];
+      },
+      "reconcile-completion": { ...handoff, result_ref: acceptedSample },
+    }),
+    ["decide-sample", "decide-product", "revise-plan-for-replan", "end"],
+    ["repair-user-feedback", "review-plan-unit-with-user", "report-and-accept-feature"],
+  ),
+  flow(
+    limitedRoute,
+    autonomousInputs({
+      "review-plan": { review_outcome: "pass", product_review: "final" },
+      "decide-product": [
+        decision("accept", sample, 1, 1),
+        decision("accept", wholeChange, 2, 1),
+        decision("accept", wholeChange, 1, 2),
+        decision("evidence", wholeChange, 1, 1),
+        limited,
+      ],
+      "create-final-report": ({ directive }) => {
+        expect(directive).toContain(limited.decision_file);
+        return { limitations_summary: limitation };
+      },
+      "reconcile-completion": limitedHandoff,
+    }),
+    ["decide-product", "create-final-report", "reconcile-completion", "end"],
+    ["decide-sample", "report-and-accept-feature", "checkpoint-plan-unit", "finalize-feature"],
+  ),
+  flow(
+    blockerRoute,
+    autonomousInputs({
+      "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
+      ...Object.fromEntries(
+        blockers.map(([, source]) => {
+          const [field, blocked] = BLOCKER_OUTCOMES[source];
+          return [source, [{ [field]: blocked }, { [field]: "pass" }]];
+        }),
+      ),
+    }),
+    [...blockers.map(([id]) => `notify-${id}-retry`), "end"],
+    blockers.map(([id]) => `notify-${id}-blocker`),
+  ),
   flow(
     "autonomous run reaches the final report without a requirements gate",
     autonomousInputs(),
@@ -330,6 +637,8 @@ const scenarios: TestScenario[] = [
       "approve-plan",
       "review-plan-unit-with-user",
       "report-and-accept-feature",
+      "decide-sample",
+      "decide-product",
     ],
   ),
   flow(
@@ -374,7 +683,7 @@ const scenarios: TestScenario[] = [
       "review-architecture",
       "end",
     ],
-    ["finalize-feature", "end-aborted"],
+    ["decide-sample", "decide-product", "finalize-feature", "end-aborted"],
   ),
   flow(
     "html report reuses visual evidence and notifies without unit approval",
@@ -397,13 +706,17 @@ const scenarios: TestScenario[] = [
     ["route-unit-approval-required", "notify-unit-approval", "review-plan-unit-with-user"],
   ),
   flow(
-    "an autonomous replan closes the unit without asking and without a closure message",
+    "an autonomous replan announces closure after the agent decides",
     autonomousInputs({
       "review-architecture": [{ review_outcome: "replan" }, { review_outcome: "pass" }],
-      "revise-plan-for-replan": { plan_units: TWO_UNITS },
-      "activate-reviewed-plan": [activatedPlan, { ...activatedPlan, current_step_index: 2 }],
     }),
-    ["route-closure-mode", "approve-current-unit-closure", "revise-plan-for-replan", "end"],
+    [
+      "route-closure-mode",
+      "approve-current-unit-closure",
+      "notify-unit-closure-agent",
+      "revise-plan-for-replan",
+      "end",
+    ],
     ["notify-unit-closure"],
   ),
   flow(
@@ -576,11 +889,20 @@ const scenarios: TestScenario[] = [
   flow(
     "architecture replan requires approved closure and a new reviewed plan",
     {
-      "review-architecture": [{ review_outcome: "replan" }, { review_outcome: "pass" }],
+      "review-architecture": [
+        { review_outcome: "replan" },
+        { review_outcome: "pass" },
+        { review_outcome: "pass" },
+      ],
       "revise-plan-for-replan": { plan_units: TWO_UNITS },
-      "activate-reviewed-plan": [activatedPlan, { ...activatedPlan, current_step_index: 2 }],
     },
-    ["approve-current-unit-closure", "revise-plan-for-replan", "review-plan", "end"],
+    [
+      "approve-current-unit-closure",
+      "revise-plan-for-replan",
+      "review-plan",
+      "advance-plan-unit",
+      "end",
+    ],
   ),
   flow(
     "closure end_workflow cannot advance the approved cursor",
@@ -650,10 +972,10 @@ const scenarios: TestScenario[] = [
       "review-plan-unit-with-user": [
         { acceptance_decision: "rejected", user_feedback: "Add a new public contract" },
         { acceptance_decision: "accepted" },
+        { acceptance_decision: "accepted" },
       ],
       "repair-user-feedback": { resolution: "replan" },
       "revise-plan-for-replan": { plan_units: TWO_UNITS },
-      "activate-reviewed-plan": [activatedPlan, { ...activatedPlan, current_step_index: 2 }],
     },
     ["repair-user-feedback", "advance-plan-revision-for-replan", "review-plan", "end"],
   ),
@@ -694,8 +1016,17 @@ const scenarios: TestScenario[] = [
   flow(
     "feature-wide and final semantic defects repair through stale gates",
     {
+      "revise-plan-for-replan": [
+        { plan_units: TWO_UNITS },
+        { plan_units: [...TWO_UNITS, { title: "Handle the missing export format" }] },
+      ],
+      "activate-reviewed-plan": [1, 2, 3].map((current_step_index) => ({
+        ...activatedPlan,
+        current_step_index,
+      })),
       "validate-feature-wide": [
         { validation_outcome: "repository_failure" },
+        { validation_outcome: "pass" },
         { validation_outcome: "pass" },
       ],
       "review-final-semantics": [
@@ -984,6 +1315,8 @@ const scenarios: TestScenario[] = [
   flow(
     "final semantic reviewer can require replanning",
     {
+      "revise-plan-for-replan": { plan_units: TWO_UNITS },
+      "activate-reviewed-plan": [activatedPlan, { ...activatedPlan, current_step_index: 2 }],
       "review-final-semantics": [
         {
           review_outcome: "replan",
@@ -1003,9 +1336,10 @@ const scenarios: TestScenario[] = [
   flow(
     "finalization repair can require replanning",
     {
+      "revise-plan-for-replan": { plan_units: TWO_UNITS },
       "activate-reviewed-plan": [
         { ...activatedPlan, vcs_commits_authorized: true },
-        { ...activatedPlan, vcs_commits_authorized: true },
+        { ...activatedPlan, current_step_index: 2, vcs_commits_authorized: true },
       ],
       "finalize-feature": [
         { finalization_outcome: "repository_failure" },
@@ -1023,6 +1357,115 @@ describe("software-development-flow", () => {
   beforeAll(() => {
     workflow = loadWorkflow();
   });
+
+  test.each<[string, Record<string, MockInput>, Pick<TestScenario, "teleportAfter">]>([
+    ["revise-plan-for-replan", withdrawSecondUnit(), {}],
+    [
+      "repair-plan",
+      {
+        ...withdrawSecondUnit(),
+        "review-plan": [{ review_outcome: "pass" }, { review_outcome: "repair" }],
+      },
+      {},
+    ],
+    [
+      "revise-plan-after-rejection",
+      {
+        ...withdrawSecondUnit(),
+        "approve-plan": [approvedPlan, { plan_approval: "no", user_feedback: "Keep the guide" }],
+      },
+      {},
+    ],
+    [
+      "revise-plan-for-teleport",
+      { "create-plan": { plan_units: TWO_UNITS } },
+      { teleportAfter: { afterNode: "advance-plan-unit", teleportTo: "teleport-replan" } },
+    ],
+    [
+      "revise-plan-after-feedback",
+      {
+        "report-and-accept-feature": { feature_decision: "rejected", user_feedback: "Add a guide" },
+      },
+      {},
+    ],
+  ])("%s rejects replacing a completed unit before review", async (writer, inputs, options) => {
+    const result = await runScenario(
+      workflow,
+      flow(
+        "credit the unimplemented documentation as the completed first unit",
+        {
+          ...inputs,
+          [writer]: {
+            ...(writer === "repair-plan" ? { repair_outcome: "changed" } : {}),
+            plan_units: [TWO_UNITS[1]],
+          },
+        },
+        [writer],
+        [],
+        options,
+      ),
+      { engineSetup: useScenarioMaterializeGrant },
+    );
+    expect(result.error).toContain(`Input validation failed for node '${writer}'`);
+    expect(result.error).toContain("protected plan prefix item 0 differs from current context");
+    const revision = result.visitedNodes.indexOf(writer);
+    expect(revision).toBeGreaterThan(0);
+    expect(result.visitedNodes.slice(revision)).not.toContain("review-plan");
+  });
+
+  test("a reviewed sample must stop for a decision before the next unit", async () => {
+    const result = await runScenario(
+      workflow,
+      flow(
+        "first unit is a sample",
+        autonomousInputs({
+          "create-plan": { plan_units: TWO_UNITS },
+          "review-plan": samplePlan,
+          "review-unit-completeness": { review_outcome: "pass", candidate_ref: sample },
+          "decide-sample": { ...firstApproval, decision_file: "" },
+        }),
+        ["decide-sample"],
+      ),
+      { engineSetup: useScenarioMaterializeGrant },
+    );
+    expect(result.error).toContain("Input validation failed for node 'decide-sample'");
+    expect(result.visitedNodes).not.toContain("route-unit-html-report");
+    expect(result.visitedNodes).not.toContain("advance-plan-unit");
+  });
+
+  test.each([
+    ["reconcile-completion", partialHandoff, {}, "notify-workflow-complete"],
+    [
+      "reconcile-partial",
+      handoff,
+      {
+        "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
+        "finalize-feature": { finalization_outcome: "external_blocker" },
+        "resolve-finalization-blocker": { blocker_decision: "finish_without_finalization" },
+      },
+      "notify-workflow-finished-without-finalization",
+    ],
+    [
+      "reconcile-stop",
+      { ...stoppedHandoff, technical_status: "passed" },
+      {
+        "assess-project-health": { health_outcome: "external_blocker" },
+        "wait-for-health-state-change": { blocker_decision: "end_workflow" },
+      },
+      "notify-workflow-stopped",
+    ],
+  ] as const)(
+    "%s refuses a contradictory outcome before notifying",
+    async (nodeId, answer, inputs, notification) => {
+      const result = await runScenario(
+        workflow,
+        flow("contradictory handoff", { ...inputs, [nodeId]: answer }, [nodeId]),
+        { engineSetup: useScenarioMaterializeGrant },
+      );
+      expect(result.error).toContain(`Input validation failed for node '${nodeId}'`);
+      expect(result.visitedNodes).not.toContain(notification);
+    },
+  );
 
   test("has the minimal filesystem-first state and authority contract", async () => {
     const validation = await new GraphValidator().validateWorkflow(workflow);
@@ -1062,6 +1505,7 @@ describe("software-development-flow", () => {
       "final-review": ["progress_plan_outcome", "progress_finalize_outcome"],
       replan: ["progress_plan_outcome"],
       finalize: ["progress_finalize_outcome"],
+      stopped: ["progress_finalize_outcome"],
     };
     const written = new Map<string, Set<string>>();
     for (const node of visibleWaitingNodes.filter(
@@ -1274,19 +1718,19 @@ describe("software-development-flow", () => {
     expect(architecture.completionCondition).toContain(
       "returned an architecture report and verdict for this round",
     );
-    expect(
-      (
-        workflow.nodes.find((node) => node.id === "review-unit-completeness") as {
-          directive: string;
-        }
-      ).directive,
-    ).toContain("Delegate to a genuinely independent context when the host supports one");
+    const completeness = presentingNode(workflow, "review-unit-completeness");
+    expect(completeness.directive).toContain(
+      "a genuinely independent reviewer who did not produce or repair the result",
+    );
+    expect(completeness.directive).toContain(
+      "If no such reviewer is available, leave the step open",
+    );
 
     const start = workflow.nodes.find((node) => node.id === "start");
     expect(start).not.toHaveProperty("initialData");
     expect(workflow.nodes.find((node) => node.id === "route-vcs-authority")?.connections).toEqual({
       true: "finalize-feature",
-      default: "notify-workflow-complete",
+      default: "reconcile-completion",
     });
     expect(presentingNode(workflow, "review-plan-unit-with-user")).toMatchObject({
       connections: {
@@ -1322,18 +1766,9 @@ describe("software-development-flow", () => {
     expect(presentingNode(workflow, "validate-expensive")).toMatchObject({
       connections: {
         success: "update-unit-documentation",
-        "wait-for-expensive-state-change": "notify-expensive-blocker",
         "repair-expensive": "repair-expensive",
       },
-      cases: [
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "validate-expensive.validation_outcome" },
-            right: "external_blocker",
-          },
-          output: "wait-for-expensive-state-change",
-        },
+      cases: expect.arrayContaining([
         {
           when: {
             operator: "eq",
@@ -1342,7 +1777,7 @@ describe("software-development-flow", () => {
           },
           output: "repair-expensive",
         },
-      ],
+      ]),
     });
     expect(presentingNode(workflow, "update-unit-documentation")).toMatchObject({
       connections: {
@@ -1389,9 +1824,6 @@ describe("software-development-flow", () => {
         },
       ],
     });
-    expect(
-      (workflow.nodes.find((node) => node.id === "end") as { finalOutput?: string[] }).finalOutput,
-    ).toEqual(["workspace_path"]);
     expect(
       workflow.nodes.find((node) => node.id === "notify-workflow-complete")?.connections,
     ).toEqual({
@@ -1456,7 +1888,7 @@ describe("software-development-flow", () => {
         "advance-plan-revision-for-replan": "advance-plan-revision-for-replan",
         "repair-final-semantics": "repair-final-semantics",
       },
-      cases: [
+      cases: expect.arrayContaining([
         {
           when: {
             operator: "eq",
@@ -1473,7 +1905,7 @@ describe("software-development-flow", () => {
           },
           output: "repair-final-semantics",
         },
-      ],
+      ]),
     });
     expect(finalSemanticRepair).toMatchObject({
       connections: {
@@ -1649,6 +2081,7 @@ describe("software-development-flow", () => {
       ["wait-for-expensive-state-change", "broad-validation", "Validation blocker · 2/5"],
       ["repair-expensive", "broad-validation", "Repair broad checks · 2/5 · i4"],
       ["review-unit-completeness", "completeness", "Independent review · 2/5 · i4"],
+      ["decide-sample", "completeness", "Product sample decision"],
       ["repair-unit-completeness", "completeness", "Repair completeness · 2/5 · i4"],
       ["checkpoint-plan-unit", "checkpoint", "Checkpoint · 2/5"],
       ["approve-current-unit-closure", "replan", "Replan decision"],
@@ -1663,12 +2096,16 @@ describe("software-development-flow", () => {
       ["repair-feature-validation", "feature-validation", "Repair feature validation"],
       ["wait-for-feature-state-change", "feature-validation", "Feature blocker"],
       ["review-final-semantics", "final-review", "Independent final review"],
+      ["decide-product", "final-review", "Final product decision"],
       ["repair-final-semantics", "final-review", "Repair final evidence"],
       ["report-and-accept-feature", "final-review", "Final result review"],
       ["revise-plan-after-feedback", "final-review", "Feedback replan · r3"],
       ["finalize-feature", "finalize", "Finalize repository"],
       ["create-final-report", "final-review", "Create final report"],
       ["repair-finalization-repository", "finalize", "Repair finalization"],
+      ["reconcile-completion", "finalize", "Check completed work"],
+      ["reconcile-partial", "finalize", "Check partial closure"],
+      ["reconcile-stop", "stopped", "Check stopped work"],
       ["repair-user-feedback", "user-review", "2/5 i4 · Feedback fix"],
     ] as const;
     expect(cases.map(([nodeId]) => nodeId).sort()).toEqual(
@@ -1915,11 +2352,16 @@ describe("software-development-flow", () => {
       );
     }
 
-    const routeFor = (scenarioName: string): string[] => {
+    const resultFor = (scenarioName: string) => {
       const result = results.find((candidate) => candidate.scenario === scenarioName);
-      expect(result).toBeDefined();
-      return result!.visitedNodes.filter((id, index, all) => id !== all[index - 1]);
+      if (!result) throw new Error(`Missing scenario: ${scenarioName}`);
+      return result;
     };
+    // Drop open waits while retaining each actual self-loop, including a rejected stale decision.
+    const routeFor = (scenarioName: string): string[] =>
+      resultFor(scenarioName)
+        .visits.filter((visit) => !visit.waited)
+        .map((visit) => visit.nodeId);
     const expectOrdered = (route: string[], nodes: readonly string[], after = -1): number => {
       let cursor = after;
       for (const nodeId of nodes) {
@@ -1931,6 +2373,223 @@ describe("software-development-flow", () => {
     };
     const positions = (route: string[], nodeId: string): number[] =>
       route.flatMap((candidate, index) => (candidate === nodeId ? [index] : []));
+
+    const activation = routeFor(activationRoute);
+    const firstActivation = activation.indexOf("activate-reviewed-plan");
+    expect(activation.slice(firstActivation, firstActivation + 4)).toEqual([
+      "activate-reviewed-plan",
+      "activate-reviewed-plan",
+      "activate-reviewed-plan",
+      "prepare-plan-unit-implementation",
+    ]);
+    expect(resultFor(activationRoute).finalContext).toMatchObject({
+      current_step_index: 2,
+      completed_units: 2,
+      vcs_commits_authorized: false,
+    });
+
+    const carried = routeFor(carriedRoute);
+    const revision = carried.indexOf("revise-plan-for-replan");
+    const retry = carried.indexOf("activate-reviewed-plan", revision);
+    expect(carried.slice(retry, retry + 4)).toEqual([
+      "activate-reviewed-plan",
+      "activate-reviewed-plan",
+      "validate-feature-wide",
+      "review-final-semantics",
+    ]);
+    expect(positions(carried, "implement-plan-unit")).toHaveLength(1);
+    expect(resultFor(carriedRoute).finalContext).toMatchObject({
+      plan_revision: 2,
+      completed_units: 1,
+      current_step_index: 1,
+      total_steps: 1,
+    });
+
+    for (const { name, announcement } of sampleRecoveryRoutes) {
+      const restored = routeFor(name);
+      const replan = restored.indexOf("revise-plan-for-replan");
+      expect(restored.slice(replan, replan + 6)).toEqual([
+        "revise-plan-for-replan",
+        "review-plan",
+        "repair-plan",
+        "review-plan",
+        "route-plan-activation-mode",
+        announcement,
+      ]);
+      expectOrdered(
+        restored,
+        [
+          "activate-reviewed-plan",
+          "implement-plan-unit",
+          "review-unit-completeness",
+          "decide-sample",
+          "validate-feature-wide",
+          "decide-product",
+        ],
+        replan,
+      );
+    }
+
+    const accepted = routeFor(acceptedRoute);
+    expect(positions(accepted, "decide-sample")).toHaveLength(1);
+    expectOrdered(accepted, [
+      "review-unit-completeness",
+      "decide-sample",
+      "checkpoint-plan-unit",
+      "advance-plan-unit",
+      "implement-plan-unit",
+      "review-unit-completeness",
+      "checkpoint-plan-unit",
+      "review-final-semantics",
+      "decide-product",
+      "create-final-report",
+      "finalize-feature",
+    ]);
+
+    // The second sample answer replays the first approval against the user's corrected result.
+    // Neither that answer nor the subsequent repair decision can expose it for approval or reuse.
+    const sampleWork = routeFor(sampleRoute);
+    const destinations = (route: string[], source: string) =>
+      positions(route, source).map((position) => route[position + 1]);
+    expect(destinations(sampleWork, "review-unit-completeness")).toEqual([
+      "decide-sample",
+      "decide-sample",
+      "decide-sample",
+      "route-unit-html-report",
+    ]);
+    expect(destinations(sampleWork, "decide-sample")).toEqual([
+      "route-unit-html-report",
+      "decide-sample",
+      "repair-user-feedback",
+      "route-unit-html-report",
+    ]);
+    expectOrdered(sampleWork, [
+      "review-plan-unit-with-user",
+      "repair-user-feedback",
+      "complete-plan-unit",
+      "repair-user-feedback",
+      "complete-plan-unit",
+      "review-plan-unit-with-user",
+      "advance-plan-unit",
+      "review-final-semantics",
+      "decide-product",
+      "create-final-report",
+      "report-and-accept-feature",
+    ]);
+
+    const replans = routeFor(replanRoute);
+    expect(destinations(replans, "activate-reviewed-plan")).toEqual([
+      "prepare-plan-unit-implementation",
+      "prepare-plan-unit-implementation",
+      "activate-reviewed-plan",
+      "prepare-plan-unit-implementation",
+    ]);
+    expect(destinations(replans, "decide-sample")).toEqual([
+      "advance-plan-revision-for-replan",
+      "decide-sample",
+      "review-unit-completeness",
+      "route-unit-html-report",
+      "decide-sample",
+      "route-unit-html-report",
+    ]);
+    expect(destinations(replans, "decide-product")).toEqual([
+      "advance-plan-revision-for-replan",
+      "create-final-report",
+    ]);
+    expect(positions(replans, "implement-plan-unit")).toHaveLength(3);
+    expect(resultFor(replanRoute).finalContext).toMatchObject({
+      plan_revision: 3,
+      current_step_index: 2,
+      result_ref: acceptedSample,
+    });
+
+    const limitedWork = routeFor(limitedRoute);
+    expect(
+      limitedWork.slice(
+        limitedWork.indexOf("review-final-semantics"),
+        limitedWork.indexOf("create-final-report"),
+      ),
+    ).toEqual([
+      "review-final-semantics",
+      "decide-product",
+      "decide-product",
+      "decide-product",
+      "decide-product",
+      "review-final-semantics",
+      "decide-product",
+    ]);
+    expect(resultFor(limitedRoute).finalContext.end).toEqual({
+      workspace_path: "./moira-ws/example",
+      ...limitedHandoff,
+    });
+    expect(resultFor(limitedRoute).finalContext).toMatchObject({
+      "create-final-report": { limitations_summary: limitation },
+      "decide-product": limited,
+    });
+
+    const retries = routeFor(blockerRoute);
+    for (const [id, source, wait] of blockers) {
+      const start = retries.indexOf(source);
+      expect(retries.slice(start, start + 4)).toEqual([source, wait, `notify-${id}-retry`, source]);
+    }
+    expectOrdered(routeFor("an autonomous replan announces closure after the agent decides"), [
+      "approve-current-unit-closure",
+      "notify-unit-closure-agent",
+      "advance-plan-revision-for-replan",
+    ]);
+    expectOrdered(routeFor("expensive repository failure repairs and external blocker retries"), [
+      "validate-expensive",
+      "repair-expensive",
+      "validate-expensive",
+      "notify-expensive-blocker",
+      "wait-for-expensive-state-change",
+      "validate-expensive",
+    ]);
+
+    for (const [reason, scenario] of [
+      ["wait-for-health-state-change", "external baseline blocker can end the workflow truthfully"],
+      ["approve-current-unit-closure", "closure end_workflow cannot advance the approved cursor"],
+      ["wait-for-runtime-state-change", "runtime external blocker can end the workflow"],
+      ["wait-for-expensive-state-change", "expensive external blocker can end the workflow"],
+      ["wait-for-feature-state-change", "feature-wide external blocker can end the workflow"],
+      [
+        "resolve-finalization-blocker",
+        "authorized finalization external blocker can end the workflow",
+      ],
+    ]) {
+      expect(routeFor(scenario).slice(-4)).toEqual([
+        reason,
+        "reconcile-stop",
+        "notify-workflow-stopped",
+        "end-aborted",
+      ]);
+      expect(resultFor(scenario).finalContext["end-aborted"]).toEqual({
+        workspace_path: "./moira-ws/example",
+        ...stoppedHandoff,
+      });
+    }
+    const partial = "authorized finalization external blocker can finish without finalization";
+    expect(routeFor(partial).slice(-4)).toEqual([
+      "resolve-finalization-blocker",
+      "reconcile-partial",
+      "notify-workflow-finished-without-finalization",
+      "end",
+    ]);
+    expect(resultFor(partial).finalContext.end).toEqual({
+      workspace_path: "./moira-ws/example",
+      ...partialHandoff,
+    });
+    for (const scenario of [blockerRoute, "ordinary code task without VCS side effects"]) {
+      expect(routeFor(scenario).slice(-3)).toEqual([
+        "reconcile-completion",
+        "notify-workflow-complete",
+        "end",
+      ]);
+      expect(resultFor(scenario).finalContext.end).toEqual({
+        workspace_path: "./moira-ws/example",
+        ...handoff,
+      });
+    }
 
     const ordinary = routeFor("ordinary code task without VCS side effects");
     expectOrdered(ordinary, [

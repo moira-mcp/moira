@@ -22,7 +22,10 @@ flowchart LR
 
 The three parts are an entry, an owner, and a re-entry.
 
-These fragments assume the workflow declares tasks (array), resume_from_task (integer), total_tasks and current_task (numbers) in variableRegistry, with descriptions and appropriate bounds/initial values. The revision owner checks that the resume position fits the actual revised list; a fixed schema bound cannot enforce its dynamic length.
+The fragments below simplify `moira/todo-list`. Its `variableRegistry` declares the checklist
+(`tasks`), its length (`total_tasks`), the current position (`current_task`, starting at 1),
+the array index (`projection_index`) and two progress summaries. When preparing a task, the
+engine sets `projection_index = current_task - 1`. That index also counts the completed items.
 
 ## 1. The entry is a teleport
 
@@ -37,63 +40,79 @@ finding or a task that is merely hard belong to their repair owners, not to a pr
 {
   "id": "teleport-revise-tasks",
   "type": "teleport",
-  "hint": "Jump here when the checklist itself no longer describes the work that must happen: remaining tasks turned out wrong, obsolete, missing, or in the wrong order. Not for a task that is merely hard, blocked, or failing — report that blocker to the user and stay on the task.",
-  "directive": "You jumped here because the checklist no longer matches the work that must happen. Return the complete corrected checklist and the position to continue from.",
-  "completionCondition": "The complete corrected checklist preserves already executed tasks in their original positions, and the position to continue from is returned",
+  "hint": "Revise an accepted checklist only when it misstates the remaining work or its order. Report blockers and stay on the blocked task.",
+  "directive": "Return {} before checklist acceptance or to abandon the jump. Otherwise verify authority for the change. Before removing all remaining work, obtain a positive independent review of the entire current assignment against the original decisions and changes. Hold if unresolved. Return the whole revised checklist and both progress summaries. Keep completed items exactly as written and in place.",
+  "completionCondition": "The jump was abandoned or the revision preserves completed work and accounts for all remaining obligations, with independent confirmation of the whole result before closing.",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {},
-    "required": ["tasks", "resume_from_task"],
-    "globalInputs": ["tasks", "resume_from_task"]
+    "globalInputs": ["progress_checklist_outcome", "progress_execution_outcome", "tasks"],
+    "oneOf": [
+      { "maxProperties": 0 },
+      { "required": ["progress_checklist_outcome", "progress_execution_outcome", "tasks"] }
+    ],
+    "xPreservePlanPrefix": {
+      "planProperty": "tasks",
+      "boundaryContextProperty": "projection_index"
+    }
   },
-  "connections": { "success": "derive-revised-plan-state" }
+  "connections": { "success": "check-revision-basis" }
 }
 ```
 
 ## 2. The owner re-collects the contract as typed globals
 
-The revision is submitted as declared registry globals, so the engine validates the new state against
-the same schema that guarded the original. Because a teleport carries its own directive and validated
-`inputSchema`, the owner is the teleport itself when the revision is a single typed submission — the
-example above, from `moira/todo-list`. When the revision is substantive work with its own artifact,
+The engine validates the revised list against the same registry schema used at intake.
+In Todo List the teleport itself owns the revision. The agent submits the whole list with
+`progress_checklist_outcome` explaining what changed and why, and `progress_execution_outcome`
+giving the latest completed result that still holds, or `Pending`. Omit `resume_from_task`.
+The simplified schema omits this field. Todo List accepts it from older clients and ignores it.
+
+When the revision is substantive work with its own artifact,
 the owner is the node the teleport lands on, and the teleport only justifies the change. That is the
 shape in `moira/quick-task`, where `teleport-replan` states why the approved plan no longer fits and
 lands on the existing `revise-plan`, which publishes the next immutable plan iteration.
 
 :::caution
-Do not pass `input` when jumping. The teleport presents its own directive once the jump lands, and
-the execution context is preserved across it.
+Omit `input` when jumping. Answer the teleport's own directive on the next step. In Todo List,
+submit `{}` there if you jumped by mistake or the checklist has yet to be accepted.
 :::
 
 ## 3. The re-entry is an existing node
 
-After the revision, control returns to a node the flow already has — its cursor check, its
-independent review — not to a private copy of that logic. One revision contract then serves every
-route that needs it. In `moira/todo-list` the derivation continues into the existing
-`check-tasks-remaining`; in `moira/quick-task` the republished plan re-enters `plan-review` and, in
-interactive mode, the user's approval, so a revised plan is never executed unreviewed.
+Reuse the workflow's ordinary checks. In Todo List, `check-revision-basis` checks whether
+`current_task` exists. Before intake has established that position, the workflow delivers the
+guide again and returns to checklist intake. With an accepted list, it recalculates the length
+and returns to `check-tasks-remaining`. An empty answer leaves the current task in place.
+
+In `moira/quick-task` the revised plan returns to `plan-review` and, in interactive mode,
+goes through user approval again before execution.
 
 ## Two invariants
 
-**Derived state is recomputed by the engine, never supplied beside its source.** If the agent
-returns both a new list and its length, the two can disagree and nothing notices. Let the agent
-return the source of truth and let an `expression` node derive the rest:
+**The engine recomputes derived state.** If the agent returns both a new list and its length,
+the two can disagree. Let an `expression` node calculate the length from the list.
 
 ```json
 {
   "id": "derive-revised-plan-state",
   "type": "expression",
-  "expressions": ["total_tasks = tasks.length", "current_task = resume_from_task"],
+  "expressions": ["total_tasks = tasks.length"],
   "connections": { "default": "check-tasks-remaining" }
 }
 ```
 
-**Completed work survives and the resume position is explicit.** A revision must say what happens to
-progress, or the run either repeats finished work or loses its place. Where position is identity — a
-numbered checklist, an ordered plan — the revision keeps completed items in their original positions
-and returns the position to continue from, and the engine validates that position against the bounds
-declared in `variableRegistry`.
+**Preserve completed work and define where to resume.** When position identifies a task,
+`xPreservePlanPrefix` rejects a revision that changes or removes any completed item, including
+its expected result. The agent checks the reason and authority for removing or replacing unfinished
+work. Editing the list does not stop a child run or undo its actions.
+
+After task 1 of 3, Todo List keeps `current_task` at 2. If you swap the remaining items, the
+former third item runs next. If the caller withdraws both remaining tasks, first have an independent
+reviewer compare the whole current result with the original assignment and its amendments. Hold
+until the reviewer confirms fulfillment. Then submit the unchanged first item alone. Position 2
+now exceeds the list length, so the final notification follows without another pause.
 
 ## Why not an API that sets variables directly
 

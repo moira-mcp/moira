@@ -397,6 +397,7 @@ export async function findMcpOAuthCredential(bearer: string) {
       toolsVersion: oauthAccessToken.toolsVersion,
       userId: oauthAccessToken.userId,
       clientId: oauthAccessToken.clientId,
+      clientName: oauthClient.name,
       email: user.email,
       scopes: oauthAccessToken.scopes,
       resources: oauthAccessToken.resources,

@@ -5,7 +5,10 @@ description: Common workflow design mistakes to avoid
 
 ## Overview
 
-Anti-patterns are recurring workflow design mistakes that lead to broken, inefficient, or unmaintainable workflows. Before planning an edit, the Workflow Management Flow (WMF) offers a full audit of the source workflow against this catalog; it runs that audit with your consent and lets you choose which confirmed repairs join the edit scope.
+Anti-patterns are recurring design mistakes that make workflows unreliable, inefficient, or hard to
+maintain. For edits, Workflow Management Flow (WMF) skips the full audit at the `simple` level.
+At `standard`, the audit is optional. At `complex`, WMF must audit the entire workflow before
+planning the edit, even if you declined the audit at a lower level.
 
 :::tip
 Reference `moira/software-development-flow` as a canonical example of correct workflow patterns.
@@ -462,13 +465,19 @@ the applicable local rules instead of asserting them.
 
 ### Planning an Edit Blind to the Source's Own Defects
 
-An edit is planned against the requested change alone while the source already carries defects nobody
-looked for. The plan repairs one thing correctly and the workflow keeps failing for reasons that were
-visible all along, usually surfacing on a later run as unrelated breakage.
+An edit can work on one route and still fail on another. For example, a new approval step on the
+main route offers little protection if a retry still goes straight to publication. Trace the
+requested change and its dependencies even when you skip the full audit.
 
-Auditing the complete source against this catalog is what makes those defects visible. Whether that
-audit runs, and which of its findings join the scope, is the user's decision — it is their time and
-their scope — not a step the workflow takes on its own.
+A full audit checks the entire current workflow for anti-patterns at the chosen level and all
+lower levels. At `standard`, WMF honors your latest audit decision if it still applies. Otherwise,
+the agent asks you in interactive mode or decides in autonomous mode based on the change and
+what it knows about the source.
+
+Which findings to fix is a separate decision. In interactive mode, you choose. In autonomous mode,
+the agent includes confirmed defects that block the requested outcome or that it can safely fix
+as part of closely related work. It records the rest for later. If you withdraw a repair, WMF
+keeps it out of the revised plan and result without reopening the audit decision.
 
 ### Mechanical Implementation Plan
 

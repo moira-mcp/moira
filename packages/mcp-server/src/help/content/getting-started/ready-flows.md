@@ -10,9 +10,7 @@ your agent, for example "Use Moira Quick Task for this: …".
 
 ## Quick Task
 
-`moira/quick-task` plans the work, has the plan reviewed independently, carries it out step by step
-with evidence, and has the result reviewed independently. In an interactive run you approve the
-plan and accept the result; an autonomous run delivers the reviewed result without asking.
+Start `moira/quick-task` before analyzing or planning a bounded task. The agent recovers the assignment from the discussion. Independent reviewers check the plan and result against the original decisions. The executor can reopen a faulty plan. A local correction goes straight back to review. In interactive mode you approve the plan and decide whether to accept the result. Autonomous runs deliver without asking for acceptance. Either mode may pause to clarify scope.
 
 **Pick it when** the task is clear and bounded, is not a change to a code repository, and fits a
 plan of up to ten steps: a document, a piece of research, a set of edits you want checked. It
@@ -22,10 +20,7 @@ needs an agent that can write files.
 
 ## Robust Task
 
-`moira/robust-task` is the same idea built for long or critical work. It keeps everything in a
-durable workspace so a run survives interruptions, sends review findings back to the step that
-caused them, replans when new facts change the task, and reports a partial result honestly
-instead of calling it done.
+Start `moira/robust-task` before analyzing long or critical work. The agent recovers the assignment from the discussion. Independent reviewers check the plan, individual results and the whole outcome. After a pause the agent checks related runs before retrying. If progress is blocked, the handoff preserves confirmed results and explains what remains and when work can resume.
 
 **Pick it when** general non-development work is large or important, or likely to run into problems along the way. For repository implementation requiring a complete development lifecycle, select the matching software-development workflow from the current catalog.
 
@@ -33,9 +28,7 @@ instead of calling it done.
 
 ## Todo List
 
-`moira/todo-list` works through a checklist one item at a time — the one you give it, or one it
-writes once from your goal — asking for a short proof that each item is done, and lets the list be
-corrected mid-run. It has no plan review and no final review.
+`moira/todo-list` checks your list against the discussion or builds one from known outcomes. It works through the items in order. You can revise the remaining work. There is no separate plan review. Before finishing, the agent obtains an independent check of the whole result.
 
 **Pick it when** the steps are clear and just need doing in order.
 

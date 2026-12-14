@@ -32,8 +32,6 @@ const progressOutcome = {
   intake: "Durable task contract established in interactive mode",
   plan: "Current complete plan independently reviewed and approved",
   execution: "Current plan-qualified step completed with direct evidence",
-  stepReview: "Current step attempt independently reviewed clean",
-  finalReview: "Complete result independently reviewed clean",
   delivery: "Reviewed result delivered with no unresolved obligation",
 };
 
@@ -45,23 +43,28 @@ const replan = (revision: number) => ({
   progress_final_review_outcome: "Pending",
 });
 
-const planReview = (review_outcome: "pass" | "repair" | "replan") => ({
+type Verdict = "pass" | "repair" | "replan" | "blocked";
+
+const planReview = (review_outcome: Verdict, goal = "Produce the reviewed result") => ({
   review_outcome,
   progress_plan_outcome: `Current plan review outcome: ${review_outcome}`,
-  ...(review_outcome === "pass" ? {} : { failure_summary: "The plan misses a required step" }),
+  ...(review_outcome === "pass"
+    ? { goal_summary: goal }
+    : { failure_summary: "The plan misses a required step" }),
 });
 
-const stepEvidence = (planRevision: number, attempt: number) => ({
-  evidence_file: `steps/1/plans/${String(planRevision).padStart(3, "0")}/attempts/${attempt}/evidence.md`,
+const stepEvidence = (planRevision: number, attempt: number, step = 1) => ({
+  evidence_file: `steps/${step}/plans/${String(planRevision).padStart(3, "0")}/attempts/${attempt}/evidence.md`,
 });
 
 const stepVerdict = (
   planRevision: number,
   attempt: number,
-  review_outcome: "pass" | "repair" | "replan",
+  review_outcome: Verdict,
   repair_owner?: "result" | "evidence_projection",
+  step = 1,
 ) => ({
-  verdict_file: `steps/1/plans/${String(planRevision).padStart(3, "0")}/attempts/${attempt}/verdict.md`,
+  verdict_file: `steps/${step}/plans/${String(planRevision).padStart(3, "0")}/attempts/${attempt}/verdict.md`,
   review_outcome,
   progress_step_review_outcome: `Current step review outcome: ${review_outcome}`,
   ...(review_outcome === "pass" ? {} : { failure_summary: "The step's result is not complete" }),
@@ -70,7 +73,7 @@ const stepVerdict = (
 
 const finalReview = (
   revision: number,
-  review_outcome: "pass" | "repair" | "replan",
+  review_outcome: Verdict,
   repair_owner?: "deliverable" | "evidence_projection",
 ) => ({
   review_file: `final/reviews/${String(revision).padStart(3, "0")}-review.md`,
@@ -80,7 +83,7 @@ const finalReview = (
   ...(repair_owner ? { repair_owner } : {}),
 });
 
-function ordinaryInputs(): Record<string, MockInput> {
+function ordinaryInputs() {
   return {
     "initialize-workspace": {
       workspace_path: "./moira-ws/robust-task-example-20260821-2300/",
@@ -99,30 +102,23 @@ function ordinaryInputs(): Record<string, MockInput> {
     "fix-plan": { repair_outcome: "changed", ...replan(2) },
     "approve-plan": { decision: "yes", progress_plan_outcome: progressOutcome.plan },
     "revise-plan": replan(2),
-    "execute-step": {
-      ...stepEvidence(1, 1),
+    "execute-step": ({ variables }) => ({
+      ...stepEvidence(planRevision(variables), 1, Number(variables.current_step)),
       progress_execution_outcome: progressOutcome.execution,
-    },
-    "review-step": stepVerdict(1, 1, "pass"),
-    "repair-step": {
-      repair_outcome: "changed",
-      ...stepEvidence(1, 2),
-      progress_step_review_outcome: "Current step finding repaired with changed evidence",
-    },
+    }),
+    "review-step": ({ variables }) =>
+      stepVerdict(planRevision(variables), 1, "pass", undefined, Number(variables.current_step)),
+    "repair-step": changedStep(2),
     "ask-retry-decision": {
       decision: "finish_incomplete",
       decision_file: "steps/1/decisions/001.md",
       progress_step_review_outcome: "Retry bound ended with disclosed incomplete scope",
       decision_summary: "Finishing with the step incomplete: another repair would not change it",
     },
-    "replan-from-verdict": replan(2),
-    "replan-from-decision": replan(2),
-    "replan-from-plan-review": replan(2),
-    "replan-from-plan-reassess": replan(2),
-    "replan-from-step-reassess": replan(2),
-    "replan-from-final-review": replan(2),
-    "replan-from-final-reassess": replan(2),
-    "teleport-replan": replan(2),
+    "teleport-replan": {
+      replan_reason: "The newly supplied ledger uses different posting dates.",
+      progress_plan_outcome: "The remaining work needs a new date comparison.",
+    },
     "final-review": finalReview(1, "pass"),
     "ask-final-review-limit": {
       decision: "accept_incomplete",
@@ -139,22 +135,90 @@ function ordinaryInputs(): Record<string, MockInput> {
       delivery_status: "complete",
       summary: "All active requirements are satisfied.",
       progress_delivery_outcome: progressOutcome.delivery,
-      result_summary: "The reviewed result is delivered as far as it got",
+      result_summary: "The reviewed result is complete.",
     },
-  };
+  } satisfies Record<string, MockInput>;
 }
+
+function planRevision(variables: Record<string, unknown>) {
+  return Number(String(variables.current_plan_file).split("/")[1]);
+}
+
+const ordinary = ordinaryInputs();
+const autonomousIntake = {
+  ...ordinary["initialize-workspace"],
+  operating_mode: "autonomous",
+  progress_intake_outcome: "Durable task contract established in autonomous mode",
+};
+
+const openDelivery = {
+  delivery_file: "final/delivery.md",
+  delivery_status: "incomplete",
+  summary: "The date comparison still needs an authoritative statement.",
+  progress_delivery_outcome: "Open work remains on the date comparison.",
+  result_summary: "The comparison remains open until the statement is available.",
+};
+
+type RouteOptions = Pick<TestScenario, "initialVariables" | "teleportAfter"> & {
+  forcedIncomplete?: boolean;
+  avoids?: string[];
+  context?: Record<string, unknown>;
+  // Only these owners may reject inputs. A failed answer must be followed by a valid submission.
+  submissionsAfterRefusal?: Record<string, number>;
+};
 
 function scenario(
   name: string,
   overrides: Record<string, MockInput>,
-  reaches: string[],
-  options: Pick<TestScenario, "initialVariables" | "teleportAfter"> = {},
-): TestScenario {
-  return {
+  checkpoints: string[],
+  {
+    forcedIncomplete = false,
+    avoids = [],
+    context,
+    submissionsAfterRefusal = {},
+    ...options
+  }: RouteOptions = {},
+) {
+  const mockInputs: Record<string, MockInput> = { ...ordinary, ...overrides };
+  const expectedSubmissions = { ...submissionsAfterRefusal };
+  if (forcedIncomplete) {
+    // Change only the status. A rejection for a missing delivery field would prove nothing.
+    mockInputs["deliver-incomplete"] = ({ visitCount, variables }) => {
+      expect(variables.delivery_status).toBe("incomplete");
+      return visitCount === 0 ? { ...openDelivery, delivery_status: "complete" } : openDelivery;
+    };
+    expectedSubmissions["deliver-incomplete"] = 2;
+  }
+  const route: TestScenario = {
     name,
-    mockInputs: { ...ordinaryInputs(), ...overrides },
-    expect: { status: "completed", reaches, maxSteps: 220 },
+    mockInputs,
+    allowValidationErrorsAt: Object.keys(expectedSubmissions),
+    expect: {
+      status: "completed",
+      reaches: ["end"],
+      maxSteps: 220,
+      avoids: [...avoids, forcedIncomplete ? "deliver-result" : "deliver-incomplete"],
+      contextContains: {
+        workspace_path: ordinary["initialize-workspace"].workspace_path,
+        delivery_file: "final/delivery.md",
+        delivery_status: forcedIncomplete ? "incomplete" : "complete",
+        summary: forcedIncomplete ? openDelivery.summary : ordinary["deliver-result"].summary,
+        result_summary: forcedIncomplete
+          ? openDelivery.result_summary
+          : ordinary["deliver-result"].result_summary,
+        ...context,
+      },
+    },
     ...options,
+  };
+  return {
+    route,
+    expectedSubmissions,
+    checkpoints: [
+      ...checkpoints,
+      forcedIncomplete ? "deliver-incomplete" : "deliver-result",
+      "notify-completion",
+    ],
   };
 }
 
@@ -174,374 +238,781 @@ async function runRobustScenario(route: TestScenario) {
   return runScenario(loadWorkflow(), route, { engineSetup: configureMaterialize });
 }
 
-const autonomousIntake = {
-  workspace_path: "./moira-ws/robust-task-example-20260821-2300/",
-  operating_mode: "autonomous",
-  progress_intake_outcome: "Durable task contract established in autonomous mode",
-  execution_note: "Produce the reviewed result",
-  goal_summary: "The requested result is produced and independently reviewed",
+const blockedPlan = {
+  blocked_reason:
+    "The statement needed for the date comparison was never issued. See final/open/001.md.",
+  progress_plan_outcome: "No new plan can settle the comparison without the statement.",
 };
 
-const incompleteDelivery = (summary: string) => ({
-  delivery_file: "final/delivery.md",
-  delivery_status: "incomplete",
-  summary,
-  progress_delivery_outcome: `Incomplete delivery: ${summary}`,
-  result_summary: "The reviewed result is delivered as far as it got",
-});
+const rejectPlan = { decision: "no", progress_plan_outcome: "The date check is missing." };
+const authorizePlanRepair = {
+  decision: "repair",
+  decision_summary: "A new statement makes one more correction possible.",
+  progress_plan_outcome: "One changed plan repair authorized at the review bound",
+};
+const authorizeFinalRepair = {
+  decision: "repair",
+  decision_summary: "The corrected statement allows one more comparison.",
+  progress_final_review_outcome: "One changed final repair authorized at the review bound",
+};
+const authorizeStepRepair = {
+  decision: "retry",
+  decision_summary: "Retry using the new posting dates.",
+  decision_file: "steps/1/decisions/001.md",
+  progress_step_review_outcome: "Another changed retry authorized",
+};
 
-const scenarios: TestScenario[] = [
-  scenario(
-    "autonomous run completes without the plan approval gate",
-    {
-      "initialize-workspace": {
-        workspace_path: "./moira-ws/robust-task-example-20260821-2300/",
-        operating_mode: "autonomous",
-        progress_intake_outcome: "Durable task contract established in autonomous mode",
-        execution_note: "Produce the reviewed result",
-        goal_summary: "The requested result is produced and independently reviewed",
+const reassessPlan = {
+  repair_outcome: "reassess",
+  reassessment_file: "plans/001/repair.md",
+  progress_plan_outcome: "Plan repair exposed a missing criterion.",
+};
+const reassessStep = {
+  repair_outcome: "reassess",
+  reassessment_file: "steps/1/plans/001/attempts/1/repair.md",
+  progress_step_review_outcome: "Step repair exposed an invalid comparison.",
+};
+const reassessFinal = {
+  repair_outcome: "reassess",
+  reassessment_file: "final/reviews/001-reassess.md",
+  progress_final_review_outcome: "A date check is required before delivery.",
+};
+
+function changedStep(attempt: number) {
+  return {
+    repair_outcome: "changed",
+    ...stepEvidence(1, attempt),
+    progress_execution_outcome: `Comparison recorded with evidence for attempt ${attempt}`,
+    progress_step_review_outcome: "Updated comparison ready for review",
+  };
+}
+
+const openingStep = plan(1).plan_steps[0];
+const dateCheck = { title: "Verify posting dates against the statement" };
+const extended = { ...replan(2), plan_steps: [openingStep, dateCheck] };
+const overwritten = { ...extended, plan_steps: [{ title: "Discard the result" }, dateCheck] };
+
+const exhausted = [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "repair", "result")];
+const jump = (afterNode: string) => ({ afterNode, teleportTo: "teleport-replan" });
+
+// Each planning owner can return either a complete new plan or just the reason it is blocked.
+const replacements: {
+  owner: string;
+  before: string[];
+  inputs: Record<string, MockInput>;
+  options?: RouteOptions;
+}[] = [
+  {
+    owner: "revise-plan",
+    before: ["review-plan", "approve-plan"],
+    inputs: { "approve-plan": [rejectPlan, ordinary["approve-plan"]] },
+  },
+  {
+    owner: "replan-from-plan-review",
+    before: ["review-plan"],
+    inputs: { "review-plan": [planReview("replan"), planReview("pass")] },
+  },
+  {
+    owner: "replan-from-plan-reassess",
+    before: ["review-plan", "fix-plan"],
+    inputs: {
+      "review-plan": [planReview("repair"), planReview("pass")],
+      "fix-plan": reassessPlan,
+    },
+  },
+  {
+    owner: "replan-from-verdict",
+    before: ["review-plan", "approve-plan", "execute-step", "review-step"],
+    inputs: { "review-step": [stepVerdict(1, 1, "replan"), stepVerdict(2, 1, "pass")] },
+  },
+  {
+    owner: "replan-from-step-reassess",
+    before: ["review-plan", "approve-plan", "execute-step", "repair-step"],
+    inputs: {
+      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(2, 1, "pass")],
+      "repair-step": [
+        { ...reassessStep, ...stepEvidence(1, 2) },
+        { ...reassessStep, progress_execution_outcome: "Superseded attempt" },
+        reassessStep,
+      ],
+    },
+    options: { submissionsAfterRefusal: { "repair-step": 3 } },
+  },
+  {
+    owner: "replan-from-decision",
+    before: ["review-plan", "approve-plan", "execute-step", "ask-retry-decision"],
+    inputs: {
+      "review-step": [
+        ...exhausted,
+        stepVerdict(2, 1, "repair", "result"),
+        stepVerdict(2, 2, "pass"),
+      ],
+      "repair-step": [changedStep(2), { ...changedStep(2), ...stepEvidence(2, 2) }],
+      "ask-retry-decision": {
+        decision: "replan",
+        decision_summary: "The posted dates require a new comparison.",
+        decision_file: "steps/1/decisions/001.md",
+        progress_step_review_outcome: "Retry exhaustion requires replanning",
       },
     },
-    ["route-operating-mode-plan-approval", "execute-step", "final-review", "end"],
+    options: { initialVariables: { max_retries: 1 } },
+  },
+  {
+    owner: "replan-from-final-review",
+    before: ["review-plan", "approve-plan", "execute-step", "final-review"],
+    inputs: { "final-review": [finalReview(1, "replan"), finalReview(2, "pass")] },
+  },
+  {
+    owner: "replan-from-final-reassess",
+    before: ["review-plan", "approve-plan", "execute-step", "final-review", "fix-final-review"],
+    inputs: {
+      "final-review": [finalReview(1, "repair", "deliverable"), finalReview(2, "pass")],
+      "fix-final-review": reassessFinal,
+    },
+  },
+  {
+    owner: "replan-from-reality",
+    before: ["review-plan", "approve-plan", "teleport-replan", "check-teleport-plan"],
+    inputs: {},
+    options: { teleportAfter: jump("execute-step") },
+  },
+];
+
+const fullPlan = {
+  ...ordinary["create-plan"],
+  plan_steps: Array.from({ length: 30 }, (_, index) => ({ title: `Verify section ${index + 1}` })),
+};
+
+function exhaustedSecondStep(owner: "result" | "evidence_projection") {
+  const counts =
+    owner === "result"
+      ? { step_retry: 2, evidence_retry: 1 }
+      : { step_retry: 1, evidence_retry: 2 };
+  const before = [
+    "review-plan",
+    "fix-plan",
+    "review-plan",
+    "execute-step",
+    "close-step",
+    "execute-step",
+    "repair-step",
+    "repair-step",
+    "repair-step",
+    "ask-retry-decision",
+    "replan-from-decision",
+  ];
+  const inputs: Record<string, MockInput> = {
+    "review-plan": ({ visitCount, variables }) => {
+      // Observe a reset before a new step can initialize or consume either counter.
+      expect(variables).toMatchObject({
+        plan_review_round: [1, 2, 1][visitCount],
+        step_retry: 0,
+        evidence_retry: 0,
+      });
+      return visitCount === 0 ? planReview("repair") : planReview("pass");
+    },
+    "fix-plan": { repair_outcome: "changed", ...extended },
+    "review-step": [
+      stepVerdict(2, 1, "pass"),
+      stepVerdict(2, 1, "repair", "result", 2),
+      stepVerdict(2, 2, "repair", "evidence_projection", 2),
+      stepVerdict(2, 3, "repair", owner, 2),
+      stepVerdict(2, 4, "repair", owner, 2),
+      stepVerdict(3, 1, "pass", undefined, 2),
+    ],
+    "repair-step": [2, 3, 4].map((attempt) => ({
+      ...changedStep(attempt),
+      ...stepEvidence(2, attempt, 2),
+    })),
+    "ask-retry-decision": ({ variables }) => {
+      expect(variables).toMatchObject({
+        current_step: 2,
+        total_steps: 2,
+        plan_review_round: 2,
+        ...counts,
+      });
+      return {
+        decision: "replan",
+        decision_file: "steps/2/decisions/001.md",
+        decision_summary: "Use the newly supplied posting register to compare the dates.",
+        progress_step_review_outcome: "Date verification requires a new source.",
+      };
+    },
+  };
+  const initialVariables = { max_retries: 2 };
+  const revised = { title: "Verify dates against the posting register" };
+  return [
+    scenario(
+      `a closed prefix alone preserves the exhausted ${owner} budget and review round`,
+      { ...inputs, "replan-from-decision": replan(3) },
+      [...before, "mark-incomplete"],
+      {
+        initialVariables,
+        forcedIncomplete: true,
+        avoids: ["final-review"],
+        context: { current_step: 2, total_steps: 1, plan_review_round: 2, ...counts },
+      },
+    ),
+    scenario(
+      `a replacement with new work resets budgets after ${owner} exhaustion`,
+      { ...inputs, "replan-from-decision": { ...replan(3), plan_steps: [openingStep, revised] } },
+      [...before, "review-plan", "execute-step", "close-step", "final-review"],
+      {
+        initialVariables,
+        context: { current_step: 3, current_step_title: revised.title, ...stepEvidence(3, 1, 2) },
+      },
+    ),
+  ];
+}
+
+const scenarios = [
+  scenario(
+    "autonomous run completes without the plan approval gate",
+    { "initialize-workspace": autonomousIntake },
+    ["route-operating-mode-plan-approval", "notify-work-started", "execute-step", "final-review"],
+    { avoids: ["approve-plan"] },
   ),
   scenario("ordinary interactive execution completes", {}, [
     "notify-plan-approval",
     "approve-plan",
     "execute-step",
     "final-review",
-    "end",
   ]),
   scenario(
-    "plan repair creates a new immutable revision",
-    {
-      "review-plan": [planReview("repair"), planReview("pass")],
-      "fix-plan": { repair_outcome: "changed", ...replan(2) },
-    },
-    ["fix-plan", "increment-plan-review-round", "review-plan", "end"],
+    "an open obligation found at ordinary delivery remains visible",
+    { "deliver-result": openDelivery },
+    ["final-review"],
+    { context: openDelivery },
   ),
   scenario(
-    "plan repair reassessment replans from its exact cause",
+    "no viable first plan discloses the blocker without approving or executing anything",
     {
-      "review-plan": [planReview("repair"), planReview("pass")],
-      "fix-plan": {
-        repair_outcome: "reassess",
-        reassessment_file: "plans/001/repair.md",
-        progress_plan_outcome: "Plan repair reassessed as requiring replanning",
-      },
+      "create-plan": [
+        { ...blockedPlan, ...plan(1) },
+        { ...blockedPlan, blocked_reason: "   " },
+        blockedPlan,
+      ],
     },
-    ["fix-plan", "replan-from-plan-reassess", "review-plan", "end"],
+    ["create-plan", "mark-incomplete"],
+    {
+      forcedIncomplete: true,
+      avoids: ["review-plan", "approve-plan", "execute-step"],
+      submissionsAfterRefusal: { "create-plan": 3 },
+    },
+  ),
+  ...replacements.flatMap(({ owner, before, inputs, options }) => {
+    const afterFinal = owner.startsWith("replan-from-final");
+    const replacement = afterFinal ? extended : { ...replan(2), plan_steps: [dateCheck] };
+    return [
+      scenario(
+        `${owner} preserves the cause and opens a reviewed replacement`,
+        { ...inputs, [owner]: replacement },
+        [
+          ...before,
+          owner,
+          "review-plan",
+          "approve-plan",
+          "execute-step",
+          ...(owner === "replan-from-verdict" ? ["review-step"] : []),
+          "final-review",
+        ],
+        {
+          ...options,
+          context: {
+            current_plan_file: replacement.current_plan_file,
+            plan_steps: replacement.plan_steps,
+            current_step: afterFinal ? 3 : 2,
+          },
+        },
+      ),
+      scenario(
+        `${owner} keeps the original plan when no replacement is possible`,
+        { ...inputs, [owner]: [{ ...blockedPlan, ...replacement }, blockedPlan] },
+        [...before, owner, "mark-incomplete"],
+        {
+          ...options,
+          submissionsAfterRefusal: { ...options?.submissionsAfterRefusal, [owner]: 2 },
+          forcedIncomplete: true,
+          context: { ...plan(1), progress_plan_outcome: blockedPlan.progress_plan_outcome },
+        },
+      ),
+    ];
+  }),
+
+  scenario(
+    "plan repair creates and reviews a new immutable revision",
+    { "review-plan": [planReview("repair"), planReview("pass")] },
+    ["review-plan", "fix-plan", "increment-plan-review-round", "review-plan"],
+    { context: { current_plan_file: "plans/002/plan.md", plan_review_round: 2 } },
   ),
   scenario(
-    "plan reviewer can request direct replan",
-    { "review-plan": [planReview("replan"), planReview("pass")] },
-    ["review-plan", "replan-from-plan-review", "review-plan", "end"],
-  ),
-  scenario(
-    "plan review bound can authorize one changed repair",
+    "one additional plan repair can pass",
     {
       "review-plan": [planReview("repair"), planReview("pass")],
-      "ask-plan-review-limit": {
-        decision: "repair",
-        decision_summary: "Decided repair for the stated reason",
-        progress_plan_outcome: "One changed plan repair authorized at the review bound",
-      },
+      "ask-plan-review-limit": authorizePlanRepair,
     },
-    ["ask-plan-review-limit", "reset-plan-review-for-repair", "fix-plan", "end"],
+    ["review-plan", "ask-plan-review-limit", "fix-plan", "review-plan", "approve-plan"],
     { initialVariables: { max_review_rounds: 1 } },
   ),
   scenario(
-    "plan review bound can finish truthfully incomplete",
+    "a failed extra plan repair immediately requires another decision",
     {
       "review-plan": planReview("repair"),
-      "ask-plan-review-limit": {
-        decision: "finish_incomplete",
-        progress_plan_outcome: "Plan review bound ended with disclosed incomplete scope",
-        decision_summary: "Finishing incomplete: the plan blocker cannot be corrected now",
-      },
-      "deliver-result": {
-        delivery_file: "final/delivery.md",
-        delivery_status: "incomplete",
-        summary: "The unresolved plan finding is disclosed.",
-        progress_delivery_outcome: "Incomplete delivery discloses the unresolved plan finding",
-        result_summary: "The reviewed result is delivered as far as it got",
-      },
+      "fix-plan": [2, 3, 4].map((revision) => ({ repair_outcome: "changed", ...replan(revision) })),
+      "ask-plan-review-limit": [authorizePlanRepair, ordinary["ask-plan-review-limit"]],
     },
-    ["ask-plan-review-limit", "deliver-result", "end"],
-    { initialVariables: { max_review_rounds: 1 } },
+    [
+      "review-plan",
+      "fix-plan",
+      "review-plan",
+      "fix-plan",
+      "review-plan",
+      "notify-plan-review-limit",
+      "ask-plan-review-limit",
+      "fix-plan",
+      "review-plan",
+      "notify-plan-review-limit",
+      "ask-plan-review-limit",
+    ],
+    {
+      initialVariables: { max_review_rounds: 3, max_retries: 1 },
+      forcedIncomplete: true,
+      avoids: ["approve-plan", "execute-step"],
+      context: { plan_review_round: 4, current_plan_file: "plans/004/plan.md" },
+    },
   ),
   scenario(
     "autonomous plan review bound decides first and announces the decision",
+    { "initialize-workspace": autonomousIntake, "review-plan": planReview("repair") },
+    ["route-plan-limit-mode", "ask-plan-review-limit", "notify-plan-limit-decided"],
+    {
+      initialVariables: { max_review_rounds: 1 },
+      forcedIncomplete: true,
+      avoids: ["notify-plan-review-limit", "approve-plan"],
+    },
+  ),
+  scenario(
+    "a changed attempt requires both its new evidence and a refreshed execution synopsis",
+    {
+      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "pass")],
+      "repair-step": [
+        {
+          repair_outcome: "changed",
+          ...stepEvidence(1, 2),
+          progress_step_review_outcome: "Changed the result",
+        },
+        changedStep(2),
+      ],
+    },
+    ["review-step", "repair-step", "increment-step-retry", "review-step", "close-step"],
+    {
+      avoids: ["increment-evidence-retry"],
+      submissionsAfterRefusal: { "repair-step": 2 },
+      context: {
+        ...stepEvidence(1, 2),
+        progress_execution_outcome: changedStep(2).progress_execution_outcome,
+      },
+    },
+  ),
+  scenario(
+    "evidence repairs preserve result retries and both counters reset on the next step",
+    {
+      "create-plan": { ...ordinary["create-plan"], plan_steps: extended.plan_steps },
+      "review-step": [
+        stepVerdict(1, 1, "repair", "evidence_projection"),
+        stepVerdict(1, 2, "repair", "result"),
+        stepVerdict(1, 3, "repair", "evidence_projection"),
+        stepVerdict(1, 4, "pass"),
+        stepVerdict(1, 1, "repair", "result", 2),
+        stepVerdict(1, 2, "pass", undefined, 2),
+      ],
+      "repair-step": [
+        changedStep(2),
+        changedStep(3),
+        changedStep(4),
+        { ...changedStep(2), ...stepEvidence(1, 2, 2) },
+      ],
+    },
+    [
+      "increment-evidence-retry",
+      "increment-step-retry",
+      "increment-evidence-retry",
+      "close-step",
+      "increment-step-retry",
+      "close-step",
+    ],
+    {
+      initialVariables: { max_retries: 2 },
+      avoids: ["ask-retry-decision"],
+      context: { step_retry: 0, evidence_retry: 0, current_step: 3 },
+    },
+  ),
+  scenario(
+    "one additional repair can pass after retry exhaustion",
+    {
+      "review-step": [...exhausted, stepVerdict(1, 3, "pass")],
+      "repair-step": [changedStep(2), changedStep(3)],
+      "ask-retry-decision": authorizeStepRepair,
+    },
+    ["repair-step", "notify-escalation", "ask-retry-decision", "repair-step", "close-step"],
+    { initialVariables: { max_retries: 1 } },
+  ),
+  scenario(
+    "an extra result repair does not restore automatic retries",
+    {
+      "review-step": [1, 2, 3, 4].map((attempt) => stepVerdict(1, attempt, "repair", "result")),
+      "repair-step": [changedStep(2), changedStep(3), changedStep(4)],
+      "ask-retry-decision": [
+        authorizeStepRepair,
+        { ...ordinary["ask-retry-decision"], decision_file: "steps/1/decisions/002.md" },
+      ],
+    },
+    [
+      "review-step",
+      "repair-step",
+      "review-step",
+      "repair-step",
+      "review-step",
+      "ask-retry-decision",
+      "repair-step",
+      "review-step",
+      "ask-retry-decision",
+    ],
+    {
+      initialVariables: { max_retries: 2, max_review_rounds: 4 },
+      forcedIncomplete: true,
+      avoids: ["close-step", "final-review"],
+      context: { step_retry: 3, evidence_retry: 0 },
+    },
+  ),
+  scenario(
+    "an exhausted evidence budget requires a decision even when changing repair owners",
     {
       "initialize-workspace": autonomousIntake,
-      "review-plan": planReview("repair"),
-      "ask-plan-review-limit": {
-        decision: "finish_incomplete",
-        decision_summary: "Finishing incomplete: the plan blocker cannot be corrected now",
-        progress_plan_outcome: "Plan review bound ended with disclosed incomplete scope",
-      },
-      "deliver-result": incompleteDelivery("The unresolved plan finding is disclosed."),
+      "review-step": [
+        stepVerdict(1, 1, "repair", "evidence_projection"),
+        stepVerdict(1, 2, "repair", "evidence_projection"),
+        stepVerdict(1, 3, "repair", "result"),
+        stepVerdict(1, 4, "repair", "evidence_projection"),
+      ],
+      "repair-step": [changedStep(2), changedStep(3), changedStep(4)],
+      "ask-retry-decision": [
+        authorizeStepRepair,
+        { ...ordinary["ask-retry-decision"], decision_file: "steps/1/decisions/002.md" },
+      ],
     },
-    ["route-plan-limit-mode", "ask-plan-review-limit", "notify-plan-limit-decided", "end"],
+    [
+      "increment-evidence-retry",
+      "increment-evidence-retry",
+      "route-escalation-mode",
+      "ask-retry-decision",
+      "notify-retry-decided",
+      "increment-step-retry",
+      "route-escalation-mode",
+      "ask-retry-decision",
+      "notify-retry-decided",
+    ],
+    {
+      initialVariables: { max_retries: 2, max_review_rounds: 4 },
+      forcedIncomplete: true,
+      avoids: ["notify-escalation", "close-step"],
+      context: { step_retry: 1, evidence_retry: 2 },
+    },
+  ),
+  scenario(
+    "changing to evidence cannot bypass result exhaustion",
+    {
+      "review-step": [exhausted[0], stepVerdict(1, 2, "repair", "evidence_projection")],
+    },
+    ["increment-step-retry", "notify-escalation", "ask-retry-decision"],
+    {
+      initialVariables: { max_retries: 1 },
+      forcedIncomplete: true,
+      avoids: ["increment-evidence-retry"],
+      context: { step_retry: 1, evidence_retry: 0 },
+    },
+  ),
+  scenario(
+    "one additional final repair can pass",
+    {
+      "final-review": [finalReview(1, "repair", "deliverable"), finalReview(2, "pass")],
+      "ask-final-review-limit": authorizeFinalRepair,
+    },
+    [
+      "final-review",
+      "ask-final-review-limit",
+      "fix-final-review",
+      "increment-final-review-round",
+      "final-review",
+    ],
     { initialVariables: { max_review_rounds: 1 } },
   ),
   scenario(
-    "autonomous retry exhaustion decides first and announces the decision",
+    "an unsuccessful extra final correction is immediately reviewed and escalated again",
     {
-      "initialize-workspace": autonomousIntake,
-      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "repair", "result")],
-      "repair-step": {
-        repair_outcome: "changed",
-        ...stepEvidence(1, 2),
-        progress_step_review_outcome: "Changed attempt remains incomplete",
-      },
-      "ask-retry-decision": {
-        decision: "finish_incomplete",
-        decision_summary: "Finishing with the step incomplete: another repair would not change it",
-        decision_file: "steps/1/decisions/001.md",
-        progress_step_review_outcome: "Retry exhaustion ended with disclosed incomplete scope",
-      },
-      "deliver-result": incompleteDelivery("The open step remains incomplete by decision."),
+      "final-review": [1, 2, 3, 4].map((revision) =>
+        finalReview(revision, "repair", "deliverable"),
+      ),
+      "ask-final-review-limit": [authorizeFinalRepair, ordinary["ask-final-review-limit"]],
     },
-    ["route-escalation-mode", "ask-retry-decision", "notify-retry-decided", "end"],
-    { initialVariables: { max_retries: 1 } },
+    [
+      "final-review",
+      "fix-final-review",
+      "final-review",
+      "fix-final-review",
+      "final-review",
+      "notify-final-review-limit",
+      "ask-final-review-limit",
+      "fix-final-review",
+      "final-review",
+      "notify-final-review-limit",
+      "ask-final-review-limit",
+    ],
+    {
+      initialVariables: { max_review_rounds: 3, max_retries: 1 },
+      forcedIncomplete: true,
+      context: { final_review_round: 4 },
+    },
   ),
   scenario(
     "autonomous final review bound decides first and announces the decision",
     {
       "initialize-workspace": autonomousIntake,
       "final-review": finalReview(1, "repair", "deliverable"),
-      "ask-final-review-limit": {
-        decision: "accept_incomplete",
-        decision_summary: "Accepting the result with its open items: the finding is out of reach",
-        progress_final_review_outcome:
-          "Final review bound accepted with disclosed incomplete scope",
-      },
-      "deliver-result": incompleteDelivery("The accepted final finding is disclosed."),
     },
-    ["route-final-limit-mode", "ask-final-review-limit", "notify-final-limit-decided", "end"],
-    { initialVariables: { max_review_rounds: 1 } },
+    ["route-final-limit-mode", "ask-final-review-limit", "notify-final-limit-decided"],
+    {
+      initialVariables: { max_review_rounds: 1 },
+      forcedIncomplete: true,
+      avoids: ["notify-final-review-limit"],
+    },
+  ),
+
+  scenario(
+    "plan review can report that no correction is available",
+    { "review-plan": planReview("blocked") },
+    ["review-plan", "mark-incomplete"],
+    { forcedIncomplete: true, avoids: ["approve-plan", "fix-plan"] },
   ),
   scenario(
-    "interactive plan rejection creates and reviews a new revision",
+    "a blocked plan repair cannot replace the reviewed plan",
     {
-      "approve-plan": [
-        { decision: "no", progress_plan_outcome: "Current plan rejected for revision" },
-        { decision: "yes", progress_plan_outcome: progressOutcome.plan },
+      "review-plan": planReview("repair"),
+      "fix-plan": [
+        { ...reassessPlan, repair_outcome: "blocked", ...plan(2) },
+        { ...reassessPlan, repair_outcome: "blocked" },
       ],
-      "revise-plan": replan(2),
     },
-    ["revise-plan", "review-plan", "approve-plan", "end"],
+    ["review-plan", "fix-plan", "mark-incomplete"],
+    {
+      forcedIncomplete: true,
+      submissionsAfterRefusal: { "fix-plan": 2 },
+      context: { ...plan(1), plan_review_round: 1 },
+    },
   ),
   scenario(
-    "result repair consumes a retry only after a changed attempt",
-    {
-      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "pass")],
-      "repair-step": {
-        repair_outcome: "changed",
-        ...stepEvidence(1, 2),
-        progress_step_review_outcome: "Result repair produced a changed attempt",
-      },
-    },
-    ["repair-step", "increment-step-retry", "review-step", "end"],
+    "step review can stop without a repair owner",
+    { "review-step": stepVerdict(1, 1, "blocked") },
+    ["review-step", "mark-incomplete"],
+    { forcedIncomplete: true, avoids: ["close-step", "repair-step"] },
   ),
   scenario(
-    "evidence repair returns to review without consuming result retry",
+    "a blocked evidence repair cannot substitute a new attempt",
     {
-      "review-step": [
-        stepVerdict(1, 1, "repair", "evidence_projection"),
-        stepVerdict(1, 2, "pass"),
-      ],
-      "repair-step": {
-        repair_outcome: "changed",
-        ...stepEvidence(1, 2),
-        progress_step_review_outcome: "Evidence repair produced a changed projection",
-      },
-    },
-    ["review-step", "repair-step", "review-step", "end"],
-  ),
-  scenario(
-    "step repair reassessment replans from its exact cause",
-    {
-      "execute-step": [
-        { ...stepEvidence(1, 1), progress_execution_outcome: progressOutcome.execution },
-        { ...stepEvidence(2, 1), progress_execution_outcome: progressOutcome.execution },
-      ],
-      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(2, 1, "pass")],
-      "repair-step": {
-        repair_outcome: "reassess",
-        reassessment_file: "steps/1/plans/001/attempts/1/repair.md",
-        progress_step_review_outcome: "Step repair reassessed as requiring replanning",
-      },
-    },
-    ["repair-step", "replan-from-step-reassess", "review-plan", "end"],
-  ),
-  scenario(
-    "step reviewer can request direct replan",
-    {
-      "execute-step": [
-        { ...stepEvidence(1, 1), progress_execution_outcome: progressOutcome.execution },
-        { ...stepEvidence(2, 1), progress_execution_outcome: progressOutcome.execution },
-      ],
-      "review-step": [stepVerdict(1, 1, "replan"), stepVerdict(2, 1, "pass")],
-    },
-    ["review-step", "replan-from-verdict", "review-plan", "end"],
-  ),
-  scenario(
-    "retry exhaustion can authorize another changed repair",
-    {
-      "review-step": [
-        stepVerdict(1, 1, "repair", "result"),
-        stepVerdict(1, 2, "repair", "result"),
-        stepVerdict(1, 3, "pass"),
-      ],
+      "review-step": stepVerdict(1, 1, "repair", "evidence_projection"),
       "repair-step": [
-        {
-          repair_outcome: "changed",
-          ...stepEvidence(1, 2),
-          progress_step_review_outcome: "First changed result repair produced",
-        },
-        {
-          repair_outcome: "changed",
-          ...stepEvidence(1, 3),
-          progress_step_review_outcome: "Authorized changed result repair produced",
-        },
+        { ...reassessStep, repair_outcome: "blocked", ...stepEvidence(1, 2) },
+        { ...reassessStep, repair_outcome: "blocked" },
       ],
-      "ask-retry-decision": {
-        decision: "retry",
-        decision_summary: "Decided retry for the stated reason",
-        decision_file: "steps/1/decisions/001.md",
-        progress_step_review_outcome: "Another changed retry authorized",
-      },
     },
-    ["notify-escalation", "ask-retry-decision", "reset-step-retry", "repair-step", "end"],
-    { initialVariables: { max_retries: 1 } },
-  ),
-  scenario(
-    "retry exhaustion can replan the unfinished tail",
+    ["review-step", "repair-step", "mark-incomplete"],
     {
-      "execute-step": [
-        { ...stepEvidence(1, 1), progress_execution_outcome: progressOutcome.execution },
-        { ...stepEvidence(2, 1), progress_execution_outcome: progressOutcome.execution },
-      ],
-      "review-step": [
-        stepVerdict(1, 1, "repair", "result"),
-        stepVerdict(1, 2, "repair", "result"),
-        stepVerdict(2, 1, "pass"),
-      ],
-      "repair-step": {
-        repair_outcome: "changed",
-        ...stepEvidence(1, 2),
-        progress_step_review_outcome: "Changed attempt remains blocked",
-      },
-      "ask-retry-decision": {
-        decision: "replan",
-        decision_summary: "Decided replan for the stated reason",
-        decision_file: "steps/1/decisions/001.md",
-        progress_step_review_outcome: "Retry exhaustion requires replanning",
-      },
+      forcedIncomplete: true,
+      submissionsAfterRefusal: { "repair-step": 2 },
+      context: { ...stepEvidence(1, 1), step_retry: 0, evidence_retry: 0 },
     },
-    ["ask-retry-decision", "replan-from-decision", "review-plan", "end"],
-    { initialVariables: { max_retries: 1 } },
   ),
   scenario(
-    "retry exhaustion can finish truthfully incomplete",
-    {
-      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "repair", "result")],
-      "repair-step": {
-        repair_outcome: "changed",
-        ...stepEvidence(1, 2),
-        progress_step_review_outcome: "Changed attempt remains incomplete",
-      },
-      "ask-retry-decision": {
-        decision: "finish_incomplete",
-        decision_summary: "Decided finish incomplete for the stated reason",
-        decision_file: "steps/1/decisions/001.md",
-        progress_step_review_outcome: "Retry exhaustion ended with disclosed incomplete scope",
-      },
-      "deliver-result": {
-        delivery_file: "final/delivery.md",
-        delivery_status: "incomplete",
-        summary: "The open step remains incomplete by explicit decision.",
-        progress_delivery_outcome: "Incomplete delivery discloses the unresolved open step",
-        result_summary: "The reviewed result is delivered as far as it got",
-      },
-    },
-    ["ask-retry-decision", "deliver-result", "end"],
-    { initialVariables: { max_retries: 1 } },
+    "final review can report that further correction is impossible",
+    { "final-review": finalReview(1, "blocked") },
+    ["final-review", "mark-incomplete"],
+    { forcedIncomplete: true, avoids: ["fix-final-review"] },
   ),
   scenario(
-    "final review repair returns to the same reviewer",
-    {
-      "final-review": [finalReview(1, "repair", "deliverable"), finalReview(2, "pass")],
-      "fix-final-review": {
-        repair_outcome: "changed",
-        progress_final_review_outcome: "Final deliverable finding repaired",
-      },
-    },
-    ["fix-final-review", "increment-final-review-round", "final-review", "end"],
-  ),
-  scenario(
-    "final repair reassessment replans from its exact cause",
-    {
-      "final-review": [finalReview(1, "repair", "deliverable"), finalReview(2, "pass")],
-      "fix-final-review": {
-        repair_outcome: "reassess",
-        reassessment_file: "final/reviews/001-reassess.md",
-        progress_final_review_outcome: "Final repair reassessed as requiring replanning",
-      },
-    },
-    ["fix-final-review", "replan-from-final-reassess", "review-plan", "end"],
-  ),
-  scenario(
-    "final reviewer can request direct replan",
-    { "final-review": [finalReview(1, "replan"), finalReview(2, "pass")] },
-    ["final-review", "replan-from-final-review", "review-plan", "end"],
-  ),
-  scenario(
-    "final review bound can authorize one changed repair",
-    {
-      "final-review": [finalReview(1, "repair", "deliverable"), finalReview(2, "pass")],
-      "ask-final-review-limit": {
-        decision: "repair",
-        decision_summary: "Decided repair for the stated reason",
-        progress_final_review_outcome: "One changed final repair authorized at the review bound",
-      },
-    },
-    ["ask-final-review-limit", "reset-final-for-repair", "fix-final-review", "end"],
-    { initialVariables: { max_review_rounds: 1 } },
-  ),
-  scenario(
-    "final review bound can accept an explicitly incomplete result",
+    "a blocked final correction preserves the last round",
     {
       "final-review": finalReview(1, "repair", "deliverable"),
-      "ask-final-review-limit": {
-        decision: "accept_incomplete",
-        decision_summary: "Decided accept incomplete for the stated reason",
-        progress_final_review_outcome:
-          "Final review bound accepted with disclosed incomplete scope",
-      },
-      "deliver-result": {
-        delivery_file: "final/delivery.md",
-        delivery_status: "incomplete",
-        summary: "The accepted final finding is disclosed.",
-        progress_delivery_outcome: "Incomplete delivery discloses the accepted final finding",
-        result_summary: "The reviewed result is delivered as far as it got",
-      },
+      "fix-final-review": { ...reassessFinal, repair_outcome: "blocked" },
     },
-    ["ask-final-review-limit", "deliver-result", "end"],
-    { initialVariables: { max_review_rounds: 1 } },
+    ["final-review", "fix-final-review", "mark-incomplete"],
+    { forcedIncomplete: true, context: { final_review_round: 1 } },
   ),
   scenario(
-    "teleport replan preserves completed work and returns through review",
+    "a teleport from mandatory incomplete delivery cannot reopen the plan",
+    { "review-plan": planReview("repair") },
+    [
+      "ask-plan-review-limit",
+      "mark-incomplete",
+      "teleport-replan",
+      "check-teleport-plan",
+      "mark-incomplete",
+    ],
     {
-      "execute-step": [
-        { ...stepEvidence(1, 1), progress_execution_outcome: progressOutcome.execution },
-        { ...stepEvidence(2, 1), progress_execution_outcome: progressOutcome.execution },
-      ],
-      "review-step": stepVerdict(2, 1, "pass"),
+      initialVariables: { max_review_rounds: 1 },
+      teleportAfter: jump("deliver-incomplete"),
+      forcedIncomplete: true,
+      avoids: ["replan-from-reality", "approve-plan", "execute-step"],
     },
-    ["teleport-replan", "review-plan", "approve-plan", "end"],
-    { teleportAfter: { afterNode: "execute-step", teleportTo: "teleport-replan" } },
+  ),
+  scenario(
+    "a new criterion protects the last closed step through replan, repair and renewed approval",
+    {
+      "final-review": [finalReview(1, "replan"), finalReview(2, "pass")],
+      "replan-from-final-review": [overwritten, extended],
+      "approve-plan": ({ visitCount, variables }) => {
+        expect(variables["review-plan"]).toMatchObject({
+          goal_summary: [
+            "Produce the reviewed result",
+            "Compare posting dates including month-end entries",
+          ][visitCount],
+        });
+        return ordinary["approve-plan"];
+      },
+      "review-plan": [
+        planReview("pass"),
+        planReview("repair"),
+        { review_outcome: "pass", progress_plan_outcome: "Plan reviewed" },
+        planReview("pass", "Compare posting dates including month-end entries"),
+      ],
+      "fix-plan": [
+        { repair_outcome: "changed", ...overwritten, current_plan_file: "plans/003/plan.md" },
+        {
+          repair_outcome: "changed",
+          ...replan(3),
+          plan_steps: [openingStep, { title: "Verify posting dates including month-end entries" }],
+        },
+      ],
+    },
+    [
+      "review-plan",
+      "approve-plan",
+      "execute-step",
+      "final-review",
+      "replan-from-final-review",
+      "review-plan",
+      "fix-plan",
+      "review-plan",
+      "approve-plan",
+      "execute-step",
+      "final-review",
+    ],
+    {
+      submissionsAfterRefusal: { "replan-from-final-review": 2, "fix-plan": 2, "review-plan": 4 },
+      context: {
+        ...stepEvidence(3, 1, 2),
+        current_step: 3,
+        current_step_title: "Verify posting dates including month-end entries",
+      },
+    },
+  ),
+  scenario(
+    "a teleport changes only unfinished work and returns through approval",
+    {
+      "create-plan": {
+        ...ordinary["create-plan"],
+        plan_steps: [openingStep, { title: "Verify balances" }],
+      },
+      "replan-from-reality": [overwritten, extended],
+    },
+    [
+      "review-plan",
+      "approve-plan",
+      "execute-step",
+      "close-step",
+      "teleport-replan",
+      "replan-from-reality",
+      "review-plan",
+      "approve-plan",
+      "execute-step",
+      "close-step",
+    ],
+    {
+      teleportAfter: jump("close-step"),
+      submissionsAfterRefusal: { "replan-from-reality": 2 },
+      context: { ...stepEvidence(2, 1, 2), current_step: 3, current_step_title: dateCheck.title },
+    },
+  ),
+  scenario(
+    "a replacement containing only closed work cannot return directly to final review",
+    {
+      "final-review": finalReview(1, "replan"),
+      "replan-from-final-review": replan(2),
+    },
+    ["review-plan", "final-review", "replan-from-final-review", "mark-incomplete"],
+    { forcedIncomplete: true, context: { current_step: 2 } },
+  ),
+  ...exhaustedSecondStep("result"),
+  ...exhaustedSecondStep("evidence_projection"),
+  scenario(
+    "a plan repair cannot silently erase all open work",
+    {
+      "final-review": finalReview(1, "replan"),
+      "replan-from-final-review": extended,
+      "review-plan": [planReview("pass"), planReview("repair")],
+      "fix-plan": { repair_outcome: "changed", ...replan(3) },
+    },
+    ["review-plan", "final-review", "review-plan", "fix-plan", "mark-incomplete"],
+    { forcedIncomplete: true, context: { current_step: 2, plan_review_round: 1 } },
+  ),
+  scenario(
+    "thirty accepted steps can pass final review",
+    { "create-plan": fullPlan },
+    ["final-review"],
+    { context: { current_step: 31, step_index: 30, ...stepEvidence(1, 1, 30) } },
+  ),
+  scenario(
+    "a local final correction still fits after thirty accepted steps",
+    {
+      "create-plan": fullPlan,
+      "final-review": [finalReview(1, "repair", "evidence_projection"), finalReview(2, "pass")],
+    },
+    ["final-review", "fix-final-review", "increment-final-review-round", "final-review"],
+    { context: { current_step: 31, final_review_round: 2 } },
+  ),
+  scenario(
+    "new work identified by final review after thirty steps is disclosed",
+    { "create-plan": fullPlan, "final-review": finalReview(1, "replan") },
+    ["final-review", "mark-incomplete"],
+    {
+      forcedIncomplete: true,
+      avoids: ["replan-from-final-review"],
+      context: { current_step: 31, plan_steps: fullPlan.plan_steps },
+    },
+  ),
+  scenario(
+    "a reassessment after thirty steps cannot assign a thirty-first step",
+    {
+      "create-plan": fullPlan,
+      "final-review": finalReview(1, "repair", "deliverable"),
+      "fix-final-review": reassessFinal,
+    },
+    ["final-review", "fix-final-review", "mark-incomplete"],
+    {
+      forcedIncomplete: true,
+      avoids: ["replan-from-final-reassess"],
+      context: { current_step: 31, final_review_round: 1, plan_steps: fullPlan.plan_steps },
+    },
+  ),
+  scenario(
+    "a teleport after thirty completed steps discloses the work that no longer fits",
+    { "create-plan": fullPlan },
+    ["teleport-replan", "check-teleport-plan", "mark-incomplete"],
+    {
+      teleportAfter: jump("final-review"),
+      forcedIncomplete: true,
+      avoids: ["replan-from-reality"],
+      context: { current_step: 31, plan_steps: fullPlan.plan_steps },
+    },
   ),
 ];
 
@@ -644,6 +1115,7 @@ describe("Robust Task cause-aware contract", () => {
       "pass",
       "repair",
       "replan",
+      "blocked",
     ]);
     expect(node(workflow, "review-step").inputSchema.properties.repair_owner.enum).toEqual([
       "result",
@@ -652,6 +1124,7 @@ describe("Robust Task cause-aware contract", () => {
     expect(node(workflow, "repair-step").inputSchema.properties.repair_outcome.enum).toEqual([
       "changed",
       "reassess",
+      "blocked",
     ]);
     expect(node(workflow, "final-review").inputSchema.properties.repair_owner.enum).toEqual([
       "deliverable",
@@ -663,199 +1136,21 @@ describe("Robust Task cause-aware contract", () => {
       "finish_incomplete",
     ]);
 
-    const routing = (id: string) => {
-      const decision = node(workflow, id);
-      return {
-        cases: decision.cases.map((entry: any) => ({
-          path: entry.when.left.contextPath,
-          operator: entry.when.operator,
-          right: entry.when.right,
-          output: entry.output,
-        })),
-        connections: decision.connections,
-      };
-    };
-    expect(routing("review-plan")).toEqual({
-      cases: [
-        {
-          path: "review-plan.review_outcome",
-          operator: "eq",
-          right: "replan",
-          output: "replan-from-plan-review",
-        },
-        {
-          path: "review-plan.review_outcome",
-          operator: "eq",
-          right: "repair",
-          output: "check-plan-review-limit",
-        },
-      ],
-      connections: {
-        "replan-from-plan-review": "replan-from-plan-review",
-        "check-plan-review-limit": "check-plan-review-limit",
-        success: "route-operating-mode-plan-approval",
-      },
-    });
-    expect(routing("route-plan-limit-decision")).toEqual({
-      cases: [
-        {
-          path: "ask-plan-review-limit.decision",
-          operator: "eq",
-          right: "repair",
-          output: "reset-plan-review-for-repair",
-        },
-      ],
-      connections: {
-        "reset-plan-review-for-repair": "reset-plan-review-for-repair",
-        default: "deliver-result",
-      },
-    });
-    expect(routing("approve-plan")).toEqual({
-      cases: [
-        {
-          path: "approve-plan.decision",
-          operator: "eq",
-          right: "yes",
-          output: "check-all-steps-done",
-        },
-      ],
-      connections: { "check-all-steps-done": "check-all-steps-done", success: "revise-plan" },
-    });
-    expect(routing("fix-plan")).toEqual({
-      cases: [
-        {
-          path: "fix-plan.repair_outcome",
-          operator: "eq",
-          right: "reassess",
-          output: "replan-from-plan-reassess",
-        },
-      ],
-      connections: {
-        "replan-from-plan-reassess": "replan-from-plan-reassess",
-        success: "increment-plan-review-round",
-      },
-    });
-    expect(routing("review-step")).toEqual({
-      cases: [
-        {
-          path: "review-step.review_outcome",
-          operator: "eq",
-          right: "replan",
-          output: "replan-from-verdict",
-        },
-        {
-          path: "review-step.review_outcome",
-          operator: "eq",
-          right: "pass",
-          output: "close-step",
-        },
-        {
-          path: "review-step.repair_owner",
-          operator: "eq",
-          right: "result",
-          output: "check-step-retry-limit",
-        },
-      ],
-      connections: {
-        "replan-from-verdict": "replan-from-verdict",
-        "close-step": "close-step",
-        "check-step-retry-limit": "check-step-retry-limit",
-        success: "repair-step",
-      },
-    });
-    expect(routing("route-retry-decision")).toEqual({
-      cases: [
-        {
-          path: "ask-retry-decision.decision",
-          operator: "eq",
-          right: "retry",
-          output: "reset-step-retry",
-        },
-        {
-          path: "ask-retry-decision.decision",
-          operator: "eq",
-          right: "replan",
-          output: "replan-from-decision",
-        },
-      ],
-      connections: {
-        "reset-step-retry": "reset-step-retry",
-        "replan-from-decision": "replan-from-decision",
-        default: "deliver-result",
-      },
-    });
-    expect(routing("repair-step")).toEqual({
-      cases: [
-        {
-          path: "repair-step.repair_outcome",
-          operator: "eq",
-          right: "reassess",
-          output: "replan-from-step-reassess",
-        },
-        {
-          path: "review-step.repair_owner",
-          operator: "eq",
-          right: "result",
-          output: "increment-step-retry",
-        },
-      ],
-      connections: {
-        "replan-from-step-reassess": "replan-from-step-reassess",
-        "increment-step-retry": "increment-step-retry",
-        success: "review-step",
-      },
-    });
-    expect(routing("final-review")).toEqual({
-      cases: [
-        {
-          path: "final-review.review_outcome",
-          operator: "eq",
-          right: "pass",
-          output: "deliver-result",
-        },
-        {
-          path: "final-review.review_outcome",
-          operator: "eq",
-          right: "replan",
-          output: "replan-from-final-review",
-        },
-      ],
-      connections: {
-        "deliver-result": "deliver-result",
-        "replan-from-final-review": "replan-from-final-review",
-        success: "check-final-review-limit",
-      },
-    });
-    expect(routing("route-final-limit-decision")).toEqual({
-      cases: [
-        {
-          path: "ask-final-review-limit.decision",
-          operator: "eq",
-          right: "repair",
-          output: "reset-final-for-repair",
-        },
-      ],
-      connections: {
-        "reset-final-for-repair": "reset-final-for-repair",
-        default: "deliver-result",
-      },
-    });
-    expect(routing("fix-final-review")).toEqual({
-      cases: [
-        {
-          path: "fix-final-review.repair_outcome",
-          operator: "eq",
-          right: "reassess",
-          output: "replan-from-final-reassess",
-        },
-      ],
-      connections: {
-        "replan-from-final-reassess": "replan-from-final-reassess",
-        success: "increment-final-review-round",
-      },
-    });
+    const replacementsWithRepairs = new Set([
+      "fix-plan",
+      ...replacements.map(({ owner }) => owner),
+    ]);
+    for (const writer of replacementsWithRepairs) {
+      expect(node(workflow, writer).inputSchema.xPreservePlanPrefix).toMatchObject({
+        planProperty: "plan_steps",
+        boundaryContextProperty: "step_index",
+      });
+    }
 
     for (const removedRouter of [
+      "reset-step-retry",
+      "reset-final-for-repair",
+      "reset-plan-review-for-repair",
       "route-plan-review-replan",
       "route-plan-review",
       "route-plan-review-limit",
@@ -966,18 +1261,33 @@ describe("Robust Task cause-aware contract", () => {
 
   test("representative routes cover every node and branch", async () => {
     const results = [];
-    for (const route of scenarios) {
-      const result = await runRobustScenario(route);
-      expect({
-        scenario: route.name,
-        error: result.error,
-        failed: result.failedExpectations,
-      }).toEqual({
-        scenario: route.name,
-        error: undefined,
-        failed: undefined,
-      });
-      results.push(result);
+    for (const { route } of scenarios) {
+      results.push(await runRobustScenario(route));
+    }
+    expect(
+      results
+        .filter((result) => !result.passed)
+        .map(({ scenario, error, failedExpectations }) => ({
+          scenario,
+          error,
+          failedExpectations,
+        })),
+    ).toEqual([]);
+    for (const [index, result] of results.entries()) {
+      const { route, checkpoints, expectedSubmissions } = scenarios[index];
+      // A paused or rejected answer has no exit. Count only the accepted transitions,
+      // in order, and include every repeat of the selected checkpoints.
+      const exits = result.visits
+        .filter(({ nodeId, exitKey }) => exitKey !== null && checkpoints.includes(nodeId))
+        .map(({ nodeId }) => nodeId);
+      expect({ name: route.name, exits }).toEqual({ name: route.name, exits: checkpoints });
+      for (const [owner, submissions] of Object.entries(expectedSubmissions)) {
+        expect({ name: route.name, owner, count: result.inputSubmissionCounts[owner] }).toEqual({
+          name: route.name,
+          owner,
+          count: submissions,
+        });
+      }
     }
 
     const coverage = calculateCoverage(workflow, results);

@@ -1,0 +1,1231 @@
+{
+  "id": "6266d829-11a6-4bf2-b00b-f3d230cee4c2",
+  "metadata": {
+    "name": "UX Design",
+    "version": "2.2.0",
+    "description": "Produces a reviewed, implementation-ready UX design specification from supplied requirements and authorized project evidence. It captures the design goal, primary users and usage context, jobs to be done, pain points, relevant edge cases, constraints, accessibility target, success criteria, evidence limits, operating mode, deliverables, and authority in one execution-bound filesystem workspace. It then synthesizes design-contract.md, design-package.md, and validation-plan.md covering applicable interaction states, user flows, layout and hierarchy, design-system reuse, justified new components, microcopy, responsive behavior, accessibility intent and unresolved gaps, prototype behavior, risks, assumptions, limitations, decision traceability, and downstream handoff. A genuinely independent reviewer must report exactly zero current blocking findings before delivery; confirmed findings are repaired at their earliest source and reviewed again, while contract-reaching changes rerun synthesis. Interactive mode supports accept, revise with feedback, or abort; autonomous mode skips only that final human wait and retains every quality gate. Results are local-only and distinguish accepted, reviewed-limited, blocked, and aborted outcomes; the workflow does not implement UI, create a graphical prototype, execute user research or usability studies, certify WCAG conformance, commit code, publish, notify, or deploy. Choose UX Design for an interaction and interface specification; choose PRD Creation for product requirements, Content Creation for standalone content, Test Planning for executable test strategy, a research workflow for evidence discovery, or Software Development Flow for implementation, tests, documentation, release, and deployment.",
+    "tags": [
+      "дизайн",
+      "интерфейс",
+      "пользователь",
+      "прототип"
+    ],
+    "schemaVersion": 1
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "connections": {
+        "default": "materialize-workspace"
+      },
+      "progressNodeId": "workspace"
+    },
+    {
+      "id": "materialize-workspace",
+      "type": "materialize",
+      "basePath": "{{workspace_path}}",
+      "files": [
+        {
+          "path": "process-id.txt",
+          "from": "workspace_process_id_file"
+        },
+        {
+          "path": "design-standard.md",
+          "from": "design_standard"
+        },
+        {
+          "path": "design-contract.md",
+          "content": ""
+        },
+        {
+          "path": "design-package.md",
+          "content": ""
+        },
+        {
+          "path": "validation-plan.md",
+          "content": ""
+        },
+        {
+          "path": "design-review.md",
+          "content": ""
+        },
+        {
+          "path": "repair-account.md",
+          "content": ""
+        }
+      ],
+      "connections": {
+        "success": "capture-design-contract",
+        "error": "prepare-workspace-blocker"
+      },
+      "progressNodeId": "workspace",
+      "connectionLabels": {
+        "success": "рабочий каталог создан",
+        "error": "рабочий каталог создать не удалось"
+      }
+    },
+    {
+      "id": "capture-design-contract",
+      "type": "agent-directive",
+      "directive": "Establish the complete UX design contract from the triggering request and authorized primary project sources. Verify that {{workspace_path}}/process-id.txt equals {{executionId}} and consult the stable criteria in design-standard.md. Reuse supplied facts, inspect authorized non-mutating context where useful, and ask only for a material unknown that cannot be discovered. Resolve operating_mode exactly once: reuse an explicit value, infer autonomous for an unambiguous autonomous parent, otherwise ask once while explaining that autonomous skips only final human acceptance and interactive keeps it.\n\nWrite design-contract.md as the sole detailed authority for the design goal, scope and exclusions, primary-user identity and usage context, jobs to be done, pain points, relevant edge cases, supplied evidence and provenance, hypotheses, assumptions, unknowns, technical/business/brand/content/privacy/platform/localization constraints, accessibility target, design-system evidence, required deliverables, observable success criteria, limitations, and authority boundaries. Ground every project fact in supplied or authorized evidence; label unsupported ideas as hypotheses. Starting this flow never authorizes implementation, graphical design-tool mutation, user recruitment or study execution, certification, VCS mutation, publication, notification, deployment, destructive action, or production access.\n\nReturn design_package_path exactly `{{workspace_path}}/design-package.md` and validation_plan_path exactly `{{workspace_path}}/validation-plan.md`; these are stable machine-readable pointers to the already materialized canonical files. Return intake_status=ready only when a useful bounded contract is writable. Return blocked with a factual blocker when required evidence or authority is unavailable; return abort only when the user explicitly cancels. intake_summary is a bounded routing summary, not a duplicate contract. Do not begin design synthesis here.",
+      "completionCondition": "The correlated workspace and standard are verified, operating mode is fixed, and design-contract.md truthfully contains the complete evidence-grounded contract or the response truthfully identifies blocked intake or explicit abort",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "intake_status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "blocked",
+              "abort"
+            ]
+          },
+          "intake_summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "blocker_summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "operating_mode",
+          "design_package_path",
+          "validation_plan_path",
+          "intake_status",
+          "intake_summary"
+        ],
+        "globalInputs": [
+          "operating_mode",
+          "design_package_path",
+          "validation_plan_path"
+        ],
+        "xContextPathSuffixes": {
+          "baseContextProperty": "workspace_path",
+          "properties": {
+            "design_package_path": "/design-package.md",
+            "validation_plan_path": "/validation-plan.md"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "intake_status": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "intake_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "blocker_summary"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "blocker_summary"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "create-design-package": "create-design-package",
+        "prepare-abort": "prepare-abort",
+        "success": "prepare-intake-blocker"
+      },
+      "progressNodeId": "contract",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "capture-design-contract.intake_status"
+            },
+            "right": "ready"
+          },
+          "output": "create-design-package"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "capture-design-contract.intake_status"
+            },
+            "right": "abort"
+          },
+          "output": "prepare-abort"
+        }
+      ],
+      "connectionLabels": {
+        "create-design-package": "задание на дизайн собрано",
+        "prepare-abort": "пользователь прервал работу на сборе задания",
+        "success": "задание собрать не из чего"
+      }
+    },
+    {
+      "id": "create-design-package",
+      "type": "agent-directive",
+      "directive": "Use design-contract.md as the sole detailed contract and consult the relevant sections of design-standard.md. Inspect only authorized primary sources and keep unknown facts explicit. Coherently synthesize the current complete UX specification into design-package.md and the future evaluation strategy into validation-plan.md; do not split one design authority across workflow outputs.\n\nThe package must preserve primary user/context, jobs, pain points, relevant edge cases, constraints, and evidence boundaries. Cover every applicable state family—entry, success, empty, loading, validation, error, recovery, permission, and responsive—and record an evidence-backed applicability reason for any genuinely irrelevant family. Trace every material decision to a user need, constraint, evidence item, or explicit hypothesis, and record meaningful alternatives. Prefer existing design-system components and universal project primitives. For every new component or pattern, document demonstrated need, considered alternatives, integration consequences, and why existing primitives are insufficient. Integrate user flow, information architecture, screen/state behavior, layout and hierarchy, interactions, microcopy, content behavior, responsive behavior, accessibility intent and unresolved gaps, prototype specification, risks, assumptions, limitations, and downstream handoff.\n\nvalidation-plan.md must map actual package risks and hypotheses to appropriate future methods, participants or data, tasks, observable signals, decision criteria, and limitations. It is a plan only: never claim research, testing, implementation, prototype construction, accessibility verification, or certification occurred. Never fabricate evidence or compliance.\n\nReturn design_status=reviewable and result_kind=complete when all applicable contract obligations are supported; use result_kind=limited only for explicit, bounded unresolved limitations that remain honestly reviewable. Return design_status=blocked with blocker_summary when no reviewable package can be produced. Do not call a semantic gap complete merely because the JSON response is valid.",
+      "completionCondition": "The current design package and validation plan coherently satisfy the evidence-grounded contract as complete or explicitly limited, or a factual unreviewable blocker is returned",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "design_status": {
+            "type": "string",
+            "enum": [
+              "reviewable",
+              "blocked"
+            ]
+          },
+          "blocker_summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "design_status"
+        ],
+        "globalInputs": [
+          "result_kind"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "design_status": {
+                  "const": "reviewable"
+                }
+              },
+              "required": [
+                "design_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "result_kind"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "result_kind"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "design_status": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "design_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "blocker_summary"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "blocker_summary"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "review-design": "review-design",
+        "success": "prepare-design-blocker"
+      },
+      "progressNodeId": "synthesis",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "create-design-package.design_status"
+            },
+            "right": "reviewable"
+          },
+          "output": "review-design"
+        }
+      ],
+      "connectionLabels": {
+        "review-design": "пакет пригоден к обзору",
+        "success": "пригодный к обзору пакет не собирается"
+      }
+    },
+    {
+      "id": "review-design",
+      "type": "agent-directive",
+      "directive": "Use one stable genuinely independent reviewer context for this entire run. Inspect design-review.md first. On the first review only, when it contains no prior reviewer address, obtain a separate reviewer through a host-supported context and record its stable host-specific address in design-review.md. On every rereview, including after contained repair, contract synthesis, user feedback, or process revision, reuse exactly that recorded reviewer context; never silently create a replacement. Give that reviewer execution ID {{executionId}} and workspace {{workspace_path}}, not copied artifact bodies.\n\nThe reviewer must directly inspect process-id.txt, design-standard.md, design-contract.md, design-package.md, validation-plan.md, authorized primary sources, and the originating request. It must attempt to falsify completeness and traceability; check every applicable interaction state, primary user/context, jobs, pains, edge cases, constraints, existing-component reuse, every new component's need/alternatives/integration/insufficiency evidence, material decision rationale, microcopy, responsive behavior, accessibility intent and unresolved gaps, prototype behavior, risks, limitations, handoff, future validation mapping, and current result_kind. It must reject fabricated evidence, implementation, study, compliance, certification, publication, or deployment claims and any authority expansion. A limited package is acceptable only when every limitation is explicit, bounded, and compatible with the contract.\n\nWhen the saved reviewer context is available, that same reviewer overwrites design-review.md while preserving its reviewer address and recording the complete current set of reproducible blocking findings, each with evidence and earliest affected source. It diagnoses only and must not mutate the contract, package, plan, or sources. Zero findings is valid. Return review_status=completed with the exact non-negative issues_count; do not copy findings into workflow context. If the recorded reviewer context cannot be established or resumed, preserve the existing review evidence, return review_status=blocked with a factual blocker_summary, and return no issues_count.",
+      "completionCondition": "Either the same stable separate reviewer context has overwritten design-review.md with the complete current blocking set and review_status=completed with issues_count exactly equal to that set, including zero; or that required context is factually unavailable and review_status=blocked returns a bounded blocker_summary without issues_count or any claim that review occurred",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "review_status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "blocked"
+            ]
+          },
+          "issues_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "blocker_summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "review_status"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "review_status": {
+                  "const": "completed"
+                }
+              },
+              "required": [
+                "review_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "issues_count"
+              ],
+              "not": {
+                "required": [
+                  "blocker_summary"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "blocker_summary"
+              ],
+              "not": {
+                "required": [
+                  "issues_count"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "route-operating-mode": "route-operating-mode",
+        "repair-design": "repair-design",
+        "success": "prepare-review-blocker"
+      },
+      "progressNodeId": "review",
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-design.review_status"
+                },
+                "right": "completed"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-design.issues_count"
+                },
+                "right": 0
+              }
+            ]
+          },
+          "output": "route-operating-mode"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-design.review_status"
+            },
+            "right": "completed"
+          },
+          "output": "repair-design"
+        }
+      ],
+      "connectionLabels": {
+        "route-operating-mode": "обзор не нашёл блокирующих замечаний",
+        "repair-design": "обзор нашёл блокирующие замечания",
+        "success": "независимый обзор провести нечем"
+      }
+    },
+    {
+      "id": "repair-design",
+      "type": "agent-directive",
+      "directive": "Read the complete current design-review.md, reproduce every confirmed finding against its primary sources, and repair the complete current set at the earliest affected artifact. Preserve unaffected supported decisions. If the contract itself changes, update design-contract.md and invalidate the package and validation plan for full synthesis. Otherwise change design-package.md and/or validation-plan.md directly. Overwrite repair-account.md with the review basis, reproduced findings, actual changed files, checks performed, current complete-or-limited classification, and why the returned reach is accurate.\n\nReturn repair_status=changed only after a meaningful verified artifact change. Then return current result_kind and repair_reach=contained only when the contract and evidence boundary stayed unchanged and the repair remained within what the same reviewer judges; return contract whenever design-contract.md or a source/authority assumption changed or containment is uncertain. If a finding cannot be reproduced, no authorized correction is possible, or no artifact changed, return repair_status=blocked with a factual blocker_summary instead of entering an unchanged loop, and return neither result_kind nor repair_reach. Do not return findings or artifact bodies.",
+      "completionCondition": "Every confirmed finding is reproduced and materially repaired with a verified repair account and truthful reach, or the unchanged/unauthorized repair blocker is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_status": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "blocked"
+            ]
+          },
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "contained",
+              "contract"
+            ]
+          },
+          "blocker_summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_status"
+        ],
+        "globalInputs": [
+          "result_kind"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_status": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_reach",
+                "result_kind"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "repair_reach"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "result_kind"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "repair_status": {
+                  "const": "blocked"
+                }
+              },
+              "required": [
+                "repair_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "blocker_summary"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "blocker_summary"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "create-design-package": "create-design-package",
+        "review-design": "review-design",
+        "success": "prepare-repair-blocker"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "repair-design.repair_status"
+                },
+                "right": "changed"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "repair-design.repair_reach"
+                },
+                "right": "contract"
+              }
+            ]
+          },
+          "output": "create-design-package"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-design.repair_status"
+            },
+            "right": "changed"
+          },
+          "output": "review-design"
+        }
+      ],
+      "connectionLabels": {
+        "success": "починка не изменила артефакты в рамках полномочий",
+        "create-design-package": {
+          "label": "починка дошла до самого задания — собираем пакет заново",
+          "cycle": {
+            "cause": "Подтверждённое замечание чинится на уровне договора о дизайне, поэтому пакет, собранный по прежнему договору, больше не годится.",
+            "exit": "Заканчивается обзором без блокирующих замечаний либо препятствием, которое не снять."
+          }
+        },
+        "review-design": {
+          "label": "правка осталась внутри пакета — возвращаем на обзор",
+          "cycle": {
+            "cause": "Замечания закрыты правкой самих артефактов, а подтвердить их чистоту может только повторный независимый обзор.",
+            "exit": "Заканчивается обзором с нулём замечаний либо препятствием, которое не снять."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-operating-mode",
+      "type": "condition",
+      "progressNodeId": "approval",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "operating_mode"
+            },
+            "right": "autonomous"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "route-result-kind",
+        "default": "present-for-approval"
+      },
+      "connectionLabels": {
+        "true": "автономный режим — человека не ждём"
+      }
+    },
+    {
+      "id": "present-for-approval",
+      "type": "agent-directive",
+      "directive": "Present the current independently reviewed local design result using design-contract.md, design-package.md, validation-plan.md, and the zero-finding design-review.md. Explain whether the package is complete or reviewed-limited, name material limitations, and provide the stable workspace paths. State explicitly that this is a specification and future validation plan—not implemented UI, a graphical prototype, executed research, WCAG certification, publication, or deployment. Ask for an explicit decision. Return decision=accept only for explicit acceptance, decision=revise with the user's complete non-empty feedback, or decision=abort only for explicit cancellation. Do not mutate artifacts here.",
+      "completionCondition": "The user has seen the independently reviewed local result and explicitly accepted it, supplied complete revision feedback, or aborted",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "revise",
+              "abort"
+            ]
+          },
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "revise"
+                }
+              },
+              "required": [
+                "decision"
+              ]
+            },
+            "then": {
+              "required": [
+                "feedback"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "feedback"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "route-result-kind": "route-result-kind",
+        "prepare-abort": "prepare-abort",
+        "success": "apply-user-feedback"
+      },
+      "progressNodeId": "approval",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present-for-approval.decision"
+            },
+            "right": "accept"
+          },
+          "output": "route-result-kind"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present-for-approval.decision"
+            },
+            "right": "abort"
+          },
+          "output": "prepare-abort"
+        }
+      ],
+      "connectionLabels": {
+        "route-result-kind": "пользователь принял пакет",
+        "prepare-abort": "пользователь прервал работу на показе",
+        "success": "пользователь прислал замечания"
+      }
+    },
+    {
+      "id": "apply-user-feedback",
+      "type": "agent-directive",
+      "directive": "Read the complete feedback at {{present-for-approval.feedback}} and the current contract, package, validation plan, clean review, standard, and authorized sources. Reproduce it against the current result. Materially apply an authorized unsatisfied request at its earliest source while preserving unaffected supported work. Overwrite repair-account.md with the feedback basis, reproduction result, actual mutations, verification, current complete-or-limited classification, invalidated evidence, and reach.\n\nReturn feedback_status=changed only after a real verified artifact mutation; then return current result_kind and repair_reach=contained only when the contract and evidence boundary remain unchanged and the change stays inside design-package.md and/or validation-plan.md, or contract when design-contract.md, evidence, scope, authority, success criteria, or another upstream assumption changed or containment is uncertain. When feedback is already satisfied, cannot be reproduced, requests work outside this workflow's authority, or cannot be changed safely, return feedback_status=blocked with a factual blocker_summary and return neither result_kind nor repair_reach. Every changed result returns through the same independent reviewer before delivery.",
+      "completionCondition": "The exact feedback is reproduced and either materially implemented with current classification and verified reach, or truthfully blocked without an unchanged review loop",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "feedback_status": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "blocked"
+            ]
+          },
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "contained",
+              "contract"
+            ]
+          },
+          "blocker_summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "feedback_status"
+        ],
+        "globalInputs": [
+          "result_kind"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "feedback_status": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "feedback_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_reach",
+                "result_kind"
+              ],
+              "not": {
+                "required": [
+                  "blocker_summary"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "blocker_summary"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "repair_reach"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "result_kind"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "create-design-package": "create-design-package",
+        "review-design": "review-design",
+        "success": "prepare-feedback-blocker"
+      },
+      "progressNodeId": "feedback",
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "apply-user-feedback.feedback_status"
+                },
+                "right": "changed"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "apply-user-feedback.repair_reach"
+                },
+                "right": "contract"
+              }
+            ]
+          },
+          "output": "create-design-package"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "apply-user-feedback.feedback_status"
+            },
+            "right": "changed"
+          },
+          "output": "review-design"
+        }
+      ],
+      "connectionLabels": {
+        "success": "замечания учесть не удалось",
+        "create-design-package": {
+          "label": "замечания дошли до самого задания — собираем пакет заново",
+          "cycle": {
+            "cause": "Правка по замечаниям пользователя затронула договор о дизайне, поэтому пакет нужно синтезировать заново.",
+            "exit": "Заканчивается принятием пакета пользователем, прерыванием или препятствием."
+          }
+        },
+        "review-design": {
+          "label": "замечания учтены внутри пакета — возвращаем на обзор",
+          "cycle": {
+            "cause": "Изменения по замечаниям пользователя не затронули договор, но изменённые артефакты обязаны снова пройти независимый обзор.",
+            "exit": "Заканчивается принятием пакета пользователем, прерыванием или препятствием."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-result-kind",
+      "type": "condition",
+      "progressNodeId": "delivery",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "result_kind"
+            },
+            "right": "complete"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "prepare-accepted",
+        "default": "prepare-limited"
+      }
+    },
+    {
+      "id": "prepare-accepted",
+      "type": "agent-directive",
+      "directive": "Deliver the accepted independently reviewed local UX specification. Set outcome exactly `accepted`. Set result_summary to a bounded truthful summary of the design goal, key design result, concrete verification, and the stable files under {{workspace_path}}. State that delivery is local-only and does not claim implementation, graphical prototype creation, executed research or testing, accessibility certification, publication, notification, or deployment.",
+      "completionCondition": "The bounded accepted local result and its stable artifact locations are truthfully presented",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "delivery",
+      "connectionLabels": {
+        "success": "принятая спецификация выдана"
+      }
+    },
+    {
+      "id": "prepare-limited",
+      "type": "agent-directive",
+      "directive": "Deliver the independently reviewed but explicitly limited local UX specification. Set outcome exactly `reviewed-limited`. Set result_summary to a bounded truthful summary of the useful design result, all material limitations, verification, and stable files under {{workspace_path}}. Never erase a limitation or imply implementation, graphical prototype creation, executed research or testing, accessibility certification, publication, notification, or deployment.",
+      "completionCondition": "The bounded reviewed-limited local result, limitations, and stable artifact locations are truthfully presented",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "delivery",
+      "connectionLabels": {
+        "success": "спецификация выдана с названными ограничениями"
+      }
+    },
+    {
+      "id": "prepare-feedback-blocker",
+      "type": "agent-directive",
+      "directive": "Report the factual feedback blocker from {{apply-user-feedback.blocker_summary}}. Set outcome exactly `feedback-blocked` and result_summary to a bounded explanation of why the requested revision was already satisfied, unreproducible, unauthorized, or unsafe and the safe next action. Preserve the clean reviewed local artifacts and do not claim a mutation or renewed acceptance.",
+      "completionCondition": "The unchanged or unauthorized feedback outcome and safe next action are truthfully presented without entering a false repair loop",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "blocked",
+      "connectionLabels": {
+        "success": "препятствие зафиксировано"
+      }
+    },
+    {
+      "id": "prepare-workspace-blocker",
+      "type": "agent-directive",
+      "directive": "Materialization failed before a trustworthy correlated UX workspace was available. Set outcome exactly `workspace-blocked` and result_summary to the bounded observed failure and safe next action. Do not invent files, fall back to memory, or claim any design work occurred.",
+      "completionCondition": "The workspace failure is reported truthfully without invented artifacts or design completion",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "blocked",
+      "connectionLabels": {
+        "success": "препятствие зафиксировано"
+      }
+    },
+    {
+      "id": "prepare-intake-blocker",
+      "type": "agent-directive",
+      "directive": "Report the factual intake blocker from {{capture-design-contract.blocker_summary}}. Set outcome exactly `intake-blocked` and result_summary to a bounded explanation of what evidence, authority, or decision is missing and the safe next action. Preserve any truthful workspace files and do not claim a reviewable design exists.",
+      "completionCondition": "The intake blocker and safe next action are truthfully presented without fabricated completion",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "blocked",
+      "connectionLabels": {
+        "success": "препятствие зафиксировано"
+      }
+    },
+    {
+      "id": "prepare-design-blocker",
+      "type": "agent-directive",
+      "directive": "Report the factual synthesis blocker from {{create-design-package.blocker_summary}}. Set outcome exactly `design-blocked` and result_summary to a bounded explanation of what prevents a reviewable package and the safe next action. Do not relabel an unreviewable result as limited or complete.",
+      "completionCondition": "The synthesis blocker and safe next action are truthfully presented without a false reviewable result",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "blocked",
+      "connectionLabels": {
+        "success": "препятствие зафиксировано"
+      }
+    },
+    {
+      "id": "prepare-repair-blocker",
+      "type": "agent-directive",
+      "directive": "Report the factual unchanged or unauthorized repair blocker from {{repair-design.blocker_summary}}. Set outcome exactly `repair-blocked` and result_summary to a bounded explanation of the unresolved reviewed findings and safe next action. Do not bypass the nonzero review or claim acceptance.",
+      "completionCondition": "The unresolved repair blocker and safe next action are truthfully presented without bypassing review",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "blocked",
+      "connectionLabels": {
+        "success": "препятствие зафиксировано"
+      }
+    },
+    {
+      "id": "prepare-review-blocker",
+      "type": "agent-directive",
+      "directive": "Report the factual independent-review blocker from {{review-design.blocker_summary}}. Set outcome exactly `review-blocked` and result_summary to a bounded explanation that the required stable reviewer context could not be established or resumed and the safe next action. Preserve all current local artifacts and review evidence. Do not create a replacement reviewer, fabricate an issues count, bypass independent review, or claim acceptance.",
+      "completionCondition": "The terminal result truthfully distinguishes reviewer-context failure from a completed review and makes no acceptance claim.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "blocked",
+      "connectionLabels": {
+        "success": "препятствие зафиксировано"
+      }
+    },
+    {
+      "id": "prepare-abort",
+      "type": "agent-directive",
+      "directive": "Honor the explicit abort without further design mutation. Set outcome exactly `aborted` and result_summary to a bounded truthful account of where the run stopped and which local files, if any, exist under {{workspace_path}}. Do not describe the result as accepted or complete.",
+      "completionCondition": "The explicit abort and any existing local artifacts are truthfully presented without further mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "outcome",
+          "result_summary"
+        ],
+        "globalInputs": [
+          "outcome",
+          "result_summary"
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "aborted",
+      "connectionLabels": {
+        "success": "работа прервана по решению пользователя"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "finalOutput": [
+        "workspace_path",
+        "outcome",
+        "design_package_path",
+        "validation_plan_path",
+        "result_summary"
+      ],
+      "progressNodeId": "finish"
+    },
+    {
+      "id": "revise-design-process",
+      "type": "teleport",
+      "hint": "Jump here only when the UX design contract or agreed design process itself became materially wrong, incomplete, or obsolete. Do not use it to evade a review finding, an unresolved accessibility gap, ordinary user feedback, a blocked repair, or an inconvenient design problem; those belong to the normal review, feedback, and blocker routes.",
+      "directive": "You jumped here because the design contract or process itself no longer matches reality. Read the current design-contract.md, design-standard.md, originating request, and authorized primary sources. Materially revise design-contract.md at its source while preserving operating_mode and the originating authority ceiling. Record the reason, evidence, changed obligations, invalidated downstream work, and safe re-entry in repair-account.md. Do not repair design-package.md or validation-plan.md here and do not claim findings closed; ordinary synthesis and the independent exact-zero review run next.",
+      "completionCondition": "The genuinely changed design contract and repair account preserve authority, identify invalidated work, and are ready for ordinary synthesis and review",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "create-design-package"
+      },
+      "progressNodeId": "contract",
+      "connectionLabels": {
+        "success": "задание пересмотрено — собираем пакет заново"
+      }
+    }
+  ],
+  "variableRegistry": {
+    "workspace_path": {
+      "type": "string",
+      "description": "Execution-bound local workspace containing the sole current UX design artifacts.",
+      "const": "./moira-ws/ux-design-{{executionId}}",
+      "default": "./moira-ws/ux-design-{{executionId}}"
+    },
+    "workspace_process_id_file": {
+      "type": "string",
+      "description": "Registry-backed process-id.txt content for workspace correlation.",
+      "default": "{{executionId}}"
+    },
+    "operating_mode": {
+      "type": "string",
+      "enum": [
+        "autonomous",
+        "interactive"
+      ],
+      "description": "How the run handles final human acceptance: autonomous skips only that wait; interactive keeps accept, revise, and abort."
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "reviewed-limited",
+        "workspace-blocked",
+        "intake-blocked",
+        "design-blocked",
+        "repair-blocked",
+        "review-blocked",
+        "feedback-blocked",
+        "aborted"
+      ],
+      "description": "Truthful terminal classification for the local UX design run."
+    },
+    "result_summary": {
+      "type": "string",
+      "description": "Bounded user-facing summary of the terminal result, verification, limitations, and stable local artifacts.",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "result_kind": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "limited"
+      ],
+      "description": "Current package classification, rewritten by every package mutation before review and terminal routing."
+    },
+    "design_package_path": {
+      "type": "string",
+      "description": "Canonical execution-bound UX design package path, present after successful workspace materialization.",
+      "pattern": "^\\./moira-ws/ux-design-[0-9a-f-]+/design-package\\.md$",
+      "maxLength": 240
+    },
+    "validation_plan_path": {
+      "type": "string",
+      "description": "Canonical execution-bound future validation plan path, present after successful workspace materialization.",
+      "pattern": "^\\./moira-ws/ux-design-[0-9a-f-]+/validation-plan\\.md$",
+      "maxLength": 240
+    },
+    "design_standard": {
+      "type": "string",
+      "description": "Stable evidence, completeness, review, authority, and delivery contract consulted by UX design roles.",
+      "default": "# UX design standard\n\n## Evidence and authority\n\nGround project facts in supplied or authorized primary evidence. Label unsupported statements as hypotheses, assumptions, unknowns, or limitations. Tool availability is not authority. This workflow may inspect authorized sources and write only its execution workspace. It does not implement product UI, mutate a graphical design tool, recruit participants, execute research or usability tests, certify WCAG conformance, change VCS, publish, notify, deploy, destructively clean up, or access production unless a different explicitly authorized workflow owns that work.\n\n## Design contract\n\nThe canonical contract states the design goal, scope and exclusions, primary user identity and usage context, jobs to be done, pain points, relevant edge cases, supplied evidence and provenance, technical and business constraints, brand and content constraints, privacy, platform and localization constraints, accessibility target, known design-system components and patterns, deliverables, observable success criteria, assumptions, unknowns, limitations, and authority boundaries. Do not impose a persona count; require enough grounded user context to make the design decisions testable.\n\n## Package completeness\n\nThe package covers each applicable state family: entry, success, empty, loading, validation, error, recovery, permission, and responsive. A category may be omitted only with an evidence-backed applicability decision. Every material design decision traces to a user need, constraint, evidence item, or explicit hypothesis and records meaningful alternatives. Preserve user flow, information architecture, screen and state behavior, layout and hierarchy, interaction behavior, microcopy, content behavior, responsive behavior, accessibility intent and unresolved gaps, prototype specification, risks, assumptions, limitations, and downstream handoff.\n\nPrefer existing design-system components and universal project primitives. Every proposed new component or pattern documents the demonstrated need, considered alternatives, integration consequences, and why existing primitives are insufficient. Schema-valid prose is not proof of semantic completeness. An unresolved applicable accessibility gap stays a blocker or explicit reviewed limitation; it never becomes compliance.\n\n## Validation plan\n\nMap actual package risks and hypotheses to future methods, participants or data, tasks, observable signals, decision criteria, and limitations. Do not claim a study, test, implementation, prototype construction, accessibility verification, or certification was performed.\n\n## Review and repair\n\nA genuinely separate reviewer reads primary files and sources, attempts to falsify the result, overwrites design-review.md with every current reproducible blocking finding, and returns only the exact non-negative count. Zero is valid and is the only route to acceptance. The reviewer diagnoses and never repairs. The repair owner reproduces every finding, changes the earliest affected artifact, records actual changes and checks in repair-account.md, and returns contained only when the contract and evidence boundary are unchanged. Contract-reaching work reruns synthesis. No unchanged or blocked repair may loop.\n\n## Delivery\n\nA complete package and a reviewed-limited package are distinct; an unreviewable package is blocked. Interactive accept, revise, and abort are distinct. Autonomous mode skips only final human acceptance and retains independent review. Delivery exposes a bounded summary and stable local paths. It never implies implemented UI, a graphical prototype, executed research or testing, WCAG certification, publication, notification, or deployment."
+    }
+  },
+  "progress": {
+    "title": "Проектирование интерфейса",
+    "goal": "Получить проверенную независимым обзором спецификацию интерфейса, по которой можно начинать реализацию, не выходя за пределы локальных файлов запуска.",
+    "nodes": [
+      {
+        "id": "workspace",
+        "label": "Рабочее пространство",
+        "content": {
+          "summary": "Создаётся каталог запуска, соотнесённый с этим исполнением, и в него кладётся стандарт проектирования — общая опора для всех дальнейших шагов."
+        }
+      },
+      {
+        "id": "contract",
+        "label": "Задание на дизайн",
+        "content": {
+          "summary": "Из запроса и разрешённых источников проекта собирается договор о дизайне: цель, пользователи и контекст использования, задачи, боли, граничные случаи, ограничения, планка доступности, критерии успеха, предел доказательств, режим работы и полномочия; сюда же запуск возвращается извне, когда само задание перестало соответствовать реальности."
+        }
+      },
+      {
+        "id": "synthesis",
+        "label": "Синтез пакета",
+        "content": {
+          "summary": "По договору о дизайне и стандарту собираются состояния интерфейса, пользовательские потоки, компоновка и иерархия, переиспользование дизайн-системы, обоснованные новые компоненты, микротексты, адаптивность, замысел доступности, поведение прототипа, риски и допущения — в виде пакета, пригодного к обзору."
+        }
+      },
+      {
+        "id": "review",
+        "label": "Независимый обзор",
+        "content": {
+          "summary": "Отдельный, не участвовавший в синтезе исполнитель проверяет пакет по первичным источникам и называет число блокирующих замечаний; к выдаче пакет допускается только с нулём замечаний."
+        }
+      },
+      {
+        "id": "repair",
+        "label": "Починка по обзору",
+        "content": {
+          "summary": "Подтверждённые замечания чинятся в самом раннем затронутом артефакте, и по глубине правки решается, хватит ли повторного обзора или пакет нужно собирать заново."
+        }
+      },
+      {
+        "id": "approval",
+        "label": "Показ пользователю",
+        "content": {
+          "summary": "В обычном режиме проверенный пакет показывают пользователю, и он принимает его, просит доработку с замечаниями или прерывает работу; в автономном режиме эта — и только эта — остановка пропускается."
+        }
+      },
+      {
+        "id": "feedback",
+        "label": "Доработка по замечаниям",
+        "content": {
+          "summary": "Замечания пользователя воспроизводятся на текущем пакете и закрываются правкой; по глубине правки решается, хватит ли повторного обзора или задание и пакет нужно пересобрать."
+        }
+      },
+      {
+        "id": "delivery",
+        "label": "Выдача результата",
+        "content": {
+          "summary": "Результат выдаётся локально и честно называет себя: либо принятая полная спецификация, либо проверенная, но явно ограниченная — с перечнем нерешённых мест и того, что осталось за пределами доказательств."
+        }
+      },
+      {
+        "id": "blocked",
+        "label": "Остановка на препятствии",
+        "content": {
+          "summary": "Запуск закончен там, где дальше нельзя двигаться честно: не создано рабочее пространство, не из чего собрать задание, не собирается пакет, не получить независимый обзор, не сделать починку или не учесть замечания; препятствие и безопасный следующий шаг названы фактически."
+        }
+      },
+      {
+        "id": "aborted",
+        "label": "Прерывание",
+        "content": {
+          "summary": "Пользователь остановил работу — на сборе задания или на показе результата, — и запуск заканчивается без дальнейших изменений, с перечислением того, какие локальные файлы уже существуют."
+        }
+      },
+      {
+        "id": "finish",
+        "label": "Завершение",
+        "content": {
+          "summary": "Запуск закончен, и его исход — принято, проверено с ограничениями, препятствие или прерывание — зафиксирован в итоговом результате."
+        }
+      }
+    ]
+  },
+  "slug": "ux-design",
+  "owner": "system-moira",
+  "visibility": "public"
+}

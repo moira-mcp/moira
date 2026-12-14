@@ -320,6 +320,7 @@ async function authenticatePrincipal(
     identity: { userId, email },
     credential: {
       kind: "oauth",
+      clientName: tokenData.clientName,
       id: tokenData.id,
       toolsVersion: tokenData.toolsVersion,
       stampRevision: async () => {

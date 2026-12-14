@@ -107,11 +107,11 @@ function threeWay(): WorkflowGraph {
 }
 
 describe("process derivation from the authored graph", () => {
-  test("derives the annotated Quick Task exactly: seven blocks, eleven transitions, five returns, no diagnostics", () => {
+  test("derives the annotated Quick Task exactly: seven blocks, thirteen transitions, six returns, no diagnostics", () => {
     expect(counts(bundled("quick-task"))).toEqual({
       blocks: 7,
-      transitions: 11,
-      cycles: 5,
+      transitions: 13,
+      cycles: 6,
       diagnostics: [],
       order: ["scope", "plan", "plan-review", "plan-approval", "execute", "verify", "deliver"],
     });
@@ -120,14 +120,15 @@ describe("process derivation from the authored graph", () => {
   test("derives the annotated Software Development Flow in authored order with its hubs and no diagnostics", () => {
     const result = counts(bundled("software-development-flow"));
     expect(result.blocks).toBe(15);
-    expect(result.transitions).toBe(56);
-    expect(result.cycles).toBe(28);
+    expect(result.transitions).toBe(71);
+    expect(result.cycles).toBe(38);
     expect(result.diagnostics).toEqual([]);
     expect(result.order.slice(0, 4)).toEqual(["intake", "health", "plan", "plan-approval"]);
     expect(result.order.slice(-3)).toEqual(["replan", "finalize", "stopped"]);
     expect(deriveProcess(bundled("software-development-flow"))!.hubs).toEqual([
       "plan",
       "implement",
+      "feature-validation",
       "replan",
       "stopped",
     ]);
@@ -136,14 +137,14 @@ describe("process derivation from the authored graph", () => {
   test.each([
     [
       "todo-list",
-      { blocks: 3, transitions: 5, cycles: 2, order: ["checklist", "prepare", "work"] },
+      { blocks: 3, transitions: 6, cycles: 3, order: ["checklist", "prepare", "work"] },
     ],
     [
       "robust-task",
       {
         blocks: 6,
-        transitions: 21,
-        cycles: 12,
+        transitions: 36,
+        cycles: 18,
         order: ["intake", "plan", "execute", "step-review", "final-review", "deliver"],
       },
     ],
@@ -151,8 +152,8 @@ describe("process derivation from the authored graph", () => {
       "workflow-management-flow",
       {
         blocks: 6,
-        transitions: 41,
-        cycles: 19,
+        transitions: 48,
+        cycles: 27,
         order: ["source", "requirements", "design", "build", "review", "delivery"],
       },
     ],
