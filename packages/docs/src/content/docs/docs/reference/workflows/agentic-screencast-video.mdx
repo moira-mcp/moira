@@ -7,7 +7,7 @@ Tell the agent who will watch, what you want them to understand, do or feel, and
 
 For example, “Show first-time visitors where to find their tickets. Keep the approved wording and use the existing recording.” If the material leaves out the crucial step, the agent flags the gap before building the scene. Research and changes to the site are separate tasks.
 
-The agent needs the Agentic Screencast skill and its command-line tools. For production and edits, check that the tools support `review --audience` and allow independent review of the text.
+Production uses the Agentic Screencast 4 skill. The agent compares the package workflow with the main branch and server before starting. Independent reading requires a fresh context with access to authorized text.
 
 ## Start a run
 
@@ -30,9 +30,9 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## How the review works
 
-The agent checks that the export decodes in full and uses `agentic-screencast review --source story.md --film film.mp4` with the actual files. This produces a local text timeline. The agent compares planned words and actions with build timings and measurements from the export. For example, a pause might end before a ticket number appears.
+`agentic-screencast build story.md --out film.mp4` returns a status and, for a full export, a local timeline. A draft or blocked result cannot be delivered. To examine a saved copy use `agentic-screencast review film.mp4 --source story.md`. The agent compares planned words and actions with build timings and measurements from the export. For example, a pause might end before a ticket number appears.
 
-For a first reading of the whole work, a reader with no prior context gets only the audience text from `review --audience`. The reader answers one question, “What did you understand as the film unfolded?” The agent withholds the brief and expected answer. For a draft without a full export, the agent uses audience text from the script. If the story depends on unrecorded lines, the agent labels them as planned speech. A silent scene gets no added explanation.
+For a first reading of the whole work, a reader with no prior context gets only the audience text from `review film.mp4 --audience`. The reader answers one question, “What did you understand as the film unfolded?” The agent withholds the brief and expected answer. For a draft without a full export, the agent uses audience text from the script. If the story depends on unrecorded lines, the agent labels them as planned speech. A silent scene gets no added explanation.
 
 Prefer a simpler model **only for this blind retelling**. It gives no verdict. If unavailable, use the main model in a fresh context and record that limitation. The main model performs all checks and makes all decisions. For an independent assessment of the whole work, it uses a separate context with no production history to compare the retelling, sources and timeline against the brief.
 
