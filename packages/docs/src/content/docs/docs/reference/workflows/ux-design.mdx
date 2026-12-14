@@ -5,7 +5,9 @@ description: Reviewed, execution-bound UX specification with traceable decisions
 
 import { Aside } from '@astrojs/starlight/components';
 
-Start UX Design when you need a reviewable specification of how people will use an interface.
+Start UX Design before choosing interactions when you need a reviewed interface specification.
+Identify who will use it. For an agent, describe what it knows before selecting an action,
+which permissions it has, how it interprets the response and how it can recover.
 Bring the request and any authorized sources. The workflow clarifies missing decisions, describes
 the interaction and prepares a plan for testing it. The caller receives the scope and limits of
 the exact edition that passed review.
@@ -59,7 +61,9 @@ A missing material decision, including an unresolved operating mode, goes to one
 An unambiguous autonomous parent can supply the mode. Keep work inside the authorized directory.
 When resuming, check the execution ID, prior decisions and current `design_standard` with
 `workflow` action `get-variable`. Preserve existing files. Restore verified guidance only when
-authorized. If the files or their ownership cannot be confirmed, withhold the package.
+authorized. A saved default can be stale. After a mismatch reassess the work and obtain a fresh
+independent review before delivery. Withhold the package if you cannot verify the files, their
+ownership or a necessary source.
 
 ## Process and quality gates
 
@@ -95,7 +99,10 @@ Existing design-system components and universal project primitives are preferred
 new component or pattern must document its demonstrated need, considered alternatives, integration
 consequences, and why existing primitives are insufficient.
 
-One independent reviewer reads the original request, primary evidence and current files.
+One independent reviewer reads each assignment in isolation, then checks the entire edition
+against the original request, corrections, withdrawals and primary evidence. Distinguish binding
+decisions from proposed approaches. Reuse applicable evidence while keeping the correction record
+and checking the full revised package.
 An omission from the contract cannot cancel a requirement. Correct the earliest affected
 source. A change to the contract, evidence, scope, authority or criteria requires fresh synthesis.
 A contained change to the specification or validation plan goes directly to the same reviewer.
@@ -157,6 +164,17 @@ Explicit cancellation returns `aborted`.
 data, tasks, observable signals, decision criteria, and limitations. It never claims that a study,
 test, implementation, graphical prototype, accessibility verification, or certification already
 occurred.
+
+Write each evaluator assignment so another agent can run it without the discussion. Include the
+decision, starting conditions, target edition or missing prerequisite, constraints and the
+observation that distinguishes success from a plausible mistake. Leave the method open within
+those constraints.
+
+For a first encounter keep the participant's exact task separate. When the trial is authorized,
+give a fresh participant only the goal and product. For example, ask them to decide whether to
+expand access and explain their decision to a colleague. Keep the route, expected answers,
+known issues and hints with the evaluator until the first attempt is recorded. Prior exposure
+or coaching rules out a first-use claim. An agent's attempt cannot establish how people behave.
 
 ## Related
 
