@@ -20,7 +20,12 @@ describe("moira-workflow derive", () => {
     expect(output).toContain(
       "NEXT → execute (Execute plan steps): autonomous work after clean review",
     );
-    expect(output).toContain("RETURN → plan-approval (Plan approval): requirements changed");
+    expect(output).toMatch(
+      /RETURN → verify \(Final review\): result rechecked\s+cause: .+\s+ends when: .+\s+edges: rework\.success/,
+    );
+    expect(output).toMatch(
+      /RETURN → plan-approval \(Plan approval\): plan no longer fits\s+cause: .+\s+ends when: .+\s+edges: rework\.replan/,
+    );
     expect(output).toContain("edges: repair-plan.success");
     expect(output.trim().endsWith("DIAGNOSTICS: none")).toBe(true);
   });
