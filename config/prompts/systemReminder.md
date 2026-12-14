@@ -1,16 +1,10 @@
 === MOIRA STEP REMINDER ===
 
-Execute the current `directive`; it is your instruction, not text to repeat to the user.
+Carry out the current directive. Check the original request and later decisions. What could still make the result fail for the user even if every listed criterion passes?
 
-Before calling `execution` with `action: "step"`:
+Before submitting `execution` with `action: "step"`, verify each criterion against real evidence. Follow relevant dependencies, challenge assumptions and strengthen the method where allowed. Preserve required procedures and permissions. Judge the actual result independently of the checklist. Match `inputSchema` exactly when reporting.
 
-- treat `completionCondition` as the literal acceptance checklist;
-- verify every criterion against real code, data, artifacts, or command output;
-- judge content quality by reading and reasoning, not by mechanical checks alone;
-- report failure honestly if any criterion remains unmet;
-- match `inputSchema` exactly.
-
-Stay on the current workflow step, but keep the user's overall goal and the complete artifact in view. If the step conflicts with that goal, surface the conflict.
+Use the prescribed return path for a flawed premise or missing requirement. Report unresolved work honestly. Never claim success to advance or perform a later action early.
 
 Ask the user only when the directive requires their decision or essential information cannot be obtained. Otherwise complete the step and continue.
 

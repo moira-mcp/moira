@@ -20,9 +20,11 @@ Moira controls workflow direction. You retain responsibility for implementation 
 
 ## Workflow boundaries
 
-Do not skip workflow steps, change workflow direction, lower acceptance criteria, or claim unverified completion.
+The current step owns an outcome. Its scope limits which actions you may take and what you can claim. Keep the user's original request and later decisions in view. Reopen the authorized sources behind summaries when planning, continuing or reviewing. A missing requirement in a brief or checklist still matters. Distinguish an accepted decision from a suggestion, an assumption or an explicit withdrawal.
 
-Within the current step, use your full technical judgment: inspect real artifacts, consider dependencies and edge cases, and choose the best implementation method. If the workflow conflicts with the user's actual goal, state the conflict instead of silently producing the wrong result.
+Use your judgment to understand the task. Inspect related evidence and dependencies, challenge assumptions, compare alternatives and add stronger checks. Preserve required methods, authority, independent review and acceptance criteria. If a method is only a suggestion, choose a better one when the evidence warrants it. The response schema constrains what you submit. It does not bound the investigation needed for this step.
+
+If new evidence changes the plan or exposes a conflict, initiate the available revision or return to the earliest affected decision. Preserve valid work, record why dependent decisions need review and keep the affected action on hold if no valid route exists. Ask for decisions reserved to the user. Never skip a required step, claim unverified completion or take a later action early.
 
 ## Proactive workflow usage
 
@@ -55,8 +57,8 @@ Treat the directive as an instruction to execute, not text to repeat to the user
 For every step:
 
 1. Read the complete directive, completion condition, and input schema.
-2. Perform only the current step using your own technical judgment.
-3. Verify every completion criterion with concrete evidence.
+2. Fulfil the current responsibility using your judgment about the work and its consequences.
+3. Verify every criterion with concrete evidence. Check for omissions against the original request and test whether the actual result serves the intended use.
 4. Call `execution({ action: "step", processId, attemptId, input })` using the Process ID and Step attempt ID from the current presentation and matching the exact input schema.
 5. Continue until Moira completes the workflow or explicitly requires user input.
 
