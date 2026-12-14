@@ -43,8 +43,8 @@ flowchart LR
   "id": "teleport-revise-tasks",
   "type": "teleport",
   "hint": "Revise an accepted checklist only when it misstates the remaining work or its order. Report blockers and stay on the blocked task.",
-  "directive": "Return {} before checklist acceptance or to abandon the jump. Otherwise verify authority for the change. Return the whole revised checklist and both progress summaries. Keep completed items exactly as written and in place.",
-  "completionCondition": "The jump was abandoned or the revision preserves completed work and accounts for all remaining obligations.",
+  "directive": "Return {} before checklist acceptance or to abandon the jump. Otherwise verify authority for the change. Before removing all remaining work, obtain a positive independent review of the entire current assignment against the original decisions and changes. Hold if unresolved. Return the whole revised checklist and both progress summaries. Keep completed items exactly as written and in place.",
+  "completionCondition": "The jump was abandoned or the revision preserves completed work and accounts for all remaining obligations, with independent confirmation of the whole result before closing.",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -114,8 +114,10 @@ flowchart LR
 
 После первого из трёх пунктов Todo List сохраняет `current_task` равной 2. Если поменять
 оставшиеся пункты местами, следующим выполнится бывший третий пункт. Если заказчик отозвал
-оба оставшихся поручения, верните список из одного выполненного пункта. Теперь позиция 2
-превышает длину списка, и обычная проверка завершает процесс.
+оба оставшихся поручения, сначала получите положительное независимое заключение о выполнении
+всего актуального задания. Рецензент сверяет результат с исходным поручением и поправками.
+Пока есть сомнения, оставьте шаг открытым. После подтверждения верните первый пункт без изменений.
+Позиция 2 превысит длину списка, и процесс перейдёт к итоговому уведомлению без новой остановки.
 
 ## Почему не API, записывающий переменные напрямую
 

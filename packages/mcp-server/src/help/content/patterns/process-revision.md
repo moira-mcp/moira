@@ -41,8 +41,8 @@ finding or a task that is merely hard belong to their repair owners, not to a pr
   "id": "teleport-revise-tasks",
   "type": "teleport",
   "hint": "Revise an accepted checklist only when it misstates the remaining work or its order. Report blockers and stay on the blocked task.",
-  "directive": "Return {} before checklist acceptance or to abandon the jump. Otherwise verify authority for the change. Return the whole revised checklist and both progress summaries. Keep completed items exactly as written and in place.",
-  "completionCondition": "The jump was abandoned or the revision preserves completed work and accounts for all remaining obligations.",
+  "directive": "Return {} before checklist acceptance or to abandon the jump. Otherwise verify authority for the change. Before removing all remaining work, obtain a positive independent review of the entire current assignment against the original decisions and changes. Hold if unresolved. Return the whole revised checklist and both progress summaries. Keep completed items exactly as written and in place.",
+  "completionCondition": "The jump was abandoned or the revision preserves completed work and accounts for all remaining obligations, with independent confirmation of the whole result before closing.",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -109,8 +109,10 @@ its expected result. The agent checks the reason and authority for removing or r
 work. Editing the list does not stop a child run or undo its actions.
 
 After task 1 of 3, Todo List keeps `current_task` at 2. If you swap the remaining items, the
-former third item runs next. If the caller withdraws both remaining tasks, return just the completed
-first item. Position 2 now exceeds the list length, so the ordinary check ends the run.
+former third item runs next. If the caller withdraws both remaining tasks, first have an independent
+reviewer compare the whole current result with the original assignment and its amendments. Hold
+until the reviewer confirms fulfillment. Then submit the unchanged first item alone. Position 2
+now exceeds the list length, so the final notification follows without another pause.
 
 ## Why not an API that sets variables directly
 

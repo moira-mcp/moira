@@ -35,9 +35,7 @@ instead of calling it done.
 
 ## Todo List
 
-`moira/todo-list` works through a checklist one item at a time — the one you give it, or one it
-writes once from your goal — asking for a short proof that each item is done, and lets the list be
-corrected mid-run. It has no plan review and no final review.
+`moira/todo-list` checks your list against the discussion or builds one from known outcomes. It works through the items in order. You can revise the remaining work. There is no separate plan review. Before finishing, the agent obtains an independent check of the whole result.
 
 **Pick it when** the steps are clear and just need doing in order.
 
