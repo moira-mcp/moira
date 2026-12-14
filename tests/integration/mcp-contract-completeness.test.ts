@@ -73,6 +73,9 @@ describe("complete MCP manage, settings, and list contracts", () => {
   const workflowIds: string[] = [];
   let completeWorkflowId = "";
   let emptyReminderWorkflowId = "";
+  let lastWorkflowSlug = "";
+  const selectionDescription =
+    "Bring the original and translation. The workflow identifies obligations and checks omissions.";
 
   beforeAll(async () => {
     MCPEngine.resetInstance();
@@ -110,11 +113,13 @@ describe("complete MCP manage, settings, and list contracts", () => {
       { ...workflow(`${SEARCH_PREFIX} B`), systemReminder: "" },
       workflow(`${SEARCH_PREFIX} C`),
     ];
+    graphs[2].metadata.description = selectionDescription;
     for (const [index, graph] of graphs.entries()) {
       const saved = await service.save({ graph, userId: TEST_USER_ID, visibility: "private" });
       workflowIds.push(saved.id);
       if (index === 0) completeWorkflowId = saved.id;
       if (index === 1) emptyReminderWorkflowId = saved.id;
+      if (index === 2) lastWorkflowSlug = saved.slug;
     }
 
     await repository.setSetting(TEST_USER_ID, "profile.display_name", "dark");
@@ -263,7 +268,7 @@ describe("complete MCP manage, settings, and list contracts", () => {
     );
   });
 
-  test("list returns an explicit first-page continuation and terminal last page", async () => {
+  test("list carries the qualified identity and preparation guidance through the last page", async () => {
     const list = (offset: number) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
         listWorkflows({ search: SEARCH_PREFIX, sort: "name", sortOrder: "asc", limit: 2, offset }),
@@ -305,6 +310,13 @@ describe("complete MCP manage, settings, and list contracts", () => {
         offset: 2,
         limit: 2,
         returnedCount: 1,
+        workflows: [
+          expect.objectContaining({
+            id: `${TEST_USER_ID}/${lastWorkflowSlug}`,
+            description: selectionDescription,
+            visibility: "private",
+          }),
+        ],
         hasMore: false,
         nextOffset: null,
       }),
