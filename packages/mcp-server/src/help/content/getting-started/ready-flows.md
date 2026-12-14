@@ -20,10 +20,7 @@ needs an agent that can write files.
 
 ## Robust Task
 
-`moira/robust-task` is the same idea built for long or critical work. It keeps everything in a
-durable workspace so a run survives interruptions, sends review findings back to the step that
-caused them, replans when new facts change the task, and reports a partial result honestly
-instead of calling it done.
+Start `moira/robust-task` before analyzing long or critical work. The agent recovers the assignment from the discussion. Independent reviewers check the plan, individual results and the whole outcome. After a pause the agent checks related runs before retrying. If progress is blocked, the handoff preserves confirmed results and explains what remains and when work can resume.
 
 **Pick it when** general non-development work is large or important, or likely to run into problems along the way. For repository implementation requiring a complete development lifecycle, select the matching software-development workflow from the current catalog.
 
