@@ -232,7 +232,7 @@ describe("credential-independent captured process shutdown", () => {
         bundle,
         join(directory, "aaaaaaaaaaaa-vm.sock"),
       );
-      let running = true;
+      let status: "running" | "created" | "stopped" = "running";
       jest.spyOn(SbxRuntime.prototype, "verifySettings").mockResolvedValue(undefined);
       jest.spyOn(SbxRuntime.prototype, "verifyGlobalNetworkPolicy").mockResolvedValue(undefined);
       jest.spyOn(SbxRuntime.prototype, "list").mockImplementation(async () => [
@@ -240,21 +240,24 @@ describe("credential-independent captured process shutdown", () => {
           name: space.name,
           id: runtimeId,
           agent: "shell",
-          status: running ? "running" : "stopped",
+          status,
         },
       ]);
       let observedContainer = containerId;
       jest.spyOn(SbxRuntime.prototype, "containerIdentity").mockImplementation(async (name) => ({
         name,
         containerId: observedContainer,
-        state: running ? "running" : "exited",
+        state: status === "stopped" ? "exited" : status,
       }));
       try {
         expect(await owner.observe()).toMatchObject([{ status: "running" }]);
         await expect(owner.protect(space.id, { target })).rejects.toMatchObject({
           code: "LOCAL_STOP_PENDING",
         });
-        running = false;
+        status = "created";
+        expect(await owner.observe()).toMatchObject([{ status: "unknown" }]);
+        expect(worker.child.signalCode).toBeNull();
+        status = "stopped";
         observedContainer = "b".repeat(64);
         expect(await owner.observe()).toMatchObject([{ status: "unknown" }]);
         await expect(owner.protect(space.id, { target })).rejects.toMatchObject({
@@ -270,7 +273,9 @@ describe("credential-independent captured process shutdown", () => {
         const exited = once(worker.child, "close");
         await owner.protect(space.id, { target });
         expect((await exited)[1]).toBe("SIGTERM");
-        expect(await owner.observe()).toMatchObject([{ status: "stopped" }]);
+        expect(await owner.observe()).toMatchObject([
+          { status: "stopped", settledStopGeneration: target.generation },
+        ]);
       } finally {
         await owner.release();
       }

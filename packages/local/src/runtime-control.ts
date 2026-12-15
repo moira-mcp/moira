@@ -154,10 +154,16 @@ export class DeviceRuntimeControl {
     );
   }
 
-  hasWorkerAt(containerId: string): boolean {
-    return [...this.controls.values()].some(
-      (control) => control.containerId?.slice(0, 12) === containerId.slice(0, 12),
-    );
+  /** A socket prefix can block an observation, but never establishes ownership. */
+  hasConflictingWorker(row: RuntimeCoverage, allowExactCreated = false): boolean {
+    return [...this.controls.values()].some((control) => {
+      const id = control.containerId;
+      if (!id) return false;
+      const binding = this.bindings.get(id);
+      const bound = binding?.runtimeId === row.runtimeId && binding.name === row.name;
+      if (allowExactCreated && bound && control.active && id === row.containerId) return false;
+      return bound || id.slice(0, 12) === row.containerId?.slice(0, 12);
+    });
   }
 
   hasUnindexedWorkers(

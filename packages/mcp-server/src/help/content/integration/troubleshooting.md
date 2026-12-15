@@ -535,6 +535,7 @@ The VM is unavailable for new work. On the owning computer, use the same `--stat
 at setup if configured.
 
 1. Run `npm run local -- workspaces`. Compare `desiredState`, `state` and `nativeStopConfirmed`.
+   A newly created VM can still have a running process. The state `created` alone cannot confirm shutdown.
    Inspect the original stop with `npm run local -- collect OPERATION_REF`. Use the returned
    `interruptedStop` reference when present. If you lost the original reference, use
    `npm run local -- operations CONTROLLER_REF --kind lifecycle` with the `controller` from

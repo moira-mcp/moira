@@ -97,7 +97,13 @@ describe("Native owner boundaries and device authority", () => {
         brokerPorts: { http: 0, tunnel: 0 },
         guard: async () => ({
           active: true,
-          observe: async () => [{ ...vm }],
+          observe: async () => [
+            {
+              ...vm,
+              settledStopGeneration:
+                vm.status === "stopped" ? (await store.get(space.id))?.generation : undefined,
+            },
+          ],
           retire: (_id, generation, target) => owner.manage(generation, false, false, target),
           stop: async () => {},
           release: () => owner.release(),
@@ -517,6 +523,21 @@ describe("Native owner boundaries and device authority", () => {
       expect(stops()).toBe(2);
     },
   );
+  test("a created VM cannot prove a stop with another generation's observation", async () => {
+    const { controller, requestId, vm, space } = await interruptedStop("restart");
+    const open = controller.manager.dependencies.guard!;
+    controller.manager.dependencies.guard = async (...args) => {
+      const guard = await open(...args);
+      jest
+        .spyOn(guard, "observe")
+        .mockResolvedValue([{ ...vm, status: "created", settledStopGeneration: space.generation }]);
+      return guard;
+    };
+    await expect(controller.finishStop(requestId)).rejects.toMatchObject({
+      code: "LOCAL_STOP_PENDING",
+    });
+    expect((await controller.collectOperation(requestId)).state).toBe("unconfirmed");
+  });
   test("cold observation of an unsettled worker still offers verification of its exact stop", async () => {
     const { controller, requestId, vm, stops } = await interruptedStop("restart");
     vm.status = "stopped";
@@ -984,6 +1005,7 @@ describe("Native owner boundaries and device authority", () => {
             id: space.runtimeId!,
             name: space.name,
             status: space.desiredState === "running" ? "running" : "stopped",
+            settledStopGeneration: space.desiredState === "stopped" ? space.generation : undefined,
           })),
         space: async (id) => {
           const space = (await local.records.get(id))!;

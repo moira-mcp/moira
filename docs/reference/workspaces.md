@@ -131,6 +131,8 @@ Credential children remain broker-private and separately settled. Record acquisi
 
 ### Interrupted Local shutdown
 
+A newly created VM can show `created` while its exact native worker is still present. A conflicting container identity makes the observation `unknown`. After a stop request, confirmation requires the native owner to verify that no worker remains for that VM and to report the same stop generation that the manager is checking.
+
 `desiredState: "stopped"` records intent. After an SDK refusal or controller interruption, `workspaces` can still show `state: "running"`, `nativeStopConfirmed: false` and `LOCAL_STOP_PENDING`. The public workspace then has `state: "stop_pending"`, `observed_state: "running"` and `CODESPACE_LOCAL_STOP_PENDING`. It cannot be used for work. A follow-up observation of an active VM contradicts shutdown. An unavailable read alone cannot overturn a previously confirmed effect.
 
 Collect the original stop to inspect the reason. Only the owning computer can explicitly finish an interrupted stop with `finish-stop OPERATION_REF --confirm`, using the returned `interruptedStop` reference. The controller checks the journal, current pairing, enabled permission, runtime profile, repository binding, resource and VM generations and exact VM identity. It preserves the disk and records success on the same operation only after physical confirmation. An already stopped VM needs verification without a second SDK stop. An active request, a record lacking the original target, a replacement VM or a newer intent cannot authorize this action.

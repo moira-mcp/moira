@@ -952,6 +952,7 @@ export class LocalManager {
         admitted &&
         actual !== undefined &&
         !replaced &&
+        actual.settledStopGeneration === space.generation &&
         (actual.status === "stopped" || actual.status === "created") &&
         space.desiredState === "stopped" &&
         (space.phase === "stopped" || space.phase === "failed");

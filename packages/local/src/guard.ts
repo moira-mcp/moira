@@ -964,6 +964,15 @@ async function runGuard(
   };
   await records.state.write("runtime-owner.json", receipt);
   const owners = new Map<string, RuntimeOwner>();
+  const discardFailedAdmission = (owner: RuntimeOwner) => {
+    // Retirement can already be waiting on this failed admission. Let that
+    // request settle before dropping an unused owner. A quiesced owner still
+    // belongs to device shutdown, even if its own stop was inconclusive.
+    const discard = () => {
+      if (owner.active && owners.get(owner.id) === owner) owners.delete(owner.id);
+    };
+    return owner.settleManagement().then(discard, discard);
+  };
   let stopping: Promise<void> | undefined;
   let poll: ReturnType<typeof setTimeout> | undefined;
   let releasing = false;
@@ -1168,9 +1177,7 @@ async function runGuard(
                   call.action === "resume-setup" ? "resume-setup" : call.action === "start-space",
                 );
               } catch (error) {
-                // Failed initialization has no guest work to retire. Do not cache its rejected
-                // admission forever, nor mutate its generation just to discard that promise.
-                if (owners.get(call.spaceId) === owner) owners.delete(call.spaceId);
+                await discardFailedAdmission(owner);
                 throw error;
               }
             }
@@ -1280,8 +1287,10 @@ async function runGuard(
         release();
         return;
       }
+      // A management-only owner can be awaiting its first retirement. It has
+      // no work admission to check and must stay indexed for device shutdown.
       for (const owner of action === "work" ? owners.values() : [])
-        if (owner.active) {
+        if (owner.active && owner.admitted) {
           try {
             await owner.check();
           } catch (error) {
@@ -1294,13 +1303,9 @@ async function runGuard(
             // Repository permission is an access boundary, not a VM stop request.
             // Keep exact native custody so later explicit management can settle it.
             if (error instanceof LocalRefusal && error.code === "LOCAL_REPOSITORY_DENIED") continue;
-            // Rejected admission has no guest effects. Metadata refusal must not become
-            // a native stop intent merely because the checker observed its promise.
-            if (
-              !owner.admitted ||
-              (error instanceof LocalRefusal && error.code === "LOCAL_OBSERVATION_UNKNOWN")
-            ) {
-              owners.delete(owner.id);
+            // Metadata refusal must not become a native stop intent.
+            if (error instanceof LocalRefusal && error.code === "LOCAL_OBSERVATION_UNKNOWN") {
+              void discardFailedAdmission(owner);
               continue;
             }
             try {
@@ -1374,7 +1379,7 @@ async function runGuard(
     );
     owners.set(space.id, owner);
     void owner.admit().catch((error: unknown) => {
-      if (owners.get(space.id) === owner) owners.delete(space.id);
+      void discardFailedAdmission(owner);
       if (deviceFailure(error)) release(error);
     });
   }

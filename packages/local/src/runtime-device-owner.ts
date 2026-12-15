@@ -443,15 +443,6 @@ export class RuntimeDeviceOwner {
     }
   }
 
-  /** A replacement Engine CID cannot hide a retained binding to this VM.
-   * A matching socket prefix only prevents confirmation; it never grants custody. */
-  private hasUnsettledWorker(row: RuntimeCoverage): boolean {
-    return (
-      this.control.hasBoundWorker(row.runtimeId, row.name) ||
-      (!!row.containerId && this.control.hasWorkerAt(row.containerId))
-    );
-  }
-
   async protect(
     spaceId?: string,
     closure: boolean | { target?: LocalStop } = false,
@@ -496,7 +487,7 @@ export class RuntimeDeviceOwner {
                 (own.state !== "stopped" && own.state !== "created"))))) ||
         (own &&
           (own.containerState === "exited" || own.containerState === "created") &&
-          this.hasUnsettledWorker(own)) ||
+          this.control.hasConflictingWorker(own)) ||
         (own && !own.containerId) ||
         ((!own?.containerId || own.observationUnknown) &&
           space.runtimeId &&
@@ -581,14 +572,21 @@ export class RuntimeDeviceOwner {
     }
     return rows.map((row) => {
       const required = row.workerRequired === true;
+      // A newly created VM can legitimately retain its worker. Once a stop
+      // is requested that same observation cannot establish shutdown.
+      const inactive = row.state === "stopped" || row.state === "created";
       const unknown =
         row.observationUnknown ||
         (required && (!row.containerId || !this.control.holdsWorker(row.containerId))) ||
-        ((row.state === "stopped" || row.state === "created") && this.hasUnsettledWorker(row));
+        (inactive &&
+          this.control.hasConflictingWorker(row, row.state === "created" && !row.stopIntent));
       return {
         id: row.runtimeId,
         name: row.name,
         status: unknown ? ("unknown" as const) : row.state,
+        ...(inactive && !unknown && row.stopIntent
+          ? { settledStopGeneration: row.stopIntent.generation }
+          : {}),
         ...(unknown ? { failure: "LOCAL_OBSERVATION_UNKNOWN" } : {}),
       };
     });

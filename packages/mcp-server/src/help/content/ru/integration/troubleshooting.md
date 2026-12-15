@@ -547,6 +547,7 @@ original для следующей проверки. API возвращает `o
 
 1. Выполните `npm run local -- workspaces`. Сравните запрошенное состояние `desiredState`,
    результат проверки `state` и признак подтверждения остановки `nativeStopConfirmed`.
+   У созданной VM ещё может работать процесс. Одного состояния `created` недостаточно для подтверждения остановки.
    Проверьте исходную остановку через `npm run local -- collect OPERATION_REF`. Если в строке
    есть `interruptedStop`, подставьте эту ссылку. Если исходная ссылка потеряна, подставьте
    `controller` из ответа `workspaces` в `npm run local -- operations CONTROLLER_REF --kind lifecycle`
