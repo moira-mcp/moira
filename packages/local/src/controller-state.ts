@@ -18,9 +18,16 @@ import {
   type ControllerIdentity,
   type ControllerOperation,
 } from "../../shared/src/codespaces/local-controller-protocol.js";
-import { LocalRecords, type LocalSpace } from "./space-record.js";
+import {
+  LocalRecords,
+  localStopSchema,
+  matchesStop,
+  type LocalStop,
+  type LocalSpace,
+} from "./space-record.js";
 import { LocalRefusal } from "./policy.js";
 import { operationState } from "../../shared/src/codespaces/workspace-operation-state.mjs";
+import { encodeReference } from "../../shared/src/codespaces/workspace-references.mjs";
 import { processCustodyWitnessSchema, type ProcessCustodyWitness } from "./process-custody.js";
 
 export const controllerBindingSchema = controllerIdentitySchema
@@ -71,10 +78,13 @@ const operationSchema = z
       })
       .strict()
       .optional(),
-    phase: controllerOperationPhaseSchema.optional(),
+    phase: controllerOperationPhaseSchema.refine((phase) => !phase.superseded).optional(),
+    localStop: localStopSchema.optional(),
   })
   .strict();
 type OperationRecord = z.infer<typeof operationSchema>;
+const operationDigest = (input: unknown) =>
+  createHash("sha256").update(canonicalJson(input)).digest("hex");
 const sameIdentity = (left: ControllerIdentity, right: ControllerIdentity) =>
   (["userId", "deviceId", "deviceGeneration", "connectionId"] as const).every(
     (key) => left[key] === right[key],
@@ -354,8 +364,12 @@ export class ControllerState {
         );
       return { requestId, state: "absent" };
     }
-    if (!sameIdentity(entry.identity, identity))
+    if (entry.requestId !== requestId || !sameIdentity(entry.identity, identity))
       throw new LocalRefusal("LOCAL_UNAUTHORIZED", "Operation belongs to another authority.");
+    const interruptedStop =
+      entry.state === "accepted" && entry.localStop && !this.pending.has(requestId);
+    const historicalStop = entry.phase?.name === "local_stop" && this.unresolved(entry);
+    const superseded = historicalStop ? await this.supersedingBinding(entry, identity) : undefined;
     return {
       requestId,
       state:
@@ -365,7 +379,21 @@ export class ControllerState {
             ? "accepted"
             : "unconfirmed",
       ...(entry.outcome ? { outcome: entry.outcome as ControllerOperation["outcome"] } : {}),
-      ...(entry.state === "accepted" && entry.phase ? { phase: entry.phase } : {}),
+      ...(interruptedStop
+        ? {
+            outcome: {
+              ok: false as const,
+              error: {
+                code: "LOCAL_STOP_PENDING",
+                message:
+                  "The controller was interrupted before recording shutdown. Run moira-local workspaces on this computer to check which recovery actions are available.",
+              },
+            },
+          }
+        : {}),
+      ...((entry.state === "accepted" || historicalStop) && entry.phase
+        ? { phase: superseded ? { ...entry.phase, superseded } : entry.phase }
+        : {}),
       ...(entry.state === "accepted" && entry.descriptor ? { descriptor: entry.descriptor } : {}),
     };
   }
@@ -406,6 +434,7 @@ export class ControllerState {
     requestId: string,
     identity: ControllerIdentity,
     phase: NonNullable<z.infer<typeof operationSchema>["phase"]>,
+    localStop?: LocalStop,
   ): Promise<void> {
     await this.serial(async () => {
       const key = `controller-operation-${controllerRequestIdSchema.parse(requestId)}.json`;
@@ -415,7 +444,123 @@ export class ControllerState {
           "LOCAL_REPLAY_CONFLICT",
           "Only the original accepted owner operation may enter a physical phase.",
         );
-      await this.writeOriginal(operationSchema.parse({ ...entry, phase }));
+      await this.writeOriginal(operationSchema.parse({ ...entry, phase, localStop }));
+    });
+  }
+  /** The stored digest also identifies older stops that have no native recovery proof. */
+  private isStopIntent(entry: OperationRecord) {
+    if (entry.phase?.name !== "local_stop" || !entry.resourceId) return false;
+    const expectedGeneration = entry.phase.resourceGeneration - 1;
+    return (entry.localStop ? [entry.localStop.localOwner] : [true, false]).some(
+      (localOwner) =>
+        entry.digest ===
+        operationDigest({
+          resourceId: entry.resourceId,
+          requestId: entry.requestId,
+          localOwner,
+          action: "stop",
+          expectedGeneration,
+        }),
+    );
+  }
+  /** A superseded stop stays in history but cannot block a newer bound generation. */
+  private async supersedingBinding(entry: OperationRecord, identity: ControllerIdentity) {
+    if (
+      !entry.resourceId ||
+      entry.phase?.name !== "local_stop" ||
+      this.pending.has(entry.requestId) ||
+      !this.isStopIntent(entry)
+    )
+      return;
+    const binding = await this.binding(entry.resourceId, identity);
+    if (
+      !binding?.localSpaceId ||
+      binding.resourceId !== entry.resourceId ||
+      binding.resourceGeneration <= entry.phase.resourceGeneration
+    )
+      return;
+    const space = await this.records.get(binding.localSpaceId);
+    if (
+      !space?.runtimeId ||
+      space.id !== binding.localSpaceId ||
+      space.repositoryId !== binding.repositoryId ||
+      space.operationMarker !== binding.operationMarker ||
+      space.generation !== binding.localGeneration
+    )
+      return;
+    const target = entry.localStop;
+    if (
+      target &&
+      (target.requestId !== entry.requestId ||
+        !sameIdentity(target.controller, identity) ||
+        !matchesStop(space, target))
+    )
+      return;
+    return {
+      identity: encodeReference("workspace-identity", {
+        provider: "local-sandboxes",
+        resourceId: binding.resourceId,
+        deviceId: identity.deviceId,
+      }),
+      resourceGeneration: binding.resourceGeneration,
+    };
+  }
+  private localStop(entry: OperationRecord, identity: ControllerIdentity) {
+    if (
+      !sameIdentity(entry.identity, identity) ||
+      entry.phase?.name !== "local_stop" ||
+      !entry.resourceId ||
+      entry.localStop?.requestId !== entry.requestId ||
+      !sameIdentity(entry.localStop.controller, identity) ||
+      this.pending.has(entry.requestId) ||
+      !this.isStopIntent(entry)
+    )
+      return null;
+    if (entry.state === "completed") {
+      const outcome = controllerOperationSchema.shape.outcome.safeParse(entry.outcome);
+      if (
+        !outcome.success ||
+        outcome.data?.ok !== false ||
+        outcome.data.error.code !== "LOCAL_STOP_PENDING"
+      )
+        return null;
+    } else if (entry.outcome !== undefined) return null;
+    return {
+      resourceId: entry.resourceId,
+      resourceGeneration: entry.phase.resourceGeneration,
+      target: entry.localStop,
+    };
+  }
+  /** Only a detached original with a durable native target can be finished. */
+  async originalLocalStop(requestId: string, identity: ControllerIdentity) {
+    const entry = await this.indexedOriginal(controllerRequestIdSchema.parse(requestId));
+    const stop = this.localStop(entry, identity);
+    if (!stop)
+      throw new LocalRefusal(
+        "LOCAL_RECOVERY_REFUSED",
+        "Collect the original stop. It is still active, already completed or has no matching target.",
+      );
+    return stop;
+  }
+  async settleLocalStop(
+    original: Awaited<ReturnType<ControllerState["originalLocalStop"]>>,
+    identity: ControllerIdentity,
+    result: unknown,
+  ): Promise<ControllerOperation> {
+    return this.serial(async () => {
+      const requestId = original.target.requestId;
+      const entry = await this.indexedOriginal(requestId);
+      const current = this.localStop(entry, identity);
+      if (canonicalJson(current) !== canonicalJson(original))
+        throw new LocalRefusal("LOCAL_REPLAY_CONFLICT", "The original stop target changed.");
+      const outcome = { ok: true as const, result };
+      await this.writeOriginal({
+        ...entry,
+        state: "completed",
+        originalOutcome: entry.originalOutcome ?? entry.outcome,
+        outcome,
+      });
+      return { requestId, state: "completed", outcome };
     });
   }
   async recordGitHubPreparedCreate(
@@ -649,12 +794,19 @@ export class ControllerState {
       });
     });
   }
-  async pendingResources(identity: ControllerIdentity): Promise<Map<string, string[]>> {
+  async pendingResources(
+    identity: ControllerIdentity,
+    stops?: Map<string, { resourceGeneration: number; target: LocalStop }>,
+  ): Promise<Map<string, string[]>> {
     const result = new Map<string, string[]>();
     const entries = await this.serial(async () => (await this.activeOriginals()).originals);
     for (const entry of entries) {
       if (!entry || !entry.resourceId || !sameIdentity(entry.identity, identity)) continue;
       if (!this.unresolved(entry)) continue;
+      if (entry.phase?.name === "local_stop" && (await this.supersedingBinding(entry, identity)))
+        continue;
+      const stop = stops && this.localStop(entry, identity);
+      if (stop) stops?.set(entry.requestId, stop);
       const requests = result.get(entry.resourceId) ?? [];
       requests.push(entry.requestId);
       result.set(entry.resourceId, requests);
@@ -670,7 +822,7 @@ export class ControllerState {
     options: ControllerRunOptions = {},
   ): Promise<ControllerOperation> {
     controllerRequestIdSchema.parse(requestId);
-    const digest = createHash("sha256").update(canonicalJson(input)).digest("hex");
+    const digest = operationDigest(input);
     const resource = z.object({ resourceId: z.string().uuid() }).passthrough().safeParse(input);
     const projection = resource.success ? { resourceId: resource.data.resourceId } : {};
     const intentAction = z
@@ -801,6 +953,7 @@ export class ControllerState {
                 state: "completed",
                 outcome,
                 ...(accepted?.phase ? { phase: accepted.phase } : {}),
+                ...(accepted?.localStop ? { localStop: accepted.localStop } : {}),
                 ...(accepted?.custody ? { custody: accepted.custody } : {}),
                 ...(accepted?.descriptor ? { descriptor: accepted.descriptor } : {}),
                 ...(accepted?.preparedCreate ? { preparedCreate: accepted.preparedCreate } : {}),

@@ -71,7 +71,11 @@ export interface RuntimeCoverage {
   containerState?: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
   observationUnknown?: boolean;
   generation?: number;
-  expectedStopGeneration?: number;
+  stopIntent?: {
+    generation: number;
+    confirmedByOwner?: boolean;
+    isCurrent: () => Promise<boolean>;
+  };
 }
 interface CapturedBinding {
   runtimeId: string;
@@ -150,10 +154,16 @@ export class DeviceRuntimeControl {
     );
   }
 
-  hasWorkerAt(containerId: string): boolean {
-    return [...this.controls.values()].some(
-      (control) => control.containerId?.slice(0, 12) === containerId.slice(0, 12),
-    );
+  /** A socket prefix can block an observation, but never establishes ownership. */
+  hasConflictingWorker(row: RuntimeCoverage, allowExactCreated = false): boolean {
+    return [...this.controls.values()].some((control) => {
+      const id = control.containerId;
+      if (!id) return false;
+      const binding = this.bindings.get(id);
+      const bound = binding?.runtimeId === row.runtimeId && binding.name === row.name;
+      if (allowExactCreated && bound && control.active && id === row.containerId) return false;
+      return bound || id.slice(0, 12) === row.containerId?.slice(0, 12);
+    });
   }
 
   hasUnindexedWorkers(
@@ -311,12 +321,17 @@ export class DeviceRuntimeControl {
           : undefined;
         if (
           binding?.generation !== undefined &&
-          stopRow?.expectedStopGeneration !== undefined &&
-          stopRow.expectedStopGeneration > binding.generation &&
+          stopRow?.stopIntent &&
+          (stopRow.stopIntent.generation > binding.generation ||
+            (stopRow.stopIntent.confirmedByOwner &&
+              stopRow.stopIntent.generation === binding.generation &&
+              stopRow.containerId === id &&
+              !stopRow.observationUnknown)) &&
           (stopRow.containerState === "exited" ||
             stopRow.containerState === "created" ||
             (stopRow.containerState === undefined &&
-              (stopRow.state === "stopped" || stopRow.state === "created")))
+              (stopRow.state === "stopped" || stopRow.state === "created"))) &&
+          (await stopRow.stopIntent.isCurrent())
         ) {
           try {
             await control.stop();

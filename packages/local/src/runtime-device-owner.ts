@@ -3,8 +3,14 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { LocalRefusal, physicalRuntimeProfile, type LocalPolicy } from "./policy.js";
-import { LocalRecords, requireSpaceGrant, type LocalSpace } from "./space-record.js";
-import { SbxRuntime } from "./sbx-runtime.js";
+import {
+  LocalRecords,
+  ownsStop,
+  requireSpaceGrant,
+  type LocalSpace,
+  type LocalStop,
+} from "./space-record.js";
+import { FIXED_RUNTIME_OBSERVATION_MS, SbxRuntime, type ContainerIdentity } from "./sbx-runtime.js";
 import { runProcess, type RunProcess, type ProcessRequest } from "./process.js";
 import { DeviceRuntimeControl, RuntimeControl, type RuntimeCoverage } from "./runtime-control.js";
 import { runtimeApiAsset } from "./assets.js";
@@ -168,13 +174,16 @@ export class RuntimeDeviceOwner {
   private async coverage(
     control: DeviceRuntimeControl,
     spaceId?: string,
+    settling?: LocalStop,
   ): Promise<RuntimeCoverage[]> {
     await this.current();
     await control.assertDockerHeld();
     const names = new Set<string>();
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), FIXED_RUNTIME_OBSERVATION_MS);
     const observer = new SbxRuntime(
       this.initial,
-      (request) => this.inventoryRead(control, request, names),
+      (request) => this.inventoryRead(control, { ...request, signal: deadline.signal }, names),
       () => this.runtime.prepareCredentials(),
     );
     try {
@@ -199,14 +208,26 @@ export class RuntimeDeviceOwner {
       const records = await this.records.list();
       const result: RuntimeCoverage[] = [];
       const target = spaceId ? records.find((record) => record.id === spaceId) : undefined;
-      for (const row of rows.filter((row) => !spaceId || row.name === target?.name)) {
-        let container: Awaited<ReturnType<SbxRuntime["containerIdentity"]>> | undefined;
-        try {
-          container = await observer.containerIdentity(row.name);
-        } catch {
-          await this.current();
-          await control.assertDockerHeld();
+      const selected = rows.filter((row) => !spaceId || row.name === target?.name);
+      // Share a single deadline. A slow Engine read must not serialize peers or
+      // turn an unobserved row into absence. Bound the number of child processes.
+      const containers = new Map<string, ContainerIdentity>();
+      const pending = selected.values();
+      const inspect = async () => {
+        for (const row of pending) {
+          if (deadline.signal.aborted) break;
+          try {
+            // The signal cancels outstanding child reads. A completed read still
+            // has to finish the post-read custody check, even at the deadline.
+            containers.set(row.name, await observer.containerIdentity(row.name));
+          } catch {
+            // No identity means unknown. Recheck shared custody before projection.
+          }
         }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, selected.length) }, inspect));
+      for (const row of selected) {
+        const container = containers.get(row.name);
         const matching = records.filter(
           (record) => record.runtimeId === row.id && record.name === row.name,
         );
@@ -259,9 +280,30 @@ export class RuntimeDeviceOwner {
           observationUnknown: inconsistent || unadmittedTransition,
           creationGeneration:
             ownPreparation && origin!.runtimeId === null ? origin!.generation : undefined,
-          expectedStopGeneration:
-            record && (record.desiredState === "stopped" || record.desiredState === "deleted")
-              ? record.generation
+          stopIntent:
+            record &&
+            record.runtimeId === row.id &&
+            (record.desiredState === "stopped" || record.desiredState === "deleted")
+              ? {
+                  generation: record.generation,
+                  // A cold capture may already be bound at the stop generation.
+                  // Only the explicit settlement of this original may finish it.
+                  confirmedByOwner: !!settling && ownsStop(record, settling),
+                  // Engine reads and kernel capture can outlive the observed stop.
+                  isCurrent: async () => {
+                    await this.current();
+                    const latest = await this.records.get(record.id);
+                    return (
+                      latest?.generation === record.generation &&
+                      latest.stopRequestId === record.stopRequestId &&
+                      latest.desiredState === record.desiredState &&
+                      latest.name === record.name &&
+                      latest.runtimeId === record.runtimeId &&
+                      latest.operationMarker === record.operationMarker &&
+                      latest.repositoryId === record.repositoryId
+                    );
+                  },
+                }
               : undefined,
         });
       }
@@ -274,6 +316,8 @@ export class RuntimeDeviceOwner {
         "LOCAL_CONTROL_WORKER_UNVERIFIED",
         "The fixed SDK container identity could not be verified.",
       );
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -399,7 +443,10 @@ export class RuntimeDeviceOwner {
     }
   }
 
-  async protect(spaceId?: string, closure = false): Promise<void> {
+  async protect(
+    spaceId?: string,
+    closure: boolean | { target?: LocalStop } = false,
+  ): Promise<void> {
     await this.current();
     if (this.launch && !this.launch.active)
       throw new LocalRefusal("LOCAL_CONTROL_RETIRED", "The owned SDK incarnation retired.");
@@ -411,9 +458,16 @@ export class RuntimeDeviceOwner {
       throw new LocalRefusal("LOCAL_OBSERVATION_UNKNOWN", "The owned VM manifest is unavailable.");
     // Only cleanup effects use this mode. Their caller fences the exact generation first;
     // completion still uses normal protection and requires kernel worker settlement.
-    if (closure) return;
+    if (closure === true) return;
+    const settlement = closure || undefined;
+    if (
+      settlement &&
+      (space.desiredState === "running" ||
+        (settlement.target && !ownsStop(space, settlement.target)))
+    )
+      throw new LocalRefusal("LOCAL_GENERATION_CONFLICT", "The stop target changed.");
     // Management only closes already admitted work; it never grants guest execution.
-    const rows = await this.coverage(this.control, spaceId).catch(async () => {
+    const rows = await this.coverage(this.control, spaceId, settlement?.target).catch(async () => {
       await this.current();
       await this.control.assertDockerHeld();
       return undefined;
@@ -425,9 +479,15 @@ export class RuntimeDeviceOwner {
           item.name === space.name && (!space.runtimeId || item.runtimeId === space.runtimeId),
       );
       if (
-        (own?.containerId &&
+        (settlement &&
+          (!rows ||
+            (rows.length &&
+              (!own ||
+                own.observationUnknown ||
+                (own.state !== "stopped" && own.state !== "created"))))) ||
+        (own &&
           (own.containerState === "exited" || own.containerState === "created") &&
-          this.control.hasWorkerAt(own.containerId)) ||
+          this.control.hasConflictingWorker(own)) ||
         (own && !own.containerId) ||
         ((!own?.containerId || own.observationUnknown) &&
           space.runtimeId &&
@@ -512,16 +572,21 @@ export class RuntimeDeviceOwner {
     }
     return rows.map((row) => {
       const required = row.workerRequired === true;
+      // A newly created VM can legitimately retain its worker. Once a stop
+      // is requested that same observation cannot establish shutdown.
+      const inactive = row.state === "stopped" || row.state === "created";
       const unknown =
         row.observationUnknown ||
         (required && (!row.containerId || !this.control.holdsWorker(row.containerId))) ||
-        // A contradictory full CID cannot hide retained custody at its native
-        // endpoint. The prefix is a refusal fence only, never a binding or stop target.
-        (row.state === "stopped" && row.containerId && this.control.hasWorkerAt(row.containerId));
+        (inactive &&
+          this.control.hasConflictingWorker(row, row.state === "created" && !row.stopIntent));
       return {
         id: row.runtimeId,
         name: row.name,
         status: unknown ? ("unknown" as const) : row.state,
+        ...(inactive && !unknown && row.stopIntent
+          ? { settledStopGeneration: row.stopIntent.generation }
+          : {}),
         ...(unknown ? { failure: "LOCAL_OBSERVATION_UNKNOWN" } : {}),
       };
     });

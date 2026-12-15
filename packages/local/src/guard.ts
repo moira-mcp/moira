@@ -4,7 +4,12 @@ import { z } from "zod";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { PrivateState, hostBootIdentity } from "./private-state.js";
-import { LocalRecords, requireSetupRecovery } from "./space-record.js";
+import {
+  LocalRecords,
+  localStopSchema,
+  requireSetupRecovery,
+  type LocalStop,
+} from "./space-record.js";
 import { RuntimeOwner } from "./runtime-owner.js";
 import { DeviceRuntimeControl } from "./runtime-control.js";
 import { RuntimeDeviceOwner } from "./runtime-device-owner.js";
@@ -517,7 +522,7 @@ export interface DeviceGuard {
   release?(): Promise<void>;
   space(id: string, activate?: boolean | "resume-setup"): Promise<SpaceGuard>;
   observe(spaceId?: string): Promise<LocalVmObservation[]>;
-  retire(id: string, generation: number): Promise<void>;
+  retire(id: string, generation: number, target?: LocalStop): Promise<void>;
   remove(id: string, generation: number, localApproval: boolean): Promise<void>;
   recover?(id: string, generation: number): Promise<number>;
   stop(): Promise<void>;
@@ -552,7 +557,13 @@ const callSchema = z.discriminatedUnion("action", [
   z.object({ ...admittedScope, action: z.literal("refresh-remote") }).strict(),
   z.object({ ...admittedScope, action: z.literal("validate") }).strict(),
   z.object({ ...admittedScope, action: z.literal("stop-space") }).strict(),
-  z.object({ ...admittedScope, action: z.literal("retire-space") }).strict(),
+  z
+    .object({
+      ...admittedScope,
+      action: z.literal("retire-space"),
+      target: localStopSchema.optional(),
+    })
+    .strict(),
   z.object({ ...admittedScope, action: z.literal("recover-space") }).strict(),
   z
     .object({ ...admittedScope, action: z.literal("remove-space"), localApproval: z.boolean() })
@@ -638,19 +649,21 @@ export const startGuard: StartGuard = (root, mode = "work", signal) =>
         const message =
           action === "observe"
             ? { id, action, ...(spaceId ? { spaceId } : {}) }
-            : action === "remove-space"
-              ? { id, action, spaceId, generation, localApproval: value }
-              : action === "setup-outcome"
-                ? {
-                    id,
-                    action,
-                    spaceId,
-                    generation,
-                    ...(value as { requestId: string; diagnostic: LocalSetupDiagnostic }),
-                  }
-                : action === "admit" || action === "start-space" || action === "resume-setup"
-                  ? { id, action, spaceId }
-                  : { id, action, spaceId, generation };
+            : action === "retire-space"
+              ? { id, action, spaceId, generation, target: value }
+              : action === "remove-space"
+                ? { id, action, spaceId, generation, localApproval: value }
+                : action === "setup-outcome"
+                  ? {
+                      id,
+                      action,
+                      spaceId,
+                      generation,
+                      ...(value as { requestId: string; diagnostic: LocalSetupDiagnostic }),
+                    }
+                  : action === "admit" || action === "start-space" || action === "resume-setup"
+                    ? { id, action, spaceId }
+                    : { id, action, spaceId, generation };
         child.send(message, (error) => {
           if (error) {
             pending.delete(id);
@@ -742,8 +755,8 @@ export const startGuard: StartGuard = (root, mode = "work", signal) =>
           stop,
           release: () => stop(true),
           observe: async (spaceId) => (await request(spaceId, "observe")) as LocalVmObservation[],
-          retire: async (id, generation) => {
-            await request(id, "retire-space", undefined, generation);
+          retire: async (id, generation, target) => {
+            await request(id, "retire-space", target, generation);
           },
           remove: async (id, generation, localApproval) => {
             await request(id, "remove-space", localApproval, generation);
@@ -951,6 +964,15 @@ async function runGuard(
   };
   await records.state.write("runtime-owner.json", receipt);
   const owners = new Map<string, RuntimeOwner>();
+  const discardFailedAdmission = (owner: RuntimeOwner) => {
+    // Retirement can already be waiting on this failed admission. Let that
+    // request settle before dropping an unused owner. A quiesced owner still
+    // belongs to device shutdown, even if its own stop was inconclusive.
+    const discard = () => {
+      if (owner.active && owners.get(owner.id) === owner) owners.delete(owner.id);
+    };
+    return owner.settleManagement().then(discard, discard);
+  };
   let stopping: Promise<void> | undefined;
   let poll: ReturnType<typeof setTimeout> | undefined;
   let releasing = false;
@@ -1105,6 +1127,7 @@ async function runGuard(
           call.generation,
           call.action === "remove-space",
           call.action === "remove-space" && call.localApproval,
+          call.action === "retire-space" ? call.target : undefined,
         );
         sendGuardMessage({ retired: call.spaceId });
         return;
@@ -1137,7 +1160,7 @@ async function runGuard(
               }
             }
             if (!owner?.active) {
-              await owner?.stop();
+              await owner?.requireRetired();
               if (stopping)
                 throw new LocalRefusal("LOCAL_NOT_RUNNING", "The device admission was revoked.");
               owner = new RuntimeOwner(
@@ -1154,9 +1177,7 @@ async function runGuard(
                   call.action === "resume-setup" ? "resume-setup" : call.action === "start-space",
                 );
               } catch (error) {
-                // Failed initialization has no guest work to retire. Do not cache its rejected
-                // admission forever, nor mutate its generation just to discard that promise.
-                if (owners.get(call.spaceId) === owner) owners.delete(call.spaceId);
+                await discardFailedAdmission(owner);
                 throw error;
               }
             }
@@ -1266,12 +1287,15 @@ async function runGuard(
         release();
         return;
       }
+      // A management-only owner can be awaiting its first retirement. It has
+      // no work admission to check and must stay indexed for device shutdown.
       for (const owner of action === "work" ? owners.values() : [])
-        if (owner.active) {
+        if (owner.active && owner.admitted) {
           try {
             await owner.check();
           } catch (error) {
-            if (owners.get(owner.id) !== owner) continue;
+            // An admitted management operation can quiesce this same owner during check().
+            if (owners.get(owner.id) !== owner || !owner.active) continue;
             if (deviceFailure(error)) {
               release(error);
               return;
@@ -1279,17 +1303,14 @@ async function runGuard(
             // Repository permission is an access boundary, not a VM stop request.
             // Keep exact native custody so later explicit management can settle it.
             if (error instanceof LocalRefusal && error.code === "LOCAL_REPOSITORY_DENIED") continue;
-            // Rejected admission has no guest effects. Metadata refusal must not become
-            // a native stop intent merely because the checker observed its promise.
-            if (
-              !owner.admitted ||
-              (error instanceof LocalRefusal && error.code === "LOCAL_OBSERVATION_UNKNOWN")
-            ) {
-              owners.delete(owner.id);
+            // Metadata refusal must not become a native stop intent.
+            if (error instanceof LocalRefusal && error.code === "LOCAL_OBSERVATION_UNKNOWN") {
+              void discardFailedAdmission(owner);
               continue;
             }
             try {
               await owner.stop();
+              if (owners.get(owner.id) === owner) sendGuardMessage({ retired: owner.id });
             } catch (failure) {
               if (deviceFailure(failure)) {
                 release(failure);
@@ -1298,7 +1319,6 @@ async function runGuard(
               // Own physical settlement remains unknown; custody is retained independently.
               // A later addressed management request can retry this exact stopped owner.
             }
-            sendGuardMessage({ retired: owner.id });
           }
         }
       if (!stopping)
@@ -1359,7 +1379,7 @@ async function runGuard(
     );
     owners.set(space.id, owner);
     void owner.admit().catch((error: unknown) => {
-      if (owners.get(space.id) === owner) owners.delete(space.id);
+      void discardFailedAdmission(owner);
       if (deviceFailure(error)) release(error);
     });
   }

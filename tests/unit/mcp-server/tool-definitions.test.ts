@@ -621,6 +621,15 @@ describe("MCP tool definitions", () => {
     }
   });
 
+  it("tells callers which run asks for a shared decision before they call await-user", async () => {
+    const { tools } = await inspectPublishedContract("");
+    const execution = tools.find((tool) => tool.name === "execution");
+    expect(execution?.description).toContain(
+      "If one decision blocks a parent and child, call `await-user` once on the parent",
+    );
+    expect(execution?.description).toContain("Ask separately for independent decisions");
+  });
+
   it("publishes distinct strict prepare and execute catalog branches", async () => {
     const published = await inspectPublishedContract("start schema");
     const start = published.tools.find((tool) => tool.name === "execution");

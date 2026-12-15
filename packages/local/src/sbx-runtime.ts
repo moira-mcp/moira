@@ -15,7 +15,7 @@ import { prepareKeychain } from "./keychain.js";
 // Fixed SDK identity/settings and installed-entrypoint results contain control metadata.
 // Variable sandbox and policy inventories are read completely instead.
 const FIXED_RUNTIME_METADATA_BYTES = 8 * 1024 * 1024;
-const FIXED_RUNTIME_OBSERVATION_MS = 30_000;
+export const FIXED_RUNTIME_OBSERVATION_MS = 30_000;
 
 const sandboxSchema = z
   .object({
@@ -93,6 +93,8 @@ export class SbxRuntime {
     argv: readonly string[],
     stdin?: Uint8Array,
     timeoutMs: number | null = argv[0] === "version" ||
+    argv[0] === "ls" ||
+    (argv[0] === "policy" && argv[1] === "ls") ||
     argv[0] === "inspect" ||
     (argv[0] === "daemon" && argv[1] === "status") ||
     (argv[0] === "settings" && ["get", "list"].includes(argv[1]))
@@ -450,7 +452,7 @@ export class SbxRuntime {
       ],
       cwd: this.home,
       env: this.environment,
-      timeoutMs: 30_000,
+      timeoutMs: FIXED_RUNTIME_OBSERVATION_MS,
       maxBytes: 8192,
     });
     if (result.exitCode !== 0)
