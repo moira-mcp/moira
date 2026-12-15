@@ -139,6 +139,16 @@ describe("Client Logs API", () => {
   });
 
   describe("POST /api/logs/client/batch", () => {
+    it("rejects a batch with a length property but no array", async () => {
+      const response = await request(app)
+        .post("/api/logs/client/batch")
+        .send({ 0: { level: "info", message: "Not a batch" }, length: 1 });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.message).toBe("Invalid batch log entries");
+      expect(response.body).not.toHaveProperty("processed");
+    });
+
     it("should accept valid batch of logs", async () => {
       const response = await request(app)
         .post("/api/logs/client/batch")

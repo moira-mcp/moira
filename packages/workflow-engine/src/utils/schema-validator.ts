@@ -7,7 +7,8 @@ import AjvDefault from "ajv";
 const Ajv = (AjvDefault as any).default || AjvDefault;
 
 const ajv = new Ajv({
-  allErrors: true,
+  // Stop on invalid input instead of accumulating a diagnostic for every item in a step.
+  allErrors: false,
   verbose: true,
   strict: false,
 });

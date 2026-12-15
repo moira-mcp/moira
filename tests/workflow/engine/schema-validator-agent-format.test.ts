@@ -6,6 +6,14 @@
 import { describe, test, expect } from "@jest/globals";
 import { SchemaValidator } from "../../../packages/workflow-engine/src/utils/schema-validator.js";
 
+test("step validation reports the first invalid array item and accepts the corrected answer", () => {
+  const schema = { type: "array", items: { type: "integer" } };
+  const result = SchemaValidator.validate([1, "two", "three"], schema);
+  expect(result.isValid).toBe(false);
+  expect(result.errors).toEqual([expect.stringContaining("Field '1' must be integer")]);
+  expect(SchemaValidator.validate([1, 2, 3], schema).isValid).toBe(true);
+});
+
 describe("SchemaValidator.formatValidationErrorForAgent", () => {
   describe("basic formatting", () => {
     test("includes all required sections", () => {
