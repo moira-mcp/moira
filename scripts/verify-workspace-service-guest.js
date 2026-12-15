@@ -8,7 +8,10 @@ import { promisify } from "node:util";
 import { build } from "esbuild";
 import sharp from "sharp";
 import tar from "tar-stream";
-import { createWorkspaceRequestId } from "../packages/shared/src/codespaces/workspace-request-id.ts";
+import {
+  createWorkspaceRequestId,
+  workspaceRequestUuid,
+} from "../packages/shared/src/codespaces/workspace-request-id.ts";
 import { decodeReference } from "../packages/shared/src/codespaces/workspace-references.mjs";
 import { encodeOwnerFrame } from "../packages/shared/src/http/owner-stream-frame.mjs";
 import {
@@ -185,13 +188,18 @@ verification: try {
   assert.equal(installed.releaseIdentity, payload.release);
   const program = `/home/agent/.local/share/moira-workspace/releases/${payload.release}`;
   const node = `${program}/runtime/bin/node`;
+  const guestCheck = (script, data) =>
+    docker(
+      ["exec", "--interactive", container, node, "--input-type=module", "-e", script],
+      JSON.stringify(data),
+    );
   const directoryPublication = await build({
     stdin: {
       contents: `
         import assert from 'node:assert/strict';
         import {mkdir,writeFile,readFile,symlink,lstat,rename} from 'node:fs/promises';
-        import {publishDirectoryNoReplace,openDirectory,directoryIdentity} from ${JSON.stringify(resolve("packages/workspace-service/src/file-primitives.mjs"))};
-        import {verifyGuestSetupRecovery} from ${JSON.stringify(resolve("tests/helpers/guest-setup-recovery.ts"))};
+        import {publishDirectoryNoReplace,openDirectory,directoryIdentity} from './packages/workspace-service/src/file-primitives.mjs';
+        import {verifyGuestSetupRecovery} from './tests/helpers/guest-setup-recovery.ts';
         const root='/workspaces/directory-publication';await mkdir(root,{mode:448});
         const parent=await openDirectory(root);
         try{
@@ -310,8 +318,9 @@ verification: try {
         node,
         "--input-type=module",
         "-e",
-        `const {workspaceRequest}=await import(process.argv[1]);const response=await workspaceRequest(${JSON.stringify(`${activeHome}/.local/state/moira/workspace-service/service.sock`)},'POST','/v1/tools',process.stdin,{'content-type':'application/vnd.moira.owner-stream'});for await(const chunk of response)process.stdout.write(chunk);`,
+        "const {workspaceRequest}=await import(process.argv[1]);const response=await workspaceRequest(process.argv[2],'POST','/v1/tools',process.stdin,{'content-type':'application/vnd.moira.owner-stream'});for await(const chunk of response)process.stdout.write(chunk);",
         `file://${program}/service/cli.mjs`,
+        `${activeHome}/.local/state/moira/workspace-service/service.sock`,
       ],
       encodeOwnerFrame({ action, request, requestId }, [bytes]).body,
     ).then((value) => JSON.parse(value));
@@ -339,8 +348,8 @@ verification: try {
       import assert from 'node:assert/strict';
       import {createHash} from 'node:crypto';
       import {once} from 'node:events';
-      import {WorkspaceRouter} from ${JSON.stringify(resolve("packages/web-backend/src/services/workspace-router.ts"))};
-      import {readOwnerFrame} from ${JSON.stringify(resolve("packages/shared/src/http/owner-stream-frame.mjs"))};
+      import {WorkspaceRouter} from './packages/web-backend/src/services/workspace-router.ts';
+      import {readOwnerFrame} from './packages/shared/src/http/owner-stream-frame.mjs';
       const input=JSON.parse(await readFile('/tmp/router-input.json','utf8'));
       const binding={kind:'workspace',userId:input.resourceId,resourceId:input.resourceId,resourceGeneration:1,authorizationGeneration:1,environmentIdentity:input.environmentIdentity};
       let unavailable=true;
@@ -430,7 +439,8 @@ verification: try {
           container,
           node,
           "-e",
-          `require('node:fs').writeFileSync(${JSON.stringify(path)},require('node:fs').readFileSync(0),{mode:384})`,
+          "require('node:fs').writeFileSync(process.argv[1],require('node:fs').readFileSync(0),{mode:384})",
+          path,
         ],
         bytes,
       );
@@ -943,7 +953,8 @@ verification: try {
   const retirementArgv = [
     node,
     "-e",
-    `const fs=require('node:fs'),crypto=require('node:crypto');const chunks=[];process.stdin.on('data',chunk=>chunks.push(chunk));process.stdin.on('end',()=>{const input=Buffer.concat(chunks);fs.appendFileSync('retirement-once','once\\n');fs.writeFileSync('retirement-input-sha',crypto.createHash('sha256').update(input).digest('hex'));fs.writeFileSync('retirement-ready','ready');const timer=setInterval(()=>{if(fs.existsSync('retirement-release')){clearInterval(timer);process.stdout.write('O'.repeat(${fullOutputBytes}));process.stderr.write('E'.repeat(${fullOutputBytes}));}},10)});`,
+    "const fs=require('node:fs'),crypto=require('node:crypto');const size=Number(process.argv[1]);const chunks=[];process.stdin.on('data',chunk=>chunks.push(chunk));process.stdin.on('end',()=>{const input=Buffer.concat(chunks);fs.appendFileSync('retirement-once','once\\n');fs.writeFileSync('retirement-input-sha',crypto.createHash('sha256').update(input).digest('hex'));fs.writeFileSync('retirement-ready','ready');const timer=setInterval(()=>{if(fs.existsSync('retirement-release')){clearInterval(timer);process.stdout.write('O'.repeat(size));process.stderr.write('E'.repeat(size));}},10)});",
+    String(fullOutputBytes),
   ];
   const retained = JSON.parse(
     await docker(
@@ -962,17 +973,37 @@ verification: try {
     ),
   ).structuredContent;
   const retainedId = decodeReference(retained.operation, "operation").requestId;
-  const requestsPath = `/home/agent/.local/state/moira/workspace-service/requests/${retainedId}`;
-  const membershipPath = `/home/agent/.local/state/moira/workspace-service/active-requests/${retainedId}.json`;
-  await docker([
-    "exec",
-    container,
-    node,
-    "--input-type=module",
-    "-e",
-    `import fs from 'node:fs';import assert from 'node:assert/strict';await new Promise(done=>{const observe=()=>{if(fs.existsSync('/workspaces/project/retirement-ready')){watcher.close();done()}};const watcher=fs.watch('/workspaces/project',observe);observe()});assert.equal(fs.readFileSync('/workspaces/project/retirement-input-sha','utf8'),${JSON.stringify(createHash("sha256").update(retainedInput).digest("hex"))});assert.equal(fs.statSync(${JSON.stringify(`${requestsPath}/input`)}).size,${retainedInput.length});assert.ok(fs.existsSync(${JSON.stringify(membershipPath)}));assert.ok(fs.existsSync(${JSON.stringify(`${requestsPath}/accepted.json`)}));`,
-  ]);
+  const stateRoot = "/home/agent/.local/state/moira/workspace-service";
+  const retainedPaths = {
+    request: `${stateRoot}/requests/${retainedId}`,
+    member: `${stateRoot}/active-requests/${retainedId}.json`,
+  };
+  await guestCheck(
+    `import fs from 'node:fs';
+     import assert from 'node:assert/strict';
+     const {request, member, size, sha256} = JSON.parse(fs.readFileSync(0, 'utf8'));
+     await new Promise(done => {
+       const observe = () => {
+         if (fs.existsSync('/workspaces/project/retirement-ready')) {
+           watcher.close();
+           done();
+         }
+       };
+       const watcher = fs.watch('/workspaces/project', observe);
+       observe();
+     });
+     assert.equal(fs.readFileSync('/workspaces/project/retirement-input-sha', 'utf8'), sha256);
+     assert.equal(fs.statSync(request + '/input').size, size);
+     assert.ok(fs.existsSync(member));
+     assert.ok(fs.existsSync(request + '/accepted.json'));`,
+    {
+      ...retainedPaths,
+      size: retainedInput.length,
+      sha256: createHash("sha256").update(retainedInput).digest("hex"),
+    },
+  );
   const previousGhOwner = JSON.parse(await fixed(WORKSPACE_HEALTH_SCRIPT));
+  assert.ok(Number.isSafeInteger(previousGhOwner.processId) && previousGhOwner.processId > 1);
   await docker(["exec", container, node, `${program}/service/daemon.mjs`, "--stop"]);
   await assert.rejects(fixed(WORKSPACE_HEALTH_SCRIPT));
   const stoppedOwner = JSON.parse(
@@ -981,18 +1012,43 @@ verification: try {
       container,
       node,
       "-e",
-      `const fs=require('node:fs');const {spawnSync}=require('node:child_process');let actorAbsent=false;try{const record=fs.readFileSync('/proc/${previousGhOwner.processId}/stat','utf8');actorAbsent=['Z','X'].includes(record.slice(record.lastIndexOf(') ')+2).split(' ')[0])}catch(error){if(error.code!=='ENOENT')throw error;actorAbsent=true}const attempt=spawnSync('/usr/bin/flock',['--exclusive','--nonblock','/home/agent/.local/state/moira/workspace-service/daemon.lock','/bin/true']);process.stdout.write(JSON.stringify({actorAbsent,competingStatus:attempt.status}));`,
+      "const fs=require('node:fs');const {spawnSync}=require('node:child_process');let actorAbsent=false;try{const record=fs.readFileSync('/proc/'+process.argv[1]+'/stat','utf8');actorAbsent=['Z','X'].includes(record.slice(record.lastIndexOf(') ')+2).split(' ')[0])}catch(error){if(error.code!=='ENOENT')throw error;actorAbsent=true}const attempt=spawnSync('/usr/bin/flock',['--exclusive','--nonblock','/home/agent/.local/state/moira/workspace-service/daemon.lock','/bin/true']);process.stdout.write(JSON.stringify({actorAbsent,competingStatus:attempt.status}));",
+      String(previousGhOwner.processId),
     ]),
   );
   assert.deepEqual(stoppedOwner, { actorAbsent: true, competingStatus: 0 });
-  await docker([
-    "exec",
-    container,
-    node,
-    "--input-type=module",
-    "-e",
-    `import fs from 'node:fs';import assert from 'node:assert/strict';const request=${JSON.stringify(requestsPath)},member=${JSON.stringify(membershipPath)};const snapshots=['accepted.json','input.json','input-identity.json'].map(name=>fs.readFileSync(request+'/'+name));fs.writeFileSync('/workspaces/project/retirement-release','release');await new Promise(done=>{const check=()=>{if(!fs.existsSync(request+'/input')&&!fs.existsSync(member)){for(const watcher of watchers)watcher.close();done()}};const watchers=[fs.watch(request,check),fs.watch('/home/agent/.local/state/moira/workspace-service/active-requests',check)];check()});for(const [index,name]of ['accepted.json','input.json','input-identity.json'].entries())assert.deepEqual(fs.readFileSync(request+'/'+name),snapshots[index]);const engine='/home/agent/.local/state/moira/workspace-service/engine/moira-op-'+${JSON.stringify(retainedId.slice(4).replaceAll("-", ""))};const result=JSON.parse(fs.readFileSync(engine+'/result.json'));assert.equal(result.state,'succeeded');assert.equal(result.inputSettled,true);assert.equal(fs.statSync(engine+'/stdout.log').size,${fullOutputBytes});assert.equal(fs.statSync(engine+'/stderr.log').size,${fullOutputBytes});assert.equal(fs.readFileSync('/workspaces/project/retirement-once','utf8'),'once\\n');`,
-  ]);
+  await guestCheck(
+    `import fs from 'node:fs';
+     import assert from 'node:assert/strict';
+     import {dirname} from 'node:path';
+     const {request, member, engine, fullOutputBytes} = JSON.parse(fs.readFileSync(0, 'utf8'));
+     const names = ['accepted.json', 'input.json', 'input-identity.json'];
+     const snapshots = names.map(name => fs.readFileSync(request + '/' + name));
+     fs.writeFileSync('/workspaces/project/retirement-release', 'release');
+     await new Promise(done => {
+       const check = () => {
+         if (!fs.existsSync(request + '/input') && !fs.existsSync(member)) {
+           for (const watcher of watchers) watcher.close();
+           done();
+         }
+       };
+       const watchers = [fs.watch(request, check), fs.watch(dirname(member), check)];
+       check();
+     });
+     for (const [index, name] of names.entries())
+       assert.deepEqual(fs.readFileSync(request + '/' + name), snapshots[index]);
+     const result = JSON.parse(fs.readFileSync(engine + '/result.json'));
+     assert.equal(result.state, 'succeeded');
+     assert.equal(result.inputSettled, true);
+     assert.equal(fs.statSync(engine + '/stdout.log').size, fullOutputBytes);
+     assert.equal(fs.statSync(engine + '/stderr.log').size, fullOutputBytes);
+     assert.equal(fs.readFileSync('/workspaces/project/retirement-once', 'utf8'), 'once\\n');`,
+    {
+      ...retainedPaths,
+      engine: `${stateRoot}/engine/moira-op-${workspaceRequestUuid(retainedId).replaceAll("-", "")}`,
+      fullOutputBytes,
+    },
+  );
   // Oversized legacy diagnostics and actual Node warnings pass through the
   // newly started daemon's writer, never a host-side pathname rotation.
   await docker([
@@ -1156,7 +1212,7 @@ verification: try {
     stdin: {
       contents: `
         import {createServer} from 'node:http';import {connect} from 'node:net';
-        const target=new URL(${JSON.stringify(router.origin)}),server=createServer();
+        const target=new URL(process.argv[2]),server=createServer();
         server.on('connect',(request,socket,head)=>{
           if(request.url!==target.host||head.length||request.headers['proxy-authorization']!=='Basic '+Buffer.from('fixture:owner-proxy').toString('base64')){socket.end('HTTP/1.1 403 Forbidden\\r\\n\\r\\n');return;}
           const upstream=connect(Number(target.port),target.hostname);upstream.once('error',()=>socket.destroy());socket.once('error',()=>upstream.destroy());
@@ -1191,7 +1247,8 @@ verification: try {
     container,
     node,
     "-e",
-    "const {spawn}=require('node:child_process');const child=spawn(process.execPath,['/tmp/local-gateway.mjs'],{detached:true,stdio:['ignore','ignore','inherit','ipc']});child.once('error',()=>process.exit(1));child.once('exit',()=>process.exit(1));child.once('message',value=>{if(!value.ready)process.exit(1);child.disconnect();child.unref();});",
+    "const {spawn}=require('node:child_process');const child=spawn(process.execPath,['/tmp/local-gateway.mjs',process.argv[1]],{detached:true,stdio:['ignore','ignore','inherit','ipc']});child.once('error',()=>process.exit(1));child.once('exit',()=>process.exit(1));child.once('message',value=>{if(!value.ready)process.exit(1);child.disconnect();child.unref();});",
+    router.origin,
   ]);
   await fixed(
     WORKSPACE_CONFIGURE_SCRIPT,
@@ -1309,13 +1366,17 @@ verification: try {
   activeHome = "/home/agent/unenrolled-owner";
   await assert.rejects(fixed(WORKSPACE_START_SCRIPT));
   await assert.rejects(fixed(WORKSPACE_HEALTH_SCRIPT));
-  await docker([
-    "exec",
-    container,
-    node,
-    "-e",
-    `const fs=require('node:fs'),assert=require('node:assert/strict');const c=JSON.parse(fs.readFileSync('/home/agent/unenrolled-owner/.local/share/moira-workspace/config.json'));assert.equal(c.environmentIdentity,${JSON.stringify(unenrolledProof.environmentIdentity)});assert.equal(fs.readFileSync('/workspaces/unenrolled/sentinel','utf8'),'preserved');assert.equal(fs.existsSync('/home/agent/unenrolled-owner/.local/state/moira/workspace-service/renewal-'+${JSON.stringify(coldLife.environmentIdentity)}+'.json'),false)`,
-  ]);
+  await guestCheck(
+    `import fs from 'node:fs';
+     import assert from 'node:assert/strict';
+     const {previous, current} = JSON.parse(fs.readFileSync(0, 'utf8'));
+     const home = '/home/agent/unenrolled-owner/.local';
+     const config = JSON.parse(fs.readFileSync(home + '/share/moira-workspace/config.json'));
+     assert.equal(config.environmentIdentity, previous);
+     assert.equal(fs.readFileSync('/workspaces/unenrolled/sentinel', 'utf8'), 'preserved');
+     assert.equal(fs.existsSync(home + '/state/moira/workspace-service/renewal-' + current + '.json'), false);`,
+    { previous: unenrolledProof.environmentIdentity, current: coldLife.environmentIdentity },
+  );
   activeHome = "/home/agent";
   const coldReady = JSON.parse(await fixed(WORKSPACE_START_SCRIPT));
   assert.equal(coldReady.environmentIdentity, coldLife.environmentIdentity);
