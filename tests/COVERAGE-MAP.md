@@ -8,6 +8,12 @@ belongs to the [runner configs](docs/test-infrastructure.md#discovery-and-prepar
 
 ## Account access and deployment
 
+[Administrator logout](integration/admin-logout-all.test.ts) exercises the SaaS route against
+a private in-memory SQLite database. It checks access refusals, revocation of other sessions
+including a second login by the same administrator, continued access for the calling session
+and the audit entry for that request. The [self-host capability suite](api/capability-boundary-api.test.ts)
+verifies that even an authenticated administrator cannot perform this operation on a self-host installation.
+
 | Level       | Boundary and suite                                                                                                                                                                                                                                        |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unit        | Account/session policy, tokens, encryption and deployment capabilities: [shared](unit/shared/), [backend](unit/web-backend/), [email](unit/email/). Central owner/public/grant/operator distinctions: [authorization](unit/shared/authorization.test.ts). |

@@ -48,6 +48,10 @@ configured public Origin; the API setup and shared signin helpers supply that bo
 hard-code credentials or print environment values. Remote Node preparation can require
 `getTestFetchUrl()` rather than the browser URL; see the target resolver before adapting an example.
 
+Keep successful installation-wide session revocation off shared servers and databases.
+Run the isolated integration suite from the repository root with
+`npm run test:integration -- --file tests/integration/admin-logout-all.test.ts`.
+
 ## Test recipients and delivery
 
 Use unique test-owned accounts rather than the configured administrator or another person's email.
