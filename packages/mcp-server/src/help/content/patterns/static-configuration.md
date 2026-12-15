@@ -20,18 +20,17 @@ Use static workflow configuration when:
 - Agent must follow specific rules consistently across multiple steps
 - Instructions are **curated and stable** (not generated during execution)
 - Content is essential for workflow quality (not optional reference data)
-- You need the workflow engine to **guarantee delivery** of instructions to the agent
+- Several directives or guides should use one maintained source
 
 ## How It Works
 
 ```
 variableRegistry (with default values):
-  planning_standards: "1. Each step must have tests... 2. No code in plan..."
-  code_quality_rules: "1. Fix root cause, not symptoms... 2. Test after changes..."
-  validation_checklist: "□ Requirements met □ Tests pass □ No regressions"
+  planning_standards: "Give each outcome its dependencies and observable acceptance criteria."
+  code_quality_rules: "Fix the cause and preserve behavior that current callers rely on."
 
 Step directive: "Create plan following {{planning_standards}}"
-→ Workflow engine injects the registry default into the directive
+→ The start node seeds the global from its default. The directive reads the run's value.
 → Agent receives the referenced text and remains responsible for applying it
 ```
 
@@ -49,7 +48,7 @@ A short workflow-owned rule can be interpolated directly. A long reference needs
     "planning_standards": {
       "type": "string",
       "description": "Rules agent must follow when creating plans",
-      "default": "PLANNING STANDARDS:\n1. Each step implements functionality + tests\n2. No testing-only steps\n3. Verification criteria required..."
+      "default": "Plan one independently acceptable outcome per item. Include the work and checks needed to preserve its guarantees. Apply the same criteria on revision."
     }
   }
 }
@@ -65,7 +64,7 @@ Directive references: `"Create development plan following {{planning_standards}}
     "validation_checklist": {
       "type": "string",
       "description": "Quality gates for code review",
-      "default": "CHECKLIST:\n□ All tests pass\n□ No type errors\n□ Coverage maintained\n□ No security issues"
+      "default": "Check access with a valid invitation, an expired invitation and a revoked role. Record the access actually granted in each case."
     }
   }
 }
@@ -101,9 +100,8 @@ A node names one with `{{playbook:review-standard}}`, or `{{playbook:@owner/name
 account's published one.
 
 Choose a playbook when the same text serves more than one workflow, or when the person who should
-change it does not edit workflows: editing a playbook changes behaviour without touching the graph,
-and the reference resolves at every step, so a running execution picks the change up at its next
-step.
+change it does not edit workflows. The next directive rendered with that reference uses the
+updated playbook. Editing the playbook does not refresh a previously downloaded file.
 
 Choose a registry default when the text belongs to this workflow alone, or when it is a template
 fragment computed from the run's own variables. A default can itself carry a playbook reference,
@@ -122,19 +120,19 @@ a read and an indirection for nothing. A body of criteria that outlives the step
 engineering principles, a review contract — is a document: readers navigate it by section, return to
 it across steps, and independent reviewers must read it themselves. That needs an address.
 
-The workspace owner writes it once, in the turn where it already creates the workspace, and later
-directives name the path:
+Deliver each [guide for a particular reader](/docs/patterns/workspace/#choose-materials-by-reader)
+through `materialize` once the workspace path is known. Name it where it applies.
 
 ```json
 {
-  "directive": "Use the applicable sections of {{workspace_path}}/authoring-reference.md. The path is canonical; reread unchanged content only when it is absent, uncertain, or changed."
+  "directive": "Use {{workspace_path}}/guides/repair.md and the reported failure to correct the cause. Preserve the behavior relied on by existing callers."
 }
 ```
 
-Without an address the same body is rendered into every directive that obeys it, and a subagent — who
-never sees the parent's directive — cannot be given it at all, so the parent starts copying the text
-into a prompt. That failure is catalogued as
-[A Reference With No Address](/docs/patterns/anti-patterns/#a-reference-with-no-address).
+When changing a guide, update the workflow version. A running execution can retain its original
+global values. [Refresh the guide](/docs/reference/materialize/#refresh-guidance-after-a-version-change)
+from the active definition before confirming the change. A separate playbook edit does not bump
+the workflow version or rewrite a file already delivered.
 
 ## Size Guidance
 

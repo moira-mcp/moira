@@ -31,7 +31,10 @@ flowchart LR
     D --> B
 ```
 
-Keep the complete current findings in one canonical report. The reviewer overwrites that report for each reviewed version and returns only the field the route needs. Zero findings is valid. A count describes findings in the report; it does not prove that every source was read or that the artifact is correct.
+Keep the complete findings for each reviewed version in one report. The person or agent who
+observed a result keeps the primary evidence. The reviewer records the conclusion, limits and
+reference to that evidence. Preserve sources behind earlier decisions when updating a summary.
+Return only the field the route needs. Zero findings is valid. A count alone cannot prove coverage.
 
 The repair owner reads the report, reproduces each confirmed defect and fixes its cause. If a finding cannot be reproduced, or a real blocker prevents repair, report that cause instead of starting an unchanged iteration. The reviewer diagnoses; the producer repairs.
 
@@ -90,6 +93,11 @@ These node examples assume a declared, initialized global `workspace_path` and e
 
 State the reviewer's role, acceptance criteria, frozen artifact and report destination. Include enough dependency context to assess the change. Do not replace primary sources with the producer's assurances, conceal adverse evidence or frame the expected verdict as positive.
 
+For an unaided first-use trial, give a fresh participant the task and the product without hints.
+Let a separate reviewer compare the observation with the requirements. For example, a participant
+who was told which button starts an import cannot show whether that button is easy to find.
+Keep that observation for claims it still supports, such as whether the import completed.
+
 ### Check Result Node
 
 ```json
@@ -137,7 +145,8 @@ Use the actual count of actionable findings when the graph routes on it. A reaso
 
 ## Best Practices
 
-- Review one unchanged version and identify it unambiguously; use the caller's version/checksum convention when required.
+- Identify the unchanged version under review. Reuse an observation only if the workflow allows
+  it and the relevant inputs, method and criterion still support the claim.
 - Give the reviewer direct access to the primary sources.
 - Keep one canonical report and report confirmed gaps together.
 - Preserve required independent review after repair; see [Repair Reach](/docs/patterns/repair-reach/).

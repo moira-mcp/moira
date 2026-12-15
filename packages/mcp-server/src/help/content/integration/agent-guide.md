@@ -361,6 +361,13 @@ Check completed work and outstanding effects before answering. For routine conti
 the current step, agreed assignment and relevant materials. At intake, planning, revision or
 independent review, and whenever evidence is missing or contradictory, return to the original
 request and later decisions. Keep obligations that a summary omitted.
+
+If the assignment grows too large, the developer proposes
+[independent parts](/docs/patterns/process-revision/#splitting-a-program-into-independent-parts).
+Unless already agreed, the calling agent asks the user to approve the split and how to coordinate
+it, even in autonomous mode. If approved, the caller preserves existing links, can create a suitable
+parent if needed and keeps the same Software Development Flow (SDF) run for the first part.
+If declined, keep the full scope in that run. Follow the active workflow's required steps.
 For a coordination example, see [Product Orchestrator](/docs/reference/workflows/product-orchestrator/).
 
 ### Workflow version changes

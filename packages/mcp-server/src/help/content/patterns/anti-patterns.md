@@ -11,7 +11,8 @@ At `standard`, the audit is optional. At `complex`, WMF must audit the entire wo
 planning the edit, even if you declined the audit at a lower level.
 
 :::tip
-Reference `moira/software-development-flow` as a canonical example of correct workflow patterns.
+Check the definition available to you. Design guidance does not change a running workflow's
+required steps or approvals.
 :::
 
 ## State and Outputs
@@ -327,6 +328,25 @@ A subgraph, child workflow, adapter, or protocol is introduced to hide local com
 to serve an independent reusable contract. The complexity stays, and now it is split across two
 definitions with a mapping between them.
 
+### A child workflow depends on the parent's internals
+
+“Read the parent's plan, run its approval step and copy its verdict” ties a reusable task to
+one caller. Remove the parent's files, step names and progress state from the assignment.
+Can the same developer still complete it independently?
+
+Give the developer the decision itself, its scope, constraints, source and observable outcome.
+For example, “The user chose to keep the existing file format. If the connection drops after
+import, retrying must leave one copy of each row. Report the result and limits.” The caller
+manages the relationship and
+[coordinates the parts](/docs/patterns/process-revision/#splitting-a-program-into-independent-parts).
+
+Fix duplicate rows within development. If the source cannot distinguish a retry from a second
+intended import, keep the step open and pause dependent work and delivery. Explain the evidence,
+consequences, options and recommendation. Ask the parent to decide only if it has that
+authority. A link alone grants none. If no parent can decide or the user reserved the choice,
+[ask the user once](/docs/integration/agent-guide/#waiting-for-the-user). Update the assignment
+and resume the same run when authorized. Clarification does not approve the product.
+
 ### Lost Conditionality
 
 Consolidating nodes makes work unconditional that used to be skipped: a browser check that only ran
@@ -373,10 +393,15 @@ Do not add them mechanically to every review loop.
 
 ### Unchanged or Unbounded Repetition
 
-A loop repeats with nothing new: the same artifact, the same input, the same external state, and no
-new diagnostic hypothesis. If repair cannot change or reproduce the finding, the correct behaviour is
-to report that fact to its owner or the user. Counters added merely to make an ordinary review loop
-look bounded do not solve this — they only cap the number of identical attempts.
+A parent tries matching imported rows by name (A). A child tries row position (B). After a pause
+the parent plans to assign name matching to another child. That is A → B → A, even under a new task title.
+
+Before preparing another child or retrying, trace the unresolved requirement across related runs.
+Recover the original outcome and compare the proposed method and observation with earlier attempts.
+If the history is missing, the outcome is unknown or nothing new could settle the question,
+keep the step open and hold automatic retries and delivery.
+State what remains, who can resolve it and what would allow progress. A newly available stable row
+identifier, for example, gives a reason to test a different match. A counter alone does not.
 
 ### Mixed Validation and Repair
 
@@ -512,12 +537,20 @@ reorder it. A list written by a human records their thinking: the condition the 
 on is often realised while writing the third and written down there, and a remark that governs the
 whole job lands in the middle looking like another item.
 
-Content and completeness belong to whoever wrote the list — rewriting an item, dropping one or
-adding unrequested work stays forbidden. The order belongs to the executor, who is the one that can
-see item two cannot start until item three exists.
+Preserve the requested content and scope. When planning, follow dependencies where the user has
+left the order open. Once the user or workflow sets the order, use the agreed revision path to
+change it.
 
 **Detection:** one prohibition covering both, usually through the word `renumber`, which reads
 equally as "do not restate the items" and as "do not work out which runs first".
+
+### Starting the next item while waiting
+
+While an import fix is under review, an agent starts researching the planned export feature.
+Reading a shared parser to diagnose the import failure serves the current decision. Delegating
+the export research or starting its build early does not. Keep parallel work within the current
+stage where permitted. Overlap stages only if the workflow explicitly allows it. Run later
+checks when requested, including required repeats and independent reviews.
 
 ### Redundancy Required in Every Plan Item
 

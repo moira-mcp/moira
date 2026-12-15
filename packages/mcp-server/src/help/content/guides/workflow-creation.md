@@ -53,8 +53,8 @@ flowchart LR
   {
     "id": "do-work",
     "type": "agent-directive",
-    "directive": "Complete the task",
-    "completionCondition": "Task completed",
+    "directive": "Check whether an invited reader can view the shared document but cannot edit it. After a repair, check the corrected behavior. Record both observations in the existing review report.",
+    "completionCondition": "Both access checks ran. The verdict matches the observed permissions and the report explains any mismatch.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -80,14 +80,16 @@ flowchart LR
   {
     "id": "fix-issues",
     "type": "agent-directive",
-    "directive": "Fix the issues found",
-    "completionCondition": "Every issue reported by the previous attempt is fixed",
+    "directive": "Use the review report to reproduce the access mismatch and fix its cause. Preserve edit access for editors.",
+    "completionCondition": "The cause is corrected and the affected permissions are ready to check again.",
     "connections": { "success": "do-work" }
   }
 ]
 ```
 
-These are node fragments in a containing workflow, not a complete graph. Named targets must exist. Diagnose and repair the cause before repeating; retain independent review when the contract requires it. A counter is needed only for a real budget or artifact consumer; declare its numeric registry entry with a default and update it through expressions.
+The containing workflow supplies the document, test accounts, report location and named targets.
+Keep the step open if a required check cannot run or nothing has changed to justify another
+attempt. Preserve any required independent review.
 
 ### Branching by Action Type
 
@@ -98,6 +100,7 @@ branch is the one this step just produced, so the case belongs on the step itsel
 {
   "id": "get-action",
   "type": "agent-directive",
+  "humanGate": { "label": "Choose whether to create or edit" },
   "directive": "Ask user: create new or edit existing?",
   "completionCondition": "The user stated create or edit",
   "inputSchema": {
@@ -174,6 +177,7 @@ routes on it — and a run that was not approved falls through `success` to the 
 {
   "id": "show-plan",
   "type": "agent-directive",
+  "humanGate": { "label": "Review the plan" },
   "directive": "Present plan to user and ask for approval",
   "completionCondition": "The user answered yes or no",
   "inputSchema": {
@@ -529,50 +533,41 @@ flowchart LR
     A[understand_task] --> B[decompose_into_steps]
     B --> C[present_plan]
     C -->|approved| E[execute_steps]
-    C -->|success| F[revise_plan]
-    F --> C
-    E -->|during_execution| G[update_plan]
-    G --> H[reinitialize]
+    C -->|feedback| B
+    E -->|revision needed| B
 ```
 
 ### Key Components
 
-1. **variableRegistry.plan_writing_requirements** — rules for writing plans (agent sees when creating)
-2. **decompose_into_steps** — directive with `{{plan_writing_requirements}}` for plan creation
-3. **user_approval_branch** — `present_plan` routes on the answer it collected: approved → execute,
-   otherwise revise_plan → present_plan
-4. **update_during_execution** — ability to adapt plan during execution
+Use one owner for drafting and revising the plan. Give that owner and the plan reviewer the same
+[planning rules](/docs/patterns/workspace/#choose-materials-by-reader). In this example the user
+approves each revision. Preserve any required independent review before approval.
 
 ### Plan Writing Requirements
 
-The main problem: agent loses context (session archival, simple forgetting). Plans must be written so any step can be given to an agent WITHOUT the rest of the plan — and it can execute.
-
-| Requirement                 | Why Important                         | Example                                                                    |
-| --------------------------- | ------------------------------------- | -------------------------------------------------------------------------- |
-| Flat linear list            | Easier to track without hierarchy     | 1, 2, 3... not 1.1, 1.2, 1.2.1                                             |
-| Self-sufficient steps       | Any step executable without context   | "Step 3: Create file X.ts with function Y" not "Continue work"             |
-| Explicit actions            | Not "as usual", but specifically      | "Make commit" in every step where needed                                   |
-| Measurable result           | Easy to verify completion             | "expected_output: file X.ts created and contains function Y"               |
-| Independence                | Minimal dependencies between steps    | Step 4 shouldn't require knowledge of step 2 details                       |
-| Full file paths             | Agent shouldn't guess                 | `/full/path/to/file.json`, not "in appropriate folder"                     |
-| Redundancy where it applies | Repeat what this item genuinely needs | "Make commit" repeated in an item that ends in a commit, not in every item |
+Write and review each item as if the executor will see only that item. State who needs what
+outcome, relevant decisions, constraints, dependencies, authority limits and the observation
+that will show success. Give usable references to inputs. Leave implementation files, functions
+and commands to the executor unless a real contract fixes them. A plan should leave the actual
+work to do.
 
 ### Item Atomicity
 
-Each plan or task item must be self-contained. An agent often receives ONE item's directive in isolation — without the rest of the plan — so the item must carry everything needed to execute it:
+If a reviewer can accept one outcome and return another for repair, usually split them, even
+when both use the same screen or table. Keep changes together if separating them would break
+a guarantee. Each stage includes the implementation, compatibility work and verification needed
+to accept its result. File counts and time estimates do not decide the boundary.
 
-- Restate the nuances the item depends on.
-- Repeat the relevant original requirement inside the item.
-- Repeat a cross-cutting action (progress report, run tests, commit) in the items it genuinely applies to.
-
-Do not rely on an executor remembering other items, so an item that leans on "as above" is unexecutable. The answer is what the executor needs when it is alone, judged item by item — not unconditional duplication: repeated text becomes a second source of truth that drifts, and an item required to carry everything grows until it carries the deliverable itself. See [Redundancy Required in Every Plan Item](/docs/patterns/anti-patterns/).
+For example, inviting a reader and editing a field on the same organization page can be
+accepted separately. Preventing an old invitation from restoring a revoked role belongs with
+the invitation. A standalone item in the containing graph could read as follows.
 
 ```json
 {
   "id": "execute-plan-item",
   "type": "agent-directive",
-  "directive": "Execute one plan item.\n\nThe item text is self-contained: it states the original requirement, the files to read/modify with full paths, and the cross-cutting actions (run tests, make commit) that apply to THIS item.\n\nDo NOT assume any context from other items.",
-  "completionCondition": "Item executed, tests run, and commit made as stated in the item",
+  "directive": "Let an invited teammate join the intended organization as a reader through the existing sign-in path. Keep existing invitations usable. Leave field editing outside this item. Verify actual access on first use, retry and retry after revocation.",
+  "completionCondition": "A valid invitation grants reader access only in the intended organization. A retry creates no duplicate membership and cannot restore a revoked role. Existing invitations still work.",
   "connections": { "success": "next-item" }
 }
 ```
@@ -604,7 +599,7 @@ The following complete workflow covers plan drafting and approval only; executio
     {
       "id": "prepare-plan",
       "type": "agent-directive",
-      "directive": "Read the actual requirements and applicable project instructions. Prepare a plan of verifiable outcomes with dependency order, source owners, relevant validation and authority limits. {{#if present-plan.user_feedback}}Revise the plan against the user's feedback: {{present-plan.user_feedback}}{{/if}}",
+      "directive": "Check the original requirements, later decisions and project rules. Give each item a self-contained outcome, constraints, dependencies, sources, acceptance evidence and authority limits. Keep essential guarantees with the outcome. {{#if present-plan.user_feedback}}Apply the same criteria when revising the plan against this feedback: {{present-plan.user_feedback}}{{/if}}",
       "completionCondition": "The current plan covers the requirements without claiming unperformed work or unauthorized effects",
       "inputSchema": {
         "type": "object",
@@ -617,6 +612,7 @@ The following complete workflow covers plan drafting and approval only; executio
     {
       "id": "present-plan",
       "type": "agent-directive",
+      "humanGate": { "label": "Review the plan" },
       "directive": "Present {{plan}} and wait for the user's actual answer. Record plan_approved=yes only for explicit approval of this version. Otherwise record no and the user's feedback; do not repair the plan at this gate.",
       "completionCondition": "The user has actually approved this plan or supplied the feedback recorded for revision",
       "inputSchema": {
@@ -680,7 +676,16 @@ complete field reference.
 
 ### Update Plan During Execution
 
-Use [Process Revision](/docs/patterns/process-revision/) and [Replan](/docs/patterns/replan/): one authorized teleport enters the existing revision owner, and the new version passes normal review and any required approval. Preserve completed item positions and evidence; derive dependent totals from the actual plan instead of manually resetting progress in a separate relay turn.
+Use the [replan route](/docs/patterns/replan/) to return to the plan owner. Compare the change
+with the original decisions. Identify what still holds, what it invalidates and what it adds.
+Keep completed positions and their evidence. Add corrective work for affected results.
+Reuse useful partial work without marking it accepted. Rebuild the open items and derive
+progress from the revised plan.
+
+Apply the same tests of scope and self-sufficiency to drafting, repair and every revision.
+The plan reviewer checks the boundaries as well as coverage. Repeat required review and
+approval before resuming. If the work needs several independent development cycles, see
+[Splitting a program into independent parts](/docs/patterns/process-revision/#splitting-a-program-into-independent-parts).
 
 ## Escalation Pattern
 
@@ -718,7 +723,7 @@ flowchart TD
 | ------------- | ---------------------- | ---------------------------------- |
 | `revise_plan` | Current plan is flawed | Tests fail because design is wrong |
 | `ask_user`    | Need human decision    | Unclear requirements               |
-| `skip`        | Step is non-critical   | Optional enhancement               |
+| `skip`        | Explicitly optional    | Optional enhancement               |
 
 ### Implementation Example
 
@@ -731,12 +736,12 @@ back for another attempt through `success`.
   {
     "id": "validate-step",
     "type": "agent-directive",
-    "directive": "ONLY CHECK the result of the step. Count any issues found. Attempt {{step_retry}}.",
-    "completionCondition": "Issue count reported",
+    "directive": "Check the actual result against the requirements. Explain actionable findings in the agreed report and return their count. Leave repair to the next owner. Prior checks: {{step_retry}}.",
+    "completionCondition": "The required checks ran and the count matches the findings in the report.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "issues_count": { "type": "number", "minimum": 0 }
+        "issues_count": { "type": "integer", "minimum": 0 }
       },
       "required": ["issues_count"]
     },
@@ -764,15 +769,16 @@ back for another attempt through `success`.
   {
     "id": "notify-escalation",
     "type": "user-notification",
-    "message": "⚠️ *The step keeps failing its check*\n\nChoose: go back and revise the plan, ask a person for help with the specific problem, or skip the step if it is optional.",
+    "message": "⚠️ *The step keeps failing its check*\n\nIn chat, choose whether to revise the plan, provide the missing information or skip an explicitly optional step.",
     "format": "markdown",
     "connections": { "default": "ask-escalation-decision", "error": "ask-escalation-decision" }
   },
   {
     "id": "ask-escalation-decision",
     "type": "agent-directive",
-    "directive": "Step failed after {{step_retry}} attempts.\n\nAsk user for decision:\n1. **revise_plan** — go back to planning and reconsider approach\n2. **ask_user** — request human help with specific problem\n3. **skip** — skip this step and continue\n\n`decision` records the user's own choice: each of the three routes elsewhere, so an assumed answer picks a route on their behalf.",
-    "completionCondition": "The user chose one of the three options",
+    "humanGate": { "label": "Choose how to proceed", "notify": "off" },
+    "directive": "Explain what still fails after {{step_retry}} checks. Ask once in chat whether to revise the plan (revise_plan), supply the missing information (ask_user) or skip an explicitly optional step (skip). Wait for the user's choice and record it in escalation_decision. For ask_user, record the information supplied in user_input.",
+    "completionCondition": "The user chose an applicable option. A skip leaves every required outcome and check in place.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -819,8 +825,14 @@ back for another attempt through `success`.
 ]
 ```
 
-Three outcomes need no extra node either: two cases name the branches that leave the ordinary path,
-and `success` carries the third. The enum guarantees there is no fourth.
+`notify-escalation` sends the first notification. Both exits lead to the same
+[step waiting for a person](/docs/concepts/nodes/#waiting-for-a-person).
+`notify: "off"` suppresses the gate's automatic message. The agent uses this open wait
+without calling `await-user` for the same decision. Even if delivery fails, the agent asks
+once in chat and waits for the actual reply.
+
+Two cases route revision and skipping. The remaining choice takes `success` to
+`handle-user-help`, which uses the information already supplied.
 
 ### Combining with Planning Pattern
 
@@ -834,7 +846,7 @@ flowchart LR
     C -->|exhausted| E[escalate]
     E -->|revise_plan| A
     E -->|skip| F[next_step]
-    E -->|ask_user| G[wait_for_input]
+    E -->|ask_user| G[handle-user-help]
 ```
 
 The `revise_plan` option loops back to the Planning phase, allowing the agent to reconsider the approach based on what it learned from failures.
@@ -893,7 +905,7 @@ Present plan → get feedback → refine → confirm:
 
 ```
 [present-plan] → approved → [continue]
-               → success  → [refine] → [confirm] → [continue]
+               → feedback → [revise and review] → [present-plan]
 ```
 
 ### Numeric Validation Pattern (Recommended)
@@ -968,18 +980,16 @@ current item` — elsewhere. Never write the list into the message.
   name, raw enum value, or counter without a title. A line written from the run's values comes from
   a one-sentence field the step writes for a person (a `…_summary` output whose directive says so);
   an enum value is worded through a template branch or by one message per outcome.
-- Placement follows the operating mode. An interactive run is told before the question, with the
-  choices explained in words. An autonomous run is never told that a decision is pending: at plan
-  ready it hears that the work goes ahead, and after a decision the agent took, one message with
-  what was decided and why, sent from the deciding node's own route.
+- For a user decision, explain the options and wait in either mode. In autonomous mode, report
+  a delegated decision once, after the agent makes it, with the reason.
 - The run's last message connects straight to `end`, so its list shows no item still in progress.
 
 The Workflow Management Flow checks every notification of a workflow it builds against these rules.
 
 #### Pattern: Plan Ready
 
-Announce the plan once it is ready, with the whole list. An interactive run asks for approval;
-an autonomous run goes ahead:
+Announce the plan with the whole list. Here the interactive branch requires approval and
+the autonomous branch has authority to proceed.
 
 ```json
 [
@@ -1002,7 +1012,10 @@ an autonomous run goes ahead:
 ]
 ```
 
-Place the first on the interactive branch of the mode route, the second on the autonomous one.
+On the approval branch, set `"humanGate": { "notify": "off" }` on the
+`present-plan-to-user` directive. The agent presents the plan in chat and waits for the
+user's response without calling `await-user` for that decision. The authorized branch
+goes straight from `notify-work-started` to execution.
 
 #### Pattern: Your Decision Needed
 
@@ -1013,21 +1026,25 @@ does:
 {
   "id": "notify-escalation",
   "type": "user-notification",
-  "message": "⚠️ *Step needs your decision* — step “{{current_step_title}}” keeps failing its check: {{review-step.failure_summary}}\n\nChoose: try it again, change the plan, or finish with this step incomplete.",
+  "message": "⚠️ *Decision needed* — “{{current_step_title}}” keeps failing its check. {{review-step.failure_summary}}\n\nShould we revise the plan or retry after a fix? We can skip this step only if it is explicitly optional.",
   "format": "markdown",
   "connections": { "default": "ask-user-decision" }
 }
 ```
 
-`failure_summary` is a one-sentence field the reviewing step returns when it does not pass. In an
-autonomous run the agent decides instead; the deciding node routes each outcome to its own message
-sent after the decision:
+`failure_summary` explains why the check failed. Set `"humanGate": { "notify": "off" }`
+on `ask-user-decision`. Ask once in chat and wait for the answer. This gate already covers
+the decision, so do not call `await-user` for it.
+
+For a delegated choice, bypass both `notify-escalation` and `ask-user-decision`.
+The agent decides at `decide-retry` without a human gate or `await-user`. If it chooses
+to retry, send the decision once with its reason, such as a confirmed repair.
 
 ```json
 {
   "id": "notify-retry-decided",
   "type": "user-notification",
-  "message": "🔁 *Decided for you* — trying the step again. {{ask-user-decision.decision_summary}}",
+  "message": "🔁 *Repeating the check* — {{decide-retry.decision_summary}}",
   "format": "markdown",
   "connections": { "default": "retry-step" }
 }
@@ -1120,6 +1137,7 @@ The field records the user's answer about the current artifact. This is a node f
 {
   "id": "approve-plan",
   "type": "agent-directive",
+  "humanGate": { "label": "Review the plan" },
   "directive": "Present the current plan and wait for the user's actual answer. approved records that answer: without one there is nothing to submit. Record user_response_text verbatim. Rejection feedback belongs to the revision owner, not to an unreviewed repair at this gate.",
   "completionCondition": "The user actually responded about this version and the answer is recorded without assumption",
   "inputSchema": {
@@ -1147,7 +1165,8 @@ The field records the user's answer about the current artifact. This is a node f
 ### Key Techniques
 
 - Identify whose decision it is, which version is being decided and where each answer leads.
-- Wait using the host's supported user-input mechanism; do not equate displaying a question with receiving an answer.
+- With no preceding notification, this gate sends the first message automatically. Ask once
+  in chat and wait for the answer. Reuse the existing wait without calling `await-user`.
 - Record actual feedback so the revision owner can address it and repeat any required review.
 - Do not infer authority to publish, deploy or perform another external effect from approval of a plan unless the caller's contract explicitly grants it.
 
@@ -1170,7 +1189,7 @@ Check the real wait, actual answer, rejection feedback and resulting route when 
 4. **Explicit negations** — "DO NOT fix, ONLY check"
 5. **Use inputSchema** — define data a real consumer needs
 6. **Reasoned validation** — choose observations and verdicts for the property being checked
-7. **Retry for a reason** — diagnose the cause, change the work or follow an applicable budget; a counter alone does not stop a loop
+7. **Retry for a reason** — identify what changed and respect the applicable attempt limit
 8. **User approval gates** — for critical actions
 9. **Self-documenting** — declare knowledge as variableRegistry defaults
 10. **Graceful notifications** — channel errors should not block the workflow when notification is optional
