@@ -11,17 +11,15 @@
 # authority of this work, so an installation running the published Moira image also needs this
 # checkout to enable extensions — the administrator documentation says so.
 
-FROM node:24-alpine AS process-helper
+ARG ALPINE_VERSION=3.25
+FROM node:24-alpine${ALPINE_VERSION} AS process-helper
 RUN apk add --no-cache build-base
 COPY packages/local/src/process-group-helper.c /tmp/process-group-helper.c
 RUN cc -std=c11 -O2 -Wall -Wextra -Werror /tmp/process-group-helper.c -o /tmp/process-group-helper
 
-FROM node:24-alpine AS base
+FROM node:24-alpine${ALPINE_VERSION} AS build
 
 WORKDIR /app
-
-RUN apk add --no-cache curl
-RUN npm install -g tsx
 
 # Dependency resolution for the workspaces the runner needs.
 COPY package*.json ./
@@ -32,13 +30,39 @@ COPY packages/extension-sdk/package.json ./packages/extension-sdk/
 COPY packages/extension-runner/package.json ./packages/extension-runner/
 
 RUN --mount=type=cache,target=/root/.npm \
-    npm install --workspaces --include-workspace-root
+    npm ci --ignore-scripts
 
 COPY packages/shared/ ./packages/shared/
 COPY packages/workflow-engine/ ./packages/workflow-engine/
 COPY packages/extension-sdk/ ./packages/extension-sdk/
 COPY packages/extension-runner/ ./packages/extension-runner/
 COPY packages/workspace-service/src/extension-owner.mjs ./packages/workspace-service/src/
+
+# Preserve the relative paths of the child hosts and native helper. Mounted
+# bundles also resolve the SDK by package name from their own directory.
+RUN ./node_modules/.bin/esbuild packages/extension-runner/src/main.ts \
+      packages/extension-runner/src/handler-host.ts \
+      --platform=node --target=node24 --format=esm --bundle --splitting \
+      --external:esbuild --external:tsx/esm/api \
+      --banner:js='import {createRequire as nodeRequire} from "node:module"; const require = nodeRequire(import.meta.url);' \
+      --out-extension:.js=.mjs --outdir=/out/packages/extension-runner/src && \
+    ./node_modules/.bin/esbuild packages/extension-sdk/src/index.ts --format=esm --target=node24 \
+      --outfile=/out/node_modules/@mcp-moira/extension-sdk/index.js && \
+    printf '%s\n' '{"type":"module","exports":"./index.js"}' > /out/node_modules/@mcp-moira/extension-sdk/package.json && \
+    printf '%s\n' '{"type":"module"}' > /out/package.json
+
+FROM alpine:${ALPINE_VERSION} AS runtime
+WORKDIR /app
+RUN apk add --no-cache curl libstdc++
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
+# The binary-channel API packages operator-installed code on demand.
+COPY --from=build /app/node_modules/esbuild ./node_modules/esbuild
+COPY --from=build /app/node_modules/@esbuild ./node_modules/@esbuild
+# Only the disposable child loads installed TypeScript via tsImport.
+COPY --from=build --exclude=dist/cli.mjs --exclude=dist/repl.mjs --exclude=dist/patch-repl.cjs \
+    /app/node_modules/tsx/ ./node_modules/tsx/
+COPY --from=build /out/ ./
+COPY packages/extension-runner/src/binary-handler-host.mjs ./packages/extension-runner/src/
 COPY --from=process-helper /tmp/process-group-helper ./packages/local/dist/process-group-helper
 
 # Where bundles are mounted, read-only, and where the service listens. Both are overridable, and the
@@ -58,4 +82,4 @@ RUN mkdir -p /app/extensions
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS "http://127.0.0.1:${MOIRA_EXTENSION_RUNNER_PORT}/health" || exit 1
 
-CMD ["npx", "tsx", "packages/extension-runner/src/main.ts"]
+CMD ["node", "packages/extension-runner/src/main.mjs"]

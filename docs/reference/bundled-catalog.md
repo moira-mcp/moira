@@ -24,7 +24,8 @@ requires disambiguation.
 
 ## Workflow reconciliation
 
-Startup runs `scripts/migrate-workflows-in-docker.ts`. The loader compares the previous managed
+Startup runs `node scripts/migrate-workflows-in-docker.js`, compiled from the
+[catalog migration](../../scripts/migrate-workflows-in-docker.ts). The loader compares the previous managed
 baseline, current database state and incoming catalog, including content, presence, soft deletion
 and declared slug transitions. It validates the catalog before applying a selected workflow plan.
 

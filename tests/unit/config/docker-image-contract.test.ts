@@ -25,7 +25,7 @@ describe("OSS image contract", () => {
   );
 
   test("exports the canonical parameterized runtime target", () => {
-    expect(dockerfile).toContain("FROM core AS runtime");
+    expect(dockerfile).toContain("FROM alpine:${ALPINE_VERSION} AS runtime");
     expect(dockerfile).toContain("ARG APP_BASE_PATH=/");
     expect(dockerfile).toContain("ARG MOIRA_HOST=localhost:8080");
     expect(dockerfile).toContain("ARG STATIC_ARTIFACTS_DOMAIN=static.localhost:8080");
@@ -35,7 +35,7 @@ describe("OSS image contract", () => {
   test("uses one supported Node runtime across local, CI, docs, and Docker contracts", () => {
     expect(rootPackage.engines.node).toBe(">=24.0.0");
     expect(docsPackage.engines.node).toBe(">=24.0.0");
-    expect(dockerfile).toContain("FROM node:24-alpine AS core");
+    expect(dockerfile).toContain("FROM node:24-alpine${ALPINE_VERSION} AS core");
     expect(ci.match(/node-version: "24"/g)).toHaveLength(4);
     expect(e2e.match(/node-version: "24"/g)).toHaveLength(1);
   });

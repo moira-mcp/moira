@@ -132,7 +132,7 @@ in shell history:
 ```bash
 read -s ADMIN_PASSWORD
 export ADMIN_PASSWORD
-docker compose exec -e ADMIN_PASSWORD moira npx tsx scripts/create-admin-user.ts
+docker compose exec -e ADMIN_PASSWORD moira node scripts/create-admin-user.js
 unset ADMIN_PASSWORD
 ```
 
@@ -1000,6 +1000,10 @@ docker compose --profile extensions up -d --build
 
 The profile builds the runner, mounts `./extensions` read-only into that container, waits for runner
 health, and then starts Moira. The runner is absent from an ordinary `docker compose up -d`.
+
+Node.js starts the compiled runner and its child processes. You can install TypeScript
+extensions directly. The child process loads the installed module using the `tsx` library.
+For binary channels the runner uses `esbuild` to package the installed code for the file owner.
 
 Runner and Moira load the extension catalogue at startup. After changing installed bundles:
 

@@ -2,5 +2,6 @@ services:
   moira:
     env_file: !reset []
   moira-extension-runner:
-    volumes:
-      - ./examples/extensions:/app/extensions:ro
+    volumes: !override
+      - ./examples/extensions/webhook-notify:/app/extensions/webhook-notify:ro
+      - ./tests/fixtures/extension-bundles/probe-extension:/app/extensions/probe-extension:ro

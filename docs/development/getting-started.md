@@ -35,6 +35,15 @@ recreated; do not use it for user data. Public `docker-compose.yml` is a differe
 self-host installation with `./data`. Restarting either container retains its existing image;
 rebuild and recreate to run changed application, frontend, prompt or documentation bytes.
 
+The application image compiles Node.js services and maintenance scripts with
+[`tsconfig.runtime.json`](../../tsconfig.runtime.json). Include new executable entry points
+there and copy any data they read by path into the [runtime image](../../config/Dockerfile).
+The [runtime manifest builder](../../scripts/build-runtime-manifests.js) prepares package
+exports and the operator commands available through npm. The checkout keeps its TypeScript
+entry points. The separate [extension runner](../../config/Dockerfile.extension-runner)
+loads operator-installed TypeScript in a child process. Use `npm run test:docker-extensions`
+to check the optional profile with mounted examples.
+
 Use the selected public port for browser and ordinary API/MCP traffic. Public Compose additionally
 routes workspace upgrades directly through its ingress; do not replace that route with an
 ordinary HTTP buffering proxy. The [workspace reference](../reference/workspaces.md) owns that

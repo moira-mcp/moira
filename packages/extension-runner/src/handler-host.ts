@@ -212,7 +212,10 @@ async function main(): Promise<void> {
   let definitions: Map<string, ExtensionNodeDefinition>;
   let channels: Map<string, ExtensionCommunicationChannelDefinition>;
   try {
-    const loaded = (await import(pathToFileURL(entrypoint).href)) as {
+    // Only operator-installed code needs TypeScript resolution (e.g. a
+    // relative .js import backed by a .ts module). Keep it in this child.
+    const { tsImport } = await import("tsx/esm/api");
+    const loaded = (await tsImport(pathToFileURL(entrypoint).href, import.meta.url)) as {
       default?: ExtensionModule;
       nodes?: ExtensionNodeDefinition[];
       communicationChannels?: ExtensionCommunicationChannelDefinition[];

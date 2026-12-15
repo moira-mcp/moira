@@ -25,7 +25,8 @@ import {
 } from "./protocol.js";
 import type { LoadedBundle } from "./bundle-loader.js";
 
-const HANDLER_HOST = path.join(path.dirname(fileURLToPath(import.meta.url)), "handler-host.ts");
+const modulePath = fileURLToPath(import.meta.url);
+const HANDLER_HOST = path.join(path.dirname(modulePath), "handler-host" + path.extname(modulePath));
 
 export interface ExtensionHostOptions {
   /** How many invocations may run at once for this extension. */

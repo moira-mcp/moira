@@ -2,8 +2,7 @@
 /**
  * Entry point of the extension runner service.
  *
- * The repository ships TypeScript sources and runs them through tsx, exactly as the other
- * long-running processes do, so this wrapper only starts the server module under that loader.
+ * The development checkout runs the source module under tsx. The container runs built JavaScript.
  */
 
 import { spawn } from "node:child_process";

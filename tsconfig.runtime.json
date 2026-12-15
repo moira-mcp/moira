@@ -1,0 +1,32 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "allowJs": true,
+    "rewriteRelativeImportExtensions": true,
+    "incremental": false,
+    "noEmitOnError": true
+  },
+  "include": [
+    "packages/shared/src/**/*.ts",
+    "packages/shared/src/**/*.mjs",
+    "packages/workflow-engine/src/**/*.ts",
+    "packages/workflow-engine/src/**/*.mjs",
+    "packages/mcp-server/src/**/*",
+    "packages/web-backend/src/**/*",
+    "packages/workspace-service/src/native-source.mjs",
+    "packages/workspace-service/src/tls-transport.mjs",
+    "packages/workspace-service/src/public-address.mjs",
+    "scripts/bootstrap-secrets.ts",
+    "scripts/run-migrations.ts",
+    "scripts/migrate-workflows-in-docker.ts",
+    "scripts/prepare-account-approval-downgrade.ts",
+    "scripts/reconcile-workflows.ts",
+    "scripts/create-admin-user.ts",
+    "scripts/execution-query.ts",
+    "scripts/test-email.ts",
+    "scripts/run-schema-migration.ts"
+  ],
+  "exclude": ["**/*.test.ts", "**/*.spec.ts"]
+}
