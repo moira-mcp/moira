@@ -29,6 +29,7 @@ import {
 import { getSqliteInstance } from "../database/connection.js";
 import { MAX_WORKFLOW_SIZE_BYTES } from "../database/repositories/workflow-repository.js";
 import { validateSlug } from "../validation/slug-handle.js";
+import { workflowReconciliationInstruction } from "../workflow-reconciliation-instruction.js";
 
 export class CatalogReconciliationError extends Error {
   constructor(
@@ -208,18 +209,6 @@ function versionOf(state: ManagedWorkflowState | null): string | null {
 function removalState(previous: ManagedWorkflowState): ManagedWorkflowState {
   if (previous.lifecycle === "absent") return previous;
   return { lifecycle: "deleted", content: previous.content };
-}
-
-function conflictInstruction(owner: string, slug: string): string {
-  const base = `database:workflow-reconciliation:${encodeURIComponent(owner)}/${encodeURIComponent(slug)}`;
-  return (
-    `Run Workflow Management Flow (WMF) for ${owner}/${slug}. Semantically merge the full ` +
-    `previous managed, current user, and incoming bundled candidates at ${base}#previous, ` +
-    `${base}#current, and ${base}#incoming. Preserve intentional user edits. Save the selected or ` +
-    `merged lifecycle and graph, then explicitly acknowledge the resolution: ` +
-    `use the MCP reconciliation tool for ${owner}/${slug} with the merged graph, ` +
-    `or run migrate-workflows-in-docker.ts --resolve ${owner}/${slug}:current.`
-  );
 }
 
 function buildIdentities(
@@ -475,7 +464,7 @@ export async function planCatalogEntries(
         previous: decision.previous,
         current,
         incoming,
-        instruction: conflictInstruction(identity.owner, identity.slug),
+        instruction: workflowReconciliationInstruction(identity),
       });
       continue;
     }
@@ -620,7 +609,7 @@ export function formatWorkflowReconciliationNotice(sqlite: Database.Database): s
   const conflicts = getWorkflowReconciliationStatusSummary(sqlite).conflicts;
   if (conflicts.length === 0) return null;
   return [
-    "ERROR MANAGED_WORKFLOW_RECONCILIATION_REQUIRED: this instance is operable but degraded.",
+    "ERROR MANAGED_WORKFLOW_RECONCILIATION_REQUIRED: unresolved workflow catalog conflicts.",
     ...conflicts.map(
       (conflict) =>
         `${conflict.owner}/${conflict.slug} (${conflict.classification}); ` +
