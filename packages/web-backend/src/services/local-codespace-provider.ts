@@ -133,6 +133,13 @@ export class LocalCodespaceProvider {
       );
     }
     if (space.state === "absent") return null;
+    // Older owners can still report a usable phase while the requested stop is incomplete.
+    const stopPending =
+      space.desiredState === "stopped" &&
+      !space.nativeStopConfirmed &&
+      (space.failure === "LOCAL_STOP_PENDING" ||
+        space.state === "running" ||
+        space.state === "stopping");
     const setupIncomplete =
       space.failure === "LOCAL_SETUP_INCOMPLETE" ||
       ((space.phase === "stopped" || space.phase === "usable") &&
@@ -148,20 +155,23 @@ export class LocalCodespaceProvider {
       ref: null,
       ...(space.remote ? { remote: space.remote } : {}),
       ...(space.setupFailure ? { setupFailure: space.setupFailure } : {}),
-      ...(setupIncomplete
-        ? { stateError: "CODESPACE_LOCAL_SETUP_INCOMPLETE" as const }
-        : space.state === "unknown" || space.failure !== null
-          ? {
-              stateError:
-                space.failure &&
-                space.failure !== "LOCAL_CREATE_UNKNOWN" &&
-                space.failure !== "LOCAL_SETUP_INCOMPLETE"
-                  ? ("CODESPACE_LOCAL_RUNTIME_ERROR" as const)
-                  : ("CODESPACE_LOCAL_CREATION_UNKNOWN" as const),
-            }
-          : {}),
-      state:
-        space.state === "unknown"
+      ...(stopPending
+        ? { stateError: "CODESPACE_LOCAL_STOP_PENDING" as const }
+        : setupIncomplete
+          ? { stateError: "CODESPACE_LOCAL_SETUP_INCOMPLETE" as const }
+          : space.state === "unknown" || space.failure !== null
+            ? {
+                stateError:
+                  space.failure &&
+                  space.failure !== "LOCAL_CREATE_UNKNOWN" &&
+                  space.failure !== "LOCAL_SETUP_INCOMPLETE"
+                    ? ("CODESPACE_LOCAL_RUNTIME_ERROR" as const)
+                    : ("CODESPACE_LOCAL_CREATION_UNKNOWN" as const),
+              }
+            : {}),
+      state: stopPending
+        ? "stopping"
+        : space.state === "unknown"
           ? "unknown"
           : space.state === "running"
             ? space.phase === "usable" && space.failure === null && !setupIncomplete

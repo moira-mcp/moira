@@ -63,6 +63,8 @@ Usage: moira-local <command> [options]
   workspaces | observe WORKSPACE_REF
                Return selected workspace observations and meaningful references
   stop WORKSPACE_REF | remove WORKSPACE_REF --confirm
+  finish-stop OPERATION_REF --confirm
+               Finish an interrupted stop on its original VM and generation, preserving its disk
   create OWNER/REPO --ref BRANCH | start WORKSPACE_REF
                Mutations retain the observation captured in the returned reference
                Create requires cloud route registration and initial Git credential authority
@@ -261,6 +263,7 @@ export async function main(args: string[], environment: NodeJS.ProcessEnv): Prom
           resourceId: string;
           resourceGeneration: number;
           space: Record<string, unknown> | null;
+          pendingRequestIds?: string[];
         }>;
         resourceObservation?: { state: "available" | "unavailable"; code?: string };
       };
@@ -293,26 +296,59 @@ export async function main(args: string[], environment: NodeJS.ProcessEnv): Prom
         snapshot.local.resourceObservation.code ?? "LOCAL_RUNTIME_UNAVAILABLE",
         "The selected workspace observation is unavailable.",
       );
-    const local = (snapshot.local.resources ?? []).map((row) => ({
-      ...(row.space && row.space.state !== "unknown"
-        ? {
-            workspace: encodeReference("workspace", {
-              resourceId: row.resourceId,
-              provider: "local-sandboxes",
-              deviceId: connection.deviceId,
-              generation: row.resourceGeneration,
-            }),
-          }
-        : {}),
-      resourceId: row.resourceId,
-      provider: "local-sandboxes",
-      name: row.space?.name,
-      state: row.space?.state ?? "unavailable",
-      phase: row.space?.phase,
-      machine: row.space?.machine,
-      remote: row.space?.remote,
-      setupFailure: row.space?.setupFailure,
-    }));
+    const local = (snapshot.local.resources ?? []).map((row) => {
+      const pendingOperations = (row.pendingRequestIds ?? []).map((requestId) =>
+        encodeReference("operation", {
+          owner: {
+            kind: "controller",
+            deviceId: connection.deviceId,
+            connectionId: connection.connectionId,
+          },
+          requestId,
+          kind: "lifecycle",
+        }),
+      );
+      const interruptedStop =
+        pendingOperations[
+          (row.pendingRequestIds ?? []).findIndex((id) => id === row.space?.stopRequestId)
+        ];
+      const instruction =
+        row.space?.failure === "LOCAL_CREATE_UNKNOWN"
+          ? "Collect the original creation. Without a verified VM identity, preserve the disk and inspect this profile locally. Never recreate or adopt a same-name VM."
+          : interruptedStop
+            ? "Collect interruptedStop. If unconfirmed, check the reported cause and run finish-stop OPERATION_REF --confirm on this computer with that reference."
+            : row.space?.failure === "LOCAL_STOP_PENDING"
+              ? "Physical shutdown is unconfirmed. Inspect the VM and collect its original operation before deciding on a fresh stop."
+              : row.space?.state === "unknown"
+                ? "Check this VM's runtime and identity on this computer before taking action."
+                : undefined;
+      return {
+        ...(row.space && row.space.state !== "unknown"
+          ? {
+              workspace: encodeReference("workspace", {
+                resourceId: row.resourceId,
+                provider: "local-sandboxes",
+                deviceId: connection.deviceId,
+                generation: row.resourceGeneration,
+              }),
+            }
+          : {}),
+        resourceId: row.resourceId,
+        provider: "local-sandboxes",
+        name: row.space?.name,
+        state: row.space?.state ?? "unavailable",
+        desiredState: row.space?.desiredState,
+        nativeStopConfirmed: row.space?.nativeStopConfirmed,
+        failure: row.space?.failure,
+        pendingOperations,
+        interruptedStop,
+        instruction,
+        phase: row.space?.phase,
+        machine: row.space?.machine,
+        remote: row.space?.remote,
+        setupFailure: row.space?.setupFailure,
+      };
+    });
     const github = snapshot.github.resources.map((row) => ({
       workspace: encodeReference("workspace", {
         resourceId: row.resourceId,
@@ -375,10 +411,21 @@ export async function main(args: string[], environment: NodeJS.ProcessEnv): Prom
     });
     return;
   }
-  if (["create", "start", "resume-setup", "stop", "remove", "adopt", "collect"].includes(command)) {
-    if (command === "collect") {
+  if (
+    [
+      "create",
+      "start",
+      "resume-setup",
+      "stop",
+      "remove",
+      "adopt",
+      "collect",
+      "finish-stop",
+    ].includes(command)
+  ) {
+    if (command === "collect" || command === "finish-stop") {
       const privileged = controllerRequestIdSchema.safeParse(target);
-      if (privileged.success) {
+      if (command === "collect" && privileged.success) {
         output(
           (await collectServiceMaintenance(state, privileged.data)) ??
             (await new LocalRelay(records).collectGitCredentialRequest(privileged.data)) ?? {
@@ -403,6 +450,40 @@ export async function main(args: string[], environment: NodeJS.ProcessEnv): Prom
           "LOCAL_UNAUTHORIZED",
           "The original operation belongs to another controller authority.",
         );
+      if (command === "finish-stop") {
+        if (!options.confirm || !["lifecycle", "unknown"].includes(reference.kind))
+          throw new LocalRefusal(
+            "LOCAL_RECOVERY_CONFIRM",
+            "Select the original stop and pass --confirm on this computer.",
+          );
+        const result = await controllerRequest(
+          await controllerSocket(),
+          "POST",
+          "/v1/controller/operations/finish-stop",
+          {
+            requestId: reference.requestId,
+            confirm: true,
+            deviceId: current.deviceId,
+            connectionId: current.connectionId,
+          },
+        ).catch((error: unknown) => {
+          if (error instanceof LocalRefusal) throw error;
+          return {
+            requestId: reference.requestId,
+            state: "unconfirmed",
+            outcome: {
+              ok: false,
+              error: {
+                code: "LOCAL_STOP_PENDING",
+                message:
+                  "The finish reply was lost. Collect this original stop before taking further action.",
+              },
+            },
+          };
+        });
+        output(controllerResult(result, target));
+        return;
+      }
       output(
         controllerResult(
           await controllerRequest(
@@ -656,13 +737,16 @@ export async function main(args: string[], environment: NodeJS.ProcessEnv): Prom
       ...(policy ? publicPolicy(policy) : {}),
       device: await records.deviceIdentity(),
       localCapability: policy ? "configured" : "unconfigured",
-      spaces: (await records.list()).map(({ id, phase, repositoryId, generation, failure }) => ({
-        id,
-        phase,
-        repositoryId,
-        generation,
-        failure,
-      })),
+      spaces: (await records.list()).map(
+        ({ id, phase, repositoryId, generation, failure, desiredState }) => ({
+          id,
+          phase,
+          desiredState,
+          repositoryId,
+          generation,
+          failure,
+        }),
+      ),
       credentialRequests: await new LocalRelay(records).pendingGitCredentialRequests(),
     });
     return;

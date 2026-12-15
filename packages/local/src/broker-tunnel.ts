@@ -1,4 +1,5 @@
 import { connect, createServer, type Socket } from "node:net";
+import { LocalRefusal } from "./policy.js";
 
 export const BROKER_PREFACE = "MOIRA-LOCAL/1\n";
 
@@ -48,7 +49,16 @@ export async function startBrokerTunnel(targetPort: number, port = 0) {
     client.on("data", initial);
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
+    server.once("error", (error: NodeJS.ErrnoException) => {
+      reject(
+        port && error.code === "EADDRINUSE"
+          ? new LocalRefusal(
+              "LOCAL_BROKER_PORT_IN_USE",
+              `Local broker port ${port} is in use. Check other sandbox profiles and the owning process before retrying.`,
+            )
+          : error,
+      );
+    });
     server.listen(port, "127.0.0.1", resolve);
   });
   const address = server.address();

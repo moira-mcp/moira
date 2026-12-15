@@ -591,6 +591,11 @@ export class LocalDeviceService {
       );
     if (operation.outcome.ok === false) {
       const code = operation.outcome.error.code;
+      if (lifecycle && code === "LOCAL_STOP_PENDING")
+        throw new CodespaceResourceError(
+          "CODESPACE_LOCAL_STOP_PENDING",
+          operation.outcome.error.message,
+        );
       if (
         lifecycle &&
         ([

@@ -377,7 +377,8 @@ export class LocalCodespaceResourceService {
           : null,
         state,
         observed_state:
-          actual.state === "available"
+          actual.state === "available" ||
+          (actual.state === "stopping" && ownedResource.space?.state === "running")
             ? "running"
             : actual.state === "shutdown"
               ? "stopped"

@@ -3,7 +3,9 @@ import { z } from "zod";
 import {
   LocalRecords,
   policyForSpace,
+  requireSpaceGrant,
   requireSetupRecovery,
+  type LocalStop,
   type LocalSpace,
 } from "./space-record.js";
 import {
@@ -47,6 +49,8 @@ const brokerState = z.object({ port: z.number().int().min(1024).max(65535) }).st
 
 export class LocalManager {
   private readonly guards = new Map<string, SpaceGuard>();
+  // An owner can retain a failed retirement even without an admitted SpaceGuard.
+  private readonly closingSpaces = new Map<string, string>();
   private device?: DeviceGuard;
   private cleanupOnlyOwner = false;
   private broker?: Awaited<ReturnType<typeof startBroker>>;
@@ -110,6 +114,7 @@ export class LocalManager {
           this.dependencies.signal,
         );
         this.device = device;
+        this.closingSpaces.clear();
         this.cleanupOnlyOwner = managementOnly;
         // Shutdown waits for this opening promise before retiring its resulting
         // guard, including a guard that arrives after life was invalidated.
@@ -639,6 +644,44 @@ export class LocalManager {
     await runtime.boundary.verify(this.identity(space), space.networkPolicy);
   }
 
+  /** Check known refusals before consuming controller CAS and again at native admission. */
+  requireActivation(space: LocalSpace, policy: LocalPolicy, action: "start" | "resume_setup") {
+    requireSpaceGrant(policy, space);
+    const guard = this.guards.get(space.id);
+    if (
+      space.desiredState !== "running" &&
+      (guard?.active ||
+        (this.device?.active &&
+          space.stopRequestId &&
+          this.closingSpaces.get(space.id) === space.stopRequestId))
+    )
+      throw new LocalRefusal(
+        "LOCAL_GENERATION_CONFLICT",
+        "No start was admitted. Collect the original stop and finish shutdown on this computer.",
+      );
+    if (!space.runtimeId || space.failure === "LOCAL_GUEST_SETTLEMENT_UNKNOWN")
+      throw new LocalRefusal(
+        "LOCAL_GENERATION_CONFLICT",
+        "No start was admitted. Resolve the original unknown creation or guest outcome first.",
+      );
+    if (action === "resume_setup") {
+      requireSetupRecovery(space);
+      if (guard?.setupGeneration !== undefined)
+        throw new LocalRefusal(
+          "LOCAL_GENERATION_CONFLICT",
+          "No setup was admitted. Collect the original pending setup before recovery.",
+        );
+    } else if (
+      space.failure === "LOCAL_SETUP_INCOMPLETE" ||
+      space.lastStartedAt === null ||
+      (space.phase !== "usable" && space.phase !== "stopped")
+    )
+      throw new LocalRefusal(
+        "LOCAL_SETUP_INCOMPLETE",
+        "Guest preparation did not finish. Resume setup explicitly on this same known codespace.",
+      );
+  }
+
   async start(
     id: string,
     onAdmitted?: () => void | Promise<void>,
@@ -647,7 +690,7 @@ export class LocalManager {
     return this.serial(`space:${id}`, async () => {
       const space = await this.require(id);
       const policy = await this.records.policy();
-      requireLocalGrant(policy, space.repositoryId);
+      this.requireActivation(space, policy, "start");
       if (workspaceReleases) {
         const assets = await guestAssets();
         if (workspaceReleases[assets.payload.architecture] !== assets.payload.release)
@@ -656,25 +699,9 @@ export class LocalManager {
             "Update the Local companion to the server's workspace release before bootstrap.",
           );
       }
-      if (space.failure === "LOCAL_SETUP_INCOMPLETE" || space.lastStartedAt === null)
-        throw new LocalRefusal(
-          "LOCAL_SETUP_INCOMPLETE",
-          "Guest preparation did not finish. Resume setup explicitly on this same known codespace.",
-        );
-      if (space.phase !== "usable" && space.phase !== "stopped") {
-        throw new LocalRefusal(
-          "LOCAL_SETUP_INCOMPLETE",
-          "Guest preparation did not finish. Resume setup explicitly on this same known codespace.",
-        );
-      }
       await (this.dependencies.storage ?? admitStorage)(policy);
       const guard = this.guards.get(id);
       if (guard?.active) {
-        if (space.desiredState !== "running")
-          throw new LocalRefusal(
-            "LOCAL_STOP_PENDING",
-            "The independent owner is completing local shutdown.",
-          );
         try {
           await onAdmitted?.();
           await guard.validate();
@@ -697,13 +724,7 @@ export class LocalManager {
     return this.serial(`space:${id}`, async () => {
       const space = await this.require(id);
       const policy = await this.records.policy();
-      requireLocalGrant(policy, space.repositoryId);
-      requireSetupRecovery(space);
-      if (this.guards.get(id)?.setupGeneration !== undefined)
-        throw new LocalRefusal(
-          "LOCAL_STOP_PENDING",
-          "The original setup is still pending; collect its original operation before recovery.",
-        );
+      this.requireActivation(space, policy, "resume_setup");
       if (!this.tunnel)
         throw new LocalRefusal("LOCAL_NOT_RUNNING", "Start the local companion first.");
       await (this.dependencies.storage ?? admitStorage)(policy);
@@ -717,7 +738,7 @@ export class LocalManager {
     });
   }
 
-  async stop(id: string, expectedGeneration?: number): Promise<LocalSpace> {
+  async stop(id: string, expectedGeneration?: number, target?: LocalStop): Promise<LocalSpace> {
     return (async () => {
       const space = await this.require(id);
       const generation = expectedGeneration ?? space.generation;
@@ -727,12 +748,18 @@ export class LocalManager {
           "Refresh this codespace before stopping its exact generation.",
         );
       if (!this.dependencies.runtime) {
-        await (
-          await this.owner(!(await this.records.policy()).enabled)
-        ).retire(space.id, generation);
+        const owner = await this.owner(!(await this.records.policy()).enabled);
+        if (target) this.closingSpaces.set(id, target.requestId);
+        await owner.retire(space.id, generation, target);
+        this.closingSpaces.delete(id);
         this.guards.delete(id);
         return this.require(id);
       }
+      if (target && target.generation === generation)
+        throw new LocalRefusal(
+          "LOCAL_RECOVERY_REFUSED",
+          "Finishing a stop requires the independent native owner.",
+        );
       const guard = this.guards.get(id);
       if (guard) {
         await guard.stop();
@@ -742,6 +769,8 @@ export class LocalManager {
       const incomplete =
         space.phase === "creating" || (space.phase === "failed" && space.lastStartedAt === null);
       space.desiredState = "stopped";
+      space.stopRequestId = target?.requestId;
+      space.generation++;
       await this.records.put(space);
       this.guards.delete(id);
       const runtime = this.runtime(policyForSpace(await this.records.policy(), space));
@@ -760,7 +789,6 @@ export class LocalManager {
         );
       space.phase = incomplete ? "failed" : "stopped";
       if (incomplete && space.failure === null) space.failure = "LOCAL_SETUP_INCOMPLETE";
-      space.generation++;
       await this.records.put(space);
       return space;
     })();
@@ -917,8 +945,21 @@ export class LocalManager {
             space.desiredState === "stopped" &&
             space.failure === null)) &&
         !observed.some((item) => item.name === space.name);
-      if (actual && space.runtimeId !== actual.id)
-        throw new LocalRefusal("LOCAL_IDENTITY_CHANGED", "A local sandbox identity changed.");
+      const replaced = actual && space.runtimeId !== actual.id;
+      // Only a current, independently observed shutdown can complete a stop intent.
+      const nativeStopConfirmed =
+        !this.dependencies.runtime &&
+        admitted &&
+        actual !== undefined &&
+        !replaced &&
+        (actual.status === "stopped" || actual.status === "created") &&
+        space.desiredState === "stopped" &&
+        (space.phase === "stopped" || space.phase === "failed");
+      const stopPending =
+        space.desiredState === "stopped" &&
+        space.runtimeId &&
+        !nativeStopConfirmed &&
+        (space.phase === "usable" || !!space.stopRequestId || actual?.status === "running");
       spaces.push({
         id: space.id,
         name: space.name,
@@ -929,15 +970,22 @@ export class LocalManager {
         generation: space.generation,
         desiredState: space.desiredState,
         machine: publicPolicy(policyForSpace(policy, space)).machine,
-        state:
-          actual?.status ??
-          (!admitted || observationFailure
-            ? "unknown"
-            : space.runtimeId || pendingAbsent
-              ? "absent"
-              : "unknown"),
+        state: replaced
+          ? "unknown"
+          : (actual?.status ??
+            (!admitted || observationFailure
+              ? "unknown"
+              : space.runtimeId || pendingAbsent
+                ? "absent"
+                : "unknown")),
         phase: space.phase,
-        failure: observationFailure ?? actual?.failure ?? space.failure,
+        failure: replaced
+          ? "LOCAL_IDENTITY_CHANGED"
+          : !space.runtimeId && !pendingAbsent
+            ? "LOCAL_CREATE_UNKNOWN"
+            : stopPending
+              ? "LOCAL_STOP_PENDING"
+              : (observationFailure ?? actual?.failure ?? space.failure),
         ...(space.remote ? { remote: space.remote } : {}),
         ...(space.setupFailure ? { setupFailure: space.setupFailure } : {}),
         ...(space.setupAttempt
@@ -951,16 +999,7 @@ export class LocalManager {
               },
             }
           : {}),
-        // Only the independent native owner can attest physical settlement. The persisted
-        // phase alone is historical; an injected runtime or unavailable observation cannot.
-        nativeStopConfirmed:
-          !this.dependencies.runtime &&
-          admitted &&
-          actual !== undefined &&
-          actual.id === space.runtimeId &&
-          (actual.status === "stopped" || actual.status === "created") &&
-          space.desiredState === "stopped" &&
-          (space.phase === "stopped" || space.phase === "failed"),
+        nativeStopConfirmed,
       });
     }
     return { ...publicPolicy(policy), spaces };

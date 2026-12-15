@@ -71,7 +71,11 @@ export interface RuntimeCoverage {
   containerState?: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
   observationUnknown?: boolean;
   generation?: number;
-  expectedStopGeneration?: number;
+  stopIntent?: {
+    generation: number;
+    confirmedByOwner?: boolean;
+    isCurrent: () => Promise<boolean>;
+  };
 }
 interface CapturedBinding {
   runtimeId: string;
@@ -311,12 +315,17 @@ export class DeviceRuntimeControl {
           : undefined;
         if (
           binding?.generation !== undefined &&
-          stopRow?.expectedStopGeneration !== undefined &&
-          stopRow.expectedStopGeneration > binding.generation &&
+          stopRow?.stopIntent &&
+          (stopRow.stopIntent.generation > binding.generation ||
+            (stopRow.stopIntent.confirmedByOwner &&
+              stopRow.stopIntent.generation === binding.generation &&
+              stopRow.containerId === id &&
+              !stopRow.observationUnknown)) &&
           (stopRow.containerState === "exited" ||
             stopRow.containerState === "created" ||
             (stopRow.containerState === undefined &&
-              (stopRow.state === "stopped" || stopRow.state === "created")))
+              (stopRow.state === "stopped" || stopRow.state === "created"))) &&
+          (await stopRow.stopIntent.isCurrent())
         ) {
           try {
             await control.stop();

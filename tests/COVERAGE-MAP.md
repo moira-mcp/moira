@@ -215,9 +215,23 @@ account/device revocation during both successful and failed projection. The Loca
 collects actual controller receipts after a lost create reply and after later lifecycle changes;
 retirement cannot replace an earlier snapshot with a newly invented historical state.
 [Device control](integration/local-device-control.test.ts)
-owns settings CAS and unchanged collection of recognized historical receipts. [Native capture](integration/local/runtime-control.test.ts)
+owns settings CAS and unchanged collection of recognized historical receipts.
+
+[Device observation](unit/local/device-observation.test.ts) checks that a stalled container lookup
+leaves a healthy peer visible at the shared deadline. It also checks refusal on an occupied broker
+port. [Local relay](integration/local/relay.test.ts) exercises the host CLI and controller journal
+after SDK failure and restart, including recovery of the original stop, refused starts, lost confirmation,
+superseded requests and creation without a verified VM identity. [Native capture](integration/local/runtime-control.test.ts)
 covers per-scan absence filtering, endpoint replacement, late-worker fallback and retained kernel
-identity; it does not measure an installed owner's latency or authorize socket cleanup.
+identity. On macOS it checks surviving worker processes against a changed container, a stale stop
+and explicit recovery. These fixtures do not establish physical VM shutdown or installed-owner latency
+and cannot authorize socket cleanup.
+
+The [Local provider](integration/local-codespace-provider.test.ts) distinguishes a running VM with
+an interrupted stop from a usable environment and directs collection of an earlier stop to a fresh
+observation after a newer start. [Local settings](e2e/local-device-settings.spec.ts) checks both
+languages with controlled responses, including the original result, unavailable actions and restored
+controls after a later confirmed observation.
 
 Exact setup/security association and uncertain-original preservation belong to
 [credential receipts](unit/local/git-credential.test.ts), [Git broker](unit/local/git-broker.test.ts)

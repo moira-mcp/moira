@@ -479,9 +479,15 @@ can coexist with a connected controller; inspect both rather than treating a Doc
 an unavailable file owner. Pairing authority and route reachability remain required. A confirmed
 controller shutdown reports `offline`; an unresolved shutdown reports `faulted`.
 A revoked device requires a new pairing and browser confirmation.
-Open that computer's codespace card and use **Check state again** for a pending start, stop or
-delete. It collects the original lifecycle receipt when its identity is known, otherwise it
-performs a read-only refresh. It never resubmits start/stop/delete or creates a replacement VM.
+
+If startup reports `LOCAL_BROKER_PORT_IN_USE`, identify the process listening on the broker's
+loopback port and check other sandbox profiles. The error alone does not identify the listener.
+Resolve the conflict with its owner before following the startup recovery steps below. Do not
+kill an unidentified process or reset a profile.
+
+Open the computer's codespace card. For an interrupted stop with a retained operation, use
+**Check original result**. For other pending changes, **Check state again** collects the original
+when known or refreshes the observation. Neither check repeats the requested action.
 That refresh observes only the selected VM. Errors and loaders stay on the affected card.
 A collected successful result can describe the operation's historical observation. It remains
 confirmed if a subsequent read fails, but does not authorize another lifecycle action. Use
@@ -494,8 +500,8 @@ unknown effect or permission to create again. A lost first create reply needs no
 retain its confirmation. Current account/controller authority is still required: revocation during
 collection refuses the response even when the private operation completed. Restore the permitted
 access and inspect that same original rather than repeating the effect.
-**Delete** is available with confirmation during pending creation, cleanup or uncertain
-local state when a current summary supplies a returned workspace reference. Unavailable identities
+**Delete** requires a current workspace reference, no unresolved request blocking the card
+and explicit confirmation. This also applies during creation or cleanup. Unavailable identities
 have no lifecycle controls. Deletion targets that same captured observation and completes only
 after confirmed absence. Owner cleanup needs active pairing, local web control and a reachable
 owner, but not agent delete permission or enabled work; it changes neither permission.
@@ -512,7 +518,9 @@ a replacement to bypass an unresolved removal.
 one succeeds. `updated_at` is bookkeeping time and does not prove runtime
 freshness. `lifecycle_error` is a safe diagnostic code, not raw provider output. A failed scoped
 observation preserves the verified state/time and does not prove absence. Healthy sibling VMs
-still refresh and run. Physical startup alone does not mean guest preparation completed. A local
+still refresh and run. A slow container check can leave one VM `unknown` in host `workspaces` with
+`LOCAL_OBSERVATION_UNKNOWN` when the shared observation deadline expires. Check that VM again.
+Physical startup alone does not mean guest preparation completed. A local
 `created` VM remains actionable but needs independent native settlement before stop completion;
 an SDK error does not itself complete a local stop. Before Local create/start/stop/delete,
 use the returned target/workspace references unchanged. Lifecycle conflicts require a fresh
@@ -520,6 +528,34 @@ observation and explicit decision, not an automatic refreshed-precondition retry
 `codespace` (`collect`) collects the retained original; `pending_operations` restores collection after
 reload. A lost first reply instead offers `codespace` (`find`) on the selected controller, with
 explicit candidate selection. `absent` or newer metadata does not re-enable an uncertain mutation.
+
+**Interrupted Local stop.** A card can show **Stopping · Needs attention** and a last check of
+**running**. The requested shutdown is still unconfirmed (`CODESPACE_LOCAL_STOP_PENDING`).
+The VM is unavailable for new work. On the owning computer, use the same `--state PATH` as
+at setup if configured.
+
+1. Run `npm run local -- workspaces`. Compare `desiredState`, `state` and `nativeStopConfirmed`.
+   Inspect the original stop with `npm run local -- collect OPERATION_REF`. Use the returned
+   `interruptedStop` reference when present. If you lost the original reference, use
+   `npm run local -- operations CONTROLLER_REF --kind lifecycle` with the `controller` from
+   `workspaces` and select the original. For `pending`, keep checking that same operation.
+2. For `unconfirmed`, check the reported cause. Only if the row offers `interruptedStop` for
+   the intended shutdown and you still want it stopped, run
+   `npm run local -- finish-stop OPERATION_REF --confirm` with that exact reference.
+   The controller checks the original VM, profile, pairing and generation and preserves the disk.
+   The pairing must still be valid and Local work enabled. A newer start invalidates the old stop.
+   After a restart a surviving VM process can leave the state `unknown`. The owner must verify
+   the process and container before confirming shutdown. Do not terminate the process manually.
+3. If the reply is lost, collect the same reference first. Look for `completed` with
+   `outcome.ok: true`, then check `workspaces` for current `nativeStopConfirmed: true`.
+   If the reference is missing or refused, inspect the current VM and owner records. Do not
+   substitute a workspace reference, another request or a fresh stop to check the original.
+
+**An earlier stop remains unconfirmed.** A newer start or stop can supersede it. If
+`codespace` (`collect`) returns `original.phase.superseded`, pass the returned `next.workspace`
+as `workspace` to `codespace` (`observe`). This address only permits a read. In Settings, refresh the list and
+check the original on the card. The browser checks the newer generation before restoring controls.
+Use the fresh state for a new decision. Leave the earlier outcome unknown and never retry that stop.
 
 Cloud registration is a route, not a machine observation. `codespace` (`observe`) can report
 `CODESPACE_PROVIDER_UNAVAILABLE` without inventing state or generation. Call
@@ -537,9 +573,15 @@ does not remove the creation form or its draft. An authority or response-schema 
 to one computer makes its owner observation unavailable without hiding healthy computers or
 accepting its untrusted policy. An account-wide admission failure still refuses the request.
 In Settings, select Diagnostics or History for that provider; billing has its own read and retry
-in the GitHub subsection. A pending unknown creation
-remains collectable as its original operation, not a replacement VM. A nullable machine is not a
-default profile or permission to start.
+in the GitHub subsection. A nullable machine is not a default profile or permission to start.
+
+**Creation without a verified VM identifier.** For `CODESPACE_LOCAL_CREATION_UNKNOWN` or host
+`LOCAL_CREATE_UNKNOWN`, collect the original creation from Diagnostics or use its operation
+reference on the owning computer. Inspect `npm run local -- status`, the retained creation
+record and the same SDK profile. Preserve the journal and disk. Without a verified runtime UUID,
+never repeat creation or adopt, stop or delete a VM by name. The owner can retire a pending
+record only after verifying absence. If the name is occupied or inventory fails, keep the
+record and resolve the identity on that computer before taking further action.
 
 For Local `CODESPACE_LOCAL_SETUP_INCOMPLETE`, repair the reported prerequisite and choose **Resume setup**,
 `codespace({ action: "lifecycle", workspace, operation: "resume_setup" })`, or host

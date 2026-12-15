@@ -10,14 +10,28 @@ import {
 } from "./policy.js";
 import { PrivateState } from "./private-state.js";
 import type { BrokerGrant } from "./broker.js";
-import { controllerIdentitySchema } from "../../shared/src/codespaces/local-controller-protocol.js";
+import {
+  controllerIdentitySchema,
+  controllerRequestIdSchema,
+} from "../../shared/src/codespaces/local-controller-protocol.js";
 
 import {
   workspaceRemoteObservationSchema,
   workspaceSetupFailureSchema,
   localSetupAttemptSchema,
+  localSetupContextSchema,
 } from "../../shared/src/codespaces/local-protocol.js";
 export { workspaceRemoteObservationSchema } from "../../shared/src/codespaces/local-protocol.js";
+
+/** Private owner evidence. The generation is the one written with the stop intent. */
+export const localStopSchema = localSetupContextSchema.extend({
+  requestId: controllerRequestIdSchema,
+  controller: controllerIdentitySchema,
+  localOwner: z.boolean(),
+  name: z.string().regex(/^moira-[a-f0-9]{32}$/),
+  profile: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type LocalStop = z.infer<typeof localStopSchema>;
 
 export const spaceSchema = z
   .object({
@@ -41,6 +55,7 @@ export const spaceSchema = z
       .nullable(),
     brokerToken: z.string().regex(/^[a-f0-9]{64}$/),
     generation: z.number().int().positive(),
+    stopRequestId: controllerRequestIdSchema.optional(),
     recoveryGeneration: z.number().int().positive().optional(),
     failure: z.string().max(128).nullable(),
     remote: workspaceRemoteObservationSchema.optional(),
@@ -83,6 +98,27 @@ export const spaceSchema = z
       context.addIssue({ code: "custom", message: "Invalid local recovery acknowledgement." });
   });
 export type LocalSpace = z.infer<typeof spaceSchema>;
+
+export function matchesStop(space: LocalSpace, target: LocalStop): boolean {
+  return (
+    space.id === target.spaceId &&
+    space.name === target.name &&
+    space.runtimeId === target.runtimeId &&
+    space.repositoryId === target.repositoryId &&
+    space.operationMarker === target.operationMarker
+  );
+}
+
+export function ownsStop(space: LocalSpace, target: LocalStop): boolean {
+  return (
+    matchesStop(space, target) &&
+    space.stopRequestId === target.requestId &&
+    space.generation === target.generation &&
+    space.desiredState === "stopped" &&
+    space.phase !== "deleted" &&
+    space.phase !== "deleting"
+  );
+}
 
 /** Recovery is a new setup intent for one proved native identity, never name adoption. */
 export function requireSetupRecovery(space: LocalSpace): void {

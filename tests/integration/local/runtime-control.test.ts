@@ -23,7 +23,11 @@ import {
   RuntimeControl,
 } from "../../../packages/local/src/runtime-control.js";
 import { SbxRuntime } from "../../../packages/local/src/sbx-runtime.js";
-import { localPolicy } from "./fixtures.js";
+import { localFixture, localPolicy } from "./fixtures.js";
+import { randomUUID } from "node:crypto";
+import { PrivateState } from "../../../packages/local/src/private-state.js";
+import { RuntimeDeviceOwner } from "../../../packages/local/src/runtime-device-owner.js";
+import { localRuntimeProfileHash } from "../../../packages/local/src/policy.js";
 
 const execute = promisify(execFile);
 const vmTest = process.platform === "darwin" ? test : test.skip;
@@ -178,6 +182,146 @@ async function roundTrip(socketPath: string) {
 }
 
 describe("credential-independent captured process shutdown", () => {
+  vmTest(
+    "cold inventory cannot finish an interrupted stop without the matching owner request",
+    async () => {
+      const bundle = await vmBundle();
+      const { policy, records, space } = await localFixture(await PrivateState.open(root));
+      policy.runtime.binary = bundle.sdk;
+      policy.runtime.storageRoot = root;
+      await records.state.write("policy.json", policy);
+      const requestId = "ws1-" + randomUUID();
+      const runtimeId = randomUUID();
+      const target = {
+        requestId,
+        controller: {
+          userId: "owner",
+          deviceId: policy.deviceId,
+          deviceGeneration: 1,
+          connectionId: randomUUID(),
+        },
+        localOwner: true,
+        runtimeId,
+        name: space.name,
+        spaceId: space.id,
+        repositoryId: space.repositoryId,
+        operationMarker: space.operationMarker,
+        generation: 2,
+        profile: localRuntimeProfileHash(policy),
+      };
+      await records.put({
+        ...space,
+        runtimeId,
+        generation: 2,
+        desiredState: "stopped",
+        stopRequestId: requestId,
+      });
+      const owner = new RuntimeDeviceOwner(records, policy);
+      const directory = join(
+        owner.runtime.home,
+        ".sbx",
+        `run_${owner.runtime.environment.DOCKER_SANDBOXES_APP_NAME}`,
+      );
+      await mkdir(join(directory, "d"), { recursive: true, mode: 0o700 });
+      await socketProcess(join(directory, "d", "sandboxd.sock"), false, bundle.sdk);
+      await socketProcess(join(directory, "d", "docker.sock"), false, bundle.sdk);
+      const containerId = "a".repeat(64);
+      const worker = await vmProcess(
+        false,
+        containerId,
+        bundle,
+        join(directory, "aaaaaaaaaaaa-vm.sock"),
+      );
+      let running = true;
+      jest.spyOn(SbxRuntime.prototype, "verifySettings").mockResolvedValue(undefined);
+      jest.spyOn(SbxRuntime.prototype, "verifyGlobalNetworkPolicy").mockResolvedValue(undefined);
+      jest.spyOn(SbxRuntime.prototype, "list").mockImplementation(async () => [
+        {
+          name: space.name,
+          id: runtimeId,
+          agent: "shell",
+          status: running ? "running" : "stopped",
+        },
+      ]);
+      let observedContainer = containerId;
+      jest.spyOn(SbxRuntime.prototype, "containerIdentity").mockImplementation(async (name) => ({
+        name,
+        containerId: observedContainer,
+        state: running ? "running" : "exited",
+      }));
+      try {
+        expect(await owner.observe()).toMatchObject([{ status: "running" }]);
+        await expect(owner.protect(space.id, { target })).rejects.toMatchObject({
+          code: "LOCAL_STOP_PENDING",
+        });
+        running = false;
+        observedContainer = "b".repeat(64);
+        expect(await owner.observe()).toMatchObject([{ status: "unknown" }]);
+        await expect(owner.protect(space.id, { target })).rejects.toMatchObject({
+          code: "LOCAL_STOP_PENDING",
+        });
+        expect(worker.child.signalCode).toBeNull();
+        observedContainer = containerId;
+        expect(await owner.observe()).toMatchObject([{ status: "unknown" }]);
+        await expect(
+          owner.protect(space.id, { target: { ...target, requestId: "ws1-" + randomUUID() } }),
+        ).rejects.toBeInstanceOf(Error);
+        expect(worker.child.signalCode).toBeNull();
+        const exited = once(worker.child, "close");
+        await owner.protect(space.id, { target });
+        expect((await exited)[1]).toBe("SIGTERM");
+        expect(await owner.observe()).toMatchObject([{ status: "stopped" }]);
+      } finally {
+        await owner.release();
+      }
+    },
+  );
+
+  vmTest("a queued inventory cannot retire a held worker after a newer start", async () => {
+    const bundle = await vmBundle();
+    const policy = localPolicy(root);
+    policy.runtime.binary = bundle.sdk;
+    policy.runtime.storageRoot = root;
+    const context = new SbxRuntime(policy);
+    const directory = join(
+      context.home,
+      ".sbx",
+      `run_${context.environment.DOCKER_SANDBOXES_APP_NAME}`,
+    );
+    await mkdir(join(directory, "d"), { recursive: true, mode: 0o700 });
+    await socketProcess(join(directory, "d", "sandboxd.sock"), false, bundle.sdk);
+    await socketProcess(join(directory, "d", "docker.sock"), false, bundle.sdk);
+    const containerId = "a".repeat(64);
+    const worker = await vmProcess(
+      false,
+      containerId,
+      bundle,
+      join(directory, "aaaaaaaaaaaa-vm.sock"),
+    );
+    const control = new DeviceRuntimeControl(policy);
+    const identity = { runtimeId: "original", name: "original", containerId };
+    try {
+      await control.protect([{ ...identity, state: "running", generation: 1 }]);
+      let generation = 2;
+      const stale = {
+        ...identity,
+        state: "stopped" as const,
+        stopIntent: { generation, isCurrent: async () => generation === 2 },
+      };
+      generation++;
+      await control.protect([stale]);
+      expect(control.holdsWorker(containerId)).toBe(true);
+      expect(worker.child.signalCode).toBeNull();
+      const exited = once(worker.child, "close");
+      await control.protect([
+        { ...stale, stopIntent: { generation: 4, isCurrent: async () => true } },
+      ]);
+      expect((await exited)[1]).toBe("SIGTERM");
+    } finally {
+      await control.release();
+    }
+  });
+
   vmTest(
     "repeated scans skip stale datagrams but discover replacements and retain unknown siblings",
     async () => {

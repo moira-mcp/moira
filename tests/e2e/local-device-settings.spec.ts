@@ -11,7 +11,7 @@ import type {
 import type { Route } from "./fixtures.js";
 
 for (const language of ["en", "ru"] as const)
-  test(`persistent Local permission and independent setup/readiness states are visible in ${language}`, async ({
+  test(`Local permissions, setup, readiness and an unconfirmed stop are visible in ${language}`, async ({
     page,
   }, testInfo) => {
     await loginAsAdmin(page);
@@ -90,8 +90,10 @@ for (const language of ["en", "ru"] as const)
       "incomplete",
       "ready-remote-unavailable",
       "ready-enrollment-unavailable",
+      "stop-pending",
       "unknown",
     ] as const;
+    const observedAt = Date.UTC(2026, 11, 15, 10);
     const codespaces: ManagedWorkspaceView[] = setupStates.map((state, index) => ({
       codespace_id: `44444444-4444-4444-8444-44444444444${index}`,
       device_id: devices[0].deviceId,
@@ -101,18 +103,27 @@ for (const language of ["en", "ru"] as const)
       requested_ref: "main",
       current_ref: null,
       machine: null,
-      state: state === "incomplete" ? "stopped" : state === "unknown" ? "ambiguous" : "usable",
+      state:
+        state === "incomplete"
+          ? "stopped"
+          : state === "unknown"
+            ? "ambiguous"
+            : state === "stop-pending"
+              ? "stop_pending"
+              : "usable",
       retention_policy: "persistent",
-      desired_state: "running",
+      desired_state: state === "stop-pending" ? "stopped" : "running",
       observed_state:
         state === "incomplete" ? "stopped" : state === "unknown" ? "unknown" : "running",
-      observed_at: 0,
+      observed_at: observedAt,
       lifecycle_error:
         state === "incomplete"
           ? "CODESPACE_LOCAL_SETUP_INCOMPLETE"
           : state === "unknown"
             ? "CODESPACE_LOCAL_CREATION_UNKNOWN"
-            : null,
+            : state === "stop-pending"
+              ? "CODESPACE_LOCAL_STOP_PENDING"
+              : null,
       ...(state === "incomplete" ? { setup_failure: "repository_unproven" as const } : {}),
       workspace: encodeReference("workspace", {
         resourceId: `44444444-4444-4444-8444-44444444444${index}`,
@@ -125,7 +136,7 @@ for (const language of ["en", "ru"] as const)
         connectionId: devices[0].connectionId!,
       }),
       pending_operations:
-        state === "unknown"
+        state === "unknown" || state === "stop-pending"
           ? [
               encodeReference("operation", {
                 owner: {
@@ -133,13 +144,13 @@ for (const language of ["en", "ru"] as const)
                   deviceId: devices[0].deviceId,
                   connectionId: devices[0].connectionId!,
                 },
-                requestId: "ws1-66666666-6666-4666-8666-666666666666",
+                requestId: `ws1-66666666-6666-4666-8666-66666666666${index}`,
                 kind: "unknown",
               }),
             ]
           : [],
       created_at: 0,
-      updated_at: 0,
+      updated_at: observedAt,
       ...(state === "ready-remote-unavailable"
         ? { remote: { state: "unavailable" as const } }
         : {}),
@@ -147,7 +158,25 @@ for (const language of ["en", "ru"] as const)
         ? { remote: { state: "enrollment_unavailable" as const } }
         : {}),
     }));
-    const unknown = codespaces[3];
+    const unknown = codespaces[setupStates.indexOf("unknown")];
+    const stopping = codespaces[setupStates.indexOf("stop-pending")];
+    const stopTarget = {
+      resourceId: stopping.codespace_id,
+      provider: "local-sandboxes" as const,
+      deviceId: devices[0].deviceId,
+    };
+    const identity = encodeReference("workspace-identity", stopTarget);
+    const stopped: ManagedWorkspaceView = {
+      ...stopping,
+      state: "stopped",
+      observed_state: "stopped",
+      lifecycle_error: null,
+      observed_at: observedAt + 1000,
+      updated_at: observedAt + 1000,
+      pending_operations: [],
+      workspace: encodeReference("workspace", { ...stopTarget, generation: 4 }),
+    };
+    let newerStopConfirmed = false;
     const unavailable: NonNullable<CodespaceManagementView["unavailable"]>[number] = {
       codespace_id: unknown.codespace_id,
       provider: unknown.provider,
@@ -163,7 +192,7 @@ for (const language of ["en", "ru"] as const)
       pending_operations: unknown.pending_operations,
       error: { code: "CODESPACE_LOCAL_CREATION_UNKNOWN" },
     };
-    const collected: string[] = [];
+    const collected: unknown[] = [];
     const archived: ManagedWorkspaceView = {
       ...codespaces[0],
       codespace_id: "77777777-7777-4777-8777-777777777777",
@@ -192,16 +221,34 @@ for (const language of ["en", "ru"] as const)
       const url = new URL(route.request().url());
       if (url.pathname.endsWith("/operation_get")) {
         expect(route.request().method()).toBe("POST");
-        expect(route.request().postDataJSON()).toEqual({
-          reference: unavailable.pending_operations[0],
-        });
-        collected.push(unavailable.pending_operations[0]);
+        const request = route.request().postDataJSON();
+        collected.push(request);
+        const earlierStop = request.reference === stopping.pending_operations[0];
         await route.fulfill({
           json: {
             success: true,
-            data: { operation: unavailable.pending_operations[0], state: "unconfirmed" },
+            data: {
+              operation: request.reference,
+              state: "unconfirmed",
+              original: earlierStop
+                ? {
+                    phase: {
+                      name: "local_stop",
+                      resourceGeneration: 3,
+                      superseded: newerStopConfirmed
+                        ? { identity, resourceGeneration: 4 }
+                        : undefined,
+                    },
+                  }
+                : undefined,
+            },
           },
         });
+        return;
+      }
+      if (url.pathname.endsWith("/workspace_observe")) {
+        expect(route.request().postDataJSON()).toEqual({ workspace: identity });
+        await route.fulfill({ json: { success: true, data: stopped } });
         return;
       }
       if (url.pathname.endsWith("/billing")) {
@@ -248,7 +295,9 @@ for (const language of ["en", "ru"] as const)
                 ? [archived]
                 : view === "diagnostics"
                   ? []
-                  : codespaces.filter((row) => row.state !== "ambiguous"),
+                  : codespaces
+                      .filter((row) => row.state !== "ambiguous")
+                      .map((row) => (row === stopping && newerStopConfirmed ? stopped : row)),
             has_diagnostics: true,
             resources_stale: false,
             unavailable: view === "diagnostics" ? [unavailable] : [],
@@ -361,6 +410,46 @@ for (const language of ["en", "ru"] as const)
               ? "local readiness is independent"
               : "локальная готовность определяется отдельно",
           );
+        } else if (state === "stop-pending") {
+          const id = stopping.codespace_id;
+          await expect(card.getByTestId(`github-codespace-state-${id}`)).toHaveText(
+            language === "en" ? "Stopping · Needs attention" : "Останавливается · Требует внимания",
+          );
+          await expect(
+            card.getByText(
+              language === "en"
+                ? /^Last check .* · running$/
+                : /^Последняя проверка .* · работает$/,
+            ),
+          ).toBeVisible();
+          const warning = card.getByRole("alert");
+          await expect(warning).toContainText(
+            language === "en"
+              ? "The computer has not confirmed that the VM stopped"
+              : "Компьютер не подтвердил остановку виртуальной машины",
+          );
+          await expect(warning).toContainText("moira-local workspaces");
+          await expect(warning).not.toContainText(
+            /State could not be confirmed|Состояние не удалось подтвердить/,
+          );
+          await expect(card.getByTestId(`github-codespace-stop-${id}`)).toHaveCount(0);
+          await expect(card.getByTestId(`github-codespace-start-${id}`)).toHaveCount(0);
+          await expect(card.getByTestId(`github-codespace-delete-${id}`)).toBeDisabled();
+          await card
+            .getByRole("button", {
+              name: language === "en" ? "Check original result" : "Проверить исходный результат",
+              exact: true,
+            })
+            .click();
+          await expect
+            .poll(() => collected)
+            .toEqual([{ reference: stopping.pending_operations[0] }]);
+          await expect(page.getByTestId(`workspace-original-${id}`)).toContainText(
+            language === "en"
+              ? "Original operation result is not confirmed"
+              : "Результат исходной операции не подтверждён",
+          );
+          await expect(warning).toBeVisible();
         } else {
           const collect = card.getByRole("button", {
             name: language === "en" ? "Check original result" : "Проверить исходный результат",
@@ -376,10 +465,17 @@ for (const language of ["en", "ru"] as const)
             ),
           ).toBeVisible();
           await expect(card.getByText(/State confirmed|Состояние подтверждено/)).toHaveCount(0);
+          await expect(card.getByRole("alert")).toContainText(
+            language === "en"
+              ? "do not repeat creation or adopt a VM with the same name"
+              : "не повторяйте создание и не подключайте одноимённую машину",
+          );
           await expect(page.getByTestId(`github-codespace-${unknown.codespace_id}`)).toHaveCount(0);
           await expect(card.getByRole("button")).toHaveCount(1);
           await collect.click();
-          await expect.poll(() => collected).toEqual(unavailable.pending_operations);
+          await expect
+            .poll(() => collected)
+            .toEqual([{ reference: unavailable.pending_operations[0] }]);
           await expect(collect).toBeEnabled();
           await expect(
             card.getByRole("button", {
@@ -401,6 +497,34 @@ for (const language of ["en", "ru"] as const)
         body: await card.screenshot(),
         contentType: "image/png",
       });
+      if (state === "stop-pending") {
+        // A later stop succeeds on this same machine while the tab retains the first request.
+        newerStopConfirmed = true;
+        await page
+          .getByTestId(`local-codespaces-${devices[0].deviceId}`)
+          .getByRole("button", { name: language === "en" ? "Refresh" : "Обновить", exact: true })
+          .click();
+        const id = stopping.codespace_id;
+        const start = card.getByTestId(`github-codespace-start-${id}`);
+        await expect(start).toBeDisabled();
+        await card.getByTestId(`codespace-reconcile-${id}`).click();
+        await expect(start).toBeEnabled();
+        await expect(card.getByTestId(`github-codespace-delete-${id}`)).toBeEnabled();
+        await expect(card).toContainText(
+          language === "en"
+            ? "The result of the earlier stop is still unknown."
+            : "Результат предыдущей остановки по-прежнему неизвестен.",
+        );
+        expect(collected).toEqual([
+          { reference: stopping.pending_operations[0] },
+          { reference: stopping.pending_operations[0] },
+        ]);
+        collected.length = 0;
+        await testInfo.attach(`local-earlier-stop-${language}`, {
+          body: await card.screenshot(),
+          contentType: "image/png",
+        });
+      }
     }
     const environments = page.getByTestId(`local-codespaces-${devices[0].deviceId}`);
     await environments
