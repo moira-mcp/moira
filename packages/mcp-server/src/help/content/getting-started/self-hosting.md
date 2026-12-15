@@ -71,6 +71,11 @@ The SaaS policy enables them through the same resolver used by the API and the W
 The self-host dashboard still shows database health, setting-definition status, and managed-workflow
 reconciliation, but it neither requests nor renders installation-wide workflow or execution totals.
 
+As an administrator, open **Admin Panel → Users** and select an account. Under **Web Sessions**,
+choose **Revoke** next to the session you want to end. Under **OAuth Connections**, choose
+**Revoke** next to a client to revoke its access to this account. Confirm the action in the dialog.
+Both lists omit token values. These actions affect only the selected account.
+
 ### Approve new accounts
 
 In the Web UI, sign in as an administrator, open **Admin Panel → Users**, and select an

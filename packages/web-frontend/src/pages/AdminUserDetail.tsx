@@ -96,7 +96,6 @@ interface UserDetails {
 
 type SecurityActivity = { sessionsCount: number; oauthTokensCount: number };
 type DetailedSession = UserDetails["sessions"][number] & {
-  token: string;
   country: string | null;
   updatedAt: string;
 };
@@ -109,10 +108,10 @@ interface OAuthConnection {
   updatedAt: string;
   tokens: Array<{
     id: string;
-    accessToken: string;
-    refreshToken: string | null;
-    expiresAt: string;
+    clientId: string;
+    accessTokenExpiresAt: string;
     createdAt: string;
+    scopes: string;
   }>;
 }
 interface ArtifactQuota {

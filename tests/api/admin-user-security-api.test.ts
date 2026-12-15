@@ -185,6 +185,30 @@ describe("Admin User Security API", () => {
     });
   });
 
+  test("lists only grant metadata for a client with an issued access token", async () => {
+    const { client, id, consent } = await issueTargetGrant();
+    try {
+      const response = await fetch(`${BASE_URL}/api/admin/users/${targetUserId}/oauth-tokens`, {
+        headers: { Cookie: adminCookie },
+      });
+      expect(response.status).toBe(200);
+      const { data } = (await response.json()) as {
+        data: Array<{ consentId: string; tokens: Array<Record<string, unknown>> }>;
+      };
+      const grants = data.find((entry) => entry.consentId === consent)?.tokens;
+      expect(grants?.map((grant) => grant.id)).toEqual([id]);
+      expect(Object.keys(grants![0]).sort()).toEqual([
+        "accessTokenExpiresAt",
+        "clientId",
+        "createdAt",
+        "id",
+        "scopes",
+      ]);
+    } finally {
+      execSqliteInDocker(`DELETE FROM oauthClient WHERE clientId = '${client.client_id}'`);
+    }
+  });
+
   describe("DELETE /api/admin/users/:id/oauth-tokens", () => {
     test("admin can revoke all oauth tokens", async () => {
       const response = await fetch(`${BASE_URL}/api/admin/users/${targetUserId}/oauth-tokens`, {

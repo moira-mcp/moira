@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { spawn, execFile } from "node:child_process";
+import { spawn, spawnSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
 import { build } from "esbuild";
@@ -9,6 +9,7 @@ import {
   writeFile,
   chmod,
   symlink,
+  readdir,
   readFile,
   realpath,
   copyFile,
@@ -18,6 +19,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
+import { runtimeControlAsset } from "../../../packages/local/src/assets.js";
 import { PrivateState, hostBootIdentity } from "../../../packages/local/src/private-state.js";
 import { LocalRecords } from "../../../packages/local/src/space-record.js";
 import { localFixture } from "./fixtures.js";
@@ -130,6 +132,24 @@ describe("private local state", () => {
       expect(await readFile(target, "utf8")).toBe("1");
     },
   );
+  test("the gate refuses a named state different from its working directory before creating files", async () => {
+    const other = await PrivateState.open(join(root, "other"));
+    const result = spawnSync(runtimeControlAsset(), ["--state-lock", other.root], {
+      cwd: root,
+      env: {},
+      input: "stop\n",
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(await readdir(root)).toEqual(["other"]);
+    expect(await readdir(other.root)).toEqual([]);
+  });
+  test("the runner refuses permissions widened after opening state before creating files", async () => {
+    await chmod(root, 0o750);
+    await expect(state.lock()).rejects.toMatchObject({ code: "LOCAL_STATE_UNSAFE" });
+    expect(await readdir(root)).toEqual([]);
+  });
   test.each(["runner.lock", "runner-gate.lock"])(
     "recovery refuses unsafe FIFO %s without opening a stream",
     async (name) => {

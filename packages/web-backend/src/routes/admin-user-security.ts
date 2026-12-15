@@ -220,21 +220,22 @@ router.get(
       throw createApiError.notFound(`User not found: ${id}`, { userId: id });
     }
 
-    // Get all sessions for user
-    const sessions = await db.select().from(session).where(eq(session.userId, id));
+    const sessions = await db
+      .select({
+        id: session.id,
+        ipAddress: session.ipAddress,
+        userAgent: session.userAgent,
+        country: session.country,
+        createdAt: session.createdAt,
+        expiresAt: session.expiresAt,
+        updatedAt: session.updatedAt,
+      })
+      .from(session)
+      .where(eq(session.userId, id));
 
     res.json({
       success: true,
-      data: sessions.map((s) => ({
-        id: s.id,
-        token: s.token,
-        ipAddress: s.ipAddress,
-        userAgent: s.userAgent,
-        country: s.country,
-        createdAt: s.createdAt,
-        expiresAt: s.expiresAt,
-        updatedAt: s.updatedAt,
-      })),
+      data: sessions,
       timestamp: new Date().toISOString(),
     });
   }),
@@ -389,17 +390,20 @@ router.get(
     // Get all OAuth consents for user
     const consents = await db.select().from(oauthConsent).where(eq(oauthConsent.userId, id));
 
-    // Get all OAuth tokens for user
-    const tokens = await db.select().from(oauthAccessToken).where(eq(oauthAccessToken.userId, id));
-
-    // Group tokens by clientId
-    const tokensByClient: Record<string, typeof tokens> = {};
-    tokens.forEach((token) => {
-      if (!tokensByClient[token.clientId]) {
-        tokensByClient[token.clientId] = [];
-      }
-      tokensByClient[token.clientId].push(token);
-    });
+    const tokens = await db
+      .select({
+        id: oauthAccessToken.id,
+        clientId: oauthAccessToken.clientId,
+        accessTokenExpiresAt: oauthAccessToken.accessTokenExpiresAt,
+        createdAt: oauthAccessToken.createdAt,
+        scopes: oauthAccessToken.scopes,
+      })
+      .from(oauthAccessToken)
+      .where(eq(oauthAccessToken.userId, id));
+    const tokensByClient: Record<string, typeof tokens> = Object.create(null);
+    for (const token of tokens) {
+      (tokensByClient[token.clientId] ??= []).push(token);
+    }
 
     // Combine consents with tokens
     const oauthData = consents.map((consent) => ({
@@ -409,7 +413,7 @@ router.get(
       consentGiven: true,
       createdAt: consent.createdAt,
       updatedAt: consent.updatedAt,
-      tokens: tokensByClient[consent.clientId] || [],
+      tokens: tokensByClient[consent.clientId] ?? [],
     }));
 
     res.json({

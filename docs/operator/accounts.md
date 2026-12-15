@@ -33,7 +33,9 @@ Upgrades preserve password hashes and link each password credential to its exist
 
 Blocking commits the account fence before retiring known scoped GitHub children. A `503 SCOPED_CREDENTIAL_DISPOSAL_PENDING` means the account remains blocked but disposal is unresolved; retain encrypted custody and collect/reconcile the original security request. Do not treat the error as an uncommitted block or delete custody to clear it.
 
-Session/OAuth revocation and API-token retirement must follow their explicit controls. Disconnecting a GitHub connection retires remote routes and credentials; it neither stops a workspace nor deletes its disk. Stop compute explicitly and delete owned resources when intended; retained disks can still incur provider storage charges.
+In self-host and SaaS, administrators can end a selected user's web session by session ID or revoke that user's OAuth consent and tokens for a specific client by client ID. The session and OAuth lists omit token values. Installation-wide sign-out requires `multiUserAdmin`, which is disabled in self-host. Revoke API tokens separately.
+
+Disconnecting a GitHub connection retires remote routes and credentials; it neither stops a workspace nor deletes its disk. Stop compute explicitly and delete owned resources when intended; retained disks can still incur provider storage charges.
 
 ## Account deletion
 

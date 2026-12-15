@@ -8,7 +8,7 @@
 
 import { beforeAll, describe, expect, test } from "@jest/globals";
 import { getTestBaseUrl } from "../utils/test-config.js";
-import { formatSessionCookie, getAdminSessionCookie } from "../utils/mcp-auth.js";
+import { formatSessionCookie, getAdminSessionCookie, signInUser } from "../utils/mcp-auth.js";
 
 const BASE_URL = getTestBaseUrl();
 
@@ -148,7 +148,7 @@ describe("self-host capability authorization", () => {
     });
   });
 
-  test("keeps ordinary-user approval available", async () => {
+  test("keeps approval and individual session management available", async () => {
     const email = `capability-approval-${Date.now()}@example.com`;
     const signup = await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
       method: "POST",
@@ -169,6 +169,25 @@ describe("self-host capability authorization", () => {
       expect(approval.status).toBe(200);
       const approvalBody = (await approval.json()) as { success: boolean };
       expect(approvalBody.success).toBe(true);
+
+      const cookie = formatSessionCookie(
+        BASE_URL,
+        await signInUser(BASE_URL, email, "CapabilityBoundary123!"),
+      );
+      const readOwnStatus = () => fetch(`${BASE_URL}/api/user/me`, { headers: { Cookie: cookie } });
+      expect((await readOwnStatus()).status).toBe(200);
+      const own = await fetch(`${BASE_URL}/api/user/sessions`, { headers: { Cookie: cookie } });
+      const sessions = (await own.json()) as { data: Array<{ id: string; isCurrent: boolean }> };
+      const current = sessions.data.find((entry) => entry.isCurrent);
+      expect(current).toBeDefined();
+      const path = `/api/admin/users/${signupBody.user.id}/sessions`;
+      const listed = await adminRequest(path);
+      expect(listed.status).toBe(200);
+      const inventory = (await listed.json()) as { data: Array<{ id: string }> };
+      expect(inventory.data.map((entry) => entry.id)).toContain(current!.id);
+      const revoked = await adminRequest(`${path}/${current!.id}`, { method: "DELETE" });
+      expect(revoked.status).toBe(200);
+      expect((await readOwnStatus()).status).toBe(401);
     } finally {
       await adminRequest(`/api/admin/users/${signupBody.user.id}`, { method: "DELETE" });
     }

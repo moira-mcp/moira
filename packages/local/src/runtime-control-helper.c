@@ -271,10 +271,16 @@ static int refuse_child(owner *o) {
 static int state_lock(const char *path) {
   char root[PATH_MAX];
   struct stat directory, entry, opened;
-  if (!realpath(path, root) || strcmp(root, path) || lstat(root, &directory) ||
-      !S_ISDIR(directory.st_mode) || directory.st_uid != geteuid() || (directory.st_mode & 077)) return 2;
-  int dir = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+  /* acquireGate starts us in the state directory. Bind its canonical name to that
+     directory before creating the gate through the same verified descriptor. */
+  int dir = open(".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
   if (dir < 0) return 2;
+  if (fstat(dir, &directory) || !S_ISDIR(directory.st_mode) ||
+      directory.st_uid != geteuid() || (directory.st_mode & 077) ||
+      !realpath(path, root) || strcmp(root, path) || lstat(root, &entry) ||
+      entry.st_dev != directory.st_dev || entry.st_ino != directory.st_ino) {
+    close(dir); return 2;
+  }
   int fd = openat(dir, "runner-gate.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, 0600);
   if (fd < 0) { close(dir); return 2; }
   if (fstat(fd, &opened) || !S_ISREG(opened.st_mode) || opened.st_nlink != 1 ||

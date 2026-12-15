@@ -62,13 +62,25 @@ describe("Admin Session Management", () => {
       expect(Array.isArray(json.data)).toBe(true);
       expect(json.data.length).toBeGreaterThan(0);
 
-      const session = json.data[0];
-      expect(session).toHaveProperty("id");
-      expect(session).toHaveProperty("token");
-      expect(session).toHaveProperty("ipAddress");
-      expect(session).toHaveProperty("userAgent");
-      expect(session).toHaveProperty("createdAt");
-      expect(session).toHaveProperty("expiresAt");
+      for (const session of json.data) {
+        expect(Object.keys(session).sort()).toEqual([
+          "country",
+          "createdAt",
+          "expiresAt",
+          "id",
+          "ipAddress",
+          "updatedAt",
+          "userAgent",
+        ]);
+      }
+    });
+
+    test("an ordinary user cannot read even their own sessions through administration", async () => {
+      const cookie = await signInUser(BASE_URL, testUserEmail, TEST_USER_PASSWORD);
+      const res = await fetch(`${BASE_URL}/api/admin/users/${testUserId}/sessions`, {
+        headers: { Cookie: formatSessionCookie(BASE_URL, cookie) },
+      });
+      expect(res.status).toBe(403);
     });
 
     test("returns 404 for non-existent user", async () => {

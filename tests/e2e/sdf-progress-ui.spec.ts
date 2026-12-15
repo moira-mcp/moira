@@ -96,18 +96,37 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
       1,
     );
 
-    // The implement block is bound to the plan's unit list, so it reports how much of that list
-    // is done — on its card on the map and, once selected, in its panel.
-    await expect(
-      page.getByTestId("map-contents-implement").locator("[data-contents-list]"),
-    ).toHaveText(/^\d+\/\d+$/);
-    await page.getByTestId("map-contents-implement").click();
+    // Intake has no plan yet. The initial execution counter is not a plan size.
+    const implement = page.getByTestId("map-contents-implement");
+    const count = implement.locator("[data-contents-list]");
+    await expect(count).toHaveText("0/—");
+    await implement.click();
     await expect(page.getByTestId("block-detail")).toHaveAttribute("data-block-id", "implement");
-    await expect(page.getByTestId("block-list-progress")).toHaveText(/\d+ of \d+ done/);
+    await expect(page.getByTestId("block-list-progress")).toHaveText("0 of — done");
+    await expect(page.getByTestId("block-list-counters-only")).toBeVisible();
 
     // The variables tab offers the answer form for the step the run now waits on.
     await page.getByRole("tab", { name: /Variables|Переменные/ }).click();
     await expect(page.getByTestId("answer-form")).toBeVisible();
+
+    // Submit a plan over MCP while the page is open. At review the executable step
+    // count has not been recalculated, so only the submitted list can supply the total.
+    await advanceWorkflowExecution(authenticated.client, run, {});
+    await advanceWorkflowExecution(authenticated.client, run, {
+      health_outcome: "pass",
+      progress_intake_outcome: "Checked the sample project",
+    });
+    await advanceWorkflowExecution(authenticated.client, run, {
+      plan_units: [{ title: "Read the source data" }, { title: "Render the summary" }],
+      progress_plan_outcome: "Two units ready for review",
+    });
+    await expect(count).toHaveText("0/2");
+    await implement.click();
+    await expect(page.getByTestId("block-list-progress")).toHaveText("0 of 2 done");
+    await expect(page.getByTestId("block-list-item")).toContainText([
+      "Read the source data",
+      "Render the summary",
+    ]);
   } catch (error) {
     errors.push(error);
   } finally {

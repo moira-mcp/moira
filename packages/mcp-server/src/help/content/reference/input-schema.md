@@ -5,7 +5,9 @@ description: JSON Schema validation for workflow inputs
 
 ## Overview
 
-Agent-directive nodes use JSON Schema (Draft 7) to validate agent responses. Invalid responses trigger retry with validation error messages.
+Agent-directive nodes use JSON Schema (Draft 7) to validate agent responses. Validation stops
+once it can reject the answer. For example, an array may have several invalid items and the
+message may identify only the first one. Check the entire answer against the schema before retrying.
 
 ## Basic Structure
 
