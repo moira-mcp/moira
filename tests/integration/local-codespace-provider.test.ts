@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { main as cli } from "../../packages/local/src/cli.js";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
@@ -90,6 +91,89 @@ async function create(requestId = createWorkspaceRequestId()) {
 }
 
 describe("Local cloud facade routes to the authoritative owner", () => {
+  function localSemantics() {
+    const local = {
+      ...createLocalCodespaceServices({ sqlite: db, controller: owner!.client }),
+      provider: "local-sandboxes" as const,
+      resource,
+      guidance: () => ({
+        provider: "local-sandboxes",
+        situation: "ready" as const,
+        instruction: null,
+        links: [],
+      }),
+    };
+    return createWorkspaceSemanticServices({
+      providers: [local],
+      select: () => local,
+      devices,
+      workspace: owner!.client,
+      controller: owner!.client,
+      repositories: {} as never,
+      repositoryCreation: {} as never,
+    });
+  }
+  test("diagnostic identity leads to owner cleanup of an unresolved creation and cloud retirement", async () => {
+    const host = owner!;
+    const createId = createWorkspaceRequestId();
+    const createSpace = host.manager.create.bind(host.manager);
+    host.manager.create = async (...args) => {
+      const space = await createSpace(...args);
+      await host.records.put({
+        ...space,
+        runtimeId: null,
+        phase: "failed",
+        desiredState: "stopped",
+        failure: "LOCAL_CREATE_UNKNOWN",
+        lastStartedAt: null,
+      });
+      throw new LocalRefusal("LOCAL_CREATE_UNKNOWN", "No creation result");
+    };
+    await expect(create(createId)).rejects.toMatchObject({
+      code: "CODESPACE_LOCAL_CREATION_UNKNOWN",
+    });
+    const snapshot = host.manager.snapshot.bind(host.manager);
+    host.manager.snapshot = async (...args) => {
+      const view = await snapshot(...args);
+      for (const space of view.spaces) {
+        if (space.failure === "LOCAL_CREATE_UNKNOWN" && space.phase !== "deleted") {
+          space.state = "unknown";
+          space.nativeStopConfirmed = false;
+        }
+      }
+      return view;
+    };
+    const semantic = localSemantics();
+    const diagnostics = (await semantic.invoke("owner", "workspace_list", {
+      provider: "local-sandboxes",
+      view: "diagnostics",
+    })) as { unavailable: { identity: string }[] };
+    expect(diagnostics.unavailable).toHaveLength(1);
+    const view = (await semantic.invoke("owner", "workspace_observe", {
+      workspace: diagnostics.unavailable[0].identity,
+    })) as { workspace: string };
+    const out = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+    const err = jest.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await cli(["observe", view.workspace, "--state", host.state.root], {});
+      expect(JSON.parse(String(out.mock.calls.at(-1)![0]))).toMatchObject({
+        workspaces: [{ state: "unknown", failure: "LOCAL_CREATE_UNKNOWN" }],
+      });
+      await cli(["remove", view.workspace, "--confirm", "--state", host.state.root], {});
+      const { operation } = JSON.parse(String(out.mock.calls.at(-1)![0]));
+      const removal = decodeReference(operation, "operation");
+      await host.controller.state.waitForOperation(removal.requestId, host.identity);
+      expect(
+        await semantic.invoke("owner", "operation_get", { reference: operation }),
+      ).toMatchObject({
+        state: "completed",
+        outcome: { ok: true, result: { state: "deleted" } },
+      });
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+  });
   test("collect after a newer start directs the caller to fresh observation of that resource", async () => {
     const created = await create();
     const requestId = createWorkspaceRequestId();
@@ -105,26 +189,7 @@ describe("Local cloud facade routes to the authoritative owner", () => {
     await resource.startCodespace("owner", created.codespace_id, createWorkspaceRequestId(), 2);
     const current = await resource.getCodespace("owner", created.codespace_id);
     expect(current).toMatchObject({ state: "usable", generation: 3, pending_request_ids: [] });
-    const local = {
-      ...createLocalCodespaceServices({ sqlite: db, controller: owner!.client }),
-      provider: "local-sandboxes" as const,
-      resource,
-      guidance: () => ({
-        provider: "local-sandboxes",
-        situation: "ready" as const,
-        instruction: null,
-        links: [],
-      }),
-    };
-    const semantic = createWorkspaceSemanticServices({
-      providers: [local],
-      select: () => local,
-      devices,
-      workspace: owner!.client,
-      controller: owner!.client,
-      repositories: {} as never,
-      repositoryCreation: {} as never,
-    });
+    const semantic = localSemantics();
     const reference = encodeReference("operation", {
       owner: { kind: "controller", deviceId, connectionId: owner!.identity.connectionId },
       requestId,

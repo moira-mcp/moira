@@ -159,6 +159,14 @@ export function requireSpaceGrant(policy: LocalPolicy, space: LocalSpace) {
   return repository;
 }
 
+export function requireDeletionGrant(policy: LocalPolicy, space: LocalSpace): void {
+  if (!requireSpaceGrant(policy, space).allowDelete)
+    throw new LocalRefusal(
+      "LOCAL_DELETE_APPROVAL_REQUIRED",
+      "Approve deletion of this repository's local sandboxes on the computer.",
+    );
+}
+
 export class LocalRecords {
   constructor(readonly state: PrivateState) {}
   /** One private kernel gate excludes settings writers across CLI and owner processes. */

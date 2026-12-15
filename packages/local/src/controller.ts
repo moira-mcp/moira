@@ -51,7 +51,7 @@ import {
   requireLocalGrant,
   publicPolicy,
 } from "./policy.js";
-import { ownsStop, type LocalStop } from "./space-record.js";
+import { ownsStop, requireDeletionGrant, type LocalStop } from "./space-record.js";
 import {
   provisionGitHubWorkspace,
   resumeGitHubWorkspaceEnrollment,
@@ -1984,6 +1984,8 @@ export class LocalController {
                   value.action,
                 );
               }
+              if (value.action === "delete" && !value.ownerConfirmed)
+                requireDeletionGrant(await this.manager.records.policy(), space);
               if (
                 value.action === "delete" &&
                 value.ownerConfirmed &&

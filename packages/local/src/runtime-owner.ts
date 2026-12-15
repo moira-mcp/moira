@@ -3,6 +3,7 @@ import {
   LocalRecords,
   spaceSchema,
   policyForSpace,
+  requireDeletionGrant,
   requireSpaceGrant,
   workspaceRemoteObservationSchema,
   requireSetupRecovery,
@@ -1029,14 +1030,7 @@ export class RuntimeOwner {
             (finishing ? !ownsStop(space, target) : target.generation !== generation + 1))
         )
           throw new LocalRefusal("LOCAL_GENERATION_CONFLICT", "The original stop target changed.");
-        if (remove && !localApproval) {
-          const repository = requireSpaceGrant(policy, space);
-          if (!repository.allowDelete)
-            throw new LocalRefusal(
-              "LOCAL_DELETE_APPROVAL_REQUIRED",
-              "Approve this sandbox deletion locally.",
-            );
-        }
+        if (remove && !localApproval) requireDeletionGrant(policy, space);
         await this.protectRuntime(true);
         if (finishing && JSON.stringify(await this.records.get(this.id)) !== JSON.stringify(space))
           throw new LocalRefusal("LOCAL_GENERATION_CONFLICT", "The management admission changed.");

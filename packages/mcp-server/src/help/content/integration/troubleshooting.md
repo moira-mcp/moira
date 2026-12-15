@@ -584,6 +584,27 @@ never repeat creation or adopt, stop or delete a VM by name. The owner can retir
 record only after verifying absence. If the name is occupied or inventory fails, keep the
 record and resolve the identity on that computer before taking further action.
 
+To retire a retained record after creation has stopped, follow these steps. Keep the original
+`--state PATH` on the owning computer if you set one.
+
+1. Call `codespace({ action: "list", provider: "local-sandboxes", view: "diagnostics" })`.
+   Select the exact `unavailable` entry. Collect the creation with
+   `codespace({ action: "collect", reference: CREATE_OPERATION_REF })`. While pending, keep collecting.
+2. Pass that entry's `identity` to `codespace({ action: "observe", workspace: IDENTITY_REF })`.
+   Keep the returned `workspace` unchanged. Stop if the binding is uncertain or the reference is missing.
+3. Run `npm run local -- observe WORKSPACE_REF`. Match the name to the private record
+   `space-<id>.json` in the owner's state directory using the IDs in `npm run local -- status`.
+   Check for `phase: failed`, `desiredState: stopped`, `LOCAL_CREATE_UNKNOWN` and `runtimeId: null`.
+   Keep this file private. Neither `unknown` nor a missing UUID proves absence.
+4. Only the owner who intends permanent removal of this exact resource should run
+   `npm run local -- remove WORKSPACE_REF --confirm`. This command can delete a real VM if it has
+   acquired a UUID. Do not run it while creation could still finish or if the identity is unclear.
+   With no UUID, the owner checks its own inventory before and after cleanup without deleting by name.
+5. Collect the **new** operation printed by the command with
+   `codespace({ action: "collect", reference: REMOVE_OPERATION_REF })`. Look for `completed`,
+   `outcome.ok: true` and `outcome.result.state: "deleted"` to confirm cloud retirement.
+   If the reply is lost or projection fails, collect that same operation without repeating removal.
+
 For Local `CODESPACE_LOCAL_SETUP_INCOMPLETE`, repair the reported prerequisite and choose **Resume setup**,
 `codespace({ action: "lifecycle", workspace, operation: "resume_setup" })`, or host
 `resume-setup WORKSPACE_REF`. This prepares the same known VM and preserves its files and original

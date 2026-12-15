@@ -139,11 +139,13 @@ Collect the original stop to inspect the reason. Only the owning computer can ex
 
 After a cold restart, a surviving worker can already be bound to the stop generation. A scan alone cannot terminate it in that generation. The owner requires the matching stop, current intent, full container identity and consistent shutdown evidence. A live worker bound to the VM prevents confirmation even if the SDK reports a different container. Preserve the records and follow the [operator procedure](../../packages/mcp-server/src/help/content/integration/troubleshooting.md#local-codespaces).
 
-A start refused before admission leaves the interrupted stop available. An ordinary new stop consumes a new generation. When the controller verifies a newer binding for the same resource, the earlier stop leaves the current pending list but remains discoverable and collectable as `unconfirmed`. Collection can return `original.phase.superseded` through MCP. Its identity permits observation only. Use a fresh observation for any new decision. A later confirmed state does not rewrite the earlier receipt.
+A start or deletion refused before admission leaves the interrupted stop available. An ordinary new stop consumes a new generation. When the controller verifies a newer binding for the same resource, the earlier stop leaves the current pending list but remains discoverable and collectable as `unconfirmed`. Collection can return `original.phase.superseded` through MCP. Its identity permits observation only. Use a fresh observation for any new decision. A later confirmed state does not rewrite the earlier receipt.
 
 ### Unconfirmed Local creation
 
 For `LOCAL_CREATE_UNKNOWN` without a runtime UUID, collect the original creation and inspect the saved manifest and SDK profile on that computer. Preserve the disk and journal. Never repeat creation or adopt, stop or remove a VM by name. Explicit owner cleanup of the pending manifest requires verified absence. A same-name VM or failed inventory leaves the creation unresolved.
+
+Use the [owner cleanup procedure](../../packages/mcp-server/src/help/content/integration/troubleshooting.md#local-codespaces) only for a retained, inactive creation. Observe its diagnostic identity to obtain a current workspace reference. Collect the separate removal operation through MCP to confirm retirement of the cloud binding.
 
 ## Streaming transport
 

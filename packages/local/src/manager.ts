@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   LocalRecords,
   policyForSpace,
+  requireDeletionGrant,
   requireSpaceGrant,
   requireSetupRecovery,
   type LocalStop,
@@ -823,13 +824,7 @@ export class LocalManager {
           "This device has no retained sandbox with that ID.",
         );
       const policy = await this.records.policy();
-      const repository = policy.repositories.find((item) => item.id === space.repositoryId);
-      if (!localApproval && !repository?.allowDelete) {
-        throw new LocalRefusal(
-          "LOCAL_DELETE_APPROVAL_REQUIRED",
-          "Approve deletion of this repository's local sandboxes on the computer.",
-        );
-      }
+      if (!localApproval) requireDeletionGrant(policy, space);
       if (space.generation !== generation)
         throw new LocalRefusal(
           "LOCAL_GENERATION_CONFLICT",

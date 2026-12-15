@@ -228,6 +228,29 @@ describe("Native owner boundaries and device authority", () => {
     expect(await controller.finishStop(requestId)).toMatchObject({ outcome: { ok: true } });
     expect(stops()).toBe(2);
   });
+  test("a denied deletion preserves the original interrupted stop and its disk", async () => {
+    const { controller, requestId, resourceId, identity, stops, disk, vm } =
+      await interruptedStop("sdk");
+    const before = await controller.state.binding(resourceId, identity);
+    const denied = await controller.lifecycle(resourceId, {
+      action: "delete",
+      requestId: createWorkspaceRequestId(),
+      expectedGeneration: 4,
+      ownerConfirmed: false,
+    });
+    expect(denied).toMatchObject({
+      state: "completed",
+      outcome: { ok: false, error: { code: "LOCAL_DELETE_APPROVAL_REQUIRED" } },
+    });
+    expect(await controller.state.binding(resourceId, identity)).toEqual(before);
+    expect((await controller.state.pendingResources(identity)).get(resourceId)).toEqual([
+      requestId,
+    ]);
+    expect(stops()).toBe(1);
+    expect(await controller.finishStop(requestId)).toMatchObject({ outcome: { ok: true } });
+    expect(stops()).toBe(2);
+    expect(disk.get(vm.id)).toBe("unpublished changes");
+  });
   test("guest uncertainty after admission stays attached to the actual start", async () => {
     const { controller, resourceId, identity, requestId: original } = await interruptedStop("sdk");
     await controller.finishStop(original);
