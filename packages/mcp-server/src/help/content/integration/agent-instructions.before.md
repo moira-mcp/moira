@@ -31,16 +31,13 @@ and the current step before relying on an override.
 
 ## Source of Truth
 
-The checked-in default is `config/prompts/systemPrompt.md`. Startup migration stores it in the
-runtime settings database, where administrators may manage supported agent/model prompt overrides.
-The content below is the checked-in default reference, not a live view of an installation's setting.
+Startup migration seeds missing settings from `config/prompts/systemPrompt.md`,
+`config/prompts/systemReminder.md` and any agent or model files. Administrators can customize
+the settings. Migration preserves manual database edits on conflict.
 
-The default source is:
-
-- seeded into the runtime setting used for the MCP `instructions` field;
-- imported directly by the English documentation page and the default portable help reader.
-
-The Russian documentation page retains a translation. Public portable `agent-instructions` help shows the canonical English default; it has no language parameter or Russian topic-prefix selector. Neither reference substitutes for the effective DB-backed instructions returned by a particular server during initialization.
+The English page and portable `agent-instructions` help read the checked-in `systemPrompt.md`
+directly. The Russian page shows a translation. Portable help has no language parameter or
+Russian topic prefix. The server supplies the effective instructions from its database.
 
 ---
 

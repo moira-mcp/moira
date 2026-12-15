@@ -9,74 +9,18 @@ This guide helps recover from common issues when working with MCP Moira workflow
 
 ## Context Recovery After Session Archive
 
-When a conversation is archived or compacted, the agent loses:
+If the conversation no longer shows your last step, Moira still holds the run. Resume it on
+the original server. A shorter chat history alone does not require a new run or a fresh download.
 
-- Current execution ID (processId)
-- Workflow step context
-- Progress information
-
-The workflow state persists on the MCP server - only the agent's memory is lost.
-
-### Recovery Steps
-
-1. **Find active executions:**
-
-```json
-execution({ action: "executions" })
-```
-
-Returns list of executions with status, workflow ID, and notes:
-
-```json
-[
-  {
-    "executionId": "abc-123",
-    "workflowId": "development-flow",
-    "status": "waiting",
-    "note": "Feature: auth system",
-    "currentNodeId": "implement-step"
-  }
-]
-```
-
-2. **Get current step without advancing:**
-
-```json
-execution({ action: "current_step", executionId: "abc-123" })
-```
-
-Returns the current directive and context:
-
-```json
-{
-  "attemptId": "attempt-current",
-  "directive": "Implement the feature...",
-  "completionCondition": "Feature working and tested",
-  "inputSchema": { ... }
-}
-```
-
-3. **Continue the workflow** once you have resolved any pending operation and
-   [updated guidance if requested](/docs/integration/agent-guide/#workflow-version-changes).
-
-```json
-execution({ action: "step", processId: "abc-123", attemptId: "attempt-current", input: { ... } })
-```
-
-### Process ID Preservation
-
-To help future recovery, save the process ID in your workspace:
-
-```bash
-# Create process-id.txt in feature directory
-echo "abc-123" > ./feature-name/process-id.txt
-```
-
-Include in session archives:
-
-- Feature name
-- Process ID
-- Current step description
+1. Use the saved Process ID, for example from `process-id.txt` if the workflow supplied it.
+   If it is missing, find the run with `execution({ action: "executions" })`. Confirm the task
+   and any parent link with `execution({ action: "execution_context", executionId })`.
+2. Read `execution({ action: "current_step", executionId })` without advancing. Resolve outstanding
+   operations and [update guidance if requested](/docs/integration/agent-guide/#workflow-version-changes).
+3. Check the current assignment and materials. If the user already answered a question,
+   apply the answer only to the decision it covers. For an outstanding decision,
+   [use the existing wait](/docs/integration/agent-guide/#waiting-for-the-user).
+   Continue from the current instruction when authorized.
 
 ## Navigation Tools Reference
 
@@ -136,6 +80,8 @@ Gets full execution state including context variables.
 - `status`: Execution status (running, waiting, completed, failed)
 - `currentNodeId`: Current node ID
 - `waitingForInputNodeId`: Node waiting for input (if any)
+- `parentExecutionId`: Linked parent, if any
+- `awaitingUser`: Open agent question or `null`. A workflow step may independently require user input.
 - `taskTitle`: Canonical task name, independent of the arbitrary note
 - `taskIdentity`: Persisted `{ title, changedAt, changeId }` or `null`
 - `revision`, `metadataRevisions.taskIdentity`: Step and independent task-name revision
@@ -306,15 +252,11 @@ missing. If the submitted answer fails an earlier expression for its own reason,
 answer first; `diagnose` may still name a later missing saved value that needs recovery. A node's
 authored error route remains in force.
 
-### Agent Forgets Workflow Context
+### The same question appears twice
 
-**Cause:** Session was archived/compacted
-
-**Solution:**
-
-1. Check for process-id.txt in workspace
-2. Use `execution({ action: "current_step", executionId })` with the retained identity to get context
-3. Remind agent: "Continue workflow \{processId\}"
+Check `awaitingUser` in each related run and whether a step is already waiting for this decision.
+If two runs asked for the same choice, keep both steps open until the user answers once.
+Clear only the questions that answer resolves. Identical wording can refer to independent decisions.
 
 ### Seeing `[[UNDEFINED_VARIABLE]]` in a directive at runtime
 
