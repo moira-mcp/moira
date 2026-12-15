@@ -64,20 +64,49 @@ When the node is presented, Moira renders `basePath` and the path summary, creat
 grant, and returns a POSIX command with every argument already shell-quoted:
 
 ```bash
-mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -C '<basePath>'
+mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -k -C '<basePath>'
 ```
 
-Run the emitted command exactly. The URL is an opaque bearer credential: do not reconstruct, edit,
-log, or share it. Repeating the command during its five-minute lifetime downloads the same archive
-while the execution still waits on this node with the same context. After extraction succeeds, complete the step with `null`
-or `{}`. No other input shape is accepted.
+Check the listed paths first. For a new destination, run the command as issued. If any path
+already exists, or a download or extraction was partial, use the same fresh, empty directory
+for both `mkdir` and `tar -C`. Keep the URL unchanged and private. It grants access to the
+archive, so never log or share it.
 
-The generated directive states the lifetime and retry behavior, warns that advancing the execution
-invalidates the URL, names the context-delivery fallback below as conditional on this host being
-unable to run the command, and explains that delivery does not prove reading on either route. Calling
-`execution({ action: "current_step", executionId })` while the execution is paused issues a fresh command and grant
-without advancing the graph. A later directive must still explicitly require the agent to read each
-materialized file it uses.
+The `-k` option leaves existing files untouched. Even a successful extraction can leave an old
+guide in place. From the fresh directory, install missing files and update only the guides,
+preserving local edits. For example, update `reference.md` but never replace a completed plan
+with a starter template from the same archive. Verify delivery before completing the step
+with `input: null` or `input: {}`.
+
+## Refresh guidance after a version change
+
+`GUIDANCE_UPDATE_REQUIRED` in `current_step` or a refused `step` means the workflow version
+changed. Moira blocks continuation until you update all guides downloaded for this run and
+confirm the active version. Moira cannot inspect or update your local files.
+
+While paused on `materialize`, use the fresh link from
+`execution({ action: "current_step", executionId })` for that node's files. An old link can
+return the original archive. For guides delivered at earlier nodes, use the `workflowId` from
+the notice. The example above maps `reference.md` to `workspace_reference`.
+
+1. Call `workflow({ action: "list-nodes", workflowId, typeFilter: "materialize" })`.
+   Use each relevant `nodes[].id` as `nodeId`.
+2. Call `workflow({ action: "get-node", workflowId, nodeId: "materialize-workspace" })`.
+   Find the guide by `path` in `node.files`. Use its `from` as `variableName`.
+3. Call `workflow({ action: "get-variable", workflowId, variableName: "workspace_reference" })`.
+   The returned `value` is the current registry source. It may still contain templates.
+   If you cannot obtain the complete guidance or resolve required references, leave the run blocked.
+
+Preserve working files and read the sections needed now. Only after the refresh succeeds,
+confirm separately with the run's `executionId` and the active version in the notice.
+For example, for a change from `1.0.0` to `2.0.0`, call
+`execution({ action: "acknowledge-guidance", executionId, guidanceVersion: "2.0.0" })`.
+Reconnect the MCP client if the action is missing.
+
+If the reply is lost, repeat the same confirmation. An already confirmed version returns
+`changed: false`. A stale version is refused. Read `current_step` again and follow its instructions.
+Confirmation leaves the step unanswered and all compatibility checks in place. No further
+confirmation is needed until the workflow version changes again.
 
 ## Archive and path contract
 
@@ -104,12 +133,13 @@ and agents must inspect the emitted destination before running the command.
 
 Recovery to a blocked materialize node re-presents delivery on that same node without advancing
 it. Delivery resolves current workflow registry defaults into the files; preserved execution
-context can still contain an earlier guide. Write and inspect the returned files before proceeding.
+context can still contain an earlier guide. Check the delivered guides before proceeding.
 Changing a context variable alone does not refresh files already written on the caller's filesystem.
 
 ## Grant and error behavior
 
-The five-minute grant is stored server-side and bound to the current user, execution, and node. The
+The five-minute grant is stored server-side and bound to the user, execution, node and context
+revision. Recording a new guidance version changes that revision and invalidates the link. The
 execution must still be running and waiting at that same materialize node. The server reauthorizes
 every request against those bindings, so the same grant supports repeated downloads during the
 absolute five-minute window but stops working immediately after the execution advances. Request

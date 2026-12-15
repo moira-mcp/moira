@@ -34,7 +34,7 @@ import type {
   NotificationMessage,
 } from "../services/agent-message-queue.js";
 import { GraphExecutionEngine } from "./graph-execution-engine.js";
-import { appendEngineVisits } from "../utils/execution-visits.js";
+import { appendEngineVisits, PAUSING_NODE_TYPES } from "../utils/execution-visits.js";
 import { humanGateWaiting } from "../utils/human-gate.js";
 import { createLogger, type WorkflowLogger } from "@mcp-moira/shared/logging/logger";
 import { getDatabase } from "@mcp-moira/shared/database/connection";
@@ -56,6 +56,7 @@ import type { IExtensionRunnerClient } from "../extensions/extension-runner-clie
 import {
   currentAttemptGuidance,
   ExecutionMutationCoordinator,
+  guidanceUpdateNotice,
   presentedAttemptResponse,
   withAgentLanguageReminder,
 } from "../services/execution-mutation-coordinator.js";
@@ -285,6 +286,35 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     if (!graph) {
       throw new Error(`Workflow ${execution.workflowId} not found or access denied`);
     }
+    // A receipt is still collectible above. A new step, including a run-page answer or
+    // teleport, must stop before claiming or replacing the agent's presentation.
+    const notice = guidanceUpdateNotice(execution, graph);
+    if (notice) {
+      // Pending attempts must be resolved first. The run cannot acknowledge new guidance
+      // while the previous operation still owns it or its outcome is unknown.
+      const current = await this.repository.getCurrentExecutionAttempt(
+        executionId,
+        execution.userId,
+      );
+      if (mutation?.attemptId && current?.attemptId !== mutation.attemptId) {
+        executionMutationAttemptsTotal.inc({ operation: "step", outcome: "stale_rejection" });
+        throw new ConflictError("ATTEMPT_STALE: read current_step for the active attempt.", {
+          attemptOutcome: "stale_rejection",
+        });
+      }
+      if (current?.state === "executing" || current?.state === "outcome_unknown") {
+        const processing = current.state === "executing";
+        const attemptOutcome = processing ? "processing" : "outcome_unknown";
+        executionMutationAttemptsTotal.inc({ operation: "step", outcome: attemptOutcome });
+        throw new ConflictError(
+          processing
+            ? "ATTEMPT_PROCESSING: this attempt is still processing. Retry only the complete original request unchanged."
+            : "ATTEMPT_OUTCOME_UNKNOWN: the workflow changed. Safe repetition cannot be established. Inspect the execution without resubmitting.",
+          { attemptOutcome },
+        );
+      }
+      throw new ConflictError(notice, { guidanceUpdateRequired: true });
+    }
     const attemptInput = userInput;
 
     // Materialize uses undefined as its first-entry signal, while MCP step() without a payload
@@ -339,7 +369,6 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     // ownership fence as MCP steps, while retiring the presentation the agent was holding.
     if (!claimed && !mutation?.attemptId && mutation?.createPresentation) {
       const internalAttempt = this.mutationCoordinator.newPresentedAttempt(execution, graph, null);
-      await this.repository.supersedePresentedExecutionAttempt(internalAttempt);
       const outcome = await this.mutationCoordinator.claimStep(
         internalAttempt.attemptId,
         execution,
@@ -347,6 +376,8 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         attemptInput,
         teleportTo,
         execution.userId,
+        undefined,
+        internalAttempt,
       );
       if (outcome.kind === "replay") return withAgentLanguageReminder(outcome.response);
       claimed = { attemptId: internalAttempt.attemptId, ...outcome, operation: "step" };
@@ -469,7 +500,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       switch (executionResult.action) {
         case "pause":
           response = await this.formatQueueResponse(execution, messageQueue, graph);
-          if (claimed || mutation?.createPresentation) {
+          if (claimed) {
             const attemptId = randomUUID();
             response = presentedAttemptResponse(attemptId, response);
             nextAttempt = this.mutationCoordinator.newPresentedAttempt(
@@ -524,14 +555,6 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         mutation?.onAttemptOutcome?.("original");
       } else {
         await this.repository.saveExecution(execution);
-        if (nextAttempt) {
-          // A step run without a claimed attempt (an answer from the run page) moves the run
-          // past whatever the agent was shown: that presentation is superseded, not replayed.
-          await this.repository.supersedePresentedExecutionAttempt({
-            ...nextAttempt,
-            executionRevision: execution.revision,
-          });
-        }
       }
       if (executionResult.action === "complete") {
         activeExecutionsGauge.dec();
@@ -661,11 +684,8 @@ export class UniversalGraphExecutor implements IGraphExecutor {
   }
 
   /**
-   * Re-render an already-paused step without applying the result to persisted execution state.
-   * Some pausing nodes accept an empty completion, so routing a read through executeStep() would
-   * otherwise be indistinguishable from the user intentionally completing that node. Unsupported
-   * current nodes return null before their handler is invoked so the caller can use its established
-   * fallback behavior.
+   * Read the current presentation without answering the step. Recovery can commit a new
+   * position before its presentation is rendered. Fill that gap under the same attempt.
    */
   async presentCurrentStep(executionId: string): Promise<string | null> {
     updateContext({
@@ -711,10 +731,13 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       currentAttempt.response,
       currentAttempt.attemptId,
     );
+    const notice = guidanceUpdateNotice(execution, graph);
     if (!stepAttemptBindingMatches(currentAttempt, expectedAttempt)) {
       throw new ConflictError(
-        "CURRENT_PRESENTATION_STALE: the persisted step attempt belongs to a different node, workflow, or continuation surface. Do not use or retry that attempt. Call execution({ action: 'diagnose', executionId }) to see exactly which facts of the paused step changed before continuing.",
+        "CURRENT_PRESENTATION_STALE: the persisted step attempt belongs to a different node, workflow, or continuation surface. Do not use or retry that attempt. Call execution({ action: 'diagnose', executionId }) to see exactly which facts of the paused step changed before continuing." +
+          (notice ? `\n\n${notice}` : ""),
         {
+          ...(notice && { guidanceUpdateRequired: true }),
           executionId,
           attemptId: currentAttempt.attemptId,
           currentNodeId: execution.currentNodeId,
@@ -730,12 +753,14 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         },
       );
     }
-    if (currentNode?.type !== "materialize") {
-      return currentAttemptGuidance(currentAttempt);
+    const missingPresentation =
+      currentAttempt.response === null && currentNode && PAUSING_NODE_TYPES.has(currentNode.type);
+    if (currentNode?.type !== "materialize" && !missingPresentation) {
+      return withWorkflowGuidance(currentAttemptGuidance(currentAttempt), notice);
     }
 
     const messageQueue = new AgentMessageQueue();
-    await this.graphEngine.presentMaterializeNode(
+    await this.graphEngine.presentPausedNode(
       graph,
       execution.globalContext,
       messageQueue,
@@ -750,12 +775,15 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       rendered,
       Date.now(),
     );
-    if (refreshed) return withAgentLanguageReminder(rendered);
+    if (refreshed) return withWorkflowGuidance(withAgentLanguageReminder(rendered), notice);
 
     const authoritativeCurrent = await this.repository.getCurrentExecutionAttempt(
       executionId,
       execution.userId,
     );
+    // The winning step has its own presentation. Read it with the latest guidance state
+    // and the usual continuation guard.
+    if (authoritativeCurrent?.state === "presented") return this.presentCurrentStep(executionId);
     if (authoritativeCurrent) return currentAttemptGuidance(authoritativeCurrent);
     const consumedAttempt = await this.repository.getExecutionAttempt(currentAttempt.attemptId);
     return consumedAttempt ? currentAttemptGuidance(consumedAttempt) : null;
@@ -972,6 +1000,14 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       workflowExecutionsTotal.inc({ status: "cancelled", workflow_id: workflowId });
     }
   }
+}
+
+function withWorkflowGuidance(response: string, notice: string | null): string {
+  if (!notice) return response;
+  // Show the notice after the identifiers, before any delivery command or reminder.
+  const body = response.indexOf("\n\n");
+  const at = body < 0 ? response.length : body;
+  return `${response.slice(0, at)}\n\n${notice}${response.slice(at)}`;
 }
 
 /**

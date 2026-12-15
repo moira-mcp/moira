@@ -152,11 +152,11 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
   }
 
   /**
-   * Re-present a materialize node in isolation. This deliberately does not use executeGraph():
+   * Present a waiting node in isolation. This deliberately does not use executeGraph():
    * a preparation failure may select the node's error output, and a read-only presentation must
    * never follow that connection or execute a successor.
    */
-  async presentMaterializeNode(
+  async presentPausedNode(
     graph: WorkflowGraph,
     context: ExecutionContext,
     messageQueue: AgentMessageQueue,
@@ -170,7 +170,24 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
         nodeId,
       });
     }
-    if (node.type !== "materialize") {
+    if (node.type === "lock" || node.type === "subgraph") {
+      const effect =
+        node.type === "lock"
+          ? "A step may request approval or resume a resolved lock."
+          : "A step may start the child workflow or submit an answer to its current step.";
+      messageQueue.addNotification(
+        nodeId,
+        `No saved presentation for ${node.type} node '${nodeId}'. This read did not run it. ` +
+          `${effect} Inspect execution_context first. Use this attempt only for an intended step. Never guess a missing answer.`,
+        "presentation_missing",
+      );
+      return;
+    }
+    if (
+      node.type !== "materialize" &&
+      node.type !== "agent-directive" &&
+      node.type !== "teleport"
+    ) {
       throw new ConfigurationError(`Node '${nodeId}' does not support safe re-presentation`, {
         executionId: context.executionId,
         workflowId: context.workflowId,
@@ -179,9 +196,9 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       });
     }
 
-    const handler = this.nodeHandlers.get("materialize");
+    const handler = this.nodeHandlers.get(node.type);
     if (!handler) {
-      throw new ConfigurationError("No handler for node type: materialize", {
+      throw new ConfigurationError(`No handler for node type: ${node.type}`, {
         executionId: context.executionId,
         workflowId: context.workflowId,
         nodeId,
@@ -195,7 +212,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(graph.variableRegistry),
     };
     const result = await handler.execute(
-      node,
+      inlineGlobalInputs(node, graph.variableRegistry),
       presentationContext,
       messageQueue,
       this.repository,
@@ -208,7 +225,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       const preparationError =
         typeof result.data?.error === "string" ? `: ${result.data.error}` : "";
       throw new ValidationError(
-        `Materialize node '${nodeId}' could not be presented${preparationError}`,
+        `${node.type === "materialize" ? "Materialize" : node.type} node '${nodeId}' could not be presented${preparationError}`,
         {
           executionId: context.executionId,
           workflowId: context.workflowId,

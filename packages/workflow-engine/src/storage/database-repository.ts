@@ -325,6 +325,16 @@ export class DatabaseRepository implements IDataRepository {
     await this.executionRepo.updateNote(executionId, note);
   }
 
+  async acknowledgeGuidance(
+    executionId: string,
+    userId: string,
+    guidanceVersion: string,
+  ): Promise<boolean> {
+    return this.executionAttemptRepo.write((repo) =>
+      repo.acknowledgeGuidance(executionId, userId, guidanceVersion),
+    );
+  }
+
   async updateExecutionTaskTitle(
     executionId: string,
     userId: string,
@@ -431,10 +441,6 @@ export class DatabaseRepository implements IDataRepository {
     attempt: PresentedExecutionAttempt,
   ): Promise<ExecutionAttempt> {
     return this.executionAttemptRepo.write((repo) => repo.ensureCurrentPresented(attempt));
-  }
-
-  async supersedePresentedExecutionAttempt(attempt: PresentedExecutionAttempt): Promise<void> {
-    return this.executionAttemptRepo.write((repo) => repo.supersedePresented(attempt));
   }
 
   async prepareStartExecutionAttempt(attempt: PreparedStartExecutionAttempt): Promise<void> {

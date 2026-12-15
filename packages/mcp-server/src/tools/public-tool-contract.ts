@@ -148,31 +148,27 @@ const prepareBranches = [
     }),
   ),
 ];
+const step = branch(stepSchema, "step", ["processId", "attemptId"], [], {
+  processId: stepSchema.shape.processId.describe(
+    "Process ID from successful execution execute or a previous execution step response",
+  ),
+  attemptId: stepSchema.shape.attemptId.describe(
+    "Step attempt ID from successful execution execute, execution step, or execution current_step",
+  ),
+});
 const executionBranches = [
   ...prepareBranches,
   startRequestSchema.options[1],
-  branch(stepSchema, "step", ["processId", "attemptId"], ["input"], {
-    processId: stepSchema.shape.processId.describe(
-      "Process ID from successful execution execute or a previous execution step response",
-    ),
-    attemptId: stepSchema.shape.attemptId.describe(
-      "Step attempt ID from successful execution execute, execution step, or execution current_step",
-    ),
-  }),
-  branch(stepSchema, "step", ["processId", "attemptId"], ["teleportTo"], {
-    processId: stepSchema.shape.processId.describe(
-      "Process ID from successful execution execute or a previous execution step response",
-    ),
-    attemptId: stepSchema.shape.attemptId.describe(
-      "Step attempt ID from successful execution execute, execution step, or execution current_step",
-    ),
-    teleportTo: stepSchema.shape.teleportTo.unwrap(),
-  }),
+  step.extend({ input: stepSchema.shape.input }),
+  step.extend({ teleportTo: stepSchema.shape.teleportTo.unwrap() }),
   e("user"),
   e("executions", [], ["status", "workflowId", "search", "sort", "sortOrder", "limit", "offset"]),
   ...["execution_context", "current_step", "diagnose", "materialize"].map((action) =>
     e(action, ["executionId"]),
   ),
+  e("acknowledge-guidance", ["executionId"], [], {
+    guidanceVersion: getSessionInfoSchema.shape.guidanceVersion.unwrap(),
+  }),
   e("recover", ["executionId", "nodeId"], ["variableValues"]),
   e("cancel-execution", ["executionId", "expectedRevision"]),
   e("stop-execution", ["executionId", "expectedRevision", "reason"]),

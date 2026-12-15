@@ -221,8 +221,8 @@ saved, the draft stays, and the refusal is shown on the definition the same way.
 of a definition — from this page, from `workflow`, from a bundled-catalog sync — advances its
 **revision**. If someone else changed the workflow since the page loaded, the save is refused with a
 conflict and your edits stay on the page: reload and apply them again. A run reads the stored
-definition at every step, so a run that is already in progress follows the saved edits from its next
-step on; edit a workflow with paused runs deliberately.
+definition at every step. Before saving, consider whether paused runs can continue under the
+new definition.
 
 Shared and bundled workflows are shown without edit mode; copy a bundled flow ("Use as template")
 to get an editable one.
@@ -252,9 +252,11 @@ After a successful restoration the page loads the restored definition.
 
 Save or discard unsaved edits before restoring. A draft does not prevent inspecting content or
 comparison, but disables restoration with an explanation; opening history does not discard it.
-Restoring content does not rewind a run or restore a deleted workflow. Already running processes
-use the saved definition under the usual continuation checks; inspect an incompatible paused step
-with `execution` (`diagnose`) before choosing an authorized `execution` (`recover`) target. See
+Restoring content does not rewind a run or restore a deleted workflow. If a save or restoration
+triggers `GUIDANCE_UPDATE_REQUIRED`, Moira blocks that run until its agent
+[refreshes and confirms the guidance](/docs/reference/materialize/#refresh-guidance-after-a-version-change).
+An incompatible paused step still requires inspection with `execution` (`diagnose`) before
+choosing an authorized `execution` (`recover`) target. See
 [stale presentation recovery](/docs/integration/troubleshooting/#current_presentation_stale).
 
 ## Explaining the page

@@ -206,9 +206,12 @@ view/use/administer authority; working-state variable/reminder APIs and stop req
 Arbitrary `variables` or `nodeStates` replacement through the context route is refused. Schema,
 write-phase and metadata guards are not bypassed by a parent link or runtime policy.
 
-Answer requires a running, unlocked execution waiting on its current node, the expected revision,
-and no non-presented agent attempt. It may supersede the agent's presentation. A rejected answer may
-append diagnostics and advance revision before returning 400. Accepted response includes execution
+Answer requires a running, unlocked execution waiting on its current node, the expected revision
+and no executing or unresolved agent attempt. The engine checks the saved presentation before
+replacing it. On `GUIDANCE_UPDATE_REQUIRED`, the execution owner must
+[refresh and acknowledge guidance through MCP](execution.md#keeping-downloaded-guidance-current)
+before answering. An incompatible pause still requires diagnosis. An answer rejected by input
+validation may append diagnostics and advance revision before returning 400. Accepted response includes execution
 ID, revision/status/current/wait node and projected progress. Replay, actor adjustments and
 [recovery](execution.md#diagnosis-and-recovery) belong to the execution contract.
 

@@ -31,6 +31,11 @@ import {
   WorkflowAccessDeniedError,
 } from "@mcp-moira/shared";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
+import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 // Typed by the schema module: the package entry also exports services, which are not tables.
 import type * as schema from "../../packages/shared/src/database/schema.js";
 
@@ -536,6 +541,88 @@ describe("WorkflowSharingService", () => {
   // ===== get() Method Access Tests (Step 6 fix verification) =====
 
   describe("get() method shared access integration", () => {
+    test("an invited run owner can refresh guidance past materialize until access is revoked", async () => {
+      const workflowId = testWorkflowId;
+      const definition = (version: string, text: string): WorkflowGraph => ({
+        id: workflowId,
+        metadata: { name: "Shared guide", version, description: "Review a release" },
+        variableRegistry: {
+          guide: { type: "string", description: "Release checks", default: text },
+        },
+        nodes: [
+          { type: "start", id: "start", connections: { default: "guides" } },
+          {
+            type: "materialize",
+            id: "guides",
+            basePath: "workspace",
+            files: [{ path: "checks.md", from: "guide" }],
+            connections: { success: "review" },
+          },
+          {
+            type: "agent-directive",
+            id: "review",
+            directive: "Review the release",
+            completionCondition: "Checks passed",
+            connections: { success: "end" },
+          },
+          { type: "end", id: "end" },
+        ],
+      });
+      await workflowRepo.save({
+        userId: OWNER_ID,
+        graph: definition("1.0.0", "Check the version"),
+        visibility: "public",
+      });
+      const recipient = { userId: RECIPIENT_ID };
+      const engine = MCPEngine.getInstance();
+      try {
+        const executionId = await requestContext.run(recipient, async () => {
+          const initial = await engine.startWorkflow(workflowId);
+          const id = initial.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
+          const attempt = initial.match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
+          if (!id || !attempt) throw new Error("Missing materialize attempt");
+          const files = await getSessionInfo({ action: "materialize", executionId: id });
+          expect(files.data).toEqual({
+            files: [{ path: "checks.md", content: "Check the version" }],
+          });
+          const review = await engine.executeStep(id, {}, undefined, attempt);
+          expect(review).toContain("Review the release");
+          return id;
+        });
+        await workflowRepo.save({
+          userId: OWNER_ID,
+          graph: definition("2.0.0", "Check the version and release notes"),
+          visibility: "private",
+        });
+        const { invite } = await service.createInvite({ workflowId, userId: OWNER_ID });
+        await service.acceptInvite({ token: invite.token, userId: RECIPIENT_ID });
+        const notice = await requestContext.run(recipient, () =>
+          engine.getCurrentStep(executionId),
+        );
+        expect(notice).toContain("GUIDANCE_UPDATE_REQUIRED");
+        const readGuidance = () =>
+          requestContext.run(recipient, () =>
+            Promise.all([
+              manageWorkflow({ action: "list-nodes", workflowId, typeFilter: "materialize" }),
+              manageWorkflow({ action: "get-node", workflowId, nodeId: "guides" }),
+              manageWorkflow({ action: "get-variable", workflowId, variableName: "guide" }),
+            ]),
+          );
+        expect(await readGuidance()).toMatchObject([
+          { success: true, data: { nodes: [{ id: "guides", type: "materialize" }] } },
+          { success: true, data: { node: { files: [{ path: "checks.md", from: "guide" }] } } },
+          { success: true, data: { value: "Check the version and release notes" } },
+        ]);
+        await service.revokeAccess({ workflowId, targetUserId: RECIPIENT_ID, userId: OWNER_ID });
+        for (const result of await readGuidance()) {
+          expect(result.success).toBe(false);
+          expect(result.data).toBeUndefined();
+        }
+      } finally {
+        MCPEngine.resetInstance();
+      }
+    });
+
     test("get() returns workflow for user with shared access via UUID", async () => {
       // Grant access via invite
       const invite = await service.createInvite({

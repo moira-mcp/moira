@@ -30,6 +30,7 @@ import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { mapLegacyStatusArray, type ExecutionError } from "@mcp-moira/shared/execution-error";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
 import {
+  presentedStepAttempt,
   stepAttemptBindingMatches,
   stepAttemptContinuationMatches,
 } from "@mcp-moira/shared/step-attempt-binding";
@@ -593,6 +594,31 @@ export class InMemoryRepository implements IDataRepository {
     }
   }
 
+  async acknowledgeGuidance(
+    executionId: string,
+    userId: string,
+    guidanceVersion: string,
+  ): Promise<boolean> {
+    const run = this.executions.get(executionId);
+    if (!run || run.userId !== userId) throw new NotFoundError("Execution not found");
+    if (!["running", "waiting"].includes(run.status) || run.stopReason != null)
+      throw new ConflictError("Execution is already finished");
+    const definition = this.workflows.get(run.workflowId);
+    if (definition?.graph.metadata.version !== guidanceVersion)
+      throw new ConflictError("Read current_step and refresh guidance for the current version.");
+    if ((run.globalContext._guidanceVersion ?? run.workflowVersion) === guidanceVersion)
+      return false;
+    for (const attempt of this.executionAttempts.values()) {
+      if (
+        attempt.executionId === executionId &&
+        (attempt.state === "executing" || attempt.state === "outcome_unknown")
+      )
+        throw new ConflictError("Resolve the outstanding operation before updating guidance.");
+    }
+    run.globalContext = { ...run.globalContext, _guidanceVersion: guidanceVersion };
+    return true;
+  }
+
   async updateExecutionTaskTitle(
     executionId: string,
     userId: string,
@@ -917,25 +943,11 @@ export class InMemoryRepository implements IDataRepository {
 
   async createPresentedExecutionAttempt(attempt: PresentedExecutionAttempt): Promise<void> {
     if (this.executionAttempts.has(attempt.attemptId)) throw new ConflictError("Attempt exists");
-    this.executionAttempts.set(attempt.attemptId, {
-      ...structuredClone(attempt),
-      operation: "step",
-      reservedExecutionId: null,
-      requestPayload: null,
-      inputFingerprint: null,
-      state: "presented",
-      ownerId: null,
-      fence: 0,
-      heartbeatAt: null,
-      leaseExpiresAt: null,
-      nextAttemptId: null,
-      expiresAt: null,
-      updatedAt: attempt.createdAt,
-      completedAt: null,
-    });
+    this.executionAttempts.set(attempt.attemptId, presentedStepAttempt(attempt));
   }
 
-  async supersedePresentedExecutionAttempt(next: PresentedExecutionAttempt): Promise<void> {
+  private supersedePresented(next: ExecutionAttempt): void {
+    if (this.executionAttempts.has(next.attemptId)) throw new ConflictError("Attempt exists");
     const current = [...this.executionAttempts.values()]
       .filter(
         (attempt) =>
@@ -951,6 +963,10 @@ export class InMemoryRepository implements IDataRepository {
         { executionId: next.executionId, attemptId: current.attemptId, state: current.state },
       );
     }
+    if (current && !stepAttemptContinuationMatches(current, next))
+      throw new ConflictError(
+        "CURRENT_PRESENTATION_STALE: read current_step before answering the changed workflow.",
+      );
     if (current) {
       Object.assign(current, {
         state: "superseded",
@@ -959,7 +975,7 @@ export class InMemoryRepository implements IDataRepository {
         updatedAt: next.createdAt,
       });
     }
-    await this.createPresentedExecutionAttempt(next);
+    this.executionAttempts.set(next.attemptId, next);
   }
 
   async ensureCurrentPresentedExecutionAttempt(
@@ -1228,6 +1244,8 @@ export class InMemoryRepository implements IDataRepository {
     executionRevision: number;
     nodeId: string;
     workflowId: string;
+    expectedWorkflowVersion?: string;
+    replacement?: PresentedExecutionAttempt;
     continuationDigest: string;
     inputFingerprint: string;
     ownerId: string;
@@ -1235,8 +1253,15 @@ export class InMemoryRepository implements IDataRepository {
     leaseMs: number;
     retryUnknown?: { workflowDigest: string; fence: number; expectedExecution: WorkflowExecution };
   }): Promise<ExecutionAttemptClaimResult> {
-    const attempt = this.executionAttempts.get(input.attemptId);
-    if (!attempt || attempt.operation !== "step" || attempt.userId !== input.userId)
+    const attempt = input.replacement
+      ? presentedStepAttempt(input.replacement)
+      : this.executionAttempts.get(input.attemptId);
+    if (
+      !attempt ||
+      attempt.attemptId !== input.attemptId ||
+      attempt.operation !== "step" ||
+      attempt.userId !== input.userId
+    )
       return { kind: "invalid" };
     if (attempt.executionId !== input.executionId) return { kind: "stale" };
     if (attempt.state === "superseded") return { kind: "stale" };
@@ -1262,6 +1287,8 @@ export class InMemoryRepository implements IDataRepository {
     if (
       !execution ||
       execution.userId !== input.userId ||
+      this.workflows.get(input.workflowId)?.graph.metadata.version !==
+        (input.expectedWorkflowVersion ?? attempt.workflowVersion) ||
       !["running", "waiting"].includes(execution.status) ||
       execution.revision !== input.executionRevision ||
       execution.currentNodeId !== input.nodeId
@@ -1290,6 +1317,7 @@ export class InMemoryRepository implements IDataRepository {
       )
         return { kind: "outcome_unknown", attempt: structuredClone(attempt) };
     }
+    if (input.replacement) this.supersedePresented(attempt);
     attempt.state = "executing";
     attempt.inputFingerprint = input.inputFingerprint;
     attempt.ownerId = input.ownerId;
@@ -1329,6 +1357,11 @@ export class InMemoryRepository implements IDataRepository {
       input.execution.userId,
     );
     if (current && current.state !== "presented") return "attempt_in_progress";
+    if (
+      this.workflows.get(input.nextAttempt.workflowId)?.graph.metadata.version !==
+      input.nextAttempt.workflowVersion
+    )
+      return "execution_changed";
 
     const stored = this.executions.get(input.execution.executionId);
     if (!stored || stored.revision !== input.expectedExecution.revision) return "execution_changed";
@@ -1408,24 +1441,8 @@ export class InMemoryRepository implements IDataRepository {
       updatedAt: now,
       completedAt: now,
     };
-    const presentedAttempt: ExecutionAttempt | undefined = input.nextAttempt
-      ? {
-          ...structuredClone(input.nextAttempt),
-          executionRevision: nextRevision,
-          operation: "step",
-          reservedExecutionId: null,
-          requestPayload: null,
-          inputFingerprint: null,
-          state: "presented",
-          ownerId: null,
-          fence: 0,
-          heartbeatAt: null,
-          leaseExpiresAt: null,
-          nextAttemptId: null,
-          expiresAt: null,
-          updatedAt: input.nextAttempt.createdAt,
-          completedAt: null,
-        }
+    const presentedAttempt = input.nextAttempt
+      ? presentedStepAttempt({ ...input.nextAttempt, executionRevision: nextRevision })
       : undefined;
 
     this.executions.set(input.execution.executionId, updatedExecution);

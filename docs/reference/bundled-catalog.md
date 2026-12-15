@@ -49,6 +49,8 @@ unusable, and warns about every paused run affected by removal. That warning is 
 than a separate deployment refusal. A replaced definition may be recoverable through diagnosis
 and recovery; removal leaves no definition to continue against. The installer records whether
 this judgment ran, so absence of a warning alone does not prove compatibility was checked.
+Even a compatible pause requires the agent to [refresh and acknowledge guidance](execution.md#keeping-downloaded-guidance-current)
+if the installed version differs from the run's last acknowledged or starting version.
 
 ## Self-host conflict recovery
 

@@ -565,15 +565,8 @@ export async function manageWorkflow(
           return { success: false, error: "Node ID is required for get-node action" };
         }
 
-        // Resolve workflow identifier (UUID, slug, or handle/slug)
-        const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
-        const workflowInfo = await repository.getWorkflow(resolved.workflowId, userId);
-
-        if (!workflowInfo) {
-          return { success: false, error: ERRORS.workflow_not_found(workflowId) };
-        }
-
-        const node = getNodeFromWorkflow(workflowInfo.workflow, nodeId);
+        const { workflow } = await resolveWorkflowIdentifier(repository, workflowId, userId);
+        const node = getNodeFromWorkflow(workflow, nodeId);
 
         if (!node) {
           return { success: false, error: ERRORS.node_not_found(nodeId) };
@@ -748,14 +741,8 @@ export async function manageWorkflow(
           return { success: false, error: "Variable name is required for get-variable action" };
         }
 
-        // Resolve workflow identifier (UUID, slug, or handle/slug)
-        const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
-        const workflowInfo = await repository.getWorkflow(resolved.workflowId, userId);
-        if (!workflowInfo) {
-          return { success: false, error: ERRORS.workflow_not_found(workflowId) };
-        }
-
-        const variableInfo = getWorkflowVariable(workflowInfo.workflow, variableName);
+        const { workflow } = await resolveWorkflowIdentifier(repository, workflowId, userId);
+        const variableInfo = getWorkflowVariable(workflow, variableName);
 
         if (variableInfo === undefined) {
           return { success: false, error: `Variable '${variableName}' not found in workflow` };
@@ -1271,14 +1258,8 @@ export async function manageWorkflow(
           return { success: false, error: ERRORS.workflow_id_required_for_action("list-nodes") };
         }
 
-        // Resolve workflow identifier (UUID, slug, or handle/slug)
-        const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
-        const workflowInfo = await repository.getWorkflow(resolved.workflowId, userId);
-        if (!workflowInfo) {
-          return { success: false, error: ERRORS.workflow_not_found(workflowId) };
-        }
-
-        const nodes = listNodesCompact(workflowInfo.workflow, {
+        const { workflow } = await resolveWorkflowIdentifier(repository, workflowId, userId);
+        const nodes = listNodesCompact(workflow, {
           typeFilter,
           includePreview: includePreview ?? true,
           previewLength: previewLength ?? 100,

@@ -280,6 +280,13 @@ export interface IDataRepository {
    */
   updateExecutionNote(executionId: string, note: string): Promise<void>;
 
+  /** Confirm the live definition for this run without consuming its presented step. */
+  acknowledgeGuidance(
+    executionId: string,
+    userId: string,
+    guidanceVersion: string,
+  ): Promise<boolean>;
+
   /** Owner-only independent task naming, guarded by step and identity revisions. */
   updateExecutionTaskTitle(
     executionId: string,
@@ -379,11 +386,6 @@ export interface IDataRepository {
   ensureCurrentPresentedExecutionAttempt(
     attempt: PresentedExecutionAttempt,
   ): Promise<ExecutionAttempt>;
-  /**
-   * Replace the execution's current presentation with `attempt`: a presented attempt is marked
-   * `superseded` and linked to the new one; an executing or outcome-unknown attempt refuses.
-   */
-  supersedePresentedExecutionAttempt(attempt: PresentedExecutionAttempt): Promise<void>;
 
   /**
    * Move a paused execution to a node it can resume from and retire its presented attempt, in one
@@ -406,6 +408,10 @@ export interface IDataRepository {
     executionRevision: number;
     nodeId: string;
     workflowId: string;
+    /** Version read for this submission. A direct claim otherwise uses the presented version. */
+    expectedWorkflowVersion?: string;
+    /** Replace an open presentation only as part of a successful internal claim. */
+    replacement?: PresentedExecutionAttempt;
     continuationDigest: string;
     inputFingerprint: string;
     ownerId: string;

@@ -384,7 +384,7 @@ const owner = "Moira";
 
     const captureDirectory = mkdtempSync(join(tmpdir(), "moira-materialize-shell-"));
     try {
-      const exactCommand = `mkdir -p -- ${quotePosixShellArgument(hostileBasePath)} && curl -sSf -- ${quotePosixShellArgument("https://moira.example/base'/api/public/executions/materialize/tok'en")} | tar -x -C ${quotePosixShellArgument(hostileBasePath)}`;
+      const exactCommand = `mkdir -p -- ${quotePosixShellArgument(hostileBasePath)} && curl -sSf -- ${quotePosixShellArgument("https://moira.example/base'/api/public/executions/materialize/tok'en")} | tar -x -k -C ${quotePosixShellArgument(hostileBasePath)}`;
       expect(message.directive).toContain(exactCommand);
       const shellHarness = `
         CAP=$1
@@ -423,6 +423,7 @@ const owner = "Moira";
       ]);
       expect(readCapturedArgv(join(captureDirectory, "tar.argv"))).toEqual([
         "-x",
+        "-k",
         "-C",
         hostileBasePath,
       ]);

@@ -247,22 +247,23 @@ export const AGENT_INSTRUCTIONS = {
 AGENT INSTRUCTIONS:
 1. This stale attempt was rejected before workflow handler work
 2. Call execution({ action: 'current_step', executionId: '<Process ID>' }) automatically
-3. Retry the intended step once with the Step attempt ID returned by current_step
-Do NOT reuse the stale attempt ID. No user guidance is required for this recovery.`,
+3. Resolve any required guidance update and read current_step again. On CURRENT_PRESENTATION_STALE, diagnose the pause without resubmitting.
+4. Check the returned step, schema and current intent. Use only the Step attempt ID from the current presentation, even if it matches the earlier ID. Never carry an old answer into another step or override a newer answer.
+No user guidance is required to refresh the current state.`,
 
   processing_attempt: `
 AGENT INSTRUCTIONS:
 1. This exact workflow mutation still has a live owner
-2. Retry with the same Process ID, attempt ID, and input
-3. Reuse the stored result returned when the owner completes
-Do NOT create a replacement attempt or change the input. No user guidance is required for this recovery.`,
+2. Retry only the complete original request. For execute, reuse the original startAttemptId. For step, keep the same Process ID, attempt ID, and input. Preserve teleportTo exactly as sent. Leave every omitted field absent.
+3. If any part of the request is unknown, inspect the execution without guessing or resubmitting. Otherwise use the stored result when the owner completes.
+Do NOT create a replacement attempt.`,
 
   conflicting_attempt: `
 AGENT INSTRUCTIONS:
-1. This submission was rejected before workflow handler work because the attempt ID is already bound to different input
+1. This request was rejected before running the workflow handlers. A change to input or teleportTo can cause this conflict.
 2. Call execution({ action: 'current_step', executionId: '<Process ID>' }) automatically
-3. Discard the rejected presentation and continue from the returned directive and input schema
-Do NOT reuse the conflicting attempt ID or blindly apply its input to the current presentation. No user guidance is required unless the current directive requires a user decision.`,
+3. For a new attempt, continue from the returned directive and input schema. If the same attempt is still processing or its outcome is unknown, follow the returned instructions only with the complete original request. Never guess missing fields.
+Do NOT reuse the conflicting attempt ID with the rejected request or blindly apply its input to a new presentation.`,
 
   invalid_step_attempt: `
 AGENT INSTRUCTIONS:

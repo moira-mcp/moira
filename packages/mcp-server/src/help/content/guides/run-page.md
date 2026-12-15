@@ -151,6 +151,11 @@ answer is shown with the step's message. The step remains waiting, but refusal d
 and is recorded on it as a runtime adjustment with your name, as is a variable edited in its
 row of the variables panel.
 
+If Moira requires a guidance update after a workflow version change, it also refuses answers
+from this page. Ask the run owner's agent to
+[refresh and confirm the guidance](/docs/reference/materialize/#refresh-guidance-after-a-version-change).
+Then reload the page and check whether your answer still applies.
+
 An agent that was holding the step you answered receives `ATTEMPT_STALE` on its next `step` and
 reads `execution` (`current_step`) for the step the run is now on. An answer is refused while an agent is
 executing the current step, on a locked or finished execution, and when the page's copy of the run

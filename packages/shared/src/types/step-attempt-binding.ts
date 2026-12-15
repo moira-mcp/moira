@@ -1,3 +1,25 @@
+import type { ExecutionAttempt, PresentedExecutionAttempt } from "@mcp-moira/workflow-engine";
+
+/** The initial state also lets a writer validate an internal claim before replacing a live step. */
+export function presentedStepAttempt(attempt: PresentedExecutionAttempt): ExecutionAttempt {
+  return {
+    ...attempt,
+    operation: "step",
+    reservedExecutionId: null,
+    requestPayload: null,
+    inputFingerprint: null,
+    state: "presented",
+    ownerId: null,
+    fence: 0,
+    heartbeatAt: null,
+    leaseExpiresAt: null,
+    nextAttemptId: null,
+    expiresAt: null,
+    updatedAt: attempt.createdAt,
+    completedAt: null,
+  };
+}
+
 /**
  * The binding of a paused step attempt: what must still hold for that attempt to be usable against
  * the current workflow definition.

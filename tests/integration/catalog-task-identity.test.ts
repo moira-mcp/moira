@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { getDatabase, getMcpTextService, getWorkflowService, user } from "@mcp-moira/shared";
 import {
   DatabaseRepository,
@@ -15,6 +15,7 @@ import {
   isMaterializeNode,
   renderMaterializeBasePath,
   type ReminderMutationResult,
+  type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
@@ -196,6 +197,47 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
     }
     return written;
   }
+  // Once the run has moved past materialize, fetch the current static source without
+  // replaying the bootstrap. Preserve the actual earlier file beside its replacement.
+  async function refreshGuide(
+    path: string,
+    variableName: string,
+    current: WorkflowGraph,
+    files?: Map<string, string>,
+  ) {
+    const previous = readFileSync(path, "utf8");
+    expect(previous).toBe(stored.variableRegistry![variableName].default);
+    const source = await requestContext.run({ userId: USER_ID }, () =>
+      manageWorkflow({ action: "get-variable", workflowId: saved.id, variableName }),
+    );
+    expect(source.success).toBe(true);
+    const { value } = source.data as { value: string };
+    expect(value).toBe(current.variableRegistry![variableName].default);
+    const archive = record(dirname(path), join(stored.metadata.version, basename(path)), previous);
+    record(dirname(path), basename(path), value);
+    files?.set(archive, previous);
+    files?.set(path, value);
+    return { value, previous, archive };
+  }
+
+  async function acknowledgeGuidance(before: WorkflowExecution) {
+    const source = await requestContext.run({ userId: USER_ID }, () =>
+      manageWorkflow({ action: "get", workflowId: saved.id, includeValidation: false }),
+    );
+    expect(source.success).toBe(true);
+    const { metadata, nodes } = source.data as WorkflowGraph;
+    expect(nodes).toContainEqual(expect.objectContaining({ id: before.currentNodeId }));
+    const guidanceVersion = metadata.version;
+    const result = await session({ action: "acknowledge-guidance", executionId, guidanceVersion });
+    expect(result.data).toEqual({ executionId, guidanceVersion, changed: true });
+    const confirmed = (await repository.getExecution(executionId))!;
+    expect(confirmed).toEqual({
+      ...before,
+      globalContext: { ...before.globalContext, _guidanceVersion: guidanceVersion },
+    });
+    return confirmed;
+  }
+
   const step = (input?: Record<string, unknown>, teleportTo?: string) =>
     engine.executor.executeStep(executionId, input, teleportTo, {
       userId: USER_ID,
@@ -217,6 +259,8 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
     presentation,
     present,
     advance,
+    refreshGuide,
+    acknowledgeGuidance,
     deliverToContext,
     deliverFiles,
     callerRoot,
@@ -452,12 +496,13 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(diagnosis.data).toMatchObject(
       changedQuickStep(["record_checklist"], ["node.directive", "node.completionCondition"]),
     );
+    const variableValues = quickGuides(current);
+    const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(proposal)).rejects.toThrow("ATTEMPT_STALE");
     const refused = await session({ action: "recover", executionId, nodeId: "create-plan" });
     expect(refused.success).toBe(false);
     expect(refused.error).toContain("record_checklist");
-    expect(await repository.getExecution(executionId)).toEqual(paused);
-    const variableValues = quickGuides(current);
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
     const recovery = await session({
       action: "recover",
       executionId,
@@ -471,8 +516,8 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const restored = (await repository.getExecution(executionId))!;
     expect(restored.globalContext).toEqual({
-      ...paused.globalContext,
-      variables: { ...paused.globalContext.variables, ...variableValues },
+      ...confirmed.globalContext,
+      variables: { ...confirmed.globalContext.variables, ...variableValues },
     });
     retained(sources);
 
@@ -615,9 +660,10 @@ describe("quick-task native naming guidance and complete earlier-definition comp
       result_summary: "The revised draft announces CSV export in v1.0",
       progress_review_outcome: "The revised draft passed review",
     };
-    await expect(run.advance(answer)).rejects.toThrow("ATTEMPT_STALE");
-    expect(await repository.getExecution(executionId)).toEqual(paused);
     const variableValues = quickGuides(current);
+    const confirmed = await run.acknowledgeGuidance(paused);
+    await expect(run.advance(answer)).rejects.toThrow("ATTEMPT_STALE");
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
     const recovery = await session({
       action: "recover",
       executionId,
@@ -635,8 +681,8 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const restored = (await repository.getExecution(executionId))!;
     expect(restored.globalContext).toEqual({
-      ...paused.globalContext,
-      variables: { ...paused.globalContext.variables, ...variableValues },
+      ...confirmed.globalContext,
+      variables: { ...confirmed.globalContext.variables, ...variableValues },
     });
     retained(sources);
 
@@ -742,6 +788,7 @@ describe("quick-task native naming guidance and complete earlier-definition comp
       execution_task_naming_contract:
         current.variableRegistry!.execution_task_naming_contract.default,
     };
+    const confirmed = await run.acknowledgeGuidance(paused);
     const recovery = await session({
       action: "recover",
       executionId: run.executionId,
@@ -762,8 +809,8 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(recovered.presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const restored = (await run.repository.getExecution(run.executionId))!;
     expect(restored.globalContext).toEqual({
-      ...paused.globalContext,
-      variables: { ...paused.globalContext.variables, ...variableValues },
+      ...confirmed.globalContext,
+      variables: { ...confirmed.globalContext.variables, ...variableValues },
     });
     expect(restored.taskIdentity).toEqual(paused.taskIdentity);
     expect(restored.note).toBe(paused.note);
@@ -830,6 +877,7 @@ describe("quick-task native naming guidance and complete earlier-definition comp
       execution_task_naming_contract:
         current.variableRegistry!.execution_task_naming_contract.default,
     };
+    const confirmed = await run.acknowledgeGuidance(paused);
     const recovered = await session({
       action: "recover",
       executionId: run.executionId,
@@ -847,8 +895,8 @@ describe("quick-task native naming guidance and complete earlier-definition comp
     expect(result.presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const restored = (await run.repository.getExecution(run.executionId))!;
     expect(restored.globalContext).toEqual({
-      ...paused.globalContext,
-      variables: { ...paused.globalContext.variables, ...variableValues },
+      ...confirmed.globalContext,
+      variables: { ...confirmed.globalContext.variables, ...variableValues },
     });
     expect(restored.note).toBe(paused.note);
     expect(restored.globalContext.variables.current_step).toBe(
@@ -944,9 +992,10 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     expect(
       diagnosis.causes.filter((cause) => cause.blocks).map((cause) => JSON.stringify(cause)),
     ).toEqual(expect.arrayContaining([expect.stringContaining("node.directive")]));
+    const confirmed = await run.acknowledgeGuidance(paused);
     const recovered = await recoverContinuation(
       run.repository,
-      paused,
+      confirmed,
       "get-action-type",
       {},
       run.present,
@@ -988,6 +1037,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const actualGuide = readFileSync(delivered.get("reference/progress.md")!, "utf8");
     expect(actualGuide).toContain("update-task-title");
     expect(actualGuide).not.toBe(copiedGuide);
+    await run.acknowledgeGuidance(paused);
     await run.advance();
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
@@ -1083,13 +1133,21 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
     const diagnosis = await session({ action: "diagnose", executionId });
     expect(diagnosis.data).toMatchObject({ continuable: true, causes: [] });
+    const paused = (await repository.getExecution(executionId))!;
+    await run.refreshGuide(run.guidePath, "workflow_guide", current);
+    await run.acknowledgeGuidance(paused);
     await run.advance(draft);
     expect(await repository.getExecution(executionId)).toMatchObject({
       executionId,
       workflowVersion: "3.11.1",
       currentNodeId: "execute-task",
       globalContext: {
-        variables: { tasks, current_task: 2, current_task_action: tasks[1].action },
+        variables: {
+          tasks,
+          current_task: 2,
+          current_task_action: tasks[1].action,
+          workflow_guide: paused.globalContext.variables.workflow_guide,
+        },
       },
     });
   });
@@ -1121,22 +1179,18 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
       progress_checklist_outcome: "The owner requires a CSV example check before review",
       progress_execution_outcome: draft.progress_execution_outcome,
     };
+    const { value, previous, archive } = await run.refreshGuide(
+      guidePath,
+      "workflow_guide",
+      current,
+    );
+    expect(previous).toBe(paused.globalContext.variables.workflow_guide);
+    expect(value).not.toBe(previous);
+    const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance({ ...revision, resume_from_task: 2 })).rejects.toThrow(
       "ATTEMPT_STALE",
     );
-    expect(await repository.getExecution(executionId)).toEqual(paused);
-
-    // Recovery does not refresh files already delivered to the caller.
-    const guide = await requestContext.run({ userId: USER_ID }, () =>
-      manageWorkflow({
-        action: "get-variable",
-        workflowId: paused.workflowId,
-        variableName: "workflow_guide",
-      }),
-    );
-    expect(guide.success).toBe(true);
-    const { value } = guide.data as { value: string };
-    expect(value).toBe(current.variableRegistry!.workflow_guide.default);
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
     const recovery = await session({
       action: "recover",
       executionId,
@@ -1146,11 +1200,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(recovery.data).toMatchObject({ executionId, nodeId: "teleport-revise-tasks" });
     const { presentation } = recovery.data as { presentation: string };
     expect(attemptId(presentation)).not.toBe(attemptId(original));
-    const oldGuide = readFileSync(guidePath, "utf8");
-    expect(oldGuide).toBe(paused.globalContext.variables.workflow_guide);
-    expect(oldGuide).not.toBe(value);
-    record(dirname(guidePath), "workflow-guide-3.11.1.md", oldGuide);
-    record(dirname(guidePath), "workflow-guide.md", value);
+    expect(readFileSync(archive, "utf8")).toBe(previous);
+    expect(readFileSync(guidePath, "utf8")).toBe(value);
 
     const next = await run.engine.executor.executeStep(executionId, revision, undefined, {
       userId: USER_ID,
@@ -1213,6 +1264,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(
       diagnosis.causes.filter((cause) => cause.blocks).map((cause) => JSON.stringify(cause)),
     ).toEqual(expect.arrayContaining([expect.stringContaining("node.directive")]));
+    await run.refreshGuide(run.guidePath, "workflow_guide", current);
+    await run.acknowledgeGuidance(before);
     const recovery = await session({
       action: "recover",
       executionId: run.executionId,
@@ -1257,7 +1310,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(continued.currentNodeId).toBe("execute-task");
   });
 
-  test("a complete3.10 task diagnoses the public-call change and safely recovers the same execution with its old guide", async () => {
+  test("a 3.10 task recovers with refreshed guidance while retaining the saved guide variable", async () => {
     const run = await atIntake(earlierGraph("todo-list"));
     await run.advance({ ...intake, execution_note: "A legacy arbitrary note" });
     await rename(run.executionId, "Prepare release notes");
@@ -1285,6 +1338,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(await run.repository.getExecutionAttempt(original.attemptId)).toEqual(original);
     expect(await run.repository.getExecution(run.executionId)).toEqual(paused);
 
+    const { value, archive } = await run.refreshGuide(run.guidePath, "workflow_guide", current);
+    const confirmed = await run.acknowledgeGuidance(paused);
     const recovery = await requestContext.run({ userId: USER_ID }, () =>
       invokeToolDefinition(getToolDefinition("execution"), {
         action: "recover",
@@ -1326,10 +1381,11 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
       },
     );
     const restored = (await run.repository.getExecution(run.executionId))!;
-    expect(restored.globalContext).toEqual(paused.globalContext);
+    expect(restored.globalContext).toEqual(confirmed.globalContext);
     expect(restored.note).toBe(paused.note);
     expect(restored.taskIdentity).toEqual(paused.taskIdentity);
-    expect(readFileSync(run.guidePath, "utf8")).toBe(deliveredOldGuide);
+    expect(readFileSync(archive, "utf8")).toBe(deliveredOldGuide);
+    expect(readFileSync(run.guidePath, "utf8")).toBe(value);
     const completion = await requestContext.run({ userId: USER_ID }, () =>
       invokeToolDefinition(getToolDefinition("execution"), {
         action: "step",
@@ -1348,7 +1404,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(continued.globalContext.variables.workflow_guide).toBe(
       paused.globalContext.variables.workflow_guide,
     );
-    expect(readFileSync(run.guidePath, "utf8")).toBe(deliveredOldGuide);
+    expect(readFileSync(archive, "utf8")).toBe(deliveredOldGuide);
+    expect(readFileSync(run.guidePath, "utf8")).toBe(value);
     expect(deliveredOldGuide).not.toContain("update-task-title");
     expect(continued.taskIdentity).toEqual(paused.taskIdentity);
   });
@@ -1581,6 +1638,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     expect(guide).toBe(current.variableRegistry!.workflow_guide.default);
     expect(guide).not.toBe(paused.globalContext.variables.workflow_guide);
     expect(guide).toContain("update-task-title");
+    await run.acknowledgeGuidance(paused);
     await run.advance();
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
@@ -1649,7 +1707,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     );
     const original = await run.advance(decision);
     expect(run.notifications.at(-1)).toContain(decision.decision_summary);
-    return { ...run, files, decision, original, keep };
+    return { ...run, files, decision, original };
   }
 
   test("a 9.9.1 finish_incomplete blocks stale delivery and recovers only the open work on the same execution", async () => {
@@ -1683,8 +1741,18 @@ describe("robust-task canonical delivered naming and complete earlier-definition
       result_summary: "The release draft passed but verification of CSV export is still open",
       progress_delivery_outcome: "Draft retained. The fact check needs correction.",
     };
+    retained(files);
+    const { previous, value } = await run.refreshGuide(
+      run.guidePath,
+      "workflow_guide",
+      current,
+      files,
+    );
+    expect(previous).toBe(paused.globalContext.variables.workflow_guide);
+    expect(value).not.toBe(previous);
+    const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(answer)).rejects.toThrow("ATTEMPT_STALE");
-    expect(await repository.getExecution(executionId)).toEqual(paused);
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
     expect(notifications).toEqual(sent);
 
     const variableValues = { delivery_status: "incomplete" };
@@ -1701,27 +1769,10 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     expect(presentation).toContain("plans/001/plan.md");
     expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     expect((await repository.getExecution(executionId))!.globalContext).toEqual({
-      ...paused.globalContext,
-      variables: { ...paused.globalContext.variables, ...variableValues },
+      ...confirmed.globalContext,
+      variables: { ...confirmed.globalContext.variables, ...variableValues },
     });
     retained(files);
-
-    // Recovery leaves the caller's guide untouched. Preserve it before fetching its replacement.
-    const oldGuide = readFileSync(run.guidePath, "utf8");
-    expect(oldGuide).toBe(paused.globalContext.variables.workflow_guide);
-    run.keep("9.9.1/workflow-guide.md", oldGuide);
-    const guide = await requestContext.run({ userId: USER_ID }, () =>
-      manageWorkflow({
-        action: "get-variable",
-        workflowId: paused.workflowId,
-        variableName: "workflow_guide",
-      }),
-    );
-    expect(guide.success).toBe(true);
-    const { value } = guide.data as { value: string };
-    expect(value).toBe(current.variableRegistry!.workflow_guide.default);
-    expect(value).not.toBe(oldGuide);
-    run.keep("workflow-guide.md", value);
 
     const delivery = [
       answer.summary,
@@ -1785,6 +1836,9 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     const diagnosis = await session({ action: "diagnose", executionId: run.executionId });
     expect(diagnosis.success).toBe(true);
     expect(diagnosis.data).toMatchObject({ continuable: false });
+    retained(completed);
+    await run.refreshGuide(run.guidePath, "workflow_guide", current, completed);
+    await run.acknowledgeGuidance(paused);
     const recovery = await session({
       action: "recover",
       executionId: run.executionId,
@@ -1806,7 +1860,6 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     retained(completed);
     expect(await materialize(run)).toBe(current.variableRegistry!.workflow_guide.default);
     expect(readFileSync(run.guidePath, "utf8")).toContain("update-task-title");
-    completed.delete(run.guidePath); // The documented delivery legitimately replaces only the stale guide.
     const restored = (await run.repository.getExecution(run.executionId))!;
     expect(restored.globalContext.variables.current_step).toBe(2);
     expect(restored.globalContext.variables.workflow_guide).toBe(
@@ -1895,8 +1948,9 @@ describe("prd-creation continuation from 2.2.0", () => {
       author_outcome: "source_gap",
       source_issue: "The approved checkout retry policy required by request.md is missing.",
     };
+    const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(gap)).rejects.toThrow("ATTEMPT_STALE");
-    expect(await repository.getExecution(executionId)).toEqual(paused);
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
 
     const recovery = await session({ action: "recover", executionId, nodeId: "author" });
     expect(recovery.data).toMatchObject({ executionId, nodeId: "author", appliedVariables: [] });
@@ -1912,7 +1966,7 @@ describe("prd-creation continuation from 2.2.0", () => {
       response: original.response,
     });
     const restored = (await repository.getExecution(executionId))!;
-    expect(restored.globalContext).toEqual(paused.globalContext);
+    expect(restored.globalContext).toEqual(confirmed.globalContext);
     expect(restored.visits).toEqual(paused.visits);
     const named = await rename(executionId, "Document checkout retry requirements");
     const decision = await run.engine.executor.executeStep(executionId, gap, undefined, {
@@ -2012,8 +2066,12 @@ describe("ux-design continuation from 2.2.0", () => {
         }),
       ]),
     });
+    retained(sources);
+    const { value } = await run.refreshGuide(standard, "design_standard", current, sources);
+    expect(value).not.toBe(oldStandard);
+    const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(intake)).rejects.toThrow("ATTEMPT_STALE");
-    expect(await repository.getExecution(executionId)).toEqual(paused);
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
 
     const recovery = await session({ action: "recover", executionId, nodeId: "inspect-inputs" });
     expect(recovery.data).toMatchObject({ executionId, nodeId: "inspect-inputs" });
@@ -2021,26 +2079,11 @@ describe("ux-design continuation from 2.2.0", () => {
     expect(attemptId(presentation)).not.toBe(attemptId(original));
     expect(presentation).toContain("update-task-title");
     expect((await repository.getExecution(executionId))!.globalContext).toEqual(
-      paused.globalContext,
+      confirmed.globalContext,
     );
     retained(sources);
 
-    // Recovery leaves the caller's files in place. Refresh only the standard, keeping its
-    // original bytes and the contract already written before the interruption.
     const named = await rename(executionId, "Specify library search retry");
-    const result = await requestContext.run({ userId: USER_ID }, () =>
-      manageWorkflow({
-        action: "get-variable",
-        workflowId: paused.workflowId,
-        variableName: "design_standard",
-      }),
-    );
-    expect(result.success).toBe(true);
-    const { value } = result.data as { value: string };
-    expect(value).toBe(current.variableRegistry!.design_standard.default);
-    expect(value).not.toBe(oldStandard);
-    sources.set(record(directory, "2.2.0/design-standard.md", oldStandard), oldStandard);
-    sources.set(record(directory, "design-standard.md", value), value);
     const capture = await run.engine.executor.executeStep(
       executionId,
       { input_status: "ready" },
@@ -2126,10 +2169,11 @@ describe("verified-research storage and continuation from 4.1.0", () => {
       ]),
     });
     const blocked = { intake_outcome: "blocked", operating_mode: "autonomous" };
+    const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance({ ...blocked, blocker_reason: "Access unavailable" })).rejects.toThrow(
       "ATTEMPT_STALE",
     );
-    expect(await repository.getExecution(executionId)).toEqual(paused);
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
 
     const recovery = await session({ action: "recover", executionId, nodeId: "intake" });
     expect(recovery.data).toMatchObject({ executionId, nodeId: "intake" });
@@ -2138,7 +2182,7 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     expect(presentation).toContain("update-task-title");
     expect(presentation).toContain("expectedTaskIdentityRevision");
     expect((await repository.getExecution(executionId))!.globalContext).toEqual(
-      paused.globalContext,
+      confirmed.globalContext,
     );
     retained(sources);
     const named = await rename(executionId, "Check weekday attendance");
@@ -2177,6 +2221,7 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     const processPath = join(run.callerRoot, workspace, "process-id.txt");
     expect(delivered.get("process-id.txt")).toBe(processPath);
     expect(readFileSync(processPath, "utf8")).toBe(executionId);
+    await run.acknowledgeGuidance(paused);
     await run.advance({});
     expect((await repository.getExecution(executionId))?.currentNodeId).toBe("set-scope-initial");
     const framing = await run.advance({ storage_mode: "workspace" });
@@ -2748,6 +2793,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(readFileSync(run.planningPath, "utf8")).not.toBe(
       paused.globalContext.variables.planning_standards,
     );
+    await run.acknowledgeGuidance(paused);
     await run.advance();
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
@@ -2776,6 +2822,37 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       await continueBootstrap(old);
     },
   );
+
+  async function refreshStandards(
+    run: Run,
+    paused: WorkflowExecution,
+    current: WorkflowGraph,
+    completed: Map<string, string>,
+  ) {
+    retained(completed);
+    const standards = current.nodes.find(isMaterializeNode);
+    if (!standards) throw new Error("Missing development standards");
+    const changed: string[] = [];
+    for (const { from, path } of standards.files) {
+      if (!from) continue;
+      const { value, previous } = await run.refreshGuide(
+        join(run.callerRoot, workspace, path),
+        from,
+        current,
+        completed,
+      );
+      expect(previous).toBe(paused.globalContext.variables[from]);
+      if (value !== previous) changed.push(from);
+    }
+    expect(changed).toEqual(
+      expect.arrayContaining([
+        "planning_standards",
+        "engineering_standards",
+        "test_standards",
+        "review_standards",
+      ]),
+    );
+  }
 
   test("a 16.3.11 replan with a stale goal blocks until recovery and a fresh review on the same execution", async () => {
     const run = await capture(earlierGraph("software-development-flow", "16.3.11"));
@@ -2817,6 +2894,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       ]),
     });
     expect(await repository.getExecution(executionId)).toEqual(paused);
+    await refreshStandards(run, paused, current, completed);
+    const confirmed = await run.acknowledgeGuidance(paused);
     const recovery = await session({ action: "recover", executionId, nodeId: "review-plan" });
     expect(recovery.success).toBe(true);
     expect(recovery.data).toMatchObject({ executionId, nodeId: "review-plan" });
@@ -2827,27 +2906,9 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       response: original.response,
     });
     const restored = (await repository.getExecution(executionId))!;
-    expect(restored.globalContext).toEqual(paused.globalContext);
+    expect(restored.globalContext).toEqual(confirmed.globalContext);
     expect(restored.taskIdentity).toEqual(named.taskIdentity);
-    // Recovery at review does not redeliver the files. Preserve the earlier copies and read
-    // the current definition's standards before applying the new review contract.
     retained(completed);
-    for (const name of ["planning", "engineering", "tests", "review"]) {
-      const variableName = name === "tests" ? "test_standards" : name + "_standards";
-      const path = workspace + "standards/" + name + ".md";
-      const originalText = readFileSync(join(run.callerRoot, path), "utf8");
-      expect(originalText).toBe(restored.globalContext.variables[variableName]);
-      const archived = record(run.callerRoot, workspace + "16.3.11/" + name + ".md", originalText);
-      completed.set(archived, originalText);
-      const result = await requestContext.run({ userId: USER_ID }, () =>
-        manageWorkflow({ action: "get-variable", workflowId: paused.workflowId, variableName }),
-      );
-      expect(result.success).toBe(true);
-      const { value } = result.data as { value: string };
-      expect(value).toBe(current.variableRegistry![variableName].default);
-      expect(value).not.toBe(originalText);
-      completed.set(record(run.callerRoot, path, value), value);
-    }
     const next = recoveredStep(run, presentation);
     // Choosing the review policy alone must not send the old goal, even on a fresh attempt.
     await next("review-plan", { review_outcome: "pass", product_review: "standalone" });
@@ -3072,6 +3133,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const diagnosis = await session({ action: "diagnose", executionId: run.executionId });
     expect(diagnosis.success).toBe(true);
     expect(diagnosis.data).toMatchObject({ continuable: false });
+    await refreshStandards(run, paused, current, completed);
+    await run.acknowledgeGuidance(paused);
     const recovery = await session({
       action: "recover",
       executionId: run.executionId,
@@ -3097,7 +3160,6 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       current.variableRegistry!.planning_standards.default,
     );
     expect(readFileSync(run.planningPath, "utf8")).toContain("update-task-title");
-    completed.delete(run.planningPath); // Actual native delivery replaces only this old standard's contents.
     const restored = (await run.repository.getExecution(run.executionId))!;
     expect(restored.globalContext.variables.planning_standards).toBe(
       paused.globalContext.variables.planning_standards,

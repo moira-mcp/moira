@@ -608,10 +608,11 @@ ID, owner and current sharing, and appends a new snapshot. The result returns th
 restoration before retrying. Soft deletion retains history; permanent deletion removes it.
 Content rollback is separate from an administrator restoring a deleted workflow.
 
-Restoration changes the saved definition, not the state of an existing run. Runs read the current
-definition; compatible paused steps can continue normally, while changed step semantics require
-inspection with `execution` (`diagnose`) and an authorized `execution` (`recover`) decision. Do not replay an
-old attempt, skip unfinished work or repeat an uncertain effect. See
+Restoration leaves each run at its current step. If the restored `metadata.version` triggers
+`GUIDANCE_UPDATE_REQUIRED`, the agent must [refresh and confirm the guidance](/docs/reference/materialize/#refresh-guidance-after-a-version-change)
+before continuing, even on a compatible step. If the step itself changed incompatibly, inspect
+it with `execution` (`diagnose`) and choose an authorized `execution` (`recover`) target.
+Do not submit a stale answer, skip unfinished work or repeat an uncertain effect. See
 [stale presentation diagnosis and recovery](/docs/integration/troubleshooting/#current_presentation_stale).
 For browser inspection and guarded restoration, see the
 [flow page](/docs/guides/flow-page/#version-history).

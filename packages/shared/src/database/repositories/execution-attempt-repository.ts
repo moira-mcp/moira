@@ -24,6 +24,7 @@ import type {
 } from "@mcp-moira/workflow-engine";
 import type { ExecutionError } from "../../types/execution-error.js";
 import {
+  presentedStepAttempt,
   stepAttemptBindingMatches,
   stepAttemptContinuationMatches,
 } from "../../types/step-attempt-binding.js";
@@ -179,7 +180,13 @@ export class ExecutionAttemptRepository {
         const storedWorkflow = this.sqlite
           .prepare(`SELECT graph, version, userId, visibility, deleted FROM workflow WHERE id = ?`)
           .get(row.workflowId) as
-          | { graph: string; version: string; userId: string; visibility: string; deleted: number }
+          | {
+              graph: string;
+              version: string;
+              userId: string;
+              visibility: string;
+              deleted: number | null;
+            }
           | undefined;
         if (
           !storedWorkflow ||
@@ -399,6 +406,56 @@ export class ExecutionAttemptRepository {
       .immediate();
   }
 
+  /** Acknowledging guidance changes run metadata only. Keep the step and its binding intact. */
+  acknowledgeGuidance(executionId: string, userId: string, guidanceVersion: string): boolean {
+    return this.sqlite
+      .transaction(() => {
+        const row = this.sqlite
+          .prepare(
+            `SELECT e.state, e.stopReason, e.workflowVersion, e.context, w.version
+             FROM workflowExecution e JOIN workflow w ON w.id = e.workflowId
+             WHERE e.executionId = ? AND e.userId = ? AND coalesce(w.deleted, 0) = 0`,
+          )
+          .get(executionId, userId) as
+          | {
+              state: string;
+              stopReason: string | null;
+              workflowVersion: string | null;
+              context: string;
+              version: string;
+            }
+          | undefined;
+        if (!row) throw new NotFoundError("Execution not found");
+        if (!["running", "waiting"].includes(row.state) || row.stopReason !== null)
+          throw new ConflictError("Execution is already finished");
+        if (row.version !== guidanceVersion)
+          throw new ConflictError(
+            "Read current_step and refresh guidance for the current version.",
+          );
+        const context: WorkflowExecution["globalContext"] = JSON.parse(row.context);
+        if ((context._guidanceVersion ?? row.workflowVersion) === guidanceVersion) return false;
+        // A handler that already owns the step must still be able to commit its context.
+        const busy = this.sqlite
+          .prepare(
+            `SELECT 1 FROM executionMutationAttempt
+             WHERE executionId = ? AND state IN ('executing', 'outcome_unknown') LIMIT 1`,
+          )
+          .get(executionId);
+        if (busy)
+          throw new ConflictError("Resolve the outstanding operation before updating guidance.");
+        context._guidanceVersion = guidanceVersion;
+        this.tracked(executionId, () =>
+          this.sqlite
+            .prepare(
+              "UPDATE workflowExecution SET context = ? WHERE executionId = ? AND userId = ?",
+            )
+            .run(JSON.stringify(context), executionId, userId),
+        );
+        return true;
+      })
+      .immediate();
+  }
+
   /** Stop and fence the run and its pending attempts in one ownership-guarded transaction. */
   stopExecution(
     executionId: string,
@@ -520,32 +577,40 @@ export class ExecutionAttemptRepository {
       );
   }
 
+  private definitionIsCurrent(workflowId: string, version: string): boolean {
+    return Boolean(
+      this.sqlite
+        .prepare("SELECT 1 FROM workflow WHERE id = ? AND version = ? AND coalesce(deleted, 0) = 0")
+        .get(workflowId, version),
+    );
+  }
+
   /**
    * Replace the execution's current presentation with `next`: the presented attempt (if any) is
    * marked `superseded` and linked to the new one, which is created in its place. Refuses while
    * an agent is executing the current attempt or its outcome is unknown.
    */
-  supersedePresented(next: PresentedExecutionAttempt): void {
-    this.sqlite
-      .transaction(() => {
-        const current = this.getCurrent(next.executionId, next.userId);
-        if (current && current.state !== "presented") {
-          throw new ConflictError(
-            "An agent step is in progress on this execution; wait for it to finish before answering",
-            { executionId: next.executionId, attemptId: current.attemptId, state: current.state },
-          );
-        }
-        if (current) {
-          this.sqlite
-            .prepare(
-              `UPDATE executionMutationAttempt SET state = 'superseded', nextAttemptId = ?,
+  private supersedePresented(next: PresentedExecutionAttempt): void {
+    const current = this.getCurrent(next.executionId, next.userId);
+    if (current && current.state !== "presented") {
+      throw new ConflictError(
+        "An agent step is in progress on this execution; wait for it to finish before answering",
+        { executionId: next.executionId, attemptId: current.attemptId, state: current.state },
+      );
+    }
+    if (current && !stepAttemptContinuationMatches(current, next))
+      throw new ConflictError(
+        "CURRENT_PRESENTATION_STALE: read current_step before answering the changed workflow.",
+      );
+    if (current) {
+      this.sqlite
+        .prepare(
+          `UPDATE executionMutationAttempt SET state = 'superseded', nextAttemptId = ?,
                completedAt = ?, updatedAt = ? WHERE attemptId = ? AND state = 'presented'`,
-            )
-            .run(next.attemptId, next.createdAt, next.createdAt, current.attemptId);
-        }
-        this.createPresented(next);
-      })
-      .immediate();
+        )
+        .run(next.attemptId, next.createdAt, next.createdAt, current.attemptId);
+    }
+    this.createPresented(next);
   }
 
   ensureCurrentPresented(candidate: PresentedExecutionAttempt): ExecutionAttempt {
@@ -630,6 +695,8 @@ export class ExecutionAttemptRepository {
     executionRevision: number;
     nodeId: string;
     workflowId: string;
+    expectedWorkflowVersion?: string;
+    replacement?: PresentedExecutionAttempt;
     continuationDigest: string;
     inputFingerprint: string;
     ownerId: string;
@@ -643,10 +710,17 @@ export class ExecutionAttemptRepository {
   }): ExecutionAttemptClaimResult {
     return this.sqlite
       .transaction((): ExecutionAttemptClaimResult => {
-        const row = this.sqlite
-          .prepare("SELECT * FROM executionMutationAttempt WHERE attemptId = ?")
-          .get(input.attemptId) as AttemptRow | undefined;
-        if (!row || row.operation !== "step" || row.userId !== input.userId)
+        const row = input.replacement
+          ? presentedStepAttempt(input.replacement)
+          : (this.sqlite
+              .prepare("SELECT * FROM executionMutationAttempt WHERE attemptId = ?")
+              .get(input.attemptId) as AttemptRow | undefined);
+        if (
+          !row ||
+          row.attemptId !== input.attemptId ||
+          row.operation !== "step" ||
+          row.userId !== input.userId
+        )
           return { kind: "invalid" };
         if (row.executionId !== input.executionId) return { kind: "stale" };
         if (row.state === "superseded") return { kind: "stale" };
@@ -676,7 +750,16 @@ export class ExecutionAttemptRepository {
            AND state IN ('running', 'waiting') AND revision = ? AND currentNodeId = ?`,
           )
           .get(input.executionId, input.userId, input.executionRevision, input.nodeId);
-        if (!execution) return { kind: "stale" };
+        // Validate the definition read by the executor at admission. An earlier presentation
+        // can still be compatible after a version change and acknowledgement.
+        if (
+          !execution ||
+          !this.definitionIsCurrent(
+            input.workflowId,
+            input.expectedWorkflowVersion ?? row.workflowVersion,
+          )
+        )
+          return { kind: "stale" };
         if (retrying) {
           const expected = executionRowFields(retry.expectedExecution);
           const snapshot = this.sqlite
@@ -693,7 +776,9 @@ export class ExecutionAttemptRepository {
             );
           if (!snapshot) return { kind: "stale" };
           const workflow = this.sqlite
-            .prepare("SELECT graph, updatedAt FROM workflow WHERE id = ? AND deleted = 0")
+            .prepare(
+              "SELECT graph, updatedAt FROM workflow WHERE id = ? AND coalesce(deleted, 0) = 0",
+            )
             .get(input.workflowId) as { graph: string; updatedAt: number } | undefined;
           if (
             !workflow ||
@@ -716,6 +801,7 @@ export class ExecutionAttemptRepository {
             return { kind: "outcome_unknown", attempt: asAttempt(row) };
           }
         }
+        if (input.replacement) this.supersedePresented(input.replacement);
         const fence = row.fence + 1;
         const result = this.sqlite
           .prepare(
@@ -788,6 +874,10 @@ export class ExecutionAttemptRepository {
       .transaction((): RecoverExecutionToNodeResult => {
         const current = this.getCurrent(input.execution.executionId, input.execution.userId);
         if (current && current.state !== "presented") return "attempt_in_progress";
+        if (
+          !this.definitionIsCurrent(input.nextAttempt.workflowId, input.nextAttempt.workflowVersion)
+        )
+          return "execution_changed";
 
         const execution = executionRowFields(input.execution);
         const expected = executionRowFields(input.expectedExecution);
