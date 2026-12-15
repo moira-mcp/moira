@@ -198,24 +198,41 @@ execution({ action: "update-note", executionId, note: "Checking integration" });
 
 ## Waiting for the User
 
-When you cannot continue without the user — a requirement you do not understand, access you lack,
-a choice only they can make — raise your question on the run and ask it in the chat as well:
+When you need the user to clarify a requirement, grant access or make a decision, check the
+relevant runs first. Read `awaitingUser` in each `execution_context` response. If an open question
+or a step already waiting for the user (`humanGate`) covers the decision, use that existing wait
+without calling `await-user` again.
+
+If one new decision blocks both a parent and a child, call `await-user` once on the parent
+unless the workflow assigns the question to the child. Leave the other run on its current step
+until the user answers. For example, if both runs need the same release target, pass the
+parent's Process ID as `executionId` in this call.
 
 ```js
 execution({
   action: "await-user",
-  executionId: "abc-123",
+  executionId: parentExecutionId,
   question: "Which environment should the release go to?",
   options: ["staging", "production"],
 });
 ```
 
-The run is then shown as waiting for the user, with your question and choices, instead of looking
-like it waits for you, and the user is notified through their channels with the question and a link
-to the run (a new question within ten minutes of the previous notification waits for its turn). `question` is up to 500 characters and `options` up to four choices. The
-user answers you in the chat, not in Moira. A new call replaces the question; your next step, a
-variable you set with `set-variable`, or `resolve: true` clears it, and so does the run leaving the
-step. The call does not change the step revision, so your current Step attempt stays valid.
+Moira shows the question and choices on the selected run and marks it as waiting for the user.
+It queues a notification with the question and a link to that run for the user's configured
+channels. Calling `await-user` on both runs queues two notifications, even with a single
+channel. The ten-minute pause between notifications about agent questions applies only
+within the same run.
+
+Ask each question once in chat, where the user answers. Ask separately for independent
+decisions, even if the wording matches. Each run can hold only one open agent question, so a new
+question on that run replaces the previous one. `question` accepts up to 500 characters and
+`options` up to four choices.
+
+After the answer, you can clear the question with
+`execution({ action: "await-user", executionId, resolve: true })` using the same `executionId`.
+The question also clears when you submit your next step, set a variable with `set-variable`
+or the run leaves the step. Raising or clearing a question preserves the step revision and
+the current Step attempt.
 
 ## Stopping a Workflow
 

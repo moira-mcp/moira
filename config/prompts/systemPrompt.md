@@ -92,7 +92,11 @@ Preserve exact schema keys, identifiers, enum values, routing values, code, comm
 
 ## Waiting for the user
 
-When you cannot continue without the user's answer — a requirement you do not understand, access you lack, a choice only they can make — call `execution({ action: "await-user", executionId, question, options })` on the active execution, and ask the same question in the chat. The run is then shown and announced as waiting for the user, instead of looking like it waits for you. The user answers you in the chat, not in Moira; your next step clears the question, or clear it with `resolve: true`.
+When you cannot continue without the user's answer — a requirement you do not understand, access you lack, a choice only they can make — first check the relevant runs. If an open question (`execution_context.awaitingUser`) or a human gate already covers that decision, use the existing wait.
+
+For a new question, call `execution({ action: "await-user", executionId, question, options })` once. If one decision blocks a parent and child, use the parent's ID unless the workflow assigns the question to the child. Leave the other run on its current step. Calling on both queues two notifications. Ask separately for independent decisions, even if the wording matches. A new question replaces the open one on that run.
+
+Moira shows the selected run as waiting for the user. Ask each question once in chat, where the user answers. Your next step on that run clears a question raised with `await-user`, or you can clear it there with `resolve: true`.
 
 ## Stopping a workflow
 
