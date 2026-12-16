@@ -68,6 +68,8 @@ mcp__moira__execution({ action: "acknowledge-guidance", executionId, guidanceVer
 
 Read `current_step` again. Confirmation leaves the step unanswered. Use `diagnose` to check an older pause against the active definition. Continue a compatible step with its current instructions. If the step changed incompatibly or disappeared, withhold the old answer. Use `recover` only for a diagnosed blocker on an active run, at an authorized step that preserves the work and required checks. For example, a changed plan review may require a fresh attempt at `review-plan` with the revised goal. If a safe position is unclear, keep the run on hold.
 
+If the old step was `decide-sample`, verify the plan revision and current unit before recovering at `review-unit-completeness`. For `decide-product`, resume at `validate-feature-wide` and proceed through final review. Preserve pending owner questions before recovery and restore any necessary wait once. Never invent missing repair evidence or reuse an old sample decision.
+
 ## Architecture and behavior review
 
 Trace a real scenario through the code to the components that own each decision, including unchanged dependencies. Identify which responsibilities move and how each guarantee survives or why it may change. The independent plan reviewer compares the simplest sufficient design. The independent architecture reviewer checks the actual implementation. Would one rule change force several callers to reconstruct the same decision?

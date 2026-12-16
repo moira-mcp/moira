@@ -47,6 +47,8 @@ Reconcile the workspace, decisions, child runs, messages and reminders before ac
 
 On `GUIDANCE_UPDATE_REQUIRED`, preserve working files, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) and only then confirm the active version with `acknowledge-guidance`. Read `current_step` again for each affected run. [Diagnose an incompatible pause](/docs/integration/troubleshooting/#current_presentation_stale) before recovery. Never submit an old sample decision or replace a live child.
 
+When a previous `accept-sample` or `close-development` step disappears, verify the active assignment and its existing child. If the scope still matches, recover at `collect-result` and wait for the technical outcome. For confirmed development only, replace the old `final` or `sample_and_final` value in that recovery with `variableValues: { code_scope: "development" }`. Otherwise a finished part can remain on hold. Keep `none` for work without development. Revisit a changed assignment at `frame-product`. Preserve unresolved owner questions before recovery and restore any necessary wait on just one run.
+
 Keep final verification open for outstanding operations, observations or required answers. If participants received hints, suspend the claim of unaided use and hold delivery. Preserve verified engineering. Restoring acceptance requires new observations, independent reassessment of the claim and the unchanged whole, complete local closure and all required approvals. Cite the new review and confirm whether delivery is still requested. If only delivery is withdrawn, recheck the decision on the same result and record the withdrawal without repeating development.
 
 ## Read the decision

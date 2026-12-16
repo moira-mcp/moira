@@ -83,7 +83,7 @@ export interface InvalidatedPausedRun {
   nodeId: string;
   /**
    * `replaced` — the definition changes under the run in a way it cannot continue across. Such a run
-   * can be repaired afterwards with `session recover`.
+   * may be recoverable at a safe step after any required guidance refresh.
    *
    * `removed` — the workflow itself goes away. Every paused run of it is invalidated, and none can be
    * recovered, because there is no definition left to resume against. This is the one an operator
@@ -553,7 +553,7 @@ function reportPausedRunImpact(impact: PausedRunImpact, log?: (message: string) 
     log(
       run.reason === "removed"
         ? `     ${run.owner}/${run.slug}: execution ${run.executionId} paused at ${run.nodeId} — the workflow is being removed, so this run cannot be recovered`
-        : `     ${run.owner}/${run.slug}: execution ${run.executionId} paused at ${run.nodeId} — recoverable with session diagnose, then session recover`,
+        : `     ${run.owner}/${run.slug}: execution ${run.executionId} paused at ${run.nodeId} — check current_step with execution. If required, refresh guides and call acknowledge-guidance. Run diagnose and use recover only for a confirmed blocker at a safe step.`,
     );
   }
 }
