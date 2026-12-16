@@ -39,8 +39,9 @@ const INVENTORY: Record<string, { sites: number; writers: string }> = {
       "save (update, insert), delete, deleteCompletedOlderThan, updateNote, updateExecutionTaskTitle, setAwaitingUser, setParent, updateReminders, updateContext, appendError, cancelExecution, clearErrors",
   },
   "packages/shared/src/database/repositories/execution-attempt-repository.ts": {
-    sites: 5,
-    writers: "claimStart, cancelWithStartAttempt, stopExecution, recoverToNode, complete",
+    sites: 6,
+    writers:
+      "claimStart, cancelWithStartAttempt, acknowledgeGuidance (context only), stopExecution, recoverToNode, complete",
   },
   "packages/shared/src/database/gate-waiting.ts": {
     sites: 1,
