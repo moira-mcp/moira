@@ -34,6 +34,7 @@
     "docker:stop": ". ./.env.local && docker stop ${DOCKER_CONTAINER_NAME} || true",
     "prepare:account-approval-downgrade": "tsx scripts/prepare-account-approval-downgrade.ts",
     "reconcile": "tsx scripts/reconcile-workflows.ts",
+    "execution": "tsx scripts/execution-query.ts",
     "fix": "eslint . --fix && prettier --write .",
     "guides:snapshot": "tsx scripts/guides-snapshot.ts",
     "typecheck:tests": "tsc --noEmit -p tests/tsconfig.json && tsc --noEmit -p tests/tsconfig.web-frontend.json",

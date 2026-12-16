@@ -134,7 +134,7 @@ OAuth-учётные данные и согласия. Пользователь 
 ```bash
 read -s ADMIN_PASSWORD
 export ADMIN_PASSWORD
-docker compose exec -e ADMIN_PASSWORD moira npx tsx scripts/create-admin-user.ts
+docker compose exec -e ADMIN_PASSWORD moira node scripts/create-admin-user.js
 unset ADMIN_PASSWORD
 ```
 
@@ -1052,6 +1052,11 @@ docker compose --profile extensions up -d --build
 
 Профиль собирает runner, монтирует `./extensions` в его контейнер только для чтения, ждёт готовности
 runner и затем запускает Moira. Обычный `docker compose up -d` runner не запускает.
+
+Node.js запускает готовый JavaScript сервиса расширений и его дочерних процессов.
+Расширения на TypeScript можно устанавливать без предварительной сборки. Дочерний процесс
+загружает установленный модуль через библиотеку `tsx`. Для каналов с вложениями сервис
+использует `esbuild`, чтобы упаковать код расширения для владельца файла.
 
 Runner и Moira загружают каталог расширений при старте. После изменения установленных бандлов:
 

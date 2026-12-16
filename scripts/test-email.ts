@@ -5,7 +5,9 @@
 import "dotenv/config";
 import { getEmailProvider, type EmailOptions, type EmailProvider } from "@mcp-moira/shared/email";
 
-const USAGE = "Usage: npx tsx scripts/test-email.ts --recipient <email>";
+const USAGE = import.meta.url.endsWith(".js")
+  ? "Usage: node scripts/test-email.js --recipient <email>"
+  : "Usage: npx tsx scripts/test-email.ts --recipient <email>";
 
 export function parseTestEmailRecipient(args: string[]): string {
   if (args.length !== 2 || args[0] !== "--recipient" || !args[1]?.trim()) {

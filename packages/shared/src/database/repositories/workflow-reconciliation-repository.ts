@@ -11,6 +11,7 @@ import { recordWorkflowRevision } from "../workflow-history.js";
 import { RevisionRepository, REVISION_ENTITY_TYPES } from "./revision-repository.js";
 import type { ManagedResourceState } from "../../services/managed-resource-reconciler.js";
 import { AuditAction } from "../../audit/actions.js";
+import { workflowReconciliationInstruction } from "../../workflow-reconciliation-instruction.js";
 
 export interface ManagedWorkflowContent {
   graph: Record<string, unknown>;
@@ -912,10 +913,18 @@ export interface WorkflowReconciliationStatusSummary {
   conflicts: WorkflowReconciliationConflictSummary[];
 }
 
+// Historical instructions are part of the inspected revision. Refresh the
+// guidance only for display, leaving stored evidence and bundle inputs intact.
+function withCurrentInstruction<T extends WorkflowReconciliationConflictSummary>(conflict: T) {
+  return { ...conflict, instruction: workflowReconciliationInstruction(conflict) };
+}
+
 export function getWorkflowReconciliationStatus(
   sqlite: Database.Database,
 ): WorkflowReconciliationStatus {
-  const conflicts = new WorkflowReconciliationRepository(sqlite).listConflicts();
+  const conflicts = new WorkflowReconciliationRepository(sqlite)
+    .listConflicts()
+    .map(withCurrentInstruction);
   return {
     status: conflicts.length === 0 ? "ok" : "error",
     code: WORKFLOW_RECONCILIATION_ERROR_CODE,
@@ -926,7 +935,9 @@ export function getWorkflowReconciliationStatus(
 export function getWorkflowReconciliationStatusSummary(
   sqlite: Database.Database,
 ): WorkflowReconciliationStatusSummary {
-  const conflicts = new WorkflowReconciliationRepository(sqlite).listConflictSummaries();
+  const conflicts = new WorkflowReconciliationRepository(sqlite)
+    .listConflictSummaries()
+    .map(withCurrentInstruction);
   return {
     status: conflicts.length === 0 ? "ok" : "error",
     code: WORKFLOW_RECONCILIATION_ERROR_CODE,

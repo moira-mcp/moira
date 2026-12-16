@@ -13,9 +13,9 @@ fi
 
 # First-start secret bootstrap (self-host): generate missing secrets before
 # migrations so a fresh install boots without manual .env editing.
-/usr/local/bin/tsx scripts/bootstrap-secrets.ts \
-  && /usr/local/bin/tsx scripts/run-migrations.ts \
-  && /usr/local/bin/tsx scripts/migrate-workflows-in-docker.ts
+/usr/local/bin/node scripts/bootstrap-secrets.js \
+  && /usr/local/bin/node scripts/run-migrations.js \
+  && /usr/local/bin/node scripts/migrate-workflows-in-docker.js
 chain_rc=$?
 
 # Defense-in-depth: a migration step can hit a fatal error yet still exit 0 — the

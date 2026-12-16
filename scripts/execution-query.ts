@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 
 /**
  * Execution Query Tool
@@ -19,8 +19,6 @@ import "dotenv/config";
 // Note: dotenv/config auto-loads from .env, but we need .env.local
 import { config } from "dotenv";
 config({ path: ".env.local", override: true });
-
-import { getDatabase } from "@mcp-moira/shared";
 
 // === COLORS ===
 const colors = {
@@ -75,16 +73,17 @@ ${c("cyan", "Examples:")}
   const filterVars = args[2] ? args[2].split(",").map((v) => v.trim()) : null;
 
   try {
+    const { getDatabase } = await import("@mcp-moira/shared");
     const db = getDatabase();
 
     // Query execution from database
-    const execution = await db.query.execution.findFirst({
+    const execution = await db.query.workflowExecution.findFirst({
       where: (exec, { eq }) => eq(exec.executionId, executionId),
       columns: {
         executionId: true,
         workflowId: true,
-        status: true,
-        globalContext: true,
+        state: true,
+        context: true,
         currentNodeId: true,
         createdAt: true,
         updatedAt: true,
@@ -104,17 +103,14 @@ ${c("cyan", "Examples:")}
 
     console.log(c("cyan", "Metadata:"));
     console.log(`  Workflow ID: ${c("yellow", execution.workflowId)}`);
-    console.log(`  Status: ${c("green", execution.status)}`);
+    console.log(`  Status: ${c("green", execution.state)}`);
     console.log(`  Current Node: ${execution.currentNodeId || "(none)"}`);
-    console.log(`  Created: ${new Date(execution.createdAt).toISOString()}`);
-    console.log(`  Updated: ${new Date(execution.updatedAt).toISOString()}`);
+    console.log(`  Created: ${execution.createdAt?.toISOString() ?? "(none)"}`);
+    console.log(`  Updated: ${execution.updatedAt?.toISOString() ?? "(none)"}`);
     console.log("");
 
     // Parse global context
-    const context =
-      typeof execution.globalContext === "string"
-        ? JSON.parse(execution.globalContext)
-        : execution.globalContext;
+    const context = JSON.parse(execution.context);
 
     const variables = context?.variables || {};
 

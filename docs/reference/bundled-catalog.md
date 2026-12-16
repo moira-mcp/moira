@@ -24,7 +24,8 @@ requires disambiguation.
 
 ## Workflow reconciliation
 
-Startup runs `scripts/migrate-workflows-in-docker.ts`. The loader compares the previous managed
+Startup runs `node scripts/migrate-workflows-in-docker.js`, compiled from the
+[catalog migration](../../scripts/migrate-workflows-in-docker.ts). The loader compares the previous managed
 baseline, current database state and incoming catalog, including content, presence, soft deletion
 and declared slug transitions. It validates the catalog before applying a selected workflow plan.
 
@@ -92,8 +93,10 @@ The incoming source becomes the managed baseline, leaving a merged graph as an i
 delta.
 
 `MANAGED_WORKFLOW_RECONCILIATION_STALE` means captured evidence changed. Do not reuse its choice or
-edit the bundle to bypass it. Restart normal initialization to capture a fresh bundle, inspect
-`status` and candidates again, and make a decision bound to the new revision. Slug transitions
+edit the bundle to bypass it. Normal initialization cannot replace a different pending bundle.
+If startup reports `A different reconciliation bundle is already pending`, keep the database and
+bundle together and check which image and catalog produced the bundle before proceeding. Only
+choose again after inspecting the matching bundle's `status`, candidates and revision. Slug transitions
 retain the matched workflow identity and previous/current aliases so a concurrent edit cannot be
 hidden by a rename. A committed bundle cannot accept new choices; repeated apply can finish its
 local cleanup without rewriting the accepted database decision.
@@ -101,9 +104,40 @@ local cleanup without rewriting the accepted database decision.
 The migration command's `--force` discards local changes. It is a destructive maintenance action,
 not the ordinary recovery procedure or an automatic answer to a conflict.
 
-In SaaS mode an unresolved conflict is fatal as well. Deployment infrastructure owns preflight
-against a copied database before swapping production; public self-host recovery commands do not
-grant authority to run a private deployment.
+## SaaS catalog preflight
+
+In SaaS mode a workflow conflict stops migration and leaves the candidates in the database.
+Deployment infrastructure owns preflight on an isolated database copy. An authorized operator
+can inspect that copy from `/app` in the same image with the same catalog and SaaS configuration.
+Set `DB_PATH` to the retained copy and keep other writers stopped. The output includes complete
+workflow definitions. Keep it private.
+
+```bash
+node --input-type=module -e '
+import Database from "better-sqlite3";
+import { getWorkflowReconciliationStatus } from "@mcp-moira/shared";
+const db = new Database(process.env.DB_PATH, { readonly: true });
+console.log(JSON.stringify(getWorkflowReconciliationStatus(db), null, 2));
+db.close();
+'
+```
+
+For each conflict, compare `current` and `incoming` with `previous` when present. Review the
+lifecycle, graph and visibility. If a single candidate preserves the intended behavior, substitute
+the reported `owner/slug`, the chosen candidate (`current`, `incoming` or an available `previous`),
+the exact reviewed `revision` and your reason in this example. The command writes to the copy.
+
+```bash
+node scripts/migrate-workflows-in-docker.js \
+  --resolve OWNER/SLUG:current --revision INSPECTED_REVISION \
+  --rationale "Preserve the reviewed local configuration"
+```
+
+If a merge is needed, stop and arrange a semantic review through Workflow Management Flow on an
+authorized running instance. The command only selects an existing candidate. A stale revision
+requires fresh evidence and a new review. Once all conflicts are resolved, rerun
+`node scripts/migrate-workflows-in-docker.js` on the copy and check that it succeeds. The live
+database remains unchanged. Production recovery and deployment require separate authorization.
 
 ## Bundled playbooks
 
