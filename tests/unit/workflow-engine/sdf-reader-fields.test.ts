@@ -111,7 +111,7 @@ describe("SDF's reader fields are required where a message reads them", () => {
     ["revise-plan-for-replan", {}, "goal_summary"],
     ["revise-plan-after-feedback", {}, "goal_summary"],
     ["revise-plan-after-rejection", {}, "goal_summary"],
-    ["review-plan", { review_outcome: "pass" }, "product_review"],
+    ["review-plan", { review_outcome: "pass" }, "goal_summary"],
     ["approve-current-unit-closure", { closure_decision: "approved" }, "closure_summary"],
     ["wait-for-runtime-state-change", { blocker_decision: "retry" }, "retry_summary"],
     ["create-plan", {}, "plan_units"],
@@ -119,6 +119,27 @@ describe("SDF's reader fields are required where a message reads them", () => {
     const complete = answer(nodeId, { ...chosen });
     expect(accepts(nodeId, complete)).toBe(true);
     expect(accepts(nodeId, without(complete, field))).toBe(false);
+  });
+
+  test.each([
+    "revise-plan-for-teleport",
+    "revise-plan-for-replan",
+    "revise-plan-after-feedback",
+    "revise-plan-after-rejection",
+  ])("%s rejects a revision that leaves an old progress conclusion in place", (nodeId) => {
+    const complete = answer(nodeId, {});
+    expect(accepts(nodeId, complete)).toBe(true);
+    for (const field of [
+      "progress_intake_outcome",
+      "progress_plan_outcome",
+      "progress_implementation_outcome",
+      "progress_tests_outcome",
+      "progress_review_outcome",
+      "progress_checkpoint_outcome",
+      "progress_finalize_outcome",
+    ]) {
+      expect(accepts(nodeId, without(complete, field))).toBe(false);
+    }
   });
 
   test("intake accepts an omitted or arbitrary bounded note independently of the mandatory goal", () => {

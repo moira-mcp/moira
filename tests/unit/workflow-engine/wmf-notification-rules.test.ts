@@ -1,12 +1,12 @@
 /**
  * The Workflow Management Flow teaches what a notification may say, so a notification node in a
  * workflow being authored is checked against it on every level. The rules are read the way the
- * agent receives them: the engine reference WMF's bootstrap materializes into the workspace, and
+ * agent receives them: the references WMF's bootstrap materializes into the workspace, and
  * the review directives rendered through the template processor. WMF's own upload-error decision
  * obeys the same authority rule as its upload question.
  */
 
-import { describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import {
   GraphTemplateProcessor,
   renderMaterializeFiles,
@@ -28,7 +28,8 @@ const rendered = (id: string, variables: Record<string, unknown>): string =>
     nodeStates: {},
   });
 
-async function materializedReference(name: "engine" | "progress" = "engine"): Promise<string> {
+const references = new Map<string, string>();
+beforeAll(async () => {
   const node = wmf.nodes.find(
     (candidate) => candidate.id === "materialize-workspace-bootstrap",
   ) as MaterializeNode;
@@ -40,59 +41,56 @@ async function materializedReference(name: "engine" | "progress" = "engine"): Pr
     nodeStates: {},
   };
   const files = await renderMaterializeFiles(node, wmf.variableRegistry ?? {}, context);
-  const reference = files.find((file) => file.path.endsWith(`reference/${name}.md`));
-  expect(reference).toBeDefined();
-  return reference!.content.toString();
-}
+  for (const file of files) {
+    references.set(file.path, file.content.replace(/\s+/g, " "));
+  }
+});
 
 describe("Workflow Management Flow teaches the notification content rules", () => {
   test.each([
     [
       "the heading is the engine's",
-      "opens every message with the flow name and the run's canonical task\n    name, linked to the run page; the message does not repeat them",
+      "opens every message with the flow name and the run's canonical task name, linked to the run page; the message does not repeat them",
     ],
     [
       "task naming uses independent execution-owned identity",
-      "uses execution-owned task identity as specified in the canonical\n    progress reference. Arbitrary execution notes never determine that heading.",
+      "uses execution-owned task identity as specified in the canonical identity.md reference. Arbitrary execution notes never determine that heading.",
     ],
     [
       "the list comes from the binding",
       "The plan list comes from the list bound on the working block",
     ],
     ["full at plan ready and every finish", "`full` at plan ready and at every finish"],
-    ["no hand-written list", "A\n    message never writes the list by hand"],
+    ["no hand-written list", "A message never writes the list by hand"],
     ["no internal values", "No internal value reaches the reader"],
-    [
-      "reader lines from one-sentence fields",
-      "a one-sentence field the step writes\n    for a person",
-    ],
+    ["reader lines from one-sentence fields", "a one-sentence field the step writes for a person"],
     [
       "enums worded",
-      "an enum value\n    is worded through a template branch or by a message per outcome",
+      "an enum value is worded through a template branch or by a message per outcome",
     ],
     [
       "interactive asks before, with explained choices",
-      "An interactive run is told before the\n    question, with the choices explained in words",
+      "An interactive run is told before the question, with the choices explained in words",
     ],
     [
-      "autonomous is never told a decision is pending",
-      "An\n    autonomous run is never told that a decision is pending",
+      "only genuinely reserved decisions wait in autonomous mode",
+      "Never suggest the person needs to act on a delegated choice. A decision reserved for the person is an actual wait in either mode.",
     ],
     [
       "one message after an autonomous decision",
-      "one message with\n    what was decided and why, sent from the deciding node's own route",
+      "announce the ready plan or the agent's decision and reason once on the deciding route",
     ],
     ["the last message goes straight to end", "The run's last message connects straight to `end`"],
     ["the deprecated node too", "The notification content rules above apply to it too"],
-  ])("the materialized engine reference states that %s", async (_rule, text) => {
-    expect(await materializedReference()).toContain(text);
+  ])("the materialized engine reference states that %s", (_rule, text) => {
+    expect(references.get("reference/engine.md")).toContain(text);
   });
 
-  test("the materialized progress reference names the real guarded API and keeps notes independent", async () => {
-    const text = await materializedReference("progress");
+  test("the identity guide names the guarded API and keeps notes independent", () => {
+    const text = references.get("reference/identity.md");
     expect(text).toContain('Read execution({ action: "execution_context", executionId })');
     expect(text).toContain(
-      'execution({ action: "update-task-title", executionId, taskTitle, expectedRevision,\nexpectedTaskIdentityRevision })',
+      'execution({ action: "update-task-title", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision })',
     );
     expect(text).toContain("metadataRevisions.taskIdentity");
     expect(text).toContain("They never extract a title from execution.note.");
@@ -115,7 +113,12 @@ describe("Workflow Management Flow teaches the notification content rules", () =
 
   test("the full review on the standard and complex levels checks every notification against the reference it reads", () => {
     const text = rendered("review-workflow-quality", { complexity_tier: "standard" });
-    expect(text).toContain(`\`${WORKSPACE}/reference/engine.md\``);
+    expect(text).toContain(`${WORKSPACE}/reference/`);
+    expect(text).toContain("identity.md, authority.md, validation.md and engine.md");
+    expect(text).toContain("waiting.md for decisions or notifications");
+    expect(references.get("reference/waiting.md")).toContain(
+      "Never mark the same question in both parent and child",
+    );
     expect(text).toContain(
       "every notification's message following the notification content rules of `reference/engine.md`",
     );

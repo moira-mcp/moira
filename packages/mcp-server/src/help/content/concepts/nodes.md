@@ -688,8 +688,8 @@ The URL expires after five minutes and is bound to the user, execution, node and
 You can reuse it while those conditions hold. Advancing or recording a new guidance version
 invalidates it. The generated directive explains the retry window and reminds the
 agent that delivery does not prove reading; each later consumer must still explicitly require the
-files it uses to be read. Calling `execution({ action: "current_step", executionId })` while paused
-on this node issues a fresh URL without advancing the graph. Hosts unable to execute the command use `execution` (`materialize`)
+files it uses to be read. For a compatible pause on this node, `execution({ action: "current_step", executionId })`
+issues a fresh URL without advancing the graph. Hosts unable to execute the command use `execution` (`materialize`)
 for the existing bounded context-delivery fallback. Recovery to this node re-presents its delivery
 without advancing it; delivery resolves current registry defaults, while changing context alone
 does not rewrite the caller's files.

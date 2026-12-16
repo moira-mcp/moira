@@ -49,12 +49,12 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 <CardGrid>
   <LinkCard
     title="Product Orchestrator"
-    description="Начните с цели продукта. Ведущий привлекает нужных специалистов, при необходимости проверяет рабочий образец и организует независимую приёмку целого до решения о доставке."
+    description="Ведущий координирует работу специалистов. Он принимает законченную часть до начала зависимой работы и проверяет весь результат перед выпуском."
     href="./product-orchestrator/"
   />
   <LinkCard
     title="Software Development Flow"
-    description="Полная реализация репозитория: код, тесты, документация, интеграционные последствия, deterministic validation, semantic review, repair и VCS в пределах полномочий"
+    description="Агент выполняет одно связное изменение в репозитории, включая код, тесты, документацию, независимую проверку и разрешённые локальные коммиты."
     href="./software-development-flow/"
   />
 </CardGrid>
@@ -64,17 +64,17 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 <CardGrid>
   <LinkCard
     title="Quick Task (Рекомендуемый)"
-    description="Ограниченный план вне разработки, выполнение с доказательствами и независимая проверка; согласование и приёмка в интерактивном режиме"
+    description="Передайте небольшую задачу вне разработки до составления плана. Агент уточнит задание, выполнит проверенный план и передаст результат на независимую оценку. В интерактивном режиме вы согласуете план и результат."
     href="./quick-task/"
   />
   <LinkCard
     title="Robust Task"
-    description="Долговечная сложная работа с причинно-ориентированными независимыми ревью, ограниченным repair результата и evidence, replanning, восстановлением и правдивой выдачей"
+    description="Для сложной задачи вне разработки агент организует независимую проверку каждой части и всего результата. При пересмотре плана или после паузы он сохраняет принятую работу."
     href="./robust-task/"
   />
   <LinkCard
     title="Todo List"
-    description="Минимальный checklist с единицы, кратким локальным evidence и без агрегатной модели результата"
+    description="Агент выполняет список по порядку, при необходимости пересматривает оставшиеся задачи и организует независимую проверку всего результата."
     href="./todo-list/"
   />
   <LinkCard
@@ -99,7 +99,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 <CardGrid>
   <LinkCard
     title="Verified Research"
-    description="Один ограниченный вопрос, долговечные source evidence, independent review и честный complete- или limited-локальный ответ"
+    description="Исследовать один вопрос, независимо проверить источники и обозначить границы вывода, в том числе при работе без каталога"
     href="./verified-research/"
   />
   <LinkCard
@@ -114,7 +114,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   />
   <LinkCard
     title="PRD Creation"
-    description="Evidence-grounded требования с трассируемыми приоритетами и acceptance criteria, сценариями, метриками, рисками, равенством canonical JSON/Markdown и independent review без реализации"
+    description="Агент готовит единый документ с требованиями, приоритетами, критериями приёмки, основаниями и рисками. После независимой проверки видно, что готово и где нужно решение."
     href="./prd-creation/"
   />
 </CardGrid>
@@ -144,12 +144,12 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   />
   <LinkCard
     title="UX Design"
-    description="Привязанная к запуску UX-спецификация с трассируемыми состояниями и решениями, переиспользованием дизайн-системы, планом будущей валидации, exact-zero независимым ревью, repair и без полномочий на реализацию"
+    description="Агент описывает взаимодействия, состояния, применение дизайн-системы и будущую проверку. Спецификация проходит независимое ревью. Для создания прототипа нужно отдельное решение."
     href="./ux-design/"
   />
   <LinkCard
     title="Architecture Design Flow"
-    description="Decision-ready архитектура новой или существующей системы с source evidence, пропорциональными методами, поддерживаемой документацией, cause-owned repair и независимым review всего пакета"
+    description="Агент сравнивает варианты архитектуры новой или существующей системы с учётом реальных потребителей, ограничений и рисков. Проект целиком проходит независимую проверку."
     href="./architecture-design-flow/"
   />
 </CardGrid>
@@ -179,7 +179,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   />
   <LinkCard
     title="Execution Retrospective"
-    description="Evidence-backed анализ одного Moira execution с independent review и proposal-only улучшениями результата, workflow или system prompt"
+    description="Разобрать завершённый запуск по первичным материалам, указать границы выводов и предложить изменения без их применения"
     href="./execution-retrospective/"
   />
   <LinkCard

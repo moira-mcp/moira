@@ -719,7 +719,20 @@ const scenarios: TestScenario[] = [
   ),
   scenario(
     "simple create, autonomous: the light review leads to the final report",
-    autonomous(simpleInputs("simple-autonomous")),
+    {
+      ...autonomous(simpleInputs("simple-autonomous")),
+      "review-workflow-minimum": ({ directive, variables }) => {
+        expect(directive).toContain(`${variables.workspace_path}/reference/review.md`);
+        expect(directive).toContain("waiting.md");
+        expect(directive).not.toMatch(/\b(?:state|handoffs|evidence)\.md\b/u);
+        return { light_repair_pending: "", light_review_outcome: "pass" };
+      },
+      "report-final-result": ({ directive, variables }) => {
+        expect(directive).toContain(`${variables.workspace_path}/reference/reporting.md`);
+        expect(directive).toContain(variables.workflow_artifact_path);
+        return {};
+      },
+    },
     ["create-workflow-json", "review-workflow-minimum", "report-final-result", "end"],
     [...DESIGN_PATH, "user-final-review", "review-workflow-quality"],
     { contextContains: { complexity_tier: "simple" } },
@@ -788,6 +801,12 @@ const scenarios: TestScenario[] = [
     "a standard workflow the quality review finds needs the complex level is designed again",
     {
       ...createInputs("standard-escalation"),
+      "review-workflow-design": ({ directive, visitCount }) => {
+        expect(directive).toContain("state.md");
+        expect(directive).toContain("handoffs.md");
+        expect(directive?.includes("evidence.md")).toBe(visitCount === 1);
+        return { design_review_outcome: "pass" };
+      },
       "review-workflow-quality": [
         {
           quality_review_outcome: "escalate",
@@ -1510,7 +1529,7 @@ describe("workflow-management-flow", () => {
   });
 
   test("keeps shared gates and routes each local answer on its owning directive", () => {
-    expect(workflow.metadata.version).toBe("7.2.0");
+    expect(workflow.metadata.version).toBe("7.3.1");
     expect(
       workflow.nodes.filter((node) => node.type === "condition").map((node) => node.id),
     ).toEqual([
@@ -1816,6 +1835,10 @@ describe("workflow-management-flow", () => {
       );
     }
     const resultFor = (name: string) => results.find((result) => result.scenario === name)!;
+    const raisedDesign = resultFor(
+      "a standard workflow the quality review finds needs the complex level is designed again",
+    );
+    expect(raisedDesign.inputSubmissionCounts["review-workflow-design"]).toBe(2);
     const changedSource = resultFor(
       "a replacement source reaches synchronization only at its newly confirmed target",
     );

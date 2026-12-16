@@ -5,28 +5,34 @@ description: Find out what happened in one Moira run, which conclusions the evid
 
 Start Execution Retrospective before investigating a completed, interrupted or failed run. Give the agent the run ID, the question you want answered and the sources it may use. The workflow clarifies the question and checks access before investigating.
 
-```bash
+```js
 mcp__moira__execution({
   action: "prepare",
   workflowId: "moira/execution-retrospective",
-  parentExecutionId: "none"
-})
-mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
+  parentExecutionId: "none",
+});
+mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" });
 ```
 
-Identify the run to examine at intake. A completed run cannot be a parent. Use `"none"` for a standalone retrospective. When an active caller starts a child retrospective, use that caller's process ID as the parent.
+Use `"none"` for a standalone retrospective or the running caller's process ID for a child. Pass the Start attempt ID from `prepare` unchanged to `execute`. Identify the run to examine at intake. The retrospective has its own process ID in `process-id.txt`.
 
 ## What the agent checks
 
-The agent distinguishes your question about the run from the assignment given to its original executor. It checks amendments and withdrawals against authorized sources. It evaluates the result and the path taken separately. A correct answer can follow a failed first attempt.
+The agent checks amendments and withdrawals against authorized sources. It records your current question separately from the original assignment in `source-manifest.md` and puts observations and counterevidence in `evidence.md`. It evaluates the result and the path taken separately. A correct answer can follow a failed first attempt.
 
 For example, to find out whether research influenced a plan, the agent looks for evidence of what the author read and which choice changed or stayed the same as a result. A report that predates a plan may never have been used.
 
 ## Review and revision
 
-An independent reviewer checks the analysis against the source material and then reviews the report. If the run goes straight to a report about missing evidence, the agent appoints an independent reviewer at that point. If evidence becomes unavailable after review has begun, the agent returns to the assigned reviewer. A verified wording correction goes back to the same reviewer. If a change could affect the basis of a conclusion, the agent reassesses the evidence first. It withdraws unsupported conclusions while retaining findings that still hold.
+An independent reviewer works in a separate context and reads the request and primary sources directly. The reviewer checks the analysis and separately assesses the report. A report about missing evidence goes straight to final review. Before presenting the report, the agent verifies that the decision in `review.md` covers this exact edition and has no blocking findings.
 
-On resumption, the agent checks the workspace guide against the active definition and reconciles the actual request, sources and review history. A compatible step alone does not establish that a saved run has the current question or guide. If the assignment, authority, required reviewer or reviewed edition cannot be verified, the agent holds the step and explains what would allow work to continue.
+Corrections to the interpretation of unchanged evidence or to wording alone go straight back to the same reviewer. If the question, evidence or meaning of the report may have changed, the agent withholds affected conclusions and reassesses the sources before returning to that reviewer. If the reviewer, edition or permission cannot be verified, the agent pauses and explains how to proceed.
+
+## Resume a retrospective
+
+Read `execution({ action: "current_step", executionId })` for the retrospective and resolve any outstanding operations. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) from the active definition, preserving working files. Read the topics needed now. Only then call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` with the installed version from the notice.
+
+Read `current_step` again. Check the pause separately with `diagnose` and reconcile the question, sources and review history before answering the current step. Use `recover` only for a confirmed blocker on an active retrospective, at an authorized point that preserves required reviews.
 
 ## Read the result
 

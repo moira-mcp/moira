@@ -14,27 +14,40 @@ mcp__moira__execution({ action: "prepare", workflowId: "moira/product-orchestrat
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID>" })
 ```
 
-The lead recovers decisions, corrections, rejected options and limits from the discussion and authorized originals. Each assignment gives a new agent the outcome, inputs, material constraints and a way to recognize success. The agent chooses how to do the work. Interactive mode asks before using accepted results. Autonomous mode skips routine approvals. Both respect choices the owner reserved.
+The lead keeps the whole request, corrections, rejected options and open work together in the current requirements document. Interactive mode asks the owner before using an accepted result. Autonomous mode skips routine approvals. Both respect choices the owner reserved.
 
-## Choose the work and judge the result
+## Agree on the scope
 
-A known defect can go straight to one development run and a review of the whole result. When the right choice is unclear, compare alternatives with the existing experience. Assign only the work that can change the decision. For a visual choice, a designer can use [Robust Task](/docs/reference/workflows/robust-task/) to produce actual comparable mockups. A written [UX specification](/docs/reference/workflows/ux-design/) has a different purpose.
+A known defect may need just one development run and an independent check of the whole result. If the right choice is unclear, compare alternatives with the current experience. Commission specialist work only when it can affect a decision.
 
-When implementation is authorized, the lead and developer agree on `final` or `sample_and_final` during plan review. In the latter case the first pending unit supplies a working sample before further work. Both routes require a decision on the whole result before the developer closes. Return to the parent's current step while the developer waits. Check the assignment, execution, plan, unit, attempt and exact candidate. A sample defect goes back to the same developer. Missing observations go to the checker. A faulty premise requires revisiting the decision that depended on it.
+- Before [splitting a larger program](/docs/patterns/process-revision/#splitting-a-program-into-independent-parts), agree on the parts and coordination with the owner, even in autonomous mode. Honor an existing agreement. If the owner declines, keep the full assignment together.
+- If a prototype would resolve an uncertainty, explain the question, smallest demonstration, cost, stopping point, reuse and alternative. Even in autonomous mode, wait for explicit consent to that demonstration before preparing or assigning it. A refusal leaves the main task intact. Show the commissioned result and decide separately whether to use it. For a visual comparison a designer can use [Robust Task](/docs/reference/workflows/robust-task/) for actual mockups. [UX Design](/docs/reference/workflows/ux-design/) produces a written specification.
 
-For a first encounter give a fresh participant only the goal and isolated product. A different reviewer reads the primary sources, applicable guides and observations and checks the exact edition before and after inspection. When testing the pickup choice, switch bookings after a location appears and inspect the wait for the next answer. A correct final location can hide the previous location shown during the switch. An agent trial cannot establish human interest.
+## Hand off one useful result
 
-## Resume or revise
+For example, first let the agent choose a pickup location and keep that choice when returning to the booking. Leave confirmation for the next part. Give the developer a self-contained assignment with the intended user, inputs, constraints, observable stopping point, exclusions and permissions.
 
-Compare the saved request and workspace with the current run. Check the applicable guide against `workflow` with `get-variable` for the active definition. For example, compare `decisions.md` with `guide_decisions`. Hold on unresolved discrepancies. Check each relevant child's `execution_context` and actual output even if the parent's saved step still lists it as active. Recover the original operation after an uncertain reply.
+Use one Software Development Flow per independent implementation result. The developer handles code, checks, repairs, documentation and authorized local closure in that run. Keep the parent at `collect-result` while the work proceeds. If new evidence invalidates the assignment, pause dependent work. Resolve the disputed decision within delegated authority or ask the owner. Give the decision to the same developer, reconcile both records and resume the same run.
 
-Before a retry or a new preparation, follow the same obligation through earlier runs. A new task name or a different agent cannot justify repeating a failed approach. Without a material change, stop automatic retries and identify the remaining problem, responsible owner and condition for continuing.
+After completion, use `execution_context` to verify the expected child, parent, workflow and terminal status. Check the original assignment and current requirements. Inspect the result at `result_ref` against `checked_scope`, `technical_status`, `local_closure` and the reported limits. Moira checks the submitted fields and matches references. The lead verifies the work itself. An intermediate sample, plan number or end marker cannot establish readiness.
 
-When the goal changes, reopen affected decisions and retain valid work. Reconcile messages and reminders before the next effect. If only delivery is withdrawn after the developer has acted on the whole decision, recover the original closure and reassess the unchanged product in place. Record the withdrawal in the current decision. A change to the product or its acceptance criteria requires revision.
+## Decide what can proceed
 
-Suppose you learn after engineering closes that participants received the answer in advance. Their trial cannot show unaided use. Hold delivery, preserve the verified engineering result and reassess the disputed claim and the whole product. Keep the final check open while awaiting new evidence or a required answer. For a decision reserved by the owner, explain the options, consequences and your recommendation.
+For a first encounter, give a fresh participant only the goal and isolated product. Preserve their observations before revealing any hints. An agent trial cannot establish human interest. For each finished part, have a fresh independent reviewer read `assessment.md` and the applicable guides, then inspect the unchanged result against the original request and observations.
 
-If evidence is still insufficient or local closure is incomplete, report the limitation without repeating development. To restore acceptance, cite the new independent assessment and state whether delivery is still requested. Permission to close engineering alone cannot establish product acceptance.
+Accept a finished part (`accept_part`) only for its reviewed use. Give the next developer the accepted picker and the decision that defines its use. Assign only the new behavior and affected connections. For acceptance of the whole (`accept`), obtain a fresh independent assessment of the complete journey. Once a location appears, switch bookings. Is the old address visible while the next response is pending? Does confirmation keep the location chosen for this booking?
+
+- If an observation is missing, have the checker examine the same result under the same assignment.
+- If confirmation loses the choice after development closes, assign only the proven defect and its consequences to a new development run. Verify the repair and reassess the whole.
+- If the selection rules change, revisit the first affected decision and its dependencies. Keep work and evidence that still apply, even if the plan is renumbered.
+
+## Resume without duplicating work
+
+Reconcile the workspace, decisions, child runs, messages and reminders before acting. After a lost reply, recover the original operation. Reuse a completed result directly for whole review. Before any repeat, compare earlier attempts on the same obligation across runs. Stop before preparing another attempt without new evidence, a correction, an owner decision or a better test. This includes returning to approach A after trying B, even after a pause. Record the cause, remainder, responsible owner and condition for continuing.
+
+On `GUIDANCE_UPDATE_REQUIRED`, preserve working files, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) and only then confirm the active version with `acknowledge-guidance`. Read `current_step` again for each affected run. [Diagnose an incompatible pause](/docs/integration/troubleshooting/#current_presentation_stale) before recovery. Never submit an old sample decision or replace a live child.
+
+Keep final verification open for outstanding operations, observations or required answers. If participants received hints, suspend the claim of unaided use and hold delivery. Preserve verified engineering. Restoring acceptance requires new observations, independent reassessment of the claim and the unchanged whole, complete local closure and all required approvals. Cite the new review and confirm whether delivery is still requested. If only delivery is withdrawn, recheck the decision on the same result and record the withdrawal without repeating development.
 
 ## Read the decision
 
@@ -44,6 +57,6 @@ Use the orchestrator's Process ID after completion.
 mcp__moira__execution({ action: "execution_context", executionId: "<Process ID>" })
 ```
 
-Read `context.variables.end`. Follow `requirements_ref` and `decision_ref` together. Check `technical_status`, `product_status`, `reason` and `next_owner`. A technical pass with a product limitation holds even a pull request. A product can also be accepted while delivery is withdrawn.
+Read `context.variables.end`. Follow `requirements_ref` and `decision_ref` together. Check `technical_status`, `product_status`, `reason` and `next_owner`. If development stops, the orchestrator reports `blocked` for engineering. Even with `passed`, an external limitation or incomplete local closure can leave the product `limited`. Hold dependent work and delivery, including a pull request. An accepted product can also have delivery withdrawn.
 
 Only `release_state: eligible_for_caller_check` lets the caller check the current request, exact result, target, project rules and authority for an action. With `held`, a missing result or an unresolved conflict, do not proceed. The workflow never publishes or deploys.

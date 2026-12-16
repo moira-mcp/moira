@@ -34,7 +34,8 @@ Follow project and caller ownership rules. Do not create an arbitrary directory 
 
 ## Naming Convention
 
-Format: `{short-name}-{YYYYMMDD}-{HHMM}`
+Follow the workflow's naming convention when it supplies one. Otherwise, one option is
+`{short-name}-{YYYYMMDD}-{HHMM}`.
 
 - `short-name`: Brief task description (max 20 chars, kebab-case)
 - Date and time of creation
@@ -90,8 +91,10 @@ read the whole directory to find a single rule.
 | Participant in a blind trial | Only the goal and the product. Keep expected findings and review notes outside their materials.             |
 
 Write the assignment, analysis, plan and findings when the responsible step has content for them.
-Keep reports needed for review, handoff or recovery. Empty report files and a returned path cannot
-show that the work happened. Require readers to open the material they rely on. On a supported
+Keep each document at one address. If the author must identify a file, require its path in the
+answer on the outcomes that produce it. A known address usually needs no field. In either case,
+the reader must open the file and check the contents against the current task and edition.
+Hold dependent decisions if the file is missing, empty, stale or inaccessible. On a supported
 file-free route, provide the applicable instructions directly and omit directory setup.
 
 See [Materialize Files](/docs/reference/materialize/) for the complete declaration, archive, path,
@@ -157,23 +160,13 @@ planning, revising, reviewing independently or resolving a gap.
 
 ## Workflow Management Flow Example
 
-Workflow Management Flow resolves `workspace_path`, materializes the process ID, thematic references
-and starting templates shared by both branches, and then routes to create or edit work:
-
-```text
-get-action-type
-  -> materialize-workspace-bootstrap
-  -> route-action-type
-       | create -> gather-workflow-requirements
-       | edit   -> prepare-edit-workflow
-```
-
-The archive writes `process-id.txt`, thematic Markdown files under `reference/`, and starting JSON
-workflows under `reference/templates/`. String defaults named `workflow_reference_*` and
-`workflow_template_*` supply those bodies. Each consumer reads the files its directive names; the
-create and edit owners then write their branch-specific requirements and provenance without
-duplicating stable references. The [Materialize Files example](/docs/reference/materialize/#apply-it-in-workflow-management-flow)
-shows the actual bootstrap paths and registry sources.
+Workflow Management Flow chooses an unused, private `workspace_path` at intake. Its
+[shared archive](/docs/reference/materialize/#apply-it-in-workflow-management-flow)
+supplies `process-id.txt`, guides and starting templates for both creation and editing.
+When preparing an edit, the agent reads the applicable guides, records the sources and
+their differences in `source-provenance.md` and places the chosen definition in
+`workspace/workflow.json`. An independent reviewer can inspect both the source record
+and the actual definition without relying on a summary in the step answer.
 
 ## Converting a Manual Bootstrap
 

@@ -15,11 +15,10 @@ This guide covers workflow creation from scratch, including common patterns, val
 
 ## Workflow Structure
 
-Every workflow needs:
+The following outline omits the optional workflow ID. Let the server assign it on creation.
 
 ```jsonc
 {
-  "id": "my-workflow",
   "metadata": {
     "name": "Human Readable Name",
     "version": "1.0.0",
@@ -212,6 +211,35 @@ routes on it — and a run that was not approved falls through `success` to the 
 
 ## Input Schema Patterns
 
+### Record a required observation
+
+Ask what would be lost if a field disappeared. An answer can guide a decision, support recovery
+or prompt a check the agent might otherwise miss. In this example the agent tests a reader's
+permissions on a disposable document. Every observation goes to the same review step, which
+checks the document independently without reading this answer.
+
+```json
+{
+  "id": "check-reader-edit",
+  "type": "agent-directive",
+  "directive": "As the invited reader, try to replace the title Draft with Published. Reopen the document and record its actual title in title_after_reopen.",
+  "completionCondition": "The recorded title matches the reopened document, even if the edit unexpectedly succeeded.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "title_after_reopen": { "type": "string" }
+    },
+    "required": ["title_after_reopen"]
+  },
+  "connections": { "success": "independent-review" }
+}
+```
+
+The containing workflow supplies the document, account and `independent-review` step.
+A “checked” flag would look the same whether the title stayed “Draft” or changed to “Published”.
+The schema requires a string. Only inspecting the reopened document establishes what persisted.
+If the document cannot be reopened, leave the check open.
+
 ### Yes/No Response
 
 ```json
@@ -401,7 +429,7 @@ Before saving, verify:
    - `directive` not empty
    - `completionCondition` defined
    - `connections.success` specified — it is the output a directive takes when no case holds
-   - `inputSchema` is valid JSON Schema
+   - If present, `inputSchema` is valid JSON Schema and each field has a purpose
    - A directive's `cases` and `expressions` obey the rules below: each case names a connection key
      that is not `success`, `error` or `timeout`, and each expression assigns a declared global
 
@@ -417,23 +445,20 @@ Before saving, verify:
 
 ### Create New
 
-```typescript
-mcp__moira__workflow({
-  action: "create",
-  workflow: {
-    id: "my-workflow",
-    metadata: { name: "...", version: "1.0.0", description: "..." },
-    nodes: [...]
-  }
-})
-```
+For an authorized server save, pass the complete reviewed definition as `workflow` in
+`workflow({ action: "create", workflow: definition })`. Keep the returned `workflowId`.
+Updating a project file requires separate authority.
 
 ### Edit Existing
 
+Read `workflow({ action: "get", workflowId })` first. Use the returned `revision` to guard
+the edit. This example assumes an existing directive named `step-1` and an agreed version.
+
 ```typescript
-mcp__moira__workflow({
+workflow({
   action: "edit",
-  workflowId: "my-workflow",
+  workflowId,
+  expectedRevision: revision,
   changes: {
     metadata: { version: "1.1.0" },
     updateNodes: [{ nodeId: "step-1", changes: { directive: "New text" } }],
@@ -443,11 +468,11 @@ mcp__moira__workflow({
 
 ### File Upload
 
-```typescript
-// For agents with file system access
-const { uploadUrl } = await mcp__moira__workflow({ action: "upload" });
-// Upload JSON file to uploadUrl
-```
+For a reviewed JSON file, [check the target, visibility and permissions](/docs/guides/editing-workflows/#saving-the-reviewed-file)
+before calling `workflow({ action: "upload" })`. The reply gives a private URL and instructions.
+Send the file as `workflow` and set `visibility` explicitly in the multipart form. Verify
+the saved definition and visibility. If the reply is lost, establish the outcome of the
+original operation before attempting another write.
 
 ## Agent Capabilities Detection
 
@@ -581,7 +606,10 @@ delivery.
 
 ### Implementation Example
 
-The following complete workflow covers plan drafting and approval only; execution and independent review are separate domain responsibilities to add when the task contract requires them. The same owner revises the canonical plan after feedback. No path, deployment or VCS action is authorized by this example.
+This example keeps a short plan in `plan` as its only copy. The same author revises it after
+feedback. For a longer plan, use a [workspace file](/docs/patterns/workspace/) and have both
+steps open it. The example covers drafting and approval only. Add execution and independent
+review where required. It grants no filesystem, deployment or version control permissions.
 
 ```json
 {
@@ -908,7 +936,7 @@ Present plan → get feedback → refine → confirm:
                → feedback → [revise and review] → [present-plan]
 ```
 
-### Numeric Validation Pattern (Recommended)
+### Routing by finding count
 
 Use a finding count when the route genuinely depends on the number of confirmed findings. The reviewer must inspect the actual artifact against its requirements and explain findings in one canonical report. A count can be misstated just like a boolean; the engine validates the answer's shape and evaluates the route, not the truth of the review.
 
@@ -939,11 +967,16 @@ Use a finding count when the route genuinely depends on the number of confirmed 
 }
 ```
 
-This is a node fragment: the report destination and named target nodes belong to its containing workflow. A reasoned pass/repair verdict may serve another workflow better. Do not replace qualitative assessment with an arbitrary numeric score or require counts that nobody consumes.
+The containing workflow supplies the report destination and named target nodes. A reasoned
+pass or repair decision may serve another workflow better. An arbitrary score cannot establish
+the quality of the result.
 
 ### Numeric Validation with Test Counts
 
-Report counts only from a real selected test run when the report's reader needs them. Zero failed tests alone does not prove that the intended tests ran: an empty selection, skips, an infrastructure refusal or a failed process may also produce zero. Inspect the actual runner outcome and selected coverage before choosing a pass route; preserve failures and blockers in the evidence.
+Use observed counts when they support a decision or prompt a required check. For example,
+recording how many selected tests ran can expose an empty selection even if no later step
+reads the number. Zero failures can also mean skips or a runner that never started. Inspect
+which tests ran and how the process ended before reporting success. Preserve failures and blockers.
 
 ### User Notifications
 
@@ -960,7 +993,7 @@ Notifications keep users informed during long-running workflows. Use them strate
 
 #### When NOT to Use
 
-- Short workflows (< 5 minutes total)
+- Routine updates in short workflows, unless a decision or other required notice is due
 - Between every small step
 - For internal validation loops
 - When error is auto-recoverable
@@ -1101,7 +1134,10 @@ The substantive workspace owner writes the execution ID alongside its other hand
 
 ### Iteration Snapshots
 
-Use separate snapshots when a real reviewer or recovery contract needs immutable versions. If their names use an iteration number, declare and initialize that numeric registry value and advance it in an existing expression owner. Do not add counters or snapshot files without a reader. Keep the reviewed bytes unchanged until the review returns.
+Keep separate snapshots when review or recovery requires immutable versions. If their names
+use an iteration number, declare and initialize that number in the registry and advance it
+with an expression on the step that owns the iteration. Keep the reviewed files unchanged
+until the review returns.
 
 ### Context Offloading
 
@@ -1119,7 +1155,12 @@ Keep one detailed artifact in its canonical file and pass its path to consumers.
 
 ### When to Use File Persistence
 
-Use files for navigable reports, large bodies and artifacts shared with independent readers. Use persisted workflow values for small decisions and data with direct consumers. Provide a supported context-only path when files are optional; if the required file contract cannot be fulfilled, report the blocker instead of inventing a fallback result.
+Use files for reports and other documents that readers need to navigate or inspect independently.
+Keep small decisions and required observations in step answers. If a step must identify a file
+it produces, require the path on the outcomes that produce it. A known address usually needs
+no extra field. The recipient opens the file and checks its contents against the current task
+and edition. Use a supported context-only route when files are optional. Report a blocker
+if a required file cannot be delivered or checked.
 
 ## User Input Problem
 
@@ -1187,7 +1228,7 @@ Check the real wait, actual answer, rejection feedback and resulting route when 
    route on it; a standalone `condition` is for a shared or named decision
 3. **Clear directives** — start with verb: Create, Check, Fix
 4. **Explicit negations** — "DO NOT fix, ONLY check"
-5. **Use inputSchema** — define data a real consumer needs
+5. **Use inputSchema** — keep fields that serve a purpose, including a required observation on the current step
 6. **Reasoned validation** — choose observations and verdicts for the property being checked
 7. **Retry for a reason** — identify what changed and respect the applicable attempt limit
 8. **User approval gates** — for critical actions

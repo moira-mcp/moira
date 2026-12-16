@@ -62,8 +62,9 @@ caller-owned guide/evidence files remain distinct from the current catalog defin
 
 ## Engine execution and scenarios
 
-[Product coordination](workflow/scenarios/product-orchestrator.test.ts) exercises sample repair,
-changed assignments, closure, owner decisions and delivery holds on the bundled graph.
+[Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,
+acceptance of finished parts, repair of a broken interaction, missing evidence, changed
+assignments and delivery holds on the bundled graph.
 
 | Level              | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

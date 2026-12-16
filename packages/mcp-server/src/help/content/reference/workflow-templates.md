@@ -32,7 +32,9 @@ Before investigating causes, examining task materials or planning, compare plaus
 
 ### Software Development Flow
 
-For a repository change, select a single development workflow that covers the requested implementation, tests, documentation, review and any supported local version control work. Requirements discovery and planning can happen inside the run. Release and deployment stay with the caller or parent unless the selected contract covers them and the user authorized them.
+Start [Software Development Flow](/docs/reference/workflows/software-development-flow/) before analyzing requirements. Keep implementation, tests, documentation, review and authorized local commits for one coherent result in the same run. A small change can stand alone.
+
+If planning reveals independent outcomes, propose a split and wait for the user's decision. The caller may create a parent or use the existing one. Keep the current run for the first part. [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) is an option when the caller needs to judge the product between completed parts. The caller checks authority for release and deployment.
 
 ## Start the selected workflow
 

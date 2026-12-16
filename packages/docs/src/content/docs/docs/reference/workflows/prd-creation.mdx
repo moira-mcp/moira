@@ -1,215 +1,150 @@
 ---
 title: PRD Creation
-description: Create an evidence-grounded product requirements document with strict artifacts and independent review
+description: Write and independently review one product requirements document, then identify which requirements are ready for further work
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside } from "@astrojs/starlight/components";
 
-PRD Creation produces a durable, evidence-grounded Product Requirements Document (PRD) for a
-product problem, feature, change, API, page, module, or system. It records what is known, what is
-not known, why a solution and scope were chosen, how requirements will be accepted, and whether
-the result is ready for separately authorized follow-on work.
-
-The JSON schema checks the structure of each candidate. An independent reviewer compares the
-files with the original decisions and checks traceability, readiness and exact agreement between
-JSON and Markdown. A reviewer can accept a sound document while every implementation task remains
-on hold.
+Use PRD Creation when you need a reviewed Product Requirements Document (PRD) for a feature, change, interface or system. Start before defining requirements. The author records the evidence, agreed scope and acceptance criteria in `prd.md`. An independent reviewer checks the actual document against the original decisions. **An accepted PRD can still leave all implementation on hold.**
 
 ## When to use it
 
-Start PRD Creation before defining requirements when the reviewed document is itself a deliverable.
-Bring the original request, later decisions, corrections and withdrawals. Mark suggestions that
-the owner has left open.
-
-| Need | Choose |
-| --- | --- |
-| Evidence-grounded problem, scope, requirements, acceptance criteria, metrics, and readiness | **PRD Creation** |
-| User journeys, interaction states, accessibility, or experience design | UX Design |
-| Technical boundaries, interfaces, components, and architecture decisions | Architecture Design |
-| Risk-based verification strategy and planned test cases | Test Planning |
-| Executable tests derived from approved requirements | Test Generation |
-| Implementation with its tests, documentation, review, and delivery gates | Software Development Flow |
+| Need                                                           | Choose                                                                            |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Problem, evidence, scope, requirements, measures and readiness | **PRD Creation**                                                                  |
+| User journeys, interaction states and accessibility            | [UX Design](/docs/reference/workflows/ux-design/)                                 |
+| Technical boundaries, interfaces and architecture decisions    | [Architecture Design](/docs/reference/workflows/architecture-design-flow/)        |
+| Risk-based verification strategy and planned test cases        | [Test Planning](/docs/reference/workflows/test-planning/)                         |
+| Executable tests derived from approved requirements            | [Test Generation](/docs/reference/workflows/test-generation/)                     |
+| Implementation with tests, documentation and review            | [Software Development Flow](/docs/reference/workflows/software-development-flow/) |
 
 <Aside type="caution">
-Do not split one implementation task into separate PRD, coding, testing, and documentation runs
-when Software Development Flow already owns the complete implementation lifecycle. Use PRD
-Creation as an upstream workflow only when a reviewed PRD is itself a required deliverable.
+  Keep one implementation task together in Software Development Flow. Start PRD Creation separately
+  only when the reviewed document is itself a deliverable.
 </Aside>
 
 ## Start
 
-Use the qualified public workflow identity:
+Prepare the run. Use the Start attempt ID returned by `prepare` as `startAttemptId` in the second call.
 
-```bash
-mcp__moira__execution({ action: "prepare", workflowId: "moira/prd-creation", parentExecutionId: "none" })
-mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
+```js
+mcp__moira__execution({
+  action: "prepare",
+  workflowId: "moira/prd-creation",
+  parentExecutionId: "none",
+});
+mcp__moira__execution({ action: "execute", startAttemptId });
 ```
 
-When starting a child, replace `"none"` in `prepare` with the parent execution ID. This records
-the relationship without extending the child's authority.
+For a child run, replace `"none"` with the running parent's Process ID. This links the runs without extending the child's authority.
 
-## Inputs and evidence
+Supply the original request, later decisions, corrections, withdrawals and proposals still open. Identify the primary sources the agent may inspect, such as specifications, code, analytics, interviews, research and support records. Keep protected sources with their owners and provide authorized access.
 
-Describe the product problem or requested change and identify the evidence the agent is authorized
-to inspect. Depending on the task, primary evidence can include user input, project documents,
-code, analytics, interviews, support material, research, or external sources.
+## Workspace and guides
 
-The author must inspect discoverable evidence instead of guessing. Missing facts remain explicit
-evidence gaps, assumptions, open questions, limitations, or a factual blocker. The workflow
-forbids invented sources, quotes, analytics, baselines, targets, competitor behavior, and padding
-added only to reach a count.
+At `materialize-workspace`, inspect `./moira-ws/prd-creation-<executionId>/` before extracting files. Use this run's Process ID for `<executionId>`. For a new destination use the [archive command](/docs/reference/materialize/) as issued. If the host cannot run it or reach the network, call `execution({ action: "materialize", executionId })` and save the returned files there.
+
+If files already exist, extract separately. Check ownership and pending writes before installing missing files or refreshing guides. A newly delivered `process-id.txt` alone cannot establish ownership. Preserve existing work and local edits. Verify delivery before answering with `input: {}`. Reuse the same workspace after any return.
+
+Check `process-id.txt` and read these guides in the workspace before acting in each role.
+
+| Guide          | What to check                                                           |
+| -------------- | ----------------------------------------------------------------------- |
+| `handoff.md`   | Workspace ownership, task name, current edition, authority and transfer |
+| `quality.md`   | Coverage, evidence and whether each requirement can stand alone         |
+| `readiness.md` | Which dependencies hold up work and which references to return          |
+
+Before the first author answer, even for a missing source, save the task name with `update-task-title` as described in `handoff.md`. Update it for an authorized scope change. Keep it for ordinary corrections.
 
 ## Process
 
 ```mermaid
 flowchart TD
-    A[Write the PRD] --> B[Independent review]
-    B -->|Document defect| C[Correct the document]
-    C -->|Revised edition| B
+    S[Deliver guides] --> A[Write the PRD]
+    A --> B[Independent review]
+    B -->|Local defect| C[Correct the PRD or handoff]
+    C -->|Corrected| B
     B -->|Pass| D[Check the edition]
     D -->|Current| E[Deliver scope and readiness]
     D -->|Stale| F[Check the source]
     A -->|Missing basis| F
     B -->|Source issue| F
     C -->|Reassess| F
-    F -->|New evidence| A
+    F -->|New grounds| A
     F -->|Unresolved| G[Return blocker and owner]
 ```
 
-The workflow uses one traversal-safe relative workspace named
-`./moira-ws/prd-creation-<suffix>`. The suffix starts with a letter or digit and contains only
-letters, digits, underscores, or hyphens. Nested paths and traversal segments are rejected by the
-engine before author data can reach review.
+## Write one PRD
 
-## Durable artifacts
+Inspect the available evidence. Never invent sources, quotations, measurements, targets or competitor behavior. If essential evidence or authority is missing, return `author_outcome: "source_gap"` with only `source_issue` explaining the affected decision. A gap that limits implementation can be documented in an otherwise complete PRD.
 
-| Artifact | Purpose |
-| --- | --- |
-| `prd-requirements.md` | Original request, current scope, decision history, authorized withdrawals and their effects, evidence, applicability, assumptions and gaps |
-| `prd-standards.md` | Shared evidence, scope and readiness rules for writing, checking and correcting the PRD |
-| `prd.contract.json` | Canonical structured PRD and source of truth for overlapping fields |
-| `prd.md` | Readable projection of the complete canonical contract plus rationale and limitations |
-| `review.md` | Review decision, digests of the four other files, scope, source decisions and all current findings |
+Write one readable `prd.md` with a title and summary. Preserve the original wording or an authorized reference. Identify who decided what, which decisions belong together, what changed and how withdrawals affect other requirements.
 
-The author and repairer submit the full structured PRD in their local step answers.
-The terminal record omits the body. A missing source can block the task before any workspace exists.
+- Describe the problem, users, context, urgency and cost of inaction. Link claims to sources and findings. Explain how each gap affects a decision and what would resolve it.
+- Explain the selected approach, scope and exclusions, constraints, dependencies, alternatives and lessons from previous attempts. Distinguish binding decisions from suggestions.
+- Give each requirement a stable ID, priority and rationale, supporting evidence and at least one observable acceptance criterion. Link user stories to requirements and criteria. Cover expected behavior and recovery for realistic failures and boundary cases.
+- Identify the primary measure, baseline or explicit gap, target, method, time window, supporting evidence and affected requirements. Include applicable secondary measures and explain applicability decisions.
+- Explain how to test consequential assumptions and what changes if they fail. Describe at least one supported risk with likelihood, impact, mitigation and affected requirements. Record open questions, limitations and the reasons for readiness.
 
-## PRD contract
+Read each requirement with its criteria in isolation, then check the whole. For example, a scheduling agent needs a confirmed pickup time for its own booking. A requested time can still be pending. Specify how the agent recognizes confirmation for that booking and when it may check again. Leave the method open unless a decision or dependency requires one.
 
-The canonical contract covers:
+At `author`, submit `author_outcome: "draft"` with the actual `prd_path`, `readiness` and `handoff`. The path must be `./moira-ws/prd-creation-<executionId>/prd.md`. Keep the document body in that file. The schema checks path syntax, required fields and list constraints. A valid path can still point to a different run.
 
-- evidence sources and explicit evidence gaps;
-- problem statement, target users, urgency, and cost of inaction;
-- solution description, rationale, alternatives, in/out scope, constraints, dependencies, and
-  previous attempts;
-- prioritized requirements with evidence links and observable acceptance criteria;
-- user stories linked to requirement and acceptance-criterion IDs;
-- relevant edge, error, expected, and recovery behavior;
-- a primary metric with baseline, target, measurement method, timeframe, evidence, and requirement
-  links, plus optional secondary metrics;
-- assumptions with validation and impact, and risks with likelihood, impact, and mitigation;
-- applicability decisions, open questions, limitations, readiness, and readiness rationale.
+## Review and correction
 
-Provide at least one supported entry for evidence sources, target users, inclusions, exclusions,
-requirements, user stories, edge cases and risks. Every requirement needs an acceptance criterion.
-Keep required links to evidence, requirements and criteria populated. For example, an empty
-`risks` array fails validation. Optional lists such as secondary metrics may be empty when
-inapplicable. If a required fact is unavailable, return the gap to the requirements owner.
-Never invent records to meet a minimum.
+Give an independent reviewer in a separate context direct authorized access to the guides, run identity, actual PRD, prior decisions and primary evidence. Keep the PRD unchanged during review. The reviewer checks each requirement separately, reconstructs the agreed scope from the originals, then checks the whole document. Check every reference, withdrawal, dependency and readiness decision against the actual author or repair visit in `progress` and `execution_context`.
 
-Read each requirement with its own acceptance criteria in isolation. Could a new agent tell
-which input matters, who needs the result and how to distinguish it from a plausible error?
-For example, a scheduling agent needs a confirmed pickup time for its own booking. The requested
-time alone does not establish confirmation. Specify how the agent recognizes a pending response
-and when it may check again. Leave the choice of commands open unless a binding interface,
-procedure or owner decision requires one.
+The reviewer records the assignment, exact edition, scope, sources, evidence, findings, limits and decision in `review.md`. Unsupported claims, broken links, duplicate IDs, omissions, unmeasurable goals and vague criteria block acceptance. Return `pass` only with zero blocking findings. The decision covers the reviewed evidence and edition. Future implementation still requires its own verification.
 
-## Review and repair guarantee
+- A confirmed local defect goes to `repair`. Correct a wrong path or summary of eligibility in the answer alone if the document is accurate. For a document defect, correct every affected part. Return `repair_outcome: "changed"`, `root_cause_class`, `changed_knowledge` and the current path, readiness and handoff for fresh independent review.
+- A disputed basis or unavailable independent review calls for `replan` at review. If the repairer finds faulty rules or an uncertain cause, return `reassess` without changing the rules or document. After a clean review, recheck the edition and authority at `present`. A change or discrepancy requires `stale`. For the unchanged accepted edition return `current` with `result_summary` only. For `replan`, `reassess` or `stale`, include `source_issue` and send the question to the requirements owner.
+- At `resolve-source`, inspect the issue from the actual incoming visit. Return `resolved` with `changed_knowledge` only for a new fact, corrected interpretation or better check. The author rechecks dependent work and submits a fresh edition. Otherwise return `blocked` with the reason, next action and owner. Reassigning the task alone gives no grounds for another attempt.
 
-The reviewer first reads the individual requirements and their criteria separately. Then the
-reviewer reconstructs the agreed scope directly from the original decisions and checks both
-versions for the same missing condition. After a correction, repeat this check and trace the
-effect on dependent work. A new assignee alone supplies no new basis for another attempt.
+## Read the result
 
-The independent reviewer reads the complete current artifacts and relevant primary evidence
-directly. It checks evidence support, honest gaps, applicability, stable and unique IDs, every
-cross-link, problem/solution consistency, acceptance observability, edge and recovery relevance,
-metric measurability, uncertainty, readiness, JSON-to-Markdown equality, and authority boundaries.
+Read `execution({ action: "execution_context", executionId })`. Verify normal completion without a stop or failure. Use the record for the actual terminal node in `context.variables`.
 
-Unsupported claims, invented details, broken links, duplicate IDs, omissions, vague criteria,
-unmeasurable goals, hidden uncertainty and unauthorized changes block acceptance. A confirmed
-document defect goes to repair and then back to independent review. A correction must identify the
-cause and what changed. The repairer may correct a proven defect in the standards but must preserve
-the required level of evidence.
+- `end-blocked` contains only `document_status=blocked`, `blocked_reason` and `return_owner`. Do not use an earlier candidate.
+- `end` contains `document_status=accepted`, `prd_path`, `result_summary`, `readiness` and `handoff`. The summary explains the problem, scope, primary measure, readiness, limits and next owner.
 
-A disputed source, an unavailable independent review or a change before handoff goes back to the
-requirements owner. Only a new fact, corrected interpretation or better check justifies another
-draft. Otherwise the owner returns the unresolved prerequisite.
+Open the verified `prd_path`, `review.md` and current primary decisions. Each active requirement must appear exactly once in `handoff.eligible_ids` (potentially usable) or `handoff.held_ids` (on hold). Exclude withdrawn, out-of-scope and `wont` items from both. Check the questions, evidence gaps, limitations and withdrawals by ID in the PRD. Verify who authorized each withdrawal, its impact and who can resolve outstanding issues.
 
-<Aside type="note">
-The guarantee is bounded to known findings in the evidence and artifacts that were actually
-available and authorized. A zero-finding review is not proof that unavailable evidence exists or
-that future implementation will be correct.
-</Aside>
+Before assigning work, read the actual requirement with its criteria, dependencies and limits. Give the next designer authorized access to the reviewed edition and original decisions. Hold affected work on any discrepancy or missing authority.
 
-## Authority boundary
+| Readiness                | What the caller may consider                                              |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `not-ready`              | All active work stays on hold.                                            |
+| `ready-with-limitations` | Only eligible work demonstrably independent of the recorded limitations.  |
+| `ready`                  | The full active scope with no gaps, open questions, limitations or holds. |
 
-PRD Creation may inspect authorized evidence and write only its local PRD artifacts. It does not:
+For example, the provider has yet to confirm how long checkout keys remain valid. The owner has withdrawn a separate receipt in decision D3. The accepted PRD has `readiness: "ready-with-limitations"` and this `handoff`.
 
-- implement the product or modify project code and documentation;
-- execute tests or use version control;
-- publish or upload artifacts;
-- send notifications;
-- deploy or administer systems.
+```json
+{
+  "eligible_ids": ["REQ-2"],
+  "held_ids": ["REQ-1"],
+  "question_ids": ["Q-retention"],
+  "gap_ids": ["G-provider-terms"],
+  "limitation_ids": ["L-retry-window"],
+  "withdrawal_ids": ["D3"],
+  "return_owner": "Checkout lead"
+}
+```
 
-Those actions require a separately authorized caller or workflow. The final summary may recommend
-the appropriate next workflow, but does not execute it.
+Read REQ-2 with its criteria and dependencies. Counting duplicate charges in existing records can proceed under separate authority if it requires no retries. Hold checkout retries under REQ-1. If the owner reopens D3 before handoff, return the disputed scope to the owner. If unresolved, use only the blocked result.
 
-## Result
+The same principle applies to pickup locations. A PRD can describe the location precisely while access to branch data remains unconfirmed. Hold that feature until the data owner confirms access and the updated PRD passes review.
 
-Check that the execution completed without a stop or error. Use `execution_context` to read
-the record under the actual terminal node in `context.variables`. A completed run can report either outcome.
+## Authority
 
-- `end-blocked` contains only `document_status=blocked`, `blocked_reason` and `return_owner`.
-  Do not use a previous candidate from another step.
-- `end` contains `document_status=accepted`, `workspace_path`, `result_summary`, `readiness` and
-  `handoff`. The summary identifies the PRD, problem, scope, primary metric, limits and next owner.
+PRD Creation may inspect authorized sources and write only in its local workspace. Record any prototype proposal and its approval, refusal or pending decision. A refusal leaves the goal intact. This workflow cannot commission or create a prototype, implement the product, edit project files, run tests, use version control, upload or publish artifacts, send notifications, deploy or administer systems. Check separate authority before assigning even eligible work to another workflow.
 
-Before using the document, reopen all five files and the original decisions. Check the SHA-256
-of the exact bytes of `prd-requirements.md` and `prd.contract.json` against `handoff.requirements_sha256`
-and `handoff.contract_sha256`. Compare the complete reviewed edition with `review.md`. Match
-`open_questions`, `return_owner` and each entry in `withdrawals` to the evidence, including who
-authorized removal (`authority_ref`) and its effect (`impact`). If the edition or authority cannot
-be verified, hold affected work.
+## Resume after a change
 
-Each active requirement appears once in either `handoff.eligible_ids` or `handoff.held_ids`.
-Both lists exclude withdrawn, out-of-scope and `wont` requirements.
-Use each ID to retrieve the actual requirement, its criteria and applicable limits from the
-verified edition before assigning it.
+Resolve uncertain operations first. Read `current_step` and use `diagnose` to identify any blocking incompatibility.
 
-| Readiness | What the caller can consider |
-| --- | --- |
-| `not-ready` | All active work stays on hold. |
-| `ready-with-limitations` | Only eligible work demonstrably independent of the recorded limits. |
-| `ready` | All active requirements, with no gaps, open questions, limitations or holds. |
+1. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change), including newly listed files. Preserve prior work, source access restrictions and local edits. Read the guidance needed now.
+2. Only after a successful refresh, call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` separately with the active version from the notice. Reconnect the MCP client if the action is missing.
+3. Read `current_step` again and check compatibility separately. Use `recover` only for a confirmed blocker with authority to restore the same active run at a safe position. For example, if an incompatible author pause predates workspace creation, restore at `materialize-workspace`, verify the files and continue to `author`. Use the current attempt ID and instructions. Hold if ownership or applicability remains uncertain.
 
-Even eligible work needs separate authorization. For example, a reviewed PRD can describe a
-pickup location accurately while access to branch data is still unconfirmed. Keep that feature
-on hold until the data owner confirms access and the revised PRD passes review.
-
-For a stale attempt use `diagnose`. Only a blocking diagnosis and explicit authority allow
-`recover`. If an earlier candidate lacks the handoff or readiness, preserve the files and verify
-workspace ownership. Recover at `author` to submit the complete current edition for fresh review.
-Stop if you cannot establish which files and decisions apply.
-
-## Related
-
-- [UX Design](/docs/reference/workflows/ux-design/) — design the user experience after requirements
-  are sufficiently defined
-- [Test Planning](/docs/reference/workflows/test-planning/) — create a reviewed, risk-based test
-  plan without executing tests
-- [Test Generation](/docs/reference/workflows/test-generation/) — generate executable tests from
-  approved requirements
-- [Software Development Flow](/docs/reference/workflows/software-development-flow/) — implement the
-  accepted requirements with the complete repository lifecycle
-- [Workflow Templates Overview](/docs/reference/workflow-templates/) — compare all public templates
+See the [workflow catalog](/docs/reference/workflow-templates/) to compare follow-on workflows.

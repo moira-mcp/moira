@@ -382,9 +382,10 @@ launch version. You do not need to track versions. If neither baseline is known 
 keeps the same version, Moira cannot detect a change.
 
 [Refresh all guides downloaded for this run](/docs/reference/materialize/#refresh-guidance-after-a-version-change).
-On a `materialize` step, use the fresh link in `current_step`. If any destination file exists
+Use a fresh link from `current_step` if available. If any destination file exists
 or a transfer was interrupted, extract into a new empty directory. Preserve edits and never
-copy a starter template over completed work. For guides outside that archive, use `workflow`
+copy a starter template over completed work. If the pause is incompatible and no fresh link is available, include the current step
+when looking up guides. For all guides without a fresh archive, use `workflow`
 actions `list-nodes`, `get-node` and `get-variable` to read the current sources. If anything
 is missing or unresolved, report the gap and leave the update unconfirmed.
 

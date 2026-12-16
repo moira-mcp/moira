@@ -1,192 +1,71 @@
 /**
- * Contract and behavioral scenarios for moira/prd-creation.
- *
- * The engine validates candidates and routes review decisions. The reviewer checks the
- * actual files and authority for withdrawals. An accepted PRD can still hold all work.
+ * The engine checks references and routes decisions. The reviewer checks the actual
+ * PRD and the authority for withdrawals. An accepted PRD can still hold all work.
  */
 
-import { GraphValidator } from "@mcp-moira/workflow-engine";
+import {
+  GraphValidator,
+  MaterializeHandler,
+  type GraphExecutionEngine,
+} from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import {
   runScenario,
+  type MockInputContext,
   type ScenarioResult,
   type TestScenario,
 } from "../../helpers/scenario-runner.js";
 
 const workflow = catalogGraph("prd-creation");
-const workspace = "./moira-ws/prd-creation-checkout_20260820";
 
-function validContract() {
-  return {
-    title: "Idempotent checkout retries",
-    executive_summary: "Prevent duplicate orders and charges when checkout is retried.",
-    evidence_sources: [
-      {
-        id: "EV-1",
-        kind: "code",
-        source: "checkout retry handler and incident record",
-        finding: "A timeout can trigger a second charge for the same checkout request.",
-      },
-    ],
-    evidence_gaps: [],
-    problem: {
-      statement: "Checkout retries can create duplicate charges and orders.",
-      target_users: [
-        {
-          id: "USER-1",
-          name: "Online shopper",
-          role: "Customer",
-          context: "Retries checkout after an ambiguous timeout.",
-        },
-      ],
-      urgency: "The failure can cause immediate financial and support impact.",
-      cost_of_inaction: "Customers can be charged twice and require manual refunds.",
-      evidence_ids: ["EV-1"],
-    },
-    solution: {
-      description: "Use one idempotency key for charge and order creation.",
-      rationale: "A durable key makes retries converge on the original result.",
-      alternatives: [],
-      in_scope: ["Checkout charge and order idempotency"],
-      out_of_scope: ["Payment-provider settlement changes"],
-      constraints: [],
-      dependencies: [],
-      previous_attempts: [],
-      evidence_ids: ["EV-1"],
-    },
-    requirements: [
-      {
-        id: "REQ-1",
-        statement: "A repeated checkout key must return the original order without a new charge.",
-        priority: "must",
-        priority_rationale: "Duplicate charging is release-blocking.",
-        evidence_ids: ["EV-1"],
-        acceptance_criteria: [
-          {
-            id: "AC-1",
-            statement: "A timeout followed by a retry leaves exactly one charge and one order.",
-          },
-        ],
-      },
-    ],
-    user_stories: [
-      {
-        id: "STORY-1",
-        actor: "Online shopper",
-        goal: "retry checkout safely after a timeout",
-        outcome: "receive one order and one charge",
-        requirement_ids: ["REQ-1"],
-        acceptance_criterion_ids: ["AC-1"],
-      },
-    ],
-    edge_cases: [
-      {
-        id: "EDGE-1",
-        scenario: "The first charge succeeds but its response times out.",
-        expected_behavior: "The retry returns the existing order and charge.",
-        recovery: "Reconcile the stored idempotency record before returning the result.",
-        requirement_ids: ["REQ-1"],
-      },
-    ],
-    metrics: {
-      primary: {
-        id: "METRIC-1",
-        name: "Duplicate charge rate",
-        baseline: "Current incident baseline is measured before release.",
-        target: "Zero duplicate charges in retry integration scenarios.",
-        measurement_method: "Count duplicate charges by idempotency key in tests and monitoring.",
-        timeframe: "During release validation and the first 30 production days.",
-        evidence_ids: ["EV-1"],
-        requirement_ids: ["REQ-1"],
-      },
-      secondary: [],
-    },
-    assumptions: [],
-    risks: [
-      {
-        id: "RISK-1",
-        description: "A partial write can leave the idempotency record incomplete.",
-        likelihood: "medium",
-        impact: "high",
-        mitigation: "Persist charge, order, and key atomically or reconcile before retry.",
-        requirement_ids: ["REQ-1"],
-      },
-    ],
-    applicability_decisions: [],
-    open_questions: [],
-    limitations: [],
-    readiness: "ready",
-    readiness_rationale: "The provider supports reusing a checkout key for all retries.",
-  };
+function configureMaterialize(engine: GraphExecutionEngine): void {
+  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
+    .nodeHandlers;
+  handlers.set(
+    "materialize",
+    new MaterializeHandler(
+      { createMaterializeToken: () => "prd-scenario-token" },
+      () => "https://moira.example",
+    ),
+  );
 }
 
-const withdrawal = {
-  id: "REQ-3",
-  authority_ref: "Checkout brief, owner decision D3",
-  impact: "Drop the separate retry receipt and its email delivery criterion.",
-};
+const workspace = (executionId: string) => `./moira-ws/prd-creation-${executionId}`;
+const documentPath = (executionId: string) => `${workspace(executionId)}/prd.md`;
+
 const ready = {
   author_outcome: "draft",
-  workspace_path: workspace,
-  prd_contract: validContract(),
+  prd_path: documentPath("checkout"),
+  readiness: "ready",
   handoff: {
-    requirements_sha256: "a".repeat(64),
-    contract_sha256: "b".repeat(64),
     eligible_ids: ["REQ-1"],
     held_ids: [],
-    open_questions: [],
-    withdrawals: [withdrawal],
+    question_ids: [],
+    gap_ids: [],
+    limitation_ids: [],
+    withdrawal_ids: ["D3"],
     return_owner: "Checkout lead",
   },
 };
 
-const questions = ["How long does the provider retain a checkout key?"];
 const held = {
   ...ready,
-  prd_contract: {
-    ...validContract(),
-    readiness: "not-ready",
-    readiness_rationale: "No retry window can be justified without a retention guarantee.",
-    open_questions: questions,
-    limitations: ["All retries depend on provider retention."],
-  },
+  readiness: "not-ready",
   handoff: {
     ...ready.handoff,
-    requirements_sha256: "c".repeat(64),
-    contract_sha256: "d".repeat(64),
     eligible_ids: [],
     held_ids: ["REQ-1"],
-    open_questions: questions,
+    question_ids: ["Q-retention"],
+    gap_ids: ["G-provider-terms"],
+    limitation_ids: ["L-retry-window"],
   },
 };
 
 const limited = {
   ...held,
-  prd_contract: {
-    ...held.prd_contract,
-    requirements: [
-      ...held.prd_contract.requirements,
-      {
-        id: "REQ-2",
-        statement: "Count duplicate charges in historical orders.",
-        priority: "should",
-        priority_rationale: "Estimate the impact using existing checkout records.",
-        evidence_ids: ["EV-1"],
-        acceptance_criteria: [
-          { id: "AC-2", statement: "Two charges for one key count as one duplicate." },
-        ],
-      },
-    ],
-    readiness: "ready-with-limitations",
-    readiness_rationale: "Historical analysis requires no provider calls or retry policy.",
-  },
-  handoff: {
-    ...held.handoff,
-    requirements_sha256: "e".repeat(64),
-    contract_sha256: "f".repeat(64),
-    eligible_ids: ["REQ-2"],
-  },
+  readiness: "ready-with-limitations",
+  handoff: { ...held.handoff, eligible_ids: ["REQ-2"] },
 };
 
 const gap = { author_outcome: "source_gap", source_issue: "The signed brief is missing." };
@@ -200,16 +79,17 @@ const corrected = {
   repair_outcome: "changed",
   root_cause_class: "Unsupported retention claim",
   changed_knowledge: "The provider agreement omits retention. REQ-1 must remain on hold.",
-  prd_contract: held.prd_contract,
+  prd_path: held.prd_path,
+  readiness: held.readiness,
   handoff: held.handoff,
 };
 
 async function expectInvalid(node: string, mockInputs: TestScenario["mockInputs"]) {
-  const result = await runScenario(workflow, {
-    name: `invalid ${node} answer`,
-    mockInputs,
-    expect: { status: "failed" },
-  });
+  const result = await runScenario(
+    workflow,
+    { name: `invalid ${node} answer`, mockInputs, expect: { status: "failed" } },
+    { engineSetup: configureMaterialize },
+  );
   expect(result.status).toBe("failed");
   expect(result.error).toContain(`Input validation failed for node '${node}'`);
   expect(result.visitedNodes.at(-1)).toBe(node);
@@ -222,115 +102,52 @@ describe("prd-creation", () => {
   });
 
   test.each([
-    "title",
-    "executive_summary",
-    "evidence_sources",
-    "evidence_gaps",
-    "problem",
-    "solution",
-    "requirements",
-    "user_stories",
-    "edge_cases",
-    "metrics",
-    "assumptions",
-    "risks",
-    "applicability_decisions",
-    "open_questions",
-    "limitations",
-    "readiness",
-    "readiness_rationale",
-  ])("rejects a contract missing required top-level field %s", async (field) => {
-    const contract = validContract();
-    Reflect.deleteProperty(contract, field);
-    await expectInvalid("author", { author: { ...ready, prd_contract: contract } });
-  });
-
-  test("rejects an evidence record without a finding", async () => {
-    const contract = validContract();
-    Reflect.deleteProperty(contract.evidence_sources[0], "finding");
-    await expectInvalid("author", { author: { ...ready, prd_contract: contract } });
-  });
-
-  test("rejects an edge case without a recovery path", async () => {
-    const contract = validContract();
-    Reflect.deleteProperty(contract.edge_cases[0], "recovery");
-    await expectInvalid("author", { author: { ...ready, prd_contract: contract } });
-  });
-
-  test.each(["measurement_method", "timeframe"])(
-    "rejects a primary metric without %s",
-    async (field) => {
-      const contract = validContract();
-      Reflect.deleteProperty(contract.metrics.primary, field);
-      await expectInvalid("author", { author: { ...ready, prd_contract: contract } });
-    },
-  );
-
-  test.each(["requirement_ids", "acceptance_criterion_ids"])(
-    "rejects a user story with an empty %s link set",
-    async (field) => {
-      const contract = validContract();
-      contract.user_stories[0] = { ...contract.user_stories[0], [field]: [] };
-      await expectInvalid("author", { author: { ...ready, prd_contract: contract } });
-    },
-  );
-
-  test.each([
-    "./moira-ws/prd-creation-../../tmp",
-    "./moira-ws/prd-creation-.",
-    "./moira-ws/prd-creation-a//b",
-    "./moira-ws/prd-creation-a/other",
-  ])("rejects unsafe or nested workspace %s", async (workspacePath) => {
-    await expectInvalid("author", { author: { ...ready, workspace_path: workspacePath } });
+    "./moira-ws/prd-creation-../../tmp/prd.md",
+    "./moira-ws/prd-creation-./prd.md",
+    "./moira-ws/prd-creation-a//prd.md",
+    "./moira-ws/prd-creation-a/other/prd.md",
+    "./moira-ws/prd-creation-a/review.md",
+  ])("rejects a path outside the canonical PRD location %s", async (prdPath) => {
+    await expectInvalid("author", { author: { ...ready, prd_path: prdPath } });
   });
 
   test.each([
-    { requirements_sha256: "a".repeat(63) },
-    { contract_sha256: "z".repeat(64) },
     { return_owner: " " },
-    { withdrawals: [{ ...withdrawal, authority_ref: "" }] },
-    { withdrawals: [{ ...withdrawal, impact: " " }] },
-    { eligible_ids: ["REQ-1", "REQ-1"] },
+    { withdrawal_ids: [{ id: "D3", authority_ref: "Owner decision" }] },
+    { question_ids: ["How long does the provider retain a checkout key?"] },
+    { eligible_ids: ["REQ-2", "REQ-2"] },
     { eligible_ids: ["1"] },
     { readiness: "ready" },
+    { contract_sha256: "a".repeat(64) },
   ])("rejects a malformed handoff %j", async (change) => {
     await expectInvalid("author", {
-      author: { ...ready, handoff: { ...ready.handoff, ...change } },
+      author: { ...limited, handoff: { ...limited.handoff, ...change } },
     });
   });
 
   test.each([
     { draft: ready, change: { eligible_ids: [] } },
     { draft: ready, change: { held_ids: ["REQ-2"] } },
-    { draft: ready, change: { open_questions: questions } },
+    { draft: ready, change: { question_ids: ["Q-retention"] } },
+    { draft: ready, change: { gap_ids: ["G-provider-terms"] } },
+    { draft: ready, change: { limitation_ids: ["L-retry-window"] } },
     { draft: limited, change: { eligible_ids: [] } },
+    { draft: limited, change: { limitation_ids: [] } },
     { draft: held, change: { eligible_ids: ["REQ-2"] } },
     { draft: held, change: { held_ids: [] } },
-  ])("rejects $draft.prd_contract.readiness with $change", async ({ draft, change }) => {
+  ])("rejects $draft.readiness with $change", async ({ draft, change }) => {
     await expectInvalid("author", {
       author: { ...draft, handoff: { ...draft.handoff, ...change } },
     });
   });
 
-  test("limited readiness requires a documented limitation", async () => {
+  test("a draft cannot carry a second PRD in the answer", async () => {
     await expectInvalid("author", {
-      author: { ...limited, prd_contract: { ...limited.prd_contract, limitations: [] } },
+      author: { ...ready, prd_contract: { title: "Idempotent checkout retries" } },
     });
   });
 
-  test("ready cannot hide an unresolved evidence gap", async () => {
-    const evidence = {
-      id: "GAP-1",
-      question: questions[0],
-      decision_impact: "Cannot determine a safe retry window.",
-      next_validation: "Read the provider retention agreement.",
-    };
-    await expectInvalid("author", {
-      author: { ...ready, prd_contract: { ...ready.prd_contract, evidence_gaps: [evidence] } },
-    });
-  });
-
-  test.each(["prd_contract", "handoff", "workspace_path"] as const)(
+  test.each(["prd_path", "readiness", "handoff"] as const)(
     "a draft requires %s and a source gap excludes it",
     async (field) => {
       const draft = { ...ready };
@@ -340,7 +157,7 @@ describe("prd-creation", () => {
     },
   );
 
-  test.each(["prd_contract", "handoff", "root_cause_class", "changed_knowledge"])(
+  test.each(["prd_path", "readiness", "handoff", "root_cause_class", "changed_knowledge"])(
     "a correction requires %s even with a previous draft",
     async (field) => {
       const change = { ...corrected };
@@ -349,9 +166,9 @@ describe("prd-creation", () => {
     },
   );
 
-  test("repair must preserve the strict nested contract", async () => {
+  test("repair must retain the withdrawal list even when eligible work changes", async () => {
     const change = structuredClone(corrected);
-    Reflect.deleteProperty(change.prd_contract.metrics.primary, "timeframe");
+    Reflect.deleteProperty(change.handoff, "withdrawal_ids");
     await expectInvalid("repair", { author: ready, review: repair, repair: change });
   });
 
@@ -422,7 +239,7 @@ describe("prd-creation", () => {
   describe("reviewed and blocked editions", () => {
     const current = (summary: string) => ({
       present_outcome: "current",
-      result_summary: `${workspace}/prd.md — ${summary}`,
+      result_summary: summary,
     });
     const presented = current("REQ-1 is ready for separately authorized checkout retry work.");
     const onHold = current("Hold REQ-1 until the provider confirms key retention.");
@@ -437,11 +254,14 @@ describe("prd-creation", () => {
     };
     const acceptedHold = {
       document_status: "accepted",
-      workspace_path: workspace,
       result_summary: onHold.result_summary,
       readiness: "not-ready",
       handoff: held.handoff,
     };
+    const draft = ({ executionId }: MockInputContext) => ({
+      ...ready,
+      prd_path: documentPath(executionId),
+    });
     const cases: {
       name: string;
       mockInputs: TestScenario["mockInputs"];
@@ -451,12 +271,11 @@ describe("prd-creation", () => {
     }[] = [
       {
         name: "an accepted ready PRD preserves its scope and withdrawal decision",
-        mockInputs: { author: ready, review: pass, present: presented },
+        mockInputs: { author: draft, review: pass, present: presented },
         steps: ["author", "review", "present"],
         terminal: "end",
         output: {
           document_status: "accepted",
-          workspace_path: workspace,
           result_summary: presented.result_summary,
           readiness: "ready",
           handoff: ready.handoff,
@@ -464,7 +283,11 @@ describe("prd-creation", () => {
       },
       {
         name: "an open implementation question can be documented and accepted on first review",
-        mockInputs: { author: held, review: pass, present: onHold },
+        mockInputs: {
+          author: ({ executionId }) => ({ ...held, prd_path: documentPath(executionId) }),
+          review: pass,
+          present: onHold,
+        },
         steps: ["author", "review", "present"],
         terminal: "end",
         output: acceptedHold,
@@ -472,9 +295,15 @@ describe("prd-creation", () => {
       {
         name: "a corrected PRD needs a new review and may hold all implementation",
         mockInputs: {
-          author: ready,
-          review: [repair, pass],
-          repair: corrected,
+          author: draft,
+          review: ({ directive, variables, executionId, visitCount }) => {
+            expect(directive).toContain(documentPath(executionId));
+            const edition = visitCount === 0 ? ready : held;
+            expect(variables.readiness).toBe(edition.readiness);
+            expect(variables.handoff).toStrictEqual(edition.handoff);
+            return visitCount === 0 ? repair : pass;
+          },
+          repair: ({ executionId }) => ({ ...corrected, prd_path: documentPath(executionId) }),
           present: onHold,
         },
         steps: ["author", "review", "repair", "review", "present"],
@@ -482,7 +311,7 @@ describe("prd-creation", () => {
         output: acceptedHold,
       },
       {
-        name: "a missing source can block the document before a workspace exists",
+        name: "a missing source can block the document before a PRD exists",
         mockInputs: {
           author: gap,
           "resolve-source": { source_outcome: "blocked", ...missingBrief },
@@ -494,7 +323,7 @@ describe("prd-creation", () => {
       {
         name: "an unconfirmed withdrawal goes from review to its owner without delivery",
         mockInputs: {
-          author: ready,
+          author: draft,
           review: { review_outcome: "replan", source_issue: "D3 does not withdraw REQ-3." },
           "resolve-source": { source_outcome: "blocked", ...disputed },
         },
@@ -505,7 +334,10 @@ describe("prd-creation", () => {
       {
         name: "a reassessed repair returns to authorship and exposes only the new limited scope",
         mockInputs: {
-          author: [ready, limited],
+          author: ({ executionId, visitCount }) => ({
+            ...(visitCount === 0 ? ready : limited),
+            prd_path: documentPath(executionId),
+          }),
           review: [repair, pass],
           repair: {
             repair_outcome: "reassess",
@@ -521,7 +353,6 @@ describe("prd-creation", () => {
         terminal: "end",
         output: {
           document_status: "accepted",
-          workspace_path: workspace,
           result_summary: restricted.result_summary,
           readiness: "ready-with-limitations",
           handoff: limited.handoff,
@@ -530,11 +361,15 @@ describe("prd-creation", () => {
       {
         name: "a changed source after review blocks handoff even after an earlier resolution",
         mockInputs: {
-          author: [gap, ready],
-          "resolve-source": [
-            { source_outcome: "resolved", changed_knowledge: "Signed brief D3 is available." },
-            { source_outcome: "blocked", ...disputed },
-          ],
+          author: (context) => (context.visitCount === 0 ? gap : draft(context)),
+          "resolve-source": ({ variables, visitCount }) => {
+            expect(visitCount === 0 ? variables.author : variables.present).toStrictEqual(
+              visitCount === 0 ? gap : stale,
+            );
+            return visitCount === 0
+              ? { source_outcome: "resolved", changed_knowledge: "Signed brief D3 is available." }
+              : { source_outcome: "blocked", ...disputed };
+          },
           review: pass,
           present: stale,
         },
@@ -545,13 +380,28 @@ describe("prd-creation", () => {
     ];
 
     const results = new Map<string, ScenarioResult>();
+    const paths = new Map<string, string>();
     beforeAll(async () => {
       for (const { name, mockInputs, terminal } of cases) {
-        const result = await runScenario(workflow, {
-          name,
-          mockInputs,
-          expect: { status: "completed", reaches: [terminal] },
-        });
+        const result = await runScenario(
+          workflow,
+          {
+            name,
+            mockInputs: {
+              "materialize-workspace": ({ directive, executionId }) => {
+                expect(directive).toContain(workspace(executionId));
+                expect(directive).toContain("quality.md");
+                expect(directive).toContain("readiness.md");
+                expect(directive).toContain("handoff.md");
+                paths.set(name, documentPath(executionId));
+                return {};
+              },
+              ...mockInputs,
+            },
+            expect: { status: "completed", reaches: [terminal] },
+          },
+          { engineSetup: configureMaterialize },
+        );
         results.set(name, result);
       }
     });
@@ -561,9 +411,10 @@ describe("prd-creation", () => {
       expect(result.error).toBeUndefined();
       expect(result.passed).toBe(true);
       const waits = result.visits.filter((visit) => visit.waited);
-      expect(waits.map((visit) => visit.nodeId)).toEqual(steps);
-      expect(result.finalContext[terminal]).toStrictEqual(output);
-      expect(result.finalContext).not.toHaveProperty("prd_contract");
+      expect(waits.map((visit) => visit.nodeId)).toEqual(["materialize-workspace", ...steps]);
+      expect(result.finalContext[terminal]).toStrictEqual(
+        terminal === "end" ? { ...output, prd_path: paths.get(name) } : output,
+      );
     });
 
     test("covers every node and branch", () => {

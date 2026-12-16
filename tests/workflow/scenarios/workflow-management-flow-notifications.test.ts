@@ -739,6 +739,12 @@ describe("Workflow Management Flow notifications", () => {
       "server save unconfirmed. Verify the original request before any further save.",
       "Project copy updated.",
     ],
+    [
+      "unknown",
+      "withheld",
+      "server save unconfirmed. Verify the original request before any further save.",
+      "Project update withheld.",
+    ],
   ] as const)(
     "the finish distinguishes a %s server result from a %s project update",
     async (server, project, serverOutcome, projectOutcome) => {
@@ -836,7 +842,7 @@ describe("Workflow Management Flow notifications", () => {
     expectClean(run, "autonomous");
   });
 
-  // The reader lines exist only because the flow refuses an answer without them.
+  // The decision needs both a reader-facing explanation and its delivery record.
   test.each([
     ["gather-workflow-requirements", "planned_changes", "create", "simple"],
     ["design-workflow-structure", "planned_changes", "create", "standard"],
@@ -845,6 +851,8 @@ describe("Workflow Management Flow notifications", () => {
     ["user-final-review", "delivery_predecided", "edit", "simple"],
     ["ask-upload", "decision_summary", "create", "simple"],
     ["ask-upload", "workflow_version", "create", "simple"],
+    ["ask-upload", "delivery_ref", "create", "simple"],
+    ["ask-upload", "sync_authorized", "edit", "simple"],
   ] as const)("%s refuses an answer without %s (%s, %s)", async (nodeId, field, action, tier) => {
     const base = answers(action, "interactive", tier);
     const answer: Answer = { ...(base[nodeId] as Answer) };
@@ -852,6 +860,25 @@ describe("Workflow Management Flow notifications", () => {
     await expect(runScenario({ mockInputs: { ...base, [nodeId]: answer } })).rejects.toThrow(
       new RegExp(`The answer for ${nodeId} \\(visit 1\\) was rejected`, "u"),
     );
+  });
+
+  test.each([
+    ["copy without server consent", { ...declinedUpload, upload_method: "copy_new" }],
+    [
+      "project update without project consent",
+      { ...authorizedUpload, repository_result: "authorized" },
+    ],
+  ] as const)("the delivery decision rejects a %s", async (_, decision) => {
+    await expect(
+      runScenario({
+        mockInputs: answers("edit", "autonomous", "simple", {
+          "prepare-edit-workflow": projectTarget,
+          "ask-upload": decision,
+          "save-workflow-to-target": { upload_success: "yes" },
+          "sync-local-file": { repository_result: "synced" },
+        }),
+      }),
+    ).rejects.toThrow(/The answer for ask-upload \(visit 1\) was rejected/u);
   });
 
   test("a failed upload is refused without its reason, and an autonomous error decision without its summary", async () => {

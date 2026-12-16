@@ -173,7 +173,7 @@ export function EditBar({
             />
             {t("pages.flowPage.edit.count", { count })}
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex flex-wrap items-center gap-1">
             <Button
               variant="ghost"
               size="sm"

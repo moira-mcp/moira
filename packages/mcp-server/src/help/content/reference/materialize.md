@@ -84,9 +84,10 @@ with `input: null` or `input: {}`.
 changed. Moira blocks continuation until you update all guides downloaded for this run and
 confirm the active version. Moira cannot inspect or update your local files.
 
-While paused on `materialize`, use the fresh link from
-`execution({ action: "current_step", executionId })` for that node's files. An old link can
-return the original archive. For guides delivered at earlier nodes, use the `workflowId` from
+Use a fresh link if `execution({ action: "current_step", executionId })` supplies one.
+A changed file list can make the pause incompatible and return `CURRENT_PRESENTATION_STALE`
+without a new link. An old link can still deliver the old archive. For any guides outside the
+fresh archive, including those at the current step if no link is available, use the `workflowId` from
 the notice. The example above maps `reference.md` to `workspace_reference`.
 
 1. Call `workflow({ action: "list-nodes", workflowId, typeFilter: "materialize" })`.
@@ -97,16 +98,22 @@ the notice. The example above maps `reference.md` to `workspace_reference`.
    The returned `value` is the current registry source. It may still contain templates.
    If you cannot obtain the complete guidance or resolve required references, leave the run blocked.
 
-Preserve working files and read the sections needed now. Only after the refresh succeeds,
+Include new topics and changed paths from the current file list. Preserve working files,
+including filled templates. Read the sections needed now. Only after the refresh succeeds,
 confirm separately with the run's `executionId` and the active version in the notice.
 For example, for a change from `1.0.0` to `2.0.0`, call
 `execution({ action: "acknowledge-guidance", executionId, guidanceVersion: "2.0.0" })`.
 Reconnect the MCP client if the action is missing.
 
 If the reply is lost, repeat the same confirmation. An already confirmed version returns
-`changed: false`. A stale version is refused. Read `current_step` again and follow its instructions.
-Confirmation leaves the step unanswered and all compatibility checks in place. No further
-confirmation is needed until the workflow version changes again.
+`changed: false`. A stale version is refused. No further confirmation is needed until the workflow
+version changes again.
+
+Confirmation leaves the step unanswered. Read `current_step` again and check that the waiting
+step still fits the assignment and saved work. For a stale attempt,
+[diagnose the incompatibility](/docs/integration/troubleshooting/#current_presentation_stale).
+Use authorized recovery only for a confirmed blocker, at a position where existing work and
+prior effects are accounted for. Answer the current step using its current attempt.
 
 ## Archive and path contract
 
@@ -192,8 +199,9 @@ larger than 256 KiB in total. This is a context-response budget, not an archive 
 a shortened file is indistinguishable from a complete one to the agent reading it, and the emitted
 command remains available for a set that large.
 
-Delivery still does not prove reading. Read each delivered file that a later directive requires,
-then complete the step with `null` or `{}` as usual.
+Verify delivery before completing the step with `null` or `{}`. Each subsequent reader must
+consult the files their directive requires before acting. Context delivery alone cannot satisfy
+a requirement for files on disk.
 
 ## Apply it in Workflow Management Flow
 
@@ -229,18 +237,31 @@ Its file-delivery declaration, with progress metadata omitted, is:
     { "path": "reference/conversation.md", "from": "workflow_reference_conversation" },
     { "path": "reference/templates/checklist.json", "from": "workflow_template_checklist" },
     { "path": "reference/templates/do-check-redo.json", "from": "workflow_template_do_check_redo" },
-    { "path": "reference/templates/approval-gate.json", "from": "workflow_template_approval_gate" }
+    { "path": "reference/templates/approval-gate.json", "from": "workflow_template_approval_gate" },
+    { "path": "reference/identity.md", "from": "workflow_reference_identity" },
+    { "path": "reference/waiting.md", "from": "workflow_reference_waiting" },
+    { "path": "reference/delivery.md", "from": "workflow_reference_delivery" },
+    { "path": "reference/state.md", "from": "workflow_reference_state" },
+    { "path": "reference/handoffs.md", "from": "workflow_reference_handoffs" },
+    { "path": "reference/evidence.md", "from": "workflow_reference_evidence" },
+    { "path": "reference/programs.md", "from": "workflow_reference_programs" },
+    { "path": "reference/review.md", "from": "workflow_reference_review" },
+    { "path": "reference/reporting.md", "from": "workflow_reference_reporting" }
   ],
   "connections": { "success": "route-action-type" }
 }
 ```
 
-The preceding owner establishes the global `workspace_path`. The `workspace_process_id_file`
-default is `{{executionId}}`; the other defaults supply thematic authoring references, a
-requirements-conversation guide, and starting workflow templates. Each consumer must read its
-applicable files: create requirements uses authority and conversation guidance, while edit-source
-preparation reads engine and artifact contracts. Later create and edit owners write dynamic
-requirements, provenance, plans, and review reports without rewriting the stable bootstrap files.
+`get-action-type` sets `workspace_path`. The `workspace_process_id_file` default is
+`{{executionId}}`. Each directive names the relevant topics under `reference/`. For example,
+when gathering requirements for a new workflow, read `conversation.md` and `authority.md`.
+For delegated work, also consult `programs.md`. When preparing an edit, read `engine.md`,
+`artifacts.md` and `authority.md`. Independent design reviewers use `review.md` and
+`review-repair.md` alongside the applicable sources.
+
+The author records the requirements once in `workflow-requirements.md` for creation.
+The next reader opens that file. The step answer carries the chosen complexity level
+without copying the requirements.
 
 ## Convert a manual bootstrap
 

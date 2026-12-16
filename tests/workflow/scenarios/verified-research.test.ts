@@ -1,4 +1,8 @@
-/** Contract and route scenarios for moira/verified-research. */
+/**
+ * The engine presents guidance, checks answer shapes and projects decisions.
+ * Researchers and independent reviewers verify the actual sources and report.
+ */
+import { DatabaseError } from "@mcp-moira/shared";
 import {
   GraphExecutionEngine,
   GraphValidator,
@@ -147,22 +151,15 @@ function configureHandlers(
       ...notifications[notification],
     }),
   });
-  if (error) {
-    handlers.set("materialize", {
-      getNodeType: () => "materialize",
-      execute: async (current: { id: string }) => ({
-        nodeId: current.id,
-        action: "continue",
-        outputPath: "error",
-        data: { error: "workspace unavailable" },
-      }),
-    });
-    return;
-  }
   handlers.set(
     "materialize",
     new MaterializeHandler(
-      { createMaterializeToken: () => "scenario-token" },
+      {
+        createMaterializeToken: () => {
+          if (error) throw new DatabaseError("Materialize grant unavailable.");
+          return "scenario-token";
+        },
+      },
       () => "https://moira.example",
     ),
   );
@@ -392,6 +389,18 @@ describe("verified-research", () => {
       {},
     ],
     [
+      "complete answer without a report path",
+      "finalize-result",
+      { terminal_status: "complete" },
+      {},
+    ],
+    [
+      "complete answer with a blank report path",
+      "finalize-result",
+      { terminal_status: "complete", artifact_path: "   " },
+      {},
+    ],
+    [
       "wrong complete terminal status",
       "finalize-result",
       ({ executionId }: { executionId: string }) => ({
@@ -488,29 +497,107 @@ describe("verified-research", () => {
     { mode: "workspace", missingStorage: false },
     { mode: "memory", missingStorage: true },
   ])(
-    "$mode gives the report owner the applicable delivery instruction",
+    "$mode supplies each role's guidance and keeps evidence and storage limits distinct",
     async ({ missingStorage }) => {
-      const prompts: string[] = [];
+      const prompts = new Map<string, string>();
+      let directory = "";
+      const observe =
+        (answer: Record<string, unknown>) =>
+        ({ nodeId, directive }: MockInputContext) => {
+          prompts.set(nodeId, directive ?? "");
+          return answer;
+        };
+      const reason = missingStorage ? `${evidenceLimit} No writable workspace.` : evidenceLimit;
       const result = await run(
         {
           name: "deliver a limited answer",
           mockInputs: inputs({
-            "research-evidence": { evidence_status: "limited" },
+            "materialize-workspace": ({ executionId, directive }) => {
+              directory = workspace(executionId);
+              prompts.set("materialize-workspace", directive ?? "");
+              return {};
+            },
+            "set-scope-initial": observe(defaults["set-scope-initial"]),
+            "fallback-to-memory": observe(defaults["fallback-to-memory"]),
+            "frame-research": observe(defaults["frame-research"]),
+            "review-source-policy": observe(policyPass),
+            "research-evidence": observe({ evidence_status: "limited" }),
+            "synthesize-answer": observe(defaults["synthesize-answer"]),
+            "package-completion": observe(readyCompletion),
+            "semantic-review": observe(reviewPass),
             "finalize-limited": (context) => {
-              prompts.push(context.directive ?? "");
-              return terminal("limited", evidenceLimit)(context);
+              prompts.set(context.nodeId, context.directive ?? "");
+              return terminal("limited", reason)(context);
             },
           }),
           expect: { status: "completed", reaches: ["end-limited"] },
         },
         missingStorage,
       );
+      expect(result.error).toBeUndefined();
       expect(result.passed).toBe(true);
-      expect(prompts).toHaveLength(1);
-      expect(prompts[0].includes("write final-report.md")).toBe(!missingStorage);
-      expect(prompts[0].includes("./moira-ws/verified-research-")).toBe(!missingStorage);
-      expect(prompts[0].includes("omit artifact_path")).toBe(missingStorage);
-      expect(prompts[0].includes("No writable workspace")).toBe(missingStorage);
+      const topics = {
+        "guides/sources.md": result.finalContext.source_guide,
+        "guides/evidence.md": result.finalContext.evidence_guide,
+        "guides/synthesis.md": result.finalContext.synthesis_guide,
+        "guides/review.md": result.finalContext.review_guide,
+      };
+      expect(topics["guides/sources.md"]).toContain(
+        "identical plan, sources, method and boundaries",
+      );
+      expect(topics["guides/evidence.md"]).toContain("independence and fit for the actual use");
+      expect(topics["guides/review.md"]).toContain("did not produce or repair the work");
+      expect(topics["guides/review.md"]).toContain("access to the primary materials");
+      const delivery = prompts.get("materialize-workspace") ?? "";
+      expect(delivery.includes("process-id.txt")).toBe(!missingStorage);
+      expect(delivery.includes("./moira-ws/verified-research-")).toBe(!missingStorage);
+      for (const path of Object.keys(topics)) {
+        expect(delivery.includes(path)).toBe(!missingStorage);
+      }
+      const selection = prompts.get(missingStorage ? "fallback-to-memory" : "set-scope-initial");
+      expect(selection).toContain(contract.confidentiality_ceiling);
+      expect(selection).toContain(
+        missingStorage ? "verified authority" : "preserving all research records",
+      );
+      const expected = {
+        "frame-research": ["guides/sources.md"],
+        "review-source-policy": ["guides/sources.md"],
+        "research-evidence": ["guides/sources.md", "guides/evidence.md"],
+        "synthesize-answer": ["guides/synthesis.md"],
+        "package-completion": ["guides/synthesis.md"],
+        "semantic-review": ["guides/review.md", "guides/evidence.md", "guides/synthesis.md"],
+      };
+      for (const [role, guides] of Object.entries(expected)) {
+        const prompt = prompts.get(role)!;
+        for (const [path, text] of Object.entries(topics)) {
+          expect(prompt.includes(path)).toBe(!missingStorage && guides.includes(path));
+          expect(prompt.includes(String(text))).toBe(missingStorage && guides.includes(path));
+        }
+      }
+      expect(prompts.get("review-source-policy")).toContain(sourcePlan);
+      expect(prompts.get("review-source-policy")).toContain(contract.confidentiality_ceiling);
+      expect(prompts.get("review-source-policy")).toContain(
+        missingStorage ? "only the plan and ceiling" : "independent reviewer must also read",
+      );
+      expect(prompts.get("research-evidence")).toContain(sourcePlan);
+      expect(prompts.get("semantic-review")).toContain("primary evidence");
+      expect(prompts.get("semantic-review")).toContain("evidence_status limited");
+
+      const report = prompts.get("finalize-limited")!;
+      expect(report.includes("write final-report.md")).toBe(!missingStorage);
+      expect(report.includes("./moira-ws/verified-research-")).toBe(!missingStorage);
+      expect(report.includes("omit artifact_path")).toBe(missingStorage);
+      expect(report.includes("No writable workspace")).toBe(missingStorage);
+      expect(result.inputSubmissionCounts["finalize-limited"]).toBe(1);
+      expect(result.finalContext["end-limited"]).toStrictEqual({
+        terminal_status: "limited",
+        terminal_reason: reason,
+        review_status: "accepted",
+        notification_status: "unsent",
+        storage_limitation: missingStorage ? expect.stringContaining("No writable workspace") : "",
+        ...(missingStorage ? {} : { artifact_path: `${directory}/final-report.md` }),
+        ...summaries,
+      });
     },
   );
 
@@ -859,6 +946,19 @@ describe("verified-research", () => {
         reaches: ["end-blocked"],
       },
       {
+        name: "a reviewer cannot access primary evidence retained in the conversation",
+        overrides: {
+          intake: { ...actionable, without_workspace: true },
+          "semantic-review": {
+            review_outcome: "blocked",
+            terminal_reason: "Sharing the primary evidence with the reviewer is prohibited.",
+            current_findings: "Sharing the primary evidence with the reviewer is prohibited.",
+          },
+        },
+        reaches: ["validate-package", "semantic-review", "end-blocked"],
+        avoids: ["finalize-result", "finalize-limited", "notify-result-ready"],
+      },
+      {
         name: "answer repair reassess",
         overrides: {
           "validate-package": [packageRepair, packagePass],
@@ -1167,6 +1267,18 @@ describe("verified-research", () => {
       expect(result.visitedNodes).not.toContain("research-evidence");
     });
 
+    test("a validated package without independent review yields no accepted answer or file", () => {
+      const { finalContext } = resultFor(
+        "a reviewer cannot access primary evidence retained in the conversation",
+      );
+      expect(finalContext["end-blocked"]).toStrictEqual({
+        terminal_status: "blocked",
+        terminal_reason: "Sharing the primary evidence with the reviewer is prohibited.",
+        storage_limitation: expect.stringContaining("No writable workspace"),
+        notification_status: "unsent",
+      });
+    });
+
     test("the rejected replacement plan never starts a second collection", () => {
       const result = resultFor("renewed source plan is rejected before more evidence is gathered");
       expect(result.inputSubmissionCounts).toMatchObject({
@@ -1193,21 +1305,6 @@ describe("verified-research", () => {
         ),
         storage_limitation: "",
         notification_status: notification,
-      });
-    });
-
-    test("limited evidence preserves the independently accepted summaries", () => {
-      const { finalContext } = resultFor("limited evidence yields limited terminal");
-      expect(finalContext["end-limited"]).toStrictEqual({
-        ...summaries,
-        terminal_status: "limited",
-        terminal_reason: evidenceLimit,
-        review_status: "accepted",
-        artifact_path: expect.stringMatching(
-          /^\.\/moira-ws\/verified-research-[\da-f-]+\/final-report\.md$/u,
-        ),
-        storage_limitation: "",
-        notification_status: "unsent",
       });
     });
 

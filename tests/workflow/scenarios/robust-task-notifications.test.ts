@@ -32,6 +32,15 @@ const originalGoal = "Every September ledger entry matches the bank statement";
 const revisedGoal = "Entries match the bank statement by date, including refunds";
 const QUESTION = /\b(?:choose|approve|reject)\b|\?/iu;
 
+function evidenceFile({ variables }: NotificationMockContext, attempt: number) {
+  const planDirectory = String(variables.current_plan_file).replace("/plan.md", "");
+  return `steps/${variables.current_step}/${planDirectory}/attempts/${attempt}/evidence.md`;
+}
+
+function verdictFile({ variables }: NotificationMockContext) {
+  return String(variables.evidence_file).replace("evidence.md", "verdict.md");
+}
+
 function answers(mode: "interactive" | "autonomous", extra: Record<string, unknown> = {}) {
   return {
     "initialize-workspace": {
@@ -52,15 +61,15 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
       progress_plan_outcome: "Plan reviewed clean",
     },
     "approve-plan": { decision: "yes", progress_plan_outcome: "Plan approved" },
-    "execute-step": {
-      evidence_file: "steps/1/plans/001/attempts/1/evidence.md",
+    "execute-step": (ctx: NotificationMockContext) => ({
+      evidence_file: evidenceFile(ctx, 1),
       progress_execution_outcome: "Step done with evidence",
-    },
-    "review-step": {
-      verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
+    }),
+    "review-step": (ctx: NotificationMockContext) => ({
+      verdict_file: verdictFile(ctx),
       review_outcome: "pass",
       progress_step_review_outcome: "Step reviewed clean",
-    },
+    }),
     "final-review": {
       review_file: "final/reviews/001-review.md",
       review_outcome: "pass",
@@ -164,8 +173,8 @@ describe("Robust Task notifications", () => {
             goal_summary: visit === 1 ? originalGoal : revisedGoal,
             progress_plan_outcome: "Current scope verified",
           }),
-          "review-step": (ctx: { visit: number }) => ({
-            verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
+          "review-step": (ctx: NotificationMockContext) => ({
+            verdict_file: verdictFile(ctx),
             ...(ctx.visit === 1
               ? { review_outcome: "replan", failure_summary: "Entries must be matched by date" }
               : { review_outcome: "pass" }),
@@ -191,6 +200,7 @@ describe("Robust Task notifications", () => {
       expect(run.notifications[0].text).toContain(originalGoal);
       expect(run.notifications[1].text).toContain(revisedGoal);
       expect(run.notifications[1].text).not.toContain(originalGoal);
+      expect(gateMarks(run, "approve-plan")).toEqual(mode === "interactive" ? [true, true] : []);
       expect(run.notifications[1].text).toContain(
         "▶ 1. Parse the ledger\n○ 2. Match entries by date",
       );
@@ -233,25 +243,23 @@ describe("Robust Task notifications", () => {
 
   // A step whose result keeps failing review exhausts its repair budget (three repairs by default).
   const exhausted = {
-    "review-step": {
-      verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
+    "review-step": (ctx: NotificationMockContext) => ({
+      verdict_file: verdictFile(ctx),
       review_outcome: "repair",
       repair_owner: "result",
       failure_summary: "Two entries still disagree with the bank statement",
-      progress_step_review_outcome:
-        "repair, owner result; verdict in steps/1/plans/001/attempts/1/verdict.md",
-    },
-    "repair-step": {
+      progress_step_review_outcome: `Correction required. See ${verdictFile(ctx)}`,
+    }),
+    "repair-step": (ctx: NotificationMockContext) => ({
       repair_outcome: "changed",
       progress_execution_outcome: "Rechecked the disputed entries against the amended statement",
-      evidence_file: "steps/1/plans/001/attempts/1/evidence.md",
-      progress_step_review_outcome:
-        "repair, owner result; verdict in steps/1/plans/001/attempts/1/verdict.md",
-    },
+      evidence_file: evidenceFile(ctx, ctx.visit + 1),
+      progress_step_review_outcome: "Updated entries ready for review.",
+    }),
     "ask-retry-decision": {
       decision: "finish_incomplete",
       decision_file: "steps/1/decisions/001.md",
-      decision_summary: "Stopping here: the bank statement itself is missing two entries",
+      decision_summary: "The bank statement itself is missing two entries.",
       progress_step_review_outcome: "Finishing with the step incomplete",
     },
     ...incomplete,
@@ -298,7 +306,7 @@ describe("Robust Task notifications", () => {
     );
     expect(decided).toContain("Decided for you");
     expect(decided).toContain("finishing with this step incomplete");
-    expect(decided).toContain("the bank statement itself is missing two entries");
+    expect(decided).toContain(exhausted["ask-retry-decision"].decision_summary);
     for (const { text } of run.notifications) expect(text).not.toMatch(QUESTION);
     // The autonomous run enters the decision step itself and decides it: nobody is waited for.
     expect(gateMarks(run, "ask-retry-decision")).toEqual([false]);
@@ -310,20 +318,20 @@ describe("Robust Task notifications", () => {
     "review-plan": {
       review_outcome: "repair",
       failure_summary: "The plan misses the refunds",
-      progress_plan_outcome: "Plan 002, two steps; review: repair",
+      progress_plan_outcome: "The two-step plan still misses refunds.",
     },
-    "fix-plan": {
+    "fix-plan": ({ visit }: NotificationMockContext) => ({
       repair_outcome: "changed",
-      current_plan_file: "plans/002/plan.md",
+      current_plan_file: `plans/${String(visit + 1).padStart(3, "0")}/plan.md`,
       plan_steps: plan,
-      progress_plan_outcome: "Plan 002, two steps; review: repair",
+      progress_plan_outcome: "Revised refund handling ready for review.",
       progress_execution_outcome: "Pending",
       progress_step_review_outcome: "Pending",
       progress_final_review_outcome: "Pending",
-    },
+    }),
     "ask-plan-review-limit": {
       decision: "finish_incomplete",
-      decision_summary: "Stopping: the refunds data is not available to plan against",
+      decision_summary: "The refunds data is not available to plan against.",
       progress_plan_outcome: "Plan review bound reached",
     },
     ...incomplete,
@@ -340,7 +348,7 @@ describe("Robust Task notifications", () => {
       "autonomous",
       ["notify-plan-limit-decided", "notify-completion"],
       "finishing with the plan incomplete",
-      "the refunds data is not available",
+      planStuck["ask-plan-review-limit"].decision_summary,
     ],
   ] as const)("%s: the plan review bound", async (mode, sequence, words, detail) => {
     const run = await runScenario({ mockInputs: answers(mode, planStuck) });
@@ -358,21 +366,23 @@ describe("Robust Task notifications", () => {
   });
 
   // The result keeps failing the final review until the bound.
+  const reviewFile = ({ visit }: NotificationMockContext) =>
+    `final/reviews/${String(visit).padStart(3, "0")}-review.md`;
   const resultStuck = {
-    "final-review": {
-      review_file: "final/reviews/001-review.md",
+    "final-review": (ctx: NotificationMockContext) => ({
+      review_file: reviewFile(ctx),
       review_outcome: "repair",
       repair_owner: "deliverable",
       failure_summary: "One refund is booked twice",
       progress_final_review_outcome: "repair, owner deliverable",
-    },
+    }),
     "fix-final-review": {
       repair_outcome: "changed",
       progress_final_review_outcome: "repair, owner deliverable",
     },
     "ask-final-review-limit": {
       decision: "accept_incomplete",
-      decision_summary: "Stopping here because the duplicate is in the bank's own export",
+      decision_summary: "The duplicate is in the bank's own export.",
       progress_final_review_outcome: "Final review bound reached",
     },
     ...incomplete,
@@ -405,12 +415,12 @@ describe("Robust Task notifications", () => {
           "final-review": (ctx: NotificationMockContext) => ({
             ...(ctx.variables["ask-final-review-limit"] === undefined
               ? {
-                  ...resultStuck["final-review"],
+                  ...resultStuck["final-review"](ctx),
                   repair_owner: "evidence_projection",
                   failure_summary: "The export lacks the refund date",
                 }
               : {
-                  review_file: "final/reviews/006-review.md",
+                  review_file: reviewFile(ctx),
                   review_outcome: "pass",
                   progress_final_review_outcome: "Refund date verified",
                 }),
@@ -435,7 +445,7 @@ describe("Robust Task notifications", () => {
   const decided = (node: string) => (ctx: NotificationMockContext) =>
     ctx.variables[node] === undefined;
   const failStepUntil = (node: string) => (ctx: NotificationMockContext) => ({
-    verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
+    verdict_file: verdictFile(ctx),
     ...(decided(node)(ctx)
       ? {
           review_outcome: "repair",
@@ -455,12 +465,12 @@ describe("Robust Task notifications", () => {
         "ask-retry-decision": {
           decision: "retry",
           decision_file: "steps/1/decisions/001.md",
-          decision_summary: "Retrying: the missing statement page has now arrived",
+          decision_summary: "The missing statement page has now arrived.",
           progress_step_review_outcome: "Retrying the step",
         },
       },
       "notify-retry-decided",
-      "step 1 “Parse the ledger”: correcting the result once. Retrying: the missing statement page",
+      "step 1 “Parse the ledger”: correcting the result once. The missing statement page has now arrived.",
     ],
     [
       "replan",
@@ -470,7 +480,7 @@ describe("Robust Task notifications", () => {
         "ask-retry-decision": {
           decision: "replan",
           decision_file: "steps/1/decisions/001.md",
-          decision_summary: "Changing the plan: entries must be matched by date first",
+          decision_summary: "Entries must be matched by date first.",
           progress_step_review_outcome: "Replanning",
         },
         "replan-from-decision": {
@@ -483,7 +493,7 @@ describe("Robust Task notifications", () => {
         },
       },
       "notify-retry-decided",
-      "step 1 “Parse the ledger”: changing the plan. Changing the plan: entries must be matched",
+      "step 1 “Parse the ledger”: changing the plan. Entries must be matched by date first.",
     ],
     [
       "repair at the plan review bound",
@@ -497,18 +507,18 @@ describe("Robust Task notifications", () => {
         "fix-plan": planStuck["fix-plan"],
         "ask-plan-review-limit": {
           decision: "repair",
-          decision_summary: "Fixing it once more: the refunds export is now available",
+          decision_summary: "The refunds export is now available.",
           progress_plan_outcome: "One more plan repair",
         },
       },
       "notify-plan-limit-decided",
-      "fixing the plan once more. Fixing it once more: the refunds export",
+      "fixing the plan once more. The refunds export is now available.",
     ],
     [
       "repair at the final review bound",
       {
         "final-review": (ctx: NotificationMockContext) => ({
-          review_file: "final/reviews/001-review.md",
+          review_file: reviewFile(ctx),
           ...(decided("ask-final-review-limit")(ctx)
             ? {
                 review_outcome: "repair",
@@ -521,12 +531,12 @@ describe("Robust Task notifications", () => {
         "fix-final-review": resultStuck["fix-final-review"],
         "ask-final-review-limit": {
           decision: "repair",
-          decision_summary: "Fixing it once more: the duplicate refund can be removed",
+          decision_summary: "The duplicate refund can be removed.",
           progress_final_review_outcome: "One more result repair",
         },
       },
       "notify-final-limit-decided",
-      "fixing the result once more. Fixing it once more: the duplicate refund",
+      "fixing the result once more. The duplicate refund can be removed.",
     ],
   ] as const)(
     "autonomous: the decision to %s is worded in its one message",

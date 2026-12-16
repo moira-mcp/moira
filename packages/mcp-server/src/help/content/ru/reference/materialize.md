@@ -86,9 +86,11 @@ mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -k -C '<baseP
 скачанные для запуска, и не подтвердите действующую версию. Moira не может проверить или обновить
 локальные файлы.
 
-На паузе в `materialize` получите файлы этого узла по новой ссылке из
-`execution({ action: "current_step", executionId })`. По старой ссылке может прийти прежний архив.
-Для руководств из предыдущих узлов используйте `workflowId` из сообщения. В примере выше
+Если `execution({ action: "current_step", executionId })` выдаёт новую ссылку, используйте её.
+При изменении списка файлов пауза может стать несовместимой. Тогда вместо ссылки придёт
+`CURRENT_PRESENTATION_STALE`. По старой ссылке может прийти прежний архив. Для руководств
+вне нового архива, в том числе для текущего шага без новой ссылки, используйте `workflowId`
+из сообщения. В примере выше
 источником `reference.md` служит `workspace_reference`.
 
 1. Вызовите `workflow({ action: "list-nodes", workflowId, typeFilter: "materialize" })`.
@@ -100,16 +102,23 @@ mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -k -C '<baseP
    Если не удалось получить руководство целиком или подставить необходимые данные по ссылкам,
    оставьте запуск на паузе.
 
-Сохраните рабочие файлы и прочитайте разделы, нужные сейчас. Только после успешного обновления
+По действующему списку файлов учтите новые темы и изменения путей. Сохраните рабочие файлы,
+включая заполненные шаблоны. Прочитайте нужные сейчас разделы. Только после успешного обновления
 отдельно передайте `executionId` запуска и действующую версию из сообщения.
 Например, при переходе с `1.0.0` на `2.0.0` вызовите
 `execution({ action: "acknowledge-guidance", executionId, guidanceVersion: "2.0.0" })`.
 Если действие отсутствует, переподключите клиент MCP.
 
 Если ответ потерялся, повторите то же подтверждение. Для уже подтверждённой версии вернётся
-`changed: false`. Устаревшую версию Moira отклонит. Снова прочитайте `current_step` и следуйте
-его указаниям. Подтверждение не отменяет проверки совместимости. Ответ на шаг отправляется отдельно.
+`changed: false`. Устаревшую версию Moira отклонит.
 Следующее подтверждение понадобится только при новой смене версии воркфлоу.
+
+Подтверждение оставляет шаг открытым. Снова прочитайте `current_step` и проверьте, соответствует
+ли ожидающий шаг заданию и сохранённой работе. Если попытка устарела,
+[выясните причину несовместимости](/ru/docs/integration/troubleshooting/#current_presentation_stale).
+Восстанавливайте запуск только при наличии полномочий и подтверждённого препятствия. Выберите
+позицию с учётом сохранённой работы и уже выполненных действий. Отвечайте на текущий шаг
+с идентификатором действующей попытки.
 
 ## Контракт архива и путей
 
@@ -197,8 +206,9 @@ URL архива не обязан проходить через ответ.
 укороченный файл неотличим для читающего его агента от полного, а для набора такого размера остаётся
 выданная команда.
 
-Доставка по-прежнему не доказывает чтение. Прочитайте каждый доставленный файл, который требуется
-последующей директиве, и завершите шаг значением `null` или `{}` как обычно.
+Проверьте доставку и завершите шаг значением `null` или `{}`. Каждый следующий исполнитель
+перед работой читает файлы, указанные в его директиве. Если шаг требует файлов на диске,
+одной доставки в контекст недостаточно.
 
 ## Применение в Workflow Management Flow
 
@@ -234,19 +244,31 @@ get-action-type
     { "path": "reference/conversation.md", "from": "workflow_reference_conversation" },
     { "path": "reference/templates/checklist.json", "from": "workflow_template_checklist" },
     { "path": "reference/templates/do-check-redo.json", "from": "workflow_template_do_check_redo" },
-    { "path": "reference/templates/approval-gate.json", "from": "workflow_template_approval_gate" }
+    { "path": "reference/templates/approval-gate.json", "from": "workflow_template_approval_gate" },
+    { "path": "reference/identity.md", "from": "workflow_reference_identity" },
+    { "path": "reference/waiting.md", "from": "workflow_reference_waiting" },
+    { "path": "reference/delivery.md", "from": "workflow_reference_delivery" },
+    { "path": "reference/state.md", "from": "workflow_reference_state" },
+    { "path": "reference/handoffs.md", "from": "workflow_reference_handoffs" },
+    { "path": "reference/evidence.md", "from": "workflow_reference_evidence" },
+    { "path": "reference/programs.md", "from": "workflow_reference_programs" },
+    { "path": "reference/review.md", "from": "workflow_reference_review" },
+    { "path": "reference/reporting.md", "from": "workflow_reference_reporting" }
   ],
   "connections": { "success": "route-action-type" }
 }
 ```
 
-Предыдущий владелец задаёт глобальный `workspace_path`. Значение `workspace_process_id_file`
-по умолчанию — `{{executionId}}`; остальные defaults предоставляют тематические справочники автора,
-руководство по разговору о требованиях и стартовые шаблоны workflow. Каждый потребитель обязан
-прочитать применимые файлы: сбор требований для create использует правила полномочий и руководство
-по разговору, а подготовка edit-источника — контракты движка и артефактов. Последующие владельцы
-веток create и edit записывают динамические требования, provenance, планы и отчёты ревью,
-не перезаписывая стабильные bootstrap-файлы.
+Узел `get-action-type` задаёт `workspace_path`. Значение `workspace_process_id_file` по умолчанию —
+`{{executionId}}`. Директива указывает нужные темы из `reference/`. Например, при сборе требований
+к новому процессу прочитайте `conversation.md` и `authority.md`. При передаче работы другому
+исполнителю изучите также `programs.md`. Для подготовки правки прочитайте `engine.md`,
+`artifacts.md` и `authority.md`. При независимой проверке проекта процесса рецензент обращается
+к `review.md` и `review-repair.md` вместе с применимыми источниками.
+
+Требования к новому процессу автор записывает один раз в `workflow-requirements.md`.
+Следующий исполнитель открывает этот файл. В ответе на шаг автор передаёт выбранный уровень
+сложности без копии требований.
 
 ## Перевод ручного bootstrap
 

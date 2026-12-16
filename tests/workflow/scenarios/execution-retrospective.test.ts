@@ -2,36 +2,16 @@ import { describe, expect, test } from "@jest/globals";
 import {
   AgentMessageQueue,
   GraphExecutionEngine,
+  InMemoryRepository,
   MaterializeHandler,
   renderMaterializeFiles,
   type ExecutionContext,
-  type MaterializeNode,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
 
 const workflow = catalogGraph("execution-retrospective");
-const reference = String(workflow.variableRegistry?.retrospective_reference?.default);
-
-const canonicalCandidateKeys = [
-  "candidate_id",
-  "target",
-  "claim",
-  "evidence_refs",
-  "scope_and_exclusions",
-  "support_and_counterexamples",
-  "attribution",
-  "confidence",
-  "proposed_delta",
-  "predicted_benefit",
-  "cost_latency_privacy_safety_tradeoffs",
-  "validation",
-  "approval_owner",
-  "rollback_or_rejection_condition",
-  "expiry_or_recheck_trigger",
-  "disposition",
-] as const;
 
 function useMaterializeGrant(engine: GraphExecutionEngine): void {
   const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
@@ -50,11 +30,10 @@ const workspace_path = "./moira-ws/execution-retrospective-fd7577a1-20260818-223
 const report_path = workspace_path + "/retrospective.md";
 const review_question = "Which source did the agent use after replanning?";
 const ready = { subject_outcome: "ready", subject_execution_id, workspace_path, review_question };
-const reviewed = { issues_count: 0, review_sha256: "a".repeat(64) };
-const rejected = { issues_count: 1, review_sha256: "b".repeat(64) };
+const reviewed = { issues_count: 0 };
+const rejected = { issues_count: 1 };
 const accepted = {
-  issues_count: 0,
-  review_sha256: "c".repeat(64),
+  ...reviewed,
   evidence_limits: "The revised decision is supported by the recorded read.",
   recovery_owner: "No recovery needed for this question.",
 };
@@ -176,24 +155,80 @@ describe("execution-retrospective", () => {
       ["success", "unavailable"],
       ["success", "success"],
     ]);
-    expect(
-      results.map((r) => (r.finalContext.end as Record<string, unknown>).evidence_state),
-    ).toEqual(["sufficient", "sufficient", "partial", "partial", "unavailable", "partial"]);
+    const confirmed = {
+      subject_execution_id,
+      report_path,
+      evidence_state: "sufficient",
+      evidence_limits: accepted.evidence_limits,
+      recovery_owner: accepted.recovery_owner,
+    };
+    const bounded = {
+      subject_execution_id,
+      report_path,
+      evidence_state: "partial",
+      evidence_limits: limited.evidence_limits,
+      recovery_owner: limited.recovery_owner,
+    };
+    expect(results.map((result) => result.finalContext.end)).toEqual([
+      confirmed,
+      confirmed,
+      bounded,
+      bounded,
+      {
+        subject_execution_id,
+        report_path,
+        evidence_state: "unavailable",
+        evidence_limits: unavailable.evidence_limits,
+        recovery_owner: unavailable.recovery_owner,
+      },
+      bounded,
+    ]);
+    const reviewRoutes = results.map((result) =>
+      result.visits
+        .filter(
+          (v) =>
+            v.exitKey != null && (v.nodeId.startsWith("review-") || v.nodeId.startsWith("repair-")),
+        )
+        .map((v) => v.nodeId),
+    );
+    expect(reviewRoutes[1]).toEqual([
+      "review-analysis",
+      "repair-analysis",
+      "review-analysis",
+      "review-final-report",
+    ]);
+    expect(reviewRoutes[3]).toEqual([
+      "review-analysis",
+      "review-final-report",
+      "repair-final-report",
+      "review-final-report",
+    ]);
   });
 
-  test("a direct no-data report receives the question and returns the verified limits without analysis", async () => {
+  test("a direct no-data report goes to final review against the current sources without analysis", async () => {
     const result = await run(
       scenario(
         "no authorized outcome or process evidence",
         "unavailable",
         {
-          "review-final-report": ({ directive }) => {
+          "acquire-and-reconstruct-evidence": ({ directive, executionId }) => {
             expect(directive).toContain(review_question);
+            expect(directive).toContain(executionId);
             expect(directive).toContain(subject_execution_id);
+            expect(directive).toContain("reconstruction.md");
+            return { evidence_state: "unavailable" };
+          },
+          "review-final-report": ({ directive }) => {
+            expect(directive).toContain(subject_execution_id);
+            expect(directive).toContain("source-manifest.md");
+            expect(directive).toContain("evidence.md");
+            expect(directive).toContain("review-rules.md");
+            expect(directive).toContain("retrospective.md");
+            expect(directive).toContain("Evidence: unavailable");
             return unavailable;
           },
           "present-retrospective": ({ directive }) => {
-            expect(directive).toContain(unavailable.review_sha256);
+            expect(directive).toContain(unavailable.evidence_limits);
             expect(directive).toContain(unavailable.recovery_owner);
             return { report_path };
           },
@@ -223,16 +258,21 @@ describe("execution-retrospective", () => {
             { evidence_state: "unavailable" },
           ],
           "review-analysis": ({ directive }) => {
-            expect(directive).toContain(review_question);
+            expect(directive).toContain("source-manifest.md");
+            expect(directive).toContain("evidence.md");
+            expect(directive).toContain("review-rules.md");
+            expect(directive).toContain("analysis.md");
             seen.push("analysis");
             return rejected;
           },
-          "repair-analysis": ({ directive }) => {
-            expect(directive).toContain(rejected.review_sha256);
+          "repair-analysis": ({ directive, variables }) => {
+            expect(directive).toContain("review.md");
+            expect(variables.issues_count).toBe(1);
             return { repair_reach: "spreading" };
           },
           "write-no-data-report": ({ directive }) => {
-            expect(directive).toContain(review_question);
+            expect(directive).toContain("source-manifest.md");
+            expect(directive).toContain("evidence.md");
             seen.push("no-data");
             return {};
           },
@@ -256,39 +296,53 @@ describe("execution-retrospective", () => {
   });
 
   test("reassessment replaces a clean review after a user correction", async () => {
-    const changed = { ...limited, review_sha256: "d".repeat(64) };
     const result = await run({
       ...scenario("a correction before presentation", "sufficient", {
         "acquire-and-reconstruct-evidence": [
           { evidence_state: "sufficient" },
           { evidence_state: "partial" },
         ],
-        "review-final-report": [accepted, changed],
+        "review-final-report": [accepted, rejected, limited],
+        "repair-final-report": ({ directive, variables }) => {
+          expect(variables.issues_count).toBe(1);
+          expect(variables.evidence_state).toBe("partial");
+          expect(directive).toContain("review.md");
+          return { repair_reach: "contained" };
+        },
         "revise-evidence": {
           revision_reason: "The earlier reply referred to a different edition.",
         },
         "present-retrospective": ({ directive }) => {
-          expect(directive).toContain(changed.review_sha256);
-          expect(directive).toContain(changed.evidence_limits);
+          expect(directive).toContain(limited.evidence_limits);
+          expect(directive).toContain(limited.recovery_owner);
           expect(directive).not.toContain(accepted.evidence_limits);
+          expect(directive).not.toContain(accepted.recovery_owner);
           return { report_path };
         },
       }),
       teleportAfter: { afterNode: "present-retrospective", teleportTo: "revise-evidence" },
     });
     expect(result.passed).toBe(true);
+    expect(result.inputSubmissionCounts).toMatchObject({
+      "review-analysis": 2,
+      "review-final-report": 3,
+      "repair-final-report": 1,
+      "present-retrospective": 1,
+    });
     expect(result.finalContext.end).toEqual({
       subject_execution_id,
       report_path,
       evidence_state: "partial",
-      evidence_limits: changed.evidence_limits,
-      recovery_owner: changed.recovery_owner,
+      evidence_limits: limited.evidence_limits,
+      recovery_owner: limited.recovery_owner,
     });
   });
 
   test.each([
     ["resolve-subject-and-workspace", { ...ready, review_question: " " }],
-    ["review-analysis", { issues_count: 0 }],
+    ["review-analysis", { ...reviewed, review_sha256: "a".repeat(64) }],
+    ["review-analysis", accepted],
+    ["review-final-report", { ...accepted, review_sha256: "c".repeat(64) }],
     ["review-final-report", reviewed],
     ["review-final-report", { ...accepted, issues_count: 1 }],
     ["present-retrospective", { report_path: workspace_path + "-other/retrospective.md" }],
@@ -297,84 +351,71 @@ describe("execution-retrospective", () => {
     expect(result.error).toContain("Input validation failed for node '" + target + "'");
   });
 
-  test("exact registry defaults render to authorized text files without entering the directive body", async () => {
+  test("delivers this retrospective's identity and six separate guides outside the directive body", async () => {
     const materialize = workflow.nodes.find(
       (node) => node.id === "materialize-retrospective-bootstrap",
-    ) as MaterializeNode;
+    );
+    if (materialize?.type !== "materialize") throw new Error("Missing retrospective bootstrap");
     const context: ExecutionContext = {
       executionId: "execution-validation-packet",
       workflowId: workflow.id ?? "execution-retrospective",
       userId: "validation-user",
-      variables: { workspace_path: "./moira-ws/execution-retrospective-validation" },
+      variables: { workspace_path, subject_execution_id },
       nodeStates: {},
     };
-    const rendered = await renderMaterializeFiles(
-      materialize,
-      workflow.variableRegistry ?? {},
-      context,
-    );
-    expect(rendered.map((entry) => entry.path)).toEqual([
-      "process-id.txt",
-      "retrospective-reference.md",
-    ]);
-    expect(rendered[0].content).toBe(context.executionId);
-    expect(rendered[1].content).toBe(reference);
-    for (const field of canonicalCandidateKeys) expect(rendered[1].content).toContain(field);
+    const registry = workflow.variableRegistry;
+    const rendered = await renderMaterializeFiles(materialize, registry, context);
+    const guides = {
+      "scope.md": registry?.retrospective_reference.default,
+      "reconstruction.md": registry?.reconstruction_guide.default,
+      "diagnosis.md": registry?.diagnosis_guide.default,
+      "review-rules.md": registry?.review_guide.default,
+      "report.md": registry?.report_guide.default,
+      "proposals.md": registry?.proposal_guide.default,
+    };
+    expect(Object.fromEntries(rendered.map(({ path, content }) => [path, content]))).toStrictEqual({
+      "process-id.txt": context.executionId,
+      ...guides,
+    });
+    const repository = new InMemoryRepository();
+    const engine = new GraphExecutionEngine(repository);
     const queue = new AgentMessageQueue();
     const handler = new MaterializeHandler(
       { createMaterializeToken: () => "exact-candidate-token" },
       () => "https://moira.example",
     );
-    await handler.execute(
-      materialize,
-      context,
-      queue,
-      {} as never,
-      {} as never,
-      undefined,
-      workflow.variableRegistry ?? {},
-    );
+    await handler.execute(materialize, context, queue, repository, engine, undefined, registry);
     const message = queue.flush(context.executionId).messages[0];
     expect(message.type).toBe("directive");
     if (message.type !== "directive") throw new Error("Expected materialize directive");
-    expect(message.directive).toContain("Materialize 2 files into");
-    expect(message.directive).not.toContain(reference.slice(0, 80));
+    expect(message.directive).toContain(workspace_path);
+    for (const { path, content } of rendered) {
+      expect(message.directive).toContain(path);
+      expect(content).toMatch(/\S/u);
+    }
+    for (const guide of Object.values(guides)) {
+      expect(message.directive).not.toContain(String(guide).slice(0, 80));
+    }
     expect(message.inputSchema).toEqual({
       type: ["object", "null"],
       additionalProperties: false,
       maxProperties: 0,
     });
     await expect(
-      handler.execute(
-        materialize,
-        context,
-        new AgentMessageQueue(),
-        {} as never,
-        {} as never,
-        null,
-        workflow.variableRegistry ?? {},
-      ),
+      handler.execute(materialize, context, queue, repository, engine, null, registry),
     ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
     const objectContext = { ...context, nodeStates: {} };
     await handler.execute(
       materialize,
       objectContext,
-      new AgentMessageQueue(),
-      {} as never,
-      {} as never,
+      queue,
+      repository,
+      engine,
       undefined,
-      workflow.variableRegistry ?? {},
+      registry,
     );
     await expect(
-      handler.execute(
-        materialize,
-        objectContext,
-        new AgentMessageQueue(),
-        {} as never,
-        {} as never,
-        {},
-        workflow.variableRegistry ?? {},
-      ),
+      handler.execute(materialize, objectContext, queue, repository, engine, {}, registry),
     ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
   });
 });

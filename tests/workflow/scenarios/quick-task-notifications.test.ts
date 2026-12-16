@@ -17,7 +17,7 @@ import {
 } from "../../helpers/notification-scenario.js";
 
 const workflow = catalogGraph("quick-task");
-const taskTitle = "Add a dark_mode toggle";
+const taskTitle = "Prepare the dark_mode guide";
 const note = "The settings review is scheduled for Thursday";
 const runScenario = (scenario: NotificationScenario) =>
   runNotificationScenario(workflow, {
@@ -25,12 +25,8 @@ const runScenario = (scenario: NotificationScenario) =>
     note,
     taskTitle: { atNode: "get-task", title: taskTitle },
   });
-const firstPlan = [{ title: "Add the setting" }, { title: "Wire the toggle" }];
-const revisedPlan = [
-  { title: "Add the setting" },
-  { title: "Wire the toggle" },
-  { title: "Document the toggle" },
-];
+const firstPlan = [{ title: "Draft the guide" }, { title: "Check the examples" }];
+const revisedPlan = [...firstPlan, { title: "Check the links" }];
 const ws = ({ executionId }: NotificationMockContext) => `./moira-ws/quick-task-${executionId}`;
 
 function answers(mode: "interactive" | "autonomous", extra: Record<string, unknown> = {}) {
@@ -39,7 +35,7 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
       task_file: `${ws(ctx)}/task.md`,
       execution_file: `${ws(ctx)}/execution.md`,
       operating_mode: mode,
-      progress_scope_outcome: `Task captured, ${mode}`,
+      progress_scope_outcome: `Prepare a private dark_mode guide, ${mode}. No publication.`,
       execution_note: note,
     }),
     "create-plan": (ctx: NotificationMockContext) => ({
@@ -58,7 +54,7 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
       issues_count: 0,
       progress_review_outcome: "Result reviewed clean",
       result_ref: `${ws(ctx)}/answer-${ctx.visit}.md`,
-      result_summary: "The settings page has a working dark_mode toggle",
+      result_summary: "The guide explains the dark_mode setting",
     }),
     "present-autonomous-result": { progress_result_outcome: "Result presented" },
     ...extra,
@@ -70,7 +66,7 @@ const gateMarks = (run: NotificationScenarioResult, nodeId: string) =>
   run.pauses.filter((pause) => pause.nodeId === nodeId).map((pause) => pause.gateWaiting);
 
 const heading = (executionId: string) =>
-  `[Quick Task · Add a dark_mode toggle](${runPageUrl({ executionId })})`;
+  `[Quick Task · Prepare the dark_mode guide](${runPageUrl({ executionId })})`;
 
 describe("Quick Task notifications", () => {
   test("interactive: plan to approve (again after a rejection), result to review (again after rework), finish", async () => {
@@ -84,6 +80,7 @@ describe("Quick Task notifications", () => {
         "revise-plan": (ctx: NotificationMockContext) => ({
           current_plan_file: `${ws(ctx)}/plans/002/plan.md`,
           plan_steps: revisedPlan,
+          progress_scope_outcome: ctx.variables.progress_scope_outcome,
           progress_plan_outcome: "Three-unit plan",
         }),
         "present-to-user": (ctx: NotificationMockContext) => ({
@@ -110,12 +107,12 @@ describe("Quick Task notifications", () => {
     }
     // The plan to approve, with the choices in words; after a rejection, the revised plan.
     expect(plan).toContain("approve it and the work goes ahead, or reject it with feedback");
-    expect(plan).toContain("📝 0/2\n▶ 1. Add the setting\n○ 2. Wire the toggle");
+    expect(plan).toContain("📝 0/2\n▶ 1. Draft the guide\n○ 2. Check the examples");
     expect(revised).toContain(
-      "📝 0/3\n▶ 1. Add the setting\n○ 2. Wire the toggle\n○ 3. Document the toggle",
+      "📝 0/3\n▶ 1. Draft the guide\n○ 2. Check the examples\n○ 3. Check the links",
     );
     // The result waits for the reader: one line, the choices, and where the run stands.
-    expect(result).toContain("The settings page has a working dark\\_mode toggle");
+    expect(result).toContain("The guide explains the dark\\_mode setting");
     expect(result).toContain(
       "Accept it to finish, or ask for rework and say what to change.\n\n📝 3/3\n\n",
     );
@@ -130,7 +127,7 @@ describe("Quick Task notifications", () => {
     expect(finished).toContain("Accepted");
     expect(run.variables.result_ref).toMatch(/answer-2\.md$/u);
     expect(finished).toContain(
-      "📝 3/3\n✓ 1. Add the setting\n✓ 2. Wire the toggle\n✓ 3. Document the toggle",
+      "📝 3/3\n✓ 1. Draft the guide\n✓ 2. Check the examples\n✓ 3. Check the links",
     );
   });
 
@@ -154,8 +151,8 @@ describe("Quick Task notifications", () => {
     expect(started).toContain("Plan reviewed — the work goes ahead");
     expect(finished).toContain("Delivered");
     expect(run.variables).not.toHaveProperty("present-to-user");
-    expect(started).toContain("📝 0/2\n▶ 1. Add the setting\n○ 2. Wire the toggle");
-    expect(finished).toContain("📝 2/2\n✓ 1. Add the setting\n✓ 2. Wire the toggle");
+    expect(started).toContain("📝 0/2\n▶ 1. Draft the guide\n○ 2. Check the examples");
+    expect(finished).toContain("📝 2/2\n✓ 1. Draft the guide\n✓ 2. Check the examples");
   });
 
   test("autonomous replan mid-run: the revised plan is announced with the finished unit kept", async () => {
@@ -165,6 +162,7 @@ describe("Quick Task notifications", () => {
         "revise-plan": (ctx: NotificationMockContext) => ({
           current_plan_file: `${ws(ctx)}/plans/002/plan.md`,
           plan_steps: revisedPlan,
+          progress_scope_outcome: ctx.variables.progress_scope_outcome,
           progress_plan_outcome: "Three-unit plan",
         }),
       }),
@@ -179,7 +177,7 @@ describe("Quick Task notifications", () => {
     // The wording holds for a plan revised mid-run, and the list keeps the unit already done.
     expect(replanned).toContain("Plan reviewed — the work goes ahead");
     expect(replanned).toContain(
-      "📝 1/3\n✓ 1. Add the setting\n▶ 2. Wire the toggle\n○ 3. Document the toggle",
+      "📝 1/3\n✓ 1. Draft the guide\n▶ 2. Check the examples\n○ 3. Check the links",
     );
     expect(replanned).not.toMatch(/\b(?:approve|reject|accept|rework)\b|\?/iu);
   });

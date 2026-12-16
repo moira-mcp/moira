@@ -170,8 +170,14 @@ describe("delete plan", () => {
         proposed: "notify-plan-approval",
       },
     ]);
-    const referenced = deletePlan(quickTask(), "present-to-user");
-    // Both the rework step and the shared guide read the decision. The guide also tests its presence.
+    const draft = quickTask();
+    // A workflow author can also refer to this decision from a shared template.
+    draft.variableRegistry!.feedback_guide = {
+      type: "string",
+      description: "Decision handoff",
+      default: "Decision: {{present-to-user.decision}}. See {{present-to-user.decision_file}}.",
+    };
+    const referenced = deletePlan(draft, "present-to-user");
     expect(referenced.dangling).toEqual([
       { path: "nodes[rework].directive", count: 1 },
       { path: "variableRegistry.feedback_guide.default", count: 2 },
@@ -189,7 +195,7 @@ describe("connection targets", () => {
     const blocks = runBlocks(definitionProgress(graph, deriveProcess(graph)!));
     const groups = targetGroups(graph, blocks);
     expect(groups.map((g) => g.blockId)).toEqual(blocks.map((b) => b.id));
-    expect(groups[0].steps.map((s) => s.id)).toEqual(["get-task"]);
+    expect(groups[0].steps.map((s) => s.id)).toEqual(["materialize-workspace", "get-task"]);
     expect(groups.flatMap((g) => g.steps).some((s) => s.id === "start")).toBe(false);
   });
 });

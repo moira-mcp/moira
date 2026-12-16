@@ -19,75 +19,50 @@ required steps or approvals.
 
 ### Data Roundtrip
 
-Directive tells agent to collect data, then `inputSchema` asks agent to return that same data as structured output. The agent acts as a data-entry clerk copying from tool output to schema fields.
+Copying a whole file or tool response into `inputSchema` makes the agent maintain a second
+copy. Keep each plan, requirement or review at one stable address. Ask for just the values
+needed to decide, check, present or resume the work.
 
-**Detection:** `inputSchema` mirrors the structure of data the agent was told to collect.
-
-```
-❌ Directive: "Get project info from package.json"
-   inputSchema: { project_name: string, version: string, description: string }
-   // Agent copies data from file to schema fields — pointless roundtrip
-
-✅ Read files with a filesystem tool; expressions transform existing context.
-   Capture substantive analysis or values with named downstream readers.
-   inputSchema: { architecture_assessment: string, risks_identified: string[] }
-```
+For example, keep the requirements in one readable document. If the author chooses its
+location, require the path on outcomes that produce the document. Return any decision or
+identifiers needed for handoff. A fixed, shared path usually needs no field. In either case
+the recipient must open the current document, check its scope and contents and hold dependent
+work if the evidence is missing. The schema can validate a path string even when the file
+is empty or stale.
 
 ### Decorative Outputs
 
-An `inputSchema` asks for `done`, `success`, `status`, `result_code`, pass numbers, or evidence that
-no downstream node reads. A successful transition records the agent's answer, not independent proof of the completion condition. JSON Schema does not make redundant confirmation useful.
+Before requiring or removing a field, ask what could go wrong without it. A required
+`checked: true` can accompany either a careful check or a guess. A successful transition
+records the answer. Its truth still needs evidence.
 
-**Detection:** An output has no reader, does not affect a condition, and is not part of the required
-user-facing result.
-
-```
-❌ inputSchema: { done: boolean, status: string, result_code: string }
-   // All routes continue on the node's success connection
-
-✅ inputSchema: {}
-   // The node verifies its completion condition before advancing
-
-✅ inputSchema: { issues_count: integer }
-   // A condition node uses the count to select review or repair
-```
+- If no value is needed after the work, the completion condition may suffice.
+- If a review routes on the number of findings, return `issues_count` and keep the findings
+  in the review itself.
+- If a rejected edit must preserve the old value, require the agent to reopen the record
+  and report the value it found. This makes a specific observation part of the task even
+  when every answer takes the same route and no later step reads the field.
+- If refusal ends the run, a required reason can still explain the decision to its recipient.
+  Require it only for refusal.
 
 ### State Without a Consumer
 
-Every output and global variable needs a writer, a named reader, and an observable effect on a
-route, rendered instruction, or required result. State nobody reads still has to be produced and kept
-true by everyone who touches it, and the first time it goes stale nothing catches it. Remove values
-that fail any part of that trace.
+Keep a value local to the step when its purpose ends there. Before making it global, identify
+who writes it, where it is used and who updates it when a decision changes. Remove redundant
+state only after checking what guarantee it provides.
 
 ### Duplicate Source of Truth
 
-The same detailed content lives in a file, in a node output, in a second field, and in a rendered
-directive at once. Each copy can drift from the others, and a reader has no way to tell which one is
-current.
-
-**Detection:** A value that a downstream node could obtain by reading a stable path is also carried
-through workflow context or repeated inside another artifact.
-
-```
-❌ review.md holds the findings, review_summary carries them again,
-   and the repair directive interpolates both
-
-✅ review.md holds the findings; the reviewer returns issues_count for routing;
-   the repair owner reads the file
-```
+A review report and a full list of the same findings in the workflow can disagree after a
+correction. Keep the review at one address. Give the repair owner the current reference and
+require them to inspect it. Retain a concise decision or observation where it serves a
+separate purpose.
 
 ### Context Duplication
 
-Copying information into workflow variables without a durable consumer or route. Conversation memory is not persisted execution state: save a value when a real later reader needs it.
-
-**Detection:** `inputSchema` that captures data the agent already has in conversation context (e.g., directory listings, project info from prior analysis).
-
-```
-❌ variable: project_structure = "<output of tree command>"
-   // Agent already has this in context; storing it again wastes tokens
-
-✅ Let agent re-read current data when needed. Store only stable references (paths, IDs).
-```
+An agent's conversation may be unavailable after a pause. Preserve decisions and the sources
+needed to resume. Avoid storing directory listings and other snapshots merely because they
+appeared in the discussion. Read current data at its source when the task needs it.
 
 ### Dynamic Data in Workflow Variables
 
@@ -303,7 +278,7 @@ route, a different request, a different artifact.
 ### Declaration/Route Mismatch
 
 The schema allows an answer the graph cannot act on: an enum value with no matching route, feedback
-that a rejection route reads but the schema leaves optional, or a failure field no node consumes.
+that a rejection route reads but the schema leaves optional, or an error detail required on successful outcomes.
 
 **Detection:** An `inputSchema` value or enum member whose outcome is missing, or a conditional field
 required by a route yet not required by the schema on that branch.
@@ -565,23 +540,13 @@ drifts. State what the executor needs when it is alone, and let duplication be j
 
 ### Externalizing Critical Instructions to Files
 
-Referencing unavailable, unowned or incomplete instructions without ensuring the responsible reader can obtain them. A canonical project file or run-owned reference is valid; inline delivery does not prove understanding or compliance.
+A reference fails when the executor cannot identify or open the right file. Make the current
+edition available to each reader, including independent reviewers.
 
-**Detection:** A required reader has no access to the canonical instructions, or a directive substitutes an unowned/stale copy for the actual source.
-
-```
-❌ Directive: "Use the standards from an unspecified or unavailable file"
-   // Agent may skip reading, recall from training data, or read selectively
-   // Extra I/O operation on every step that needs these rules
-
-✅ Declare as a variableRegistry default: planning_standards = "1. Each step must... 2. Tests built-in..."
-   Directive: "Create plan following {{planning_standards}}"
-   // Engine delivers the text; the agent must still apply it
-```
-
-:::caution
-Keep stable workflow text in its canonical owner and choose delivery for the reader. Use a materialized run-owned reference when the text needs an address; read project instructions from their actual source.
-:::
+Keep a short rule for a single step in its directive. If the planner, executor and reviewer
+need different rules, [deliver separate topics](/docs/reference/materialize/) and name the
+relevant file for each role. Keep shared rules in one place. On a version change, refresh the
+guides and preserve working documents. Read project instructions from the project itself.
 
 ### A Reference With No Address
 

@@ -206,7 +206,7 @@ test("the run page's graph view groups by the run's blocks and marks the current
       /ring-primary|border-primary|border-warning/,
     );
     await expect(page.locator('[data-graph-node][data-current="true"]')).toHaveCount(1);
-    await expect(page.locator('[data-graph-node="get-task"]')).toHaveAttribute(
+    await expect(page.locator('[data-graph-node="materialize-workspace"]')).toHaveAttribute(
       "data-current",
       "true",
     );

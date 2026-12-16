@@ -82,8 +82,9 @@ submit `{}` there if you jumped by mistake or the checklist has yet to be accept
 ## 3. The re-entry is an existing node
 
 Reuse the workflow's ordinary checks. In Todo List, `check-revision-basis` checks whether
-`current_task` exists. Before intake has established that position, the workflow delivers the
-guide again and returns to checklist intake. With an accepted list, it recalculates the length
+`current_task` exists. Before intake has established that position, the workflow presents the
+guide bundle again and returns to checklist intake. Preserve any installed files and working records.
+With an accepted list, it recalculates the length
 and returns to `check-tasks-remaining`. An empty answer leaves the current task in place.
 
 In `moira/quick-task` the revised plan returns to `plan-review` and, in interactive mode,

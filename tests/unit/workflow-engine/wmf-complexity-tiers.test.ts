@@ -3,8 +3,7 @@
  * checked the way the agent receives it — the files WMF's bootstrap materializes, rendered through
  * the template processor — not the registry defaults they come from: the conversation reference
  * both requirements owners read, the starting templates (each a valid workflow as delivered), and
- * the pattern and antipattern catalogues, each entry in exactly one tier with the simple tier free
- * of review, replan, validator and evidence machinery.
+ * the tier-specific guides for design and review, and the shared reporting instructions.
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -13,9 +12,11 @@ import {
   GraphValidator,
   inlineGlobalInputs,
   renderMaterializeFiles,
+  selectOutput,
   type AgentDirectiveNode,
   type ExecutionContext,
   type MaterializeNode,
+  type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import AjvModule from "ajv";
 import {
@@ -128,24 +129,13 @@ describe("the starting templates", () => {
 });
 
 describe("the catalogues split by tier", () => {
-  test.each([
-    ["reference/patterns.md", 6],
-    ["reference/antipatterns.md", 48],
-  ])("every entry of %s belongs to exactly one tier", async (path, entries) => {
-    const text = (await materialized()).get(path)!;
-    const sections = tierSections(text);
-    expect(Object.keys(sections)).toEqual(["simple", "standard", "complex"]);
-    const all = Object.values(sections).flat();
-    expect(all).toHaveLength(entries);
-    expect(new Set(all).size).toBe(all.length);
-    // No entry outside a tier section.
-    expect(text.split("\n").filter((line) => line.startsWith("### "))).toHaveLength(entries);
-  });
-
-  test("the simple tier carries the short-flow entries and none of the review, replan, validator or evidence machinery", async () => {
+  test("each pattern and antipattern belongs to one tier across all delivered topics", async () => {
     const files = await materialized();
     const patterns = tierSections(files.get("reference/patterns.md")!);
-    const antipatterns = tierSections(files.get("reference/antipatterns.md")!);
+    expect(Object.keys(patterns)).toEqual(["simple", "standard", "complex"]);
+    const titles = Object.values(patterns).flat();
+    expect(titles).toHaveLength(6);
+    expect(new Set(titles).size).toBe(titles.length);
     expect(patterns.simple).toEqual(
       expect.arrayContaining([
         "Straight-line default",
@@ -154,7 +144,25 @@ describe("the catalogues split by tier", () => {
         "Questions that explain and argue",
       ]),
     );
-    expect(antipatterns.simple).toEqual(
+    const topics = [
+      ["antipatterns", "simple"],
+      ["state", "standard"],
+      ["handoffs", "standard"],
+      ["evidence", "complex"],
+    ];
+    const entries = topics.flatMap(([name, tier]) => {
+      const sections = tierSections(files.get(`reference/${name}.md`)!);
+      expect(Object.keys(sections)).toEqual([tier]);
+      return sections[tier];
+    });
+    expect(entries).toHaveLength(49);
+    expect(new Set(entries).size).toBe(entries.length);
+  });
+
+  test("simple work excludes the repair, replan and validation machinery of higher tiers", async () => {
+    const files = await materialized();
+    const simple = tierSections(files.get("reference/antipatterns.md")!).simple;
+    expect(simple).toEqual(
       expect.arrayContaining([
         "State without a consumer",
         "Decorative flags, statuses, result codes, and evidence",
@@ -162,21 +170,26 @@ describe("the catalogues split by tier", () => {
         "A bare question or an unargued proposal",
       ]),
     );
-    for (const machinery of [
-      "Review-loop algebra",
-      "Unchanged or unbounded repetition",
-      "Mixed validation and repair",
-      "Repair before diagnosis",
-      "Validator nesting",
-      "Validation-only drift",
-      "Mechanical validation over the validator",
-      "Non-discriminating evidence",
-      "Evidence modality mismatch",
-      "Changed bytes without changed knowledge",
-    ]) {
-      expect(antipatterns.simple).not.toContain(machinery);
-      expect([...antipatterns.standard, ...antipatterns.complex]).toContain(machinery);
-    }
+    const state = tierSections(files.get("reference/state.md")!).standard;
+    const evidence = tierSections(files.get("reference/evidence.md")!).complex;
+    expect(state).toEqual(
+      expect.arrayContaining([
+        "Review-loop algebra",
+        "Unchanged or unbounded repetition",
+        "Mixed validation and repair",
+        "Mechanical validation over the validator",
+      ]),
+    );
+    expect(evidence).toEqual(
+      expect.arrayContaining([
+        "Repair before diagnosis",
+        "Validator nesting",
+        "Validation-only drift",
+        "Non-discriminating evidence",
+        "Evidence modality mismatch",
+        "Changed bytes without changed knowledge",
+      ]),
+    );
   });
 });
 
@@ -308,45 +321,81 @@ describe("the create owners carry the level", () => {
   });
 
   test.each(["user-final-review", "report-final-result"])(
-    "%s names what a level below complex skipped and the way back",
+    "%s points to the reporting guide and presents the current level and reason for a raise",
     (id) => {
-      const text = directive(id);
-      expect(text).toContain("below `complex`, name in plain words what this level skipped");
-      expect(text).toContain("no independent design review");
-      expect(text).toContain("start this flow again in edit mode on this workflow");
-      expect(text).toContain(
-        "on the `simple` level, `{{#eq action_type 'create'}}workflow-requirements.md{{else}}edit-requirements.md{{/eq}}`",
-      );
-      expect(render(id, { action_type: "edit", complexity_tier: "simple" })).toContain(
-        "on `simple` for this build: no edit plan, no independent plan review, no plan approval, no full antipattern audit",
-      );
-      expect(text).toContain("since this build follows the requirements directly");
-      expect(text).toContain(
-        "its `complexity:` tag records the final level, not the history of earlier checks",
+      const reason = "Two review loops interact";
+      const edit = render(id, {
+        action_type: "edit",
+        complexity_tier: "complex",
+        escalation_reason: reason,
+      });
+      expect(edit).toContain("./moira-ws/tier-check/reference/reporting.md");
+      expect(edit).toContain("edit-requirements.md");
+      expect(edit).toContain("complex");
+      expect(edit).toContain(reason);
+      const create = render(id, { action_type: "create", complexity_tier: "simple" });
+      expect(create).toContain("workflow-requirements.md");
+      expect(create).not.toContain("edit-requirements.md");
+      expect(create).not.toContain("Explain the raise");
+      // No additional repairs is a possible audit result, even after an initial refusal.
+      const completedAudit = render(id, {
+        action_type: "edit",
+        complexity_tier: "standard",
+        "ask-full-antipattern-audit": { full_antipattern_audit: "no" },
+        "audit-complete-workflow": { additional_edit_scope: "none" },
+      });
+      expect(completedAudit).toContain("./moira-ws/tier-check/reference/reporting.md");
+      expect(completedAudit).not.toContain(
+        "full antipattern audit of the whole workflow did not run",
       );
     },
   );
 
-  test("the autonomous report states the level, its reason and any raise", () => {
-    expect(directive("report-final-result")).toContain(
-      "State the level, why it was chosen, and any raise of the level during the run with its reason",
-    );
+  test("the shared reporting guide covers skipped work, previous reviews and the full path", async () => {
+    const report = (await materialized()).get("reference/reporting.md")!.replace(/\s+/gu, " ");
+    expect(report).toMatch(/level and reason.*raise or user-requested lowering.*actually ran/u);
+    expect(report).toMatch(/simple build.*independent plan review.*light review/u);
+    expect(report).toMatch(/standard build.*complex rules/u);
+    expect(report).toMatch(/even before a raise.*workflow-light-review\.md.*still open/u);
+    expect(report).toMatch(/audit ran for this edition.*superseded by a mandatory audit/u);
+    expect(report).toMatch(/edit mode.*request the full path/u);
+    expect(report).toContain("cannot establish the prior review history");
   });
 
-  test("every catalogue reader applies its level's sections and those below, not higher ones", () => {
-    const readers = wmf.nodes
-      .filter((node) =>
-        (node as { directive?: string }).directive?.includes("reference/patterns.md"),
-      )
-      .map((node) => node.id);
-    expect(readers.length).toBeGreaterThan(0);
-    for (const id of readers) {
-      const text = directive(id);
-      const scoped =
-        text.includes("the current `{{complexity_tier}}` tier and every tier below it") ||
-        text.includes("the `## Simple tier` sections");
-      expect({ id, scoped }).toEqual({ id, scoped: true });
+  test.each([
+    "create-workflow-json",
+    "apply-workflow-changes",
+    "review-workflow-minimum",
+    "fix-light-review-findings",
+  ])("%s directs simple work to the simple rules only", (id) => {
+    const text = render(id, { complexity_tier: "simple" });
+    expect(text).toContain("./moira-ws/tier-check/reference/");
+    expect(text).toMatch(/\bpatterns\.md.*antipatterns\.md/u);
+    expect(text).toMatch(/simple rules|only the simple tier/u);
+    expect(text).not.toMatch(/\b(state|handoffs|evidence)\.md/u);
+  });
+
+  test.each([
+    "design-workflow-structure",
+    "create-edit-plan",
+    "revise-edit-plan",
+    "create-workflow-json",
+    "apply-workflow-changes",
+    "audit-complete-workflow",
+    "review-workflow-design",
+    "review-workflow-quality",
+    "fix-quality-issues",
+  ])("%s adds the evidence topic only at complex level", (id) => {
+    const standard = render(id, { complexity_tier: "standard" });
+    const complex = render(id, { complexity_tier: "complex" });
+    for (const text of [standard, complex]) {
+      expect(text).toContain("./moira-ws/tier-check/reference/");
+      expect(text).toMatch(/\bpatterns\.md.*antipatterns\.md.*Include the simple tier/u);
+      expect(text).toMatch(/Read state\.md.*handoffs\.md/u);
     }
+    // The audit also names the conditional topic in its description of full coverage.
+    expect(standard).not.toContain("Read evidence.md");
+    expect(complex).toContain("Read evidence.md");
   });
 });
 
@@ -359,21 +408,18 @@ describe("a return to design after a build", () => {
     expect(text).not.toMatch(/raised/u);
   });
 
-  test.each(["design-workflow-structure", "report-final-result"])(
-    "after a raise, %s states the raised level and the reason the review gave",
-    (id) => {
-      const text = render(id, {
-        ...built,
-        complexity_tier: "complex",
-        escalation_reason: "the flow has to call a sub-process",
-      });
-      expect(text).toContain(
-        "The level was raised to `complex` during this run, and the review gave this reason: “the flow has to call a sub-process”.",
-      );
-    },
-  );
+  test("design receives the raised level and the reason the review gave", () => {
+    const reason = "the flow has to call a sub-process";
+    const text = render("design-workflow-structure", {
+      ...built,
+      complexity_tier: "complex",
+      escalation_reason: reason,
+    });
+    expect(text).toContain("raised to `complex`");
+    expect(text).toContain(reason);
+  });
 
-  test.each(["approve-structure", "present-edit-plan", "user-final-review"])(
+  test.each(["approve-structure", "present-edit-plan"])(
     "in an interactive run, %s tells the person why the process grew and what it costs",
     (id) => {
       const raised = render(id, {
@@ -544,12 +590,6 @@ describe("the person can ask for a simpler process where they are present", () =
     expect(acceptsAnswer(id, { ...rejection, ...scope })).toBe(false);
   });
 
-  test("after a lowering, the final review names what ran before it and what the lower level skipped", () => {
-    expect(directive("user-final-review")).toContain(
-      "When the person lowered the level earlier in this run, say so, and name what ran before the lowering as well as what the lower level then skipped.",
-    );
-  });
-
   test("the final review lowers only together with a rejection, so the rebuild re-records the tag", () => {
     const approved = {
       work_approved: "yes",
@@ -585,24 +625,31 @@ describe("the person can ask for a simpler process where they are present", () =
   test.each([
     ["revise-create-requirements", "approve-structure", "structure_feedback"],
     ["revise-edit-requirements", "present-edit-plan", "user_feedback"],
-  ])("%s distinguishes a rejected proposal from earlier final feedback", (id, gate, field) => {
-    const text = render(id, {
-      complexity_tier: "simple",
-      [gate]: { [field]: "Remove the optional report" },
-      "user-final-review": { final_feedback: "Add the optional report" },
-    });
-    expect(text).toContain(`When arriving directly from ${gate}, apply the person's feedback`);
-    expect(text).toContain("Proposal feedback on record: Remove the optional report");
-    expect(text).toContain("Result feedback on record: Add the optional report");
-    expect(text).toContain("Use only the decision for this return");
-  });
+  ])(
+    "%s requests the incoming decision without replaying stale or private feedback",
+    (id, gate, field) => {
+      const text = render(id, {
+        complexity_tier: "simple",
+        [gate]: { [field]: "Remove the optional report" },
+        "user-final-review": { final_feedback: "Add the optional report" },
+      });
+      expect(text).not.toContain("Remove the optional report");
+      expect(text).not.toContain("Add the optional report");
+      expect(text).toMatch(/recorded route and execution_context.*actual incoming answer/u);
+      expect(text).toMatch(/proposal feedback.*user-final-review\.final_feedback/u);
+    },
+  );
 
-  test.each(["audit-complete-workflow", "review-workflow-design", "fix-edit-plan"])(
+  test.each(["audit-complete-workflow", "review-workflow-design"])(
     "after a raise, %s works on the workflow as it now stands",
     (id) => {
       expect(directive(id)).toMatch(/workflow as it now stands/u);
     },
   );
+
+  test("the edit plan repair uses the current workflow after escalation", () => {
+    expect(directive("fix-edit-plan")).toContain("current workflow after escalation");
+  });
 });
 
 describe("the flow's own texts agree with its routes on every level", () => {
@@ -611,7 +658,7 @@ describe("the flow's own texts agree with its routes on every level", () => {
       .completionCondition;
 
   test.each([
-    ["audit-complete-workflow", "the workflow as it now stands"],
+    ["audit-complete-workflow", "complete current workflow and projection"],
     ["review-workflow-quality", "escalate"],
     ["create-workflow-json", "exactly one `complexity:` tag"],
     ["create-workflow-json", "no unreachable node"],
@@ -677,41 +724,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
     expect(wmf.metadata.description).toContain("canonical thematic authoring references");
   });
 
-  test.each(["user-final-review", "report-final-result"])(
-    "%s checks the edition's audit history even after an earlier refusal",
-    (id) => {
-      const standardEdit = { action_type: "edit", complexity_tier: "standard" };
-      const declined = { "ask-full-antipattern-audit": { full_antipattern_audit: "no" } };
-      // An audit can finish without adding repairs. Its result survives a return to standard.
-      const completed = { "audit-complete-workflow": { additional_edit_scope: "none" } };
-      const checkRoute =
-        "Check the actual route and report whether the full antipattern audit ran on this edition";
-      expect(render(id, { ...standardEdit, ...declined })).toContain(checkRoute);
-      const superseded = render(id, { ...standardEdit, ...declined, ...completed });
-      expect(superseded).toContain(checkRoute);
-      expect(superseded).toContain("earlier decision superseded by a mandatory audit");
-      expect(superseded).not.toContain("full antipattern audit of the whole workflow did not run");
-      const agreed = render(id, {
-        ...standardEdit,
-        "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
-        ...completed,
-      });
-      expect(agreed).not.toContain("full antipattern audit of the whole workflow did not run");
-      expect(render(id, { action_type: "create", complexity_tier: "standard" })).not.toContain(
-        checkRoute,
-      );
-    },
-  );
-
-  test.each(["user-final-review", "report-final-result"])(
-    "%s names any open point the light review carried to the person",
-    (id) => {
-      expect(directive(id)).toContain(
-        "name every open point recorded in `{{workspace_path}}/workflow-light-review.md`",
-      );
-    },
-  );
-
   test("the light review instructs the reviewer to keep material disputes open", () => {
     const reason = "The declined route ends before the checklist marks the release ready";
     const afterRepair = (repair_outcome: string, light_repair_pending = "yes") =>
@@ -725,7 +737,7 @@ describe("the flow's own texts agree with its routes on every level", () => {
         },
       });
     const disputed = afterRepair("not_reproduced");
-    expect(disputed).not.toContain("check the changed workflow again");
+    expect(disputed).not.toContain("check the correction");
     expect(disputed).toContain(reason);
     expect(disputed).toContain("Check that claim against the original and the current artifact.");
     expect(disputed).toContain("A repeated dispute is not evidence of success.");
@@ -733,14 +745,16 @@ describe("the flow's own texts agree with its routes on every level", () => {
     expect(disputed).toContain(
       "Return to repair only for a confirmed local defect with new evidence.",
     );
-    expect(afterRepair("changed")).toContain("check the changed workflow again from the start");
+    const corrected = afterRepair("changed");
+    expect(corrected).toContain("reported `changed`");
+    expect(corrected).toContain("check the correction and affected obligations");
     // A repair answer the light review already weighed stays in the run's context. After a rebuild
     // the light review reviews a new workflow, so an old dispute or change is not mentioned.
     for (const stale of ["not_reproduced", "changed", "escalate"]) {
       const rebuilt = afterRepair(stale, "");
       expect(rebuilt).not.toContain(reason);
       expect(rebuilt).not.toContain("could not reproduce");
-      expect(rebuilt).not.toContain("check the changed workflow again");
+      expect(rebuilt).not.toContain("The preceding repair reported");
     }
   });
 
@@ -824,13 +838,49 @@ describe("a workflow's agent explains the options and argues its recommendation 
     expect(antipattern).toContain("a recommendation without its reasons");
   });
 
-  test("the approval-gate starting shape explains both answers and argues a recommendation", async () => {
+  test("the approval gate explains both answers and requires the person's words on a terminal refusal", async () => {
     const template = JSON.parse(
       (await materialized()).get("reference/templates/approval-gate.json")!,
-    ) as { nodes: Array<{ id: string; directive?: string }> };
-    const ask = template.nodes.find((node) => node.id === "ask-approval")!.directive!;
-    expect(ask).toContain("Explain what each answer leads to");
-    expect(ask).toContain("Say which answer you recommend and why");
+    ) as WorkflowGraph;
+    const ask = template.nodes.find((node) => node.id === "ask-approval") as AgentDirectiveNode;
+    expect(ask.directive).toContain("Explain what each answer leads to");
+    expect(ask.directive).toContain("Say which answer you recommend and why");
+    const refusal = { decision: "declined" };
+    expect(SchemaValidator.validate(refusal, ask.inputSchema!).isValid).toBe(false);
+    expect(SchemaValidator.validate({ ...refusal, note: "" }, ask.inputSchema!).isValid).toBe(
+      false,
+    );
+    for (const note of ["Keep the original release date", "The schedule is still undecided"]) {
+      const answer = { ...refusal, note };
+      expect(SchemaValidator.validate(answer, ask.inputSchema!).isValid).toBe(true);
+      const { output } = selectOutput(ask.cases, "success", {
+        executionId: "approval-example",
+        workflowId: "approval-gate",
+        variables: { [ask.id]: answer },
+      });
+      expect(template.nodes.find((node) => node.id === ask.connections[output])?.type).toBe("end");
+    }
+  });
+
+  test("server approval neither grants project access nor proves the upload succeeded", () => {
+    const save = {
+      workflow_name: "Release checklist",
+      workflow_version: "1.0.0",
+      decision_summary: "Save to the server only, as requested.",
+      progress_delivery_outcome: "Server save authorized",
+      delivery_ref: "delivery.md",
+      upload_confirmed: true,
+      upload_method: "standard",
+      upload_success: "pending",
+      repository_result: "not_requested",
+    };
+    const serverOnly = { ...save, sync_authorized: false };
+    expect(acceptsAnswer("ask-upload", serverOnly)).toBe(true);
+    expect(acceptsAnswer("ask-upload", save)).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...serverOnly, repository_result: "authorized" })).toBe(
+      false,
+    );
+    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_success: "yes" })).toBe(false);
   });
 
   test.each([

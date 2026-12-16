@@ -1,15 +1,34 @@
 /**
- * The Workflow Management Flow is the executable knowledge base for authoring. This pins that the
- * bundled WMF teaches and demands the process block contract: its materialised progress reference
- * states every rule, code and command, and the gate directives that design, review and build a
- * workflow name the contract and the reference that owns it.
+ * Check the authoring references as delivered to the workspace and the directives
+ * that point designers, builders and reviewers at those references.
  */
 
-import { describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { renderMaterializeFiles, type MaterializeNode } from "@mcp-moira/workflow-engine";
 import { systemCatalogGraph } from "../../helpers/catalog-graphs.js";
 
 const wmf = systemCatalogGraph("workflow-management-flow", "public");
-const reference = wmf.variableRegistry!.workflow_reference_progress.default as string;
+const references = new Map<string, string>();
+beforeAll(async () => {
+  const bootstrap = wmf.nodes.find(
+    (node) => node.id === "materialize-workspace-bootstrap",
+  ) as MaterializeNode;
+  const files = await renderMaterializeFiles(bootstrap, wmf.variableRegistry ?? {}, {
+    executionId: "wmf-process",
+    workflowId: wmf.id ?? "workflow-management-flow",
+    userId: "author",
+    variables: { workspace_path: "./moira-ws/authoring" },
+    nodeStates: {},
+  });
+  for (const file of files) references.set(file.path, file.content.toString());
+});
+
+const guide = (name: string): string => {
+  const text = references.get(`reference/${name}.md`);
+  if (!text) throw new Error(`Missing authoring guide: ${name}`);
+  return text;
+};
+
 const directive = (id: string): string =>
   (wmf.nodes.find((node) => node.id === id) as { directive: string }).directive;
 
@@ -45,12 +64,12 @@ describe("Workflow Management Flow carries the process block contract", () => {
     "`progress.nodes[].connections.default`, is still\n  accepted",
     "`maxItems`, 18 today",
   ])("the materialised progress reference states %s", (fact) => {
-    expect(reference).toContain(fact);
+    expect(guide("progress")).toContain(fact);
   });
 
   test("the progress reference no longer describes the retired model", () => {
     for (const retired of ["milestone", "display connection", "observable waiting node"]) {
-      expect(reference.toLowerCase()).not.toContain(retired);
+      expect(guide("progress").toLowerCase()).not.toContain(retired);
     }
   });
 
@@ -64,7 +83,8 @@ describe("Workflow Management Flow carries the process block contract", () => {
   ])("%s demands the contract and points at the reference", (id, marker) => {
     const text = directive(id);
     expect(text).toContain(marker);
-    expect(text).toContain("reference/progress.md");
+    expect(text).toContain("{{workspace_path}}/reference/");
+    expect(text).toContain("Read progress.md");
   });
 
   test("the quality repair step completes a process-view repair only with derive clean", () => {
@@ -75,18 +95,15 @@ describe("Workflow Management Flow carries the process block contract", () => {
 
   test("the design repair owners read the reference when a finding concerns the process view", () => {
     for (const id of ["fix-create-design", "fix-edit-plan"]) {
-      expect(directive(id)).toContain("{{workspace_path}}/reference/progress.md");
+      expect(directive(id)).toContain("{{workspace_path}}/reference/");
+      expect(directive(id)).toContain("Read progress.md");
     }
   });
 });
 
 describe("Workflow Management Flow prefers routing on the deciding node", () => {
-  const engine = wmf.variableRegistry!.workflow_reference_engine.default as string;
-  const design = wmf.variableRegistry!.workflow_reference_design.default as string;
-  const patterns = wmf.variableRegistry!.workflow_reference_patterns.default as string;
-  const antipatterns = wmf.variableRegistry!.workflow_reference_antipatterns.default as string;
-
   test("the engine reference states the current routing contract and none of the retired one", () => {
+    const engine = guide("engine");
     for (const fact of [
       "`cases: [{ when, output }]`",
       "required `default`",
@@ -105,6 +122,7 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
   });
 
   test("the design reference carries the preference as an outcome with its reason and the rule for a separate node", () => {
+    const design = guide("design");
     expect(design).toContain("### Decide on the node that has the evidence");
     expect(design).toContain("Why: every extra node is a hop");
     expect(design).toContain(
@@ -114,12 +132,15 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
   });
 
   test("the patterns and antipatterns references name routing on the answer and avoidable routing scaffolding", () => {
+    const patterns = guide("patterns");
+    const antipatterns = guide("antipatterns");
     expect(patterns).toContain("### Routing on the answer");
     expect(antipatterns).toContain("### Avoidable routing scaffolding");
-    expect(antipatterns).toContain("an `expressions` entry\non the node that has the evidence");
+    expect(antipatterns).toMatch(/deciding node carries the `cases`\s+\(and the `expressions`\)/u);
   });
 
   test("the progress reference states the list binding as an outcome with its reason", () => {
+    const reference = guide("progress");
     expect(reference).toContain("**A block that works through a list binds it.**");
     expect(reference).toContain("`list: { items?, title?, current?, done?, total?, indexBase? }`");
     expect(reference).toContain("edit-block <id> --list");
@@ -127,33 +148,31 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
   });
 
   test.each([
-    ["design-workflow-structure", "node that has its evidence"],
+    ["design-workflow-structure", "Trace each decision to its evidence under design.md"],
     ["create-edit-plan", "avoidable routing scaffolding"],
     ["create-workflow-json", "cases on the deciding node"],
     ["apply-workflow-changes", "cases on the deciding node"],
-    ["review-workflow-design", "avoidable routing scaffolding"],
+    ["review-workflow-design", "Trace each decision to its evidence under design.md"],
     ["review-workflow-quality", "avoidable routing scaffolding"],
   ])("%s demands the routing shape", (id, marker) => {
     expect(directive(id)).toContain(marker);
   });
 
-  test("the producers and gates bind a listed stage's list", () => {
+  test("design covers working lists and the build and quality gates require list bindings", () => {
+    for (const id of ["design-workflow-structure", "create-edit-plan", "review-workflow-design"]) {
+      expect(directive(id)).toMatch(/Cover progress blocks,.*working lists/u);
+    }
     for (const id of [
-      "design-workflow-structure",
-      "create-edit-plan",
       "create-workflow-json",
       "apply-workflow-changes",
-      "review-workflow-design",
       "review-workflow-quality",
     ]) {
-      expect(directive(id)).toMatch(
-        /bind(s|ing)? (it|the list|each listed stage's list|each working list)|without binding it/u,
-      );
+      expect(directive(id)).toMatch(/binds? (it|each listed stage's list|each working list)/u);
     }
   });
 
   test("the review-repair reference routes a repair's reach on the node that gives the answer", () => {
-    const reviewRepair = wmf.variableRegistry!.workflow_reference_review_repair.default as string;
+    const reviewRepair = guide("review-repair");
     expect(reviewRepair).toContain("The same node carries the case");
     expect(reviewRepair).not.toContain("A condition placed after that node");
   });
@@ -163,4 +182,28 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
       "as `reference/design.md` and `reference/antipatterns.md` define it",
     );
   });
+});
+
+describe("Response fields in design, review and repair", () => {
+  test("each role points to the same delivered section for fields without a downstream reader", () => {
+    const section = "Response fields and file paths";
+    for (const topic of ["design", "antipatterns", "review", "review-repair"]) {
+      const text = guide(topic).replace(/\s+/gu, " ");
+      expect(text).toContain(`“${section}” in \`artifacts.md\``);
+    }
+    const body = guide("artifacts").split(`### ${section}\n`)[1].split("\n### ")[0];
+    expect(body).toMatch(/record the observation.*no later node reads the field/su);
+    expect(body).toMatch(/recipient to open the file and check/su);
+  });
+
+  test.each(["review-workflow-minimum", "review-workflow-design", "review-workflow-quality"])(
+    "%s directs the independent reviewer to the review and artifact guides",
+    (id) => {
+      const text = directive(id);
+      expect(text).toContain("{{workspace_path}}/reference/");
+      expect(text).toContain("review.md");
+      expect(text).toContain("artifacts.md");
+      expect(text).toContain("independent reviewer");
+    },
+  );
 });

@@ -1,4 +1,4 @@
-/** The engine routes UX decisions. The reviewer verifies the actual files and their digests. */
+/** The engine routes decisions. The independent reviewer checks the actual edition and sources. */
 import { DatabaseError } from "@mcp-moira/shared";
 import { GraphValidator, MaterializeHandler } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
@@ -8,8 +8,7 @@ import { runScenario, type MockInput, type TestScenario } from "../../helpers/sc
 const workflow = catalogGraph("ux-design");
 const complete = { design_status: "reviewable", result_kind: "complete" };
 const limited = { ...complete, result_kind: "limited" };
-const clean = { review_status: "completed", issues_count: 0, review_sha256: "a".repeat(64) };
-const rechecked = { ...clean, review_sha256: "b".repeat(64) };
+const clean = { review_status: "completed", issues_count: 0 };
 const findings = { review_status: "completed", issues_count: 2 };
 const clarify = { input_status: "clarify", question: "Who approves the pickup flow?" };
 const revise = { decision: "revise", feedback: "Describe recovery when a branch closes." };
@@ -18,7 +17,9 @@ const stale = {
   delivery_status: "stale",
   stale_reason: "The package no longer matches the recorded review.",
 };
-const blocker = { blocker_summary: "The required source is unavailable." };
+const blocker = { blocker_summary: "The pickup policy is unavailable." };
+const lostReview = { review_status: "blocked", blocker_summary: "The reviewer is unavailable." };
+const missingOwner = { blocker_summary: "No approver has been designated." };
 const spec = { kind: "specification-only", scope: "Library pickup selection and recovery" };
 const acceptedOutput = {
   outcome: "accepted",
@@ -33,12 +34,30 @@ const limitedOutput = {
 const outputs = {
   "prepare-accepted": acceptedOutput,
   "prepare-limited": limitedOutput,
-  "prepare-workspace-blocker": { outcome: "workspace-blocked", result_summary: "No local files." },
-  "prepare-intake-blocker": { outcome: "intake-blocked", result_summary: "Missing input." },
-  "prepare-design-blocker": { outcome: "design-blocked", result_summary: "No reviewable design." },
-  "prepare-review-blocker": { outcome: "review-blocked", result_summary: "No current review." },
-  "prepare-repair-blocker": { outcome: "repair-blocked", result_summary: "No safe repair." },
-  "prepare-feedback-blocker": { outcome: "feedback-blocked", result_summary: "Outside scope." },
+  "prepare-workspace-blocker": {
+    outcome: "workspace-blocked",
+    result_summary: "Restore access to the missing workspace files before design.",
+  },
+  "prepare-intake-blocker": {
+    outcome: "intake-blocked",
+    result_summary: "Ask the library to designate a pickup approver before design.",
+  },
+  "prepare-design-blocker": {
+    outcome: "design-blocked",
+    result_summary: "Recover the missing pickup policy before specifying branch closure.",
+  },
+  "prepare-review-blocker": {
+    outcome: "review-blocked",
+    result_summary: "No current review can be verified. Reestablish it with the same reviewer.",
+  },
+  "prepare-repair-blocker": {
+    outcome: "repair-blocked",
+    result_summary: "Recover the missing pickup policy before correcting the two findings.",
+  },
+  "prepare-feedback-blocker": {
+    outcome: "feedback-blocked",
+    result_summary: "Recover the missing pickup policy before changing branch closure recovery.",
+  },
   "prepare-abort": { outcome: "aborted", result_summary: "The owner cancelled." },
 };
 const accepted = { ...acceptedOutput, delivery_status: "verified" };
@@ -57,7 +76,6 @@ function intake(overrides: Record<string, unknown> = {}): MockInput {
     ...paths(`./moira-ws/ux-design-${executionId}`),
     operating_mode: "autonomous",
     intake_status: "ready",
-    intake_summary: "Specify library pickup selection and recovery.",
     ...overrides,
   });
 }
@@ -70,7 +88,6 @@ interface Route {
   initialVariables?: TestScenario["initialVariables"];
   grantError?: boolean;
   interactive?: boolean;
-  digest?: string;
   teleportAfter?: TestScenario["teleportAfter"];
 }
 
@@ -82,7 +99,6 @@ const reviewed = [...capture, ...synthesis];
 const presented = [...reviewed, "present-for-approval"];
 const feedback = [...presented, "apply-user-feedback"];
 const revised = {
-  "review-design": [clean, rechecked],
   "apply-user-feedback": {
     feedback_status: "changed",
     repair_reach: "contained",
@@ -112,7 +128,7 @@ const direct: Route[] = [
   },
   {
     name: "intake blocked after workspace verification",
-    answers: { "capture-design-contract": intake({ intake_status: "blocked", ...blocker }) },
+    answers: { "capture-design-contract": intake({ intake_status: "blocked", ...missingOwner }) },
     steps: capture,
     prepare: "prepare-intake-blocker",
   },
@@ -124,12 +140,12 @@ const direct: Route[] = [
   },
   {
     name: "reviewer unavailable",
-    answers: { "review-design": { review_status: "blocked", ...blocker } },
+    answers: { "review-design": lostReview },
     steps: reviewed,
     prepare: "prepare-review-blocker",
   },
   {
-    name: "no authorized repair",
+    name: "missing policy prevents a safe repair",
     answers: {
       "review-design": findings,
       "repair-design": { repair_status: "blocked", ...blocker },
@@ -160,19 +176,24 @@ const routes: Route[] = [
   ...direct,
   {
     name: "delivery succeeded but the files are unavailable",
-    answers: { "inspect-inputs": { input_status: "unavailable", ...blocker } },
+    answers: {
+      "inspect-inputs": { input_status: "unavailable", blocker_summary: "Missing brief.md." },
+    },
     steps: inspect,
     prepare: "prepare-workspace-blocker",
   },
   {
     name: "cannot ask for the missing decision",
-    answers: { "inspect-inputs": { input_status: "blocked", ...blocker } },
+    answers: { "inspect-inputs": { input_status: "blocked", ...missingOwner } },
     steps: inspect,
     prepare: "prepare-intake-blocker",
   },
   {
     name: "owner cannot resolve the question",
-    answers: { "inspect-inputs": clarify, "clarify-inputs": { decision: "blocked", ...blocker } },
+    answers: {
+      "inspect-inputs": clarify,
+      "clarify-inputs": { decision: "blocked", ...missingOwner },
+    },
     steps: clarified,
     prepare: "prepare-intake-blocker",
   },
@@ -196,6 +217,18 @@ const routes: Route[] = [
       "clarify-inputs": { decision: "answer", answer: "I will approve the final specification." },
     },
     steps: [...clarified, "capture-design-contract", ...synthesis, "present-for-approval"],
+    prepare: "prepare-accepted",
+  },
+  {
+    name: "declining a preview preserves the autonomous specification assignment",
+    answers: {
+      "inspect-inputs": { input_status: "clarify", question: "Preview the branch picker?" },
+      "clarify-inputs": ({ directive }) => {
+        expect(directive).toContain("Preview the branch picker?");
+        return { decision: "answer", answer: "Skip the preview. Keep the specification." };
+      },
+    },
+    steps: [...clarified, "capture-design-contract", ...synthesis],
     prepare: "prepare-accepted",
   },
   {
@@ -228,7 +261,7 @@ const routes: Route[] = [
     answers: {
       ...revised,
       "present-for-approval": revise,
-      "review-design": [clean, { review_status: "blocked", ...blocker }],
+      "review-design": [clean, lostReview],
     },
     steps: [...feedback, "review-design"],
     prepare: "prepare-review-blocker",
@@ -256,12 +289,9 @@ const routes: Route[] = [
   {
     name: "a contract repair needs new synthesis and review",
     answers: {
+      "create-design-package": [limited, complete],
       "review-design": [findings, clean],
-      "repair-design": {
-        repair_status: "changed",
-        repair_reach: "contract",
-        result_kind: "limited",
-      },
+      "repair-design": { repair_status: "changed", repair_reach: "contract" },
     },
     steps: [...reviewed, "repair-design", ...synthesis],
     prepare: "prepare-accepted",
@@ -270,7 +300,6 @@ const routes: Route[] = [
     name: "contained feedback needs new review and acceptance of the limitation",
     interactive: true,
     answers: {
-      "review-design": [clean, rechecked],
       "present-for-approval": [revise, accept],
       "apply-user-feedback": {
         feedback_status: "changed",
@@ -280,23 +309,52 @@ const routes: Route[] = [
     },
     steps: presentedAgain,
     prepare: "prepare-limited",
-    digest: rechecked.review_sha256,
   },
   {
     name: "contract feedback needs new synthesis, review and approval",
     interactive: true,
     answers: {
-      "review-design": [clean, rechecked],
+      "create-design-package": [complete, limited],
+      "review-design": ({ directive, executionId, visitCount }) => {
+        expect(directive).toContain(`./moira-ws/ux-design-${executionId}`);
+        expect(directive).toContain(
+          visitCount === 0 ? "classification complete" : "classification limited",
+        );
+        return clean;
+      },
       "present-for-approval": [revise, accept],
-      "apply-user-feedback": {
-        feedback_status: "changed",
-        repair_reach: "contract",
-        result_kind: "complete",
+      "apply-user-feedback": ({ variables }) => {
+        expect(variables["present-for-approval"]).toMatchObject(revise);
+        return { feedback_status: "changed", repair_reach: "contract" };
+      },
+      "prepare-limited": ({ directive, executionId }) => {
+        expect(directive).toContain(`./moira-ws/ux-design-${executionId}/delivery.md`);
+        return restricted;
       },
     },
     steps: [...feedback, ...synthesis, "present-for-approval"],
+    prepare: "prepare-limited",
+  },
+  {
+    name: "blocked synthesis after feedback withholds the previously reviewed package",
+    interactive: true,
+    answers: {
+      "present-for-approval": revise,
+      "apply-user-feedback": { feedback_status: "changed", repair_reach: "contract" },
+      "create-design-package": [complete, { design_status: "blocked", ...blocker }],
+      "prepare-design-blocker": ({ directive }) => {
+        expect(directive).toContain(blocker.blocker_summary);
+        return outputs["prepare-design-blocker"];
+      },
+    },
+    steps: [...feedback, "create-design-package"],
+    prepare: "prepare-design-blocker",
+  },
+  {
+    name: "revision before first synthesis needs no prior classification or review",
+    teleportAfter: { afterNode: "create-design-package", teleportTo: "revise-design-process" },
+    steps: [...capture, "create-design-package", ...synthesis],
     prepare: "prepare-accepted",
-    digest: rechecked.review_sha256,
   },
   {
     name: "process revision invalidates the first review before approval",
@@ -304,11 +362,9 @@ const routes: Route[] = [
     teleportAfter: { afterNode: "present-for-approval", teleportTo: "revise-design-process" },
     answers: {
       "create-design-package": [complete, limited],
-      "review-design": [clean, rechecked],
     },
     steps: [...presented, ...synthesis, "present-for-approval"],
     prepare: "prepare-limited",
-    digest: rechecked.review_sha256,
   },
 ];
 
@@ -358,10 +414,8 @@ async function run(route: Route, overrides: Record<string, MockInput> = {}) {
     terminal === "end"
       ? {
           ...output,
-          workspace_path: "./moira-ws/ux-design-{{executionId}}",
           ...paths(workspace),
           operating_mode: mode,
-          review_sha256: route.digest ?? clean.review_sha256,
         }
       : output;
   return { result, terminal, expected };
@@ -442,15 +496,25 @@ describe("ux-design", () => {
       { "inspect-inputs": clarify },
     ],
     [
-      "clean review without a digest",
-      "review-design",
-      { review_status: "completed", issues_count: 0 },
+      "obsolete intake summary",
+      "capture-design-contract",
+      intake({ intake_summary: "Specify library pickup selection and recovery." }),
     ],
-    ["invalid review digest", "review-design", { ...clean, review_sha256: "g".repeat(64) }],
     [
-      "digest despite findings",
+      "reviewable package without classification",
+      "create-design-package",
+      { design_status: "reviewable" },
+    ],
+    [
+      "blocked synthesis with a classification",
+      "create-design-package",
+      { ...complete, design_status: "blocked", ...blocker },
+    ],
+    ["completed review without a finding count", "review-design", { review_status: "completed" }],
+    [
+      "legacy review answer with an obsolete digest",
       "review-design",
-      { ...findings, review_sha256: clean.review_sha256 },
+      { ...clean, review_sha256: "a".repeat(64) },
     ],
     ["negative count", "review-design", { ...findings, issues_count: -1 }],
     ["completed review with a blocker", "review-design", { ...clean, ...blocker }],
@@ -460,19 +524,38 @@ describe("ux-design", () => {
       { ...findings, review_status: "blocked", ...blocker },
     ],
     [
-      "blocked review with digest",
-      "review-design",
-      { review_status: "blocked", ...blocker, review_sha256: clean.review_sha256 },
+      "contained repair without classification",
+      "repair-design",
+      { repair_status: "changed", repair_reach: "contained" },
+      { "review-design": findings },
+    ],
+    [
+      "contract repair classifying the package before synthesis",
+      "repair-design",
+      { repair_status: "changed", repair_reach: "contract", result_kind: "limited" },
+      { "review-design": findings },
     ],
     [
       "changed repair without reach",
       "repair-design",
-      { repair_status: "changed", result_kind: "complete" },
+      { repair_status: "changed" },
       { "review-design": findings },
     ],
     ["revision without feedback", "present-for-approval", { decision: "revise" }],
     ["stale approval without a reason", "present-for-approval", { decision: "stale" }],
     ["acceptance with feedback", "present-for-approval", { ...revise, decision: "accept" }],
+    [
+      "contained feedback without classification",
+      "apply-user-feedback",
+      { feedback_status: "changed", repair_reach: "contained" },
+      { "present-for-approval": revise },
+    ],
+    [
+      "contract feedback classifying the package before synthesis",
+      "apply-user-feedback",
+      { feedback_status: "changed", repair_reach: "contract", result_kind: "complete" },
+      { "present-for-approval": revise },
+    ],
     [
       "blocked feedback with a result kind",
       "apply-user-feedback",
@@ -496,9 +579,9 @@ describe("ux-design", () => {
       },
     ],
     [
-      "replacement digest",
+      "replacement package path at handoff",
       "prepare-accepted",
-      { ...accepted, review_sha256: rechecked.review_sha256 },
+      { ...accepted, design_package_path: "./moira-ws/ux-design-deadbeef/design-package.md" },
     ],
     [
       "claim of implementation",

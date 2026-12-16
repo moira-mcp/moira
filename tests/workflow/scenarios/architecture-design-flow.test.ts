@@ -31,7 +31,7 @@ const ownerCase = (nodeId: string, verdictField: string, ownerField: string, own
   },
   output: owner,
 });
-const reviewed = { review_outcome: "pass", review_sha256: "a".repeat(64) };
+const reviewed = { review_outcome: "pass" };
 const changed = {
   repair_outcome: "changed",
   changed_knowledge: "The reproduced owner-local class changed.",
@@ -146,7 +146,7 @@ function routeVisits(result: ScenarioResult): string[] {
 describe("architecture-design-flow", () => {
   test("validates the executable architecture workflow", async () => {
     const graph = workflow();
-    expect(graph.metadata.version).toBe("3.0.2");
+    expect(graph.metadata.version).toBe("4.0.0");
     expect(await new GraphValidator().validateWorkflow(graph)).toMatchObject({
       valid: true,
       errors: [],
@@ -641,7 +641,7 @@ describe("architecture-design-flow", () => {
             "deliver-package": [
               {
                 delivery_outcome: "replan",
-                process_issue: "Clarify the accepted-byte identity criterion.",
+                process_issue: "Clarify which diagrams the recipient must be able to open.",
                 delivery_status: "unconfirmed",
               },
               { delivery_outcome: "delivered", delivery_status: "delivered" },
@@ -705,7 +705,7 @@ describe("architecture-design-flow", () => {
   test.each(["completion", "validation"] as const)(
     "keeps the owner's %s request through review and retires it only on pass",
     async (owner) => {
-      const request = "Check that the evidence links work outside the authoring directory.";
+      const request = "repair-account.md#owner-evidence-links";
       const revised = "Links resolve in a standalone copy. The system itself was not tested.";
       const seen: Array<[string, unknown, string | undefined]> = [];
       const result = await run({
@@ -732,7 +732,7 @@ describe("architecture-design-flow", () => {
           "architecture-review": ({ variables, directive, visitCount }) => {
             if (!visitCount) return reviewed;
             seen.push(["review", variables.revision_request, directive]);
-            return { ...reviewed, review_sha256: "b".repeat(64) };
+            return reviewed;
           },
         }),
         expect: { status: "completed", reaches: ["end"] },
@@ -748,13 +748,42 @@ describe("architecture-design-flow", () => {
         ["review", request, expect.stringContaining(request)],
         ["return", sentinel, undefined],
       ]);
-      expect(result.finalContext.end).toMatchObject({
+      expect(result.finalContext.end).toEqual({
+        terminal_status: "complete",
+        artifact_path: result.finalContext.artifact_path,
+        package_path: result.finalContext.package_path,
+        architecture_summary: completion.architecture_summary,
         limitation_summary: revised,
-        review_sha256: "b".repeat(64),
         delivery_status: "workspace",
       });
     },
   );
+
+  test("a stale reviewed package blocks project delivery even after a passing review", async () => {
+    const reason = "The diagrams changed after the independent review.";
+    const result = await run({
+      name: "Change before approval",
+      mockInputs: inputs({
+        intake: {
+          ...inputs().intake,
+          operating_mode: "interactive",
+          delivery_scope: "project",
+          delivery_target: "/workspace/project/docs",
+        },
+        "interactive-acceptance": { user_decision: "stale", terminal_reason: reason },
+      }),
+      expect: {
+        status: "completed",
+        reaches: ["architecture-review", "end-blocked"],
+        avoids: ["deliver-package", "end"],
+      },
+    });
+    expect(result.passed).toBe(true);
+    expect(result.finalContext["end-blocked"]).toMatchObject({
+      terminal_status: "blocked",
+      terminal_reason: reason,
+    });
+  });
 
   test("a missing report cannot erase delivery or expose an unverified path", async () => {
     const result = await run({

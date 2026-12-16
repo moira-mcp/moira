@@ -12,17 +12,24 @@ import {
   type RunningWorkflowExecution,
 } from "../../utils/mcp-auth.js";
 
-/** The workspace path the Quick Task steps are answered with. */
-export const QUICK_TASK_WORKSPACE = "./moira-ws/quick-task-0000aaaa-0000-4000-8000-000000000000";
+/** Drive the initial guidance step before answering the task or inspecting its form. */
+export async function quickTaskAtIntake(
+  client: Awaited<ReturnType<typeof createAuthenticatedMCPClient>>["client"],
+  workflowId = "moira/quick-task",
+) {
+  const run = await startWorkflowExecutionState(client, workflowId, {
+    skipNotificationCheck: true,
+  });
+  await advanceWorkflowExecution(client, run, {});
+  return { ...run, workspace: `./moira-ws/quick-task-${run.processId}` };
+}
 
 /** Drive a Quick Task through one rejected plan review into the second review: a real loop. */
 export async function quickTaskWithRepairLoop(
   client: Awaited<ReturnType<typeof createAuthenticatedMCPClient>>["client"],
 ): Promise<RunningWorkflowExecution> {
-  const workspace = QUICK_TASK_WORKSPACE;
-  const run = await startWorkflowExecutionState(client, "moira/quick-task", {
-    skipTelegramCheck: true,
-  });
+  const run = await quickTaskAtIntake(client);
+  const { workspace } = run;
   await advanceWorkflowExecution(client, run, {
     task_file: `${workspace}/task.md`,
     execution_file: `${workspace}/execution.md`,

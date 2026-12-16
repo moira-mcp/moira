@@ -2,8 +2,8 @@
   "id": "bc9be4e1-78d3-43e0-a512-6a571c24f7e2",
   "metadata": {
     "name": "PRD Creation Workflow",
-    "version": "3.1.0",
-    "description": "Start PRD Creation before defining requirements when a reviewed Product Requirements Document (PRD) is itself needed. It clarifies the problem, consumers, scope and evidence, then writes individually usable requirements with observable criteria. An independent reviewer checks the structured PRD and readable version against original decisions, amendments and withdrawals. Document defects return for correction. An unresolved basis goes to the requirements owner. The result identifies the local edition, open questions and which requirements are eligible or held. Acceptance grants no implementation authority. No project edits, tests, VCS, publication, notifications or deployment. Use UX Design for experience design, Architecture Design for technical architecture, Test Planning or Test Generation for verification artifacts, or Software Development Flow for implementation.",
+    "version": "4.0.0",
+    "description": "Start PRD Creation before defining requirements when a reviewed Product Requirements Document (PRD) is itself needed. It clarifies the problem, consumers, scope and evidence, then writes individually usable requirements with observable criteria. An independent reviewer checks the actual PRD against original decisions, amendments and withdrawals. Document defects return for correction. An unresolved basis goes to the requirements owner. The result identifies the local edition, open questions and which requirements are eligible or held. Acceptance grants no implementation authority. No project edits, tests, VCS, publication, notifications or deployment. Use UX Design for experience design, Architecture Design for technical architecture, Test Planning or Test Generation for verification artifacts, or Software Development Flow for implementation.",
     "tags": [
       "требования",
       "продукт",
@@ -17,7 +17,7 @@
       "id": "start",
       "type": "start",
       "connections": {
-        "default": "author"
+        "default": "materialize-workspace"
       },
       "progressNodeId": "author"
     },
@@ -25,7 +25,7 @@
       "id": "end",
       "type": "end",
       "finalOutput": [
-        "workspace_path",
+        "prd_path",
         "result_summary",
         "document_status",
         "readiness",
@@ -36,847 +36,12 @@
     {
       "id": "author",
       "type": "agent-directive",
-      "directive": "Create an evidence-grounded Product Requirements Document for the user's requested product problem, feature, change, API, page, module, or system. First inspect the available task text, specifications, project documentation, code, analytics, research, interviews, support material, and other authorized non-mutating primary evidence. Resolve discoverable gaps yourself and send missing material authority to the requirements owner. Never invent sources, quotes, analytics, baselines, targets, competitor behavior, or supporting facts.\n\nBefore the first answer, including a return for missing evidence, save a safe task name. Read execution({ action: \"execution_context\", executionId }) for {{executionId}}. Persist the actual task using execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with revision and metadataRevisions.taskIdentity. Use a concise safe title of at most 500 trimmed characters without control characters. On conflict reread the task and guards before reconciling. Never infer the title from a note. On a new visit use execution progress and execution_context to read the incoming resolve-source.changed_knowledge and the original obligations. Preserve the existing workspace path, previous basis and authorized decisions. Never create a second root. If a workspace exists, use its known path from execution_context or verified prior records. Before deciding or writing, read the full existing prd-requirements.md, prd-standards.md, prd.contract.json, prd.md and the matching review.md where present. Check any missing expected file and reconcile unfinished writes before relying on this edition. Never reuse a verdict for different bytes. Check ownership and prior effects before writing. Retain only truthful previous results and explicitly mark superseded material.\n\nCreate or resume exactly one safe relative workspace named `./moira-ws/prd-creation-<suffix>`, where `<suffix>` begins with a letter or digit and otherwise contains only letters, digits, underscores, or hyphens. Write `prd-requirements.md` with the requested scope, primary evidence references, evidence gaps, applicability decisions, assumptions, and material unknowns. Write `prd-standards.md` as the addressed standards used by every later role: problem-first framing; evidence-linked decisions; stable IDs and traceability; explicit in/out scope, constraints, dependencies, alternatives, and previous attempts; observable acceptance criteria; relevant edge/error/recovery behavior; measurable metrics with baseline or an honest missing-baseline limitation, target, method, and timeframe; assumptions with validation and impact; risks with likelihood, impact, and mitigation; honest non-applicability and limitations; and no fabricated padding or unsupported readiness claim.\n\nRecover the outcome from the original discussion, including later corrections. Separate accepted decisions, withdrawn work, proposals and open choices. A suggested tool, command or implementation becomes a constraint only with a real obligation such as an owner decision, compatibility or a binding procedure. Check what existing behavior already supplies before expanding the interface.\n\nIn prd-requirements.md preserve the original wording, current scope and revision history. Link each retained, replaced or withdrawn obligation to its actual source, decision owner, authority, affected dependencies and next action. Check every withdrawal against the original and the explicit authorizing decision. Never infer withdrawal from omission. Preserve prior evidence and superseded decisions before changing the current account. A fresh edition rechecks all affected claims against the primary sources and the same standards.\n\nApply this rule and include it in prd-standards.md for every edition. Read each requirement with its own acceptance criteria in isolation. A new agent must understand the consumer's task, relevant inputs and limits, required behavior and what observable result distinguishes success from a plausible mistake. Include decision-changing context in the item itself. References provide traceability. Keep implementation choices open within binding constraints. For an agent consumer, check how it can choose an action, interpret the response and recover when necessary using the information and authority actually available. Ground edge cases in reachable conditions or a real trust boundary.\n\nWrite `prd.contract.json` as the canonical structured PRD and `prd.md` as its readable projection. Preserve all contract content in Markdown exactly, then add narrative rationale, traceability, applicability explanations, evidence gaps, limitations, readiness, and recommended separately authorized follow-on work. JSON is the source of truth for overlapping fields. Scope determines the number of records: do not manufacture sources, stories, cases, or comparisons to reach a count. A required minimum record represents a core PRD domain, not permission to invent it; if a core fact is materially unavailable, return the source gap.\n\nUse author_outcome=draft with workspace_path, prd_contract and handoff, or author_outcome=source_gap with only source_issue alongside the outcome. If a required source, a sound method, independent access or authority is missing, explain the specific issue and affected decision in source_issue. Avoid sensitive details. Do not submit a partial candidate or fabricate a required record. A missing implementation prerequisite can be recorded honestly in an otherwise valid document.\n\nIn prd-standards.md include the following scope and readiness rules for every candidate. Reopen this file and apply it before producing or correcting a candidate. For a candidate only, supply the local prd_contract exactly as saved in prd.contract.json and the handoff for that same edition. Hash the exact saved bytes of prd-requirements.md and prd.contract.json with SHA-256. Use lowercase hexadecimal requirements_sha256 and contract_sha256. Copy open_questions exactly in order. Include all confirmed withdrawals as id, authority_ref and impact, even when the item no longer appears as an active requirement. Give return_owner as the person or role responsible for revisiting the scope. List all and only active requirements once across eligible_ids and held_ids. Exclude withdrawn, out-of-scope and wont items. Retain the source of each decision and its effect on dependent work in prd-requirements.md. Never embed raw evidence or whole files in the handoff.\n\nUse not-ready with all active work held when there is no justified independent portion. Use ready-with-limitations only with explicit limitations and a nonempty independent eligible portion, holding every dependent requirement. Use ready only when the full active scope is justified, with no outstanding questions, evidence gaps, limitations or held items. An eligible item still requires separate permission and current evidence. The caller must not start dependent work based on document acceptance alone.\n\nKeep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "directive": "Work only in ./moira-ws/prd-creation-{{executionId}}. Read handoff.md, quality.md and readiness.md there before acting. Verify this authorized workspace before writing. Never create a second root, including after a source gap. Before the first answer, including a return for missing evidence, save a safe task name. Apply Task identity in handoff.md.\n\nCreate an evidence-grounded Product Requirements Document for the user's requested product problem, feature, change, API, page, module, or system. First inspect the available task text, specifications, project documentation, code, analytics, research, interviews, support material, and other authorized non-mutating primary evidence. Resolve discoverable gaps yourself and send missing material authority to the requirements owner. Never invent sources, quotes, analytics, baselines, targets, competitor behavior, or supporting facts.\nOn return read the latest resolve-source.changed_knowledge from the actual incoming visit and recheck all dependent work. Read any existing prd.md and review.md first. Do not treat earlier work as approved without verifying the decision and actual scope.\n\nWrite one complete prd.md under the supplied rules. Include the original decisions, authorized sources, corrections, withdrawals, readiness and limitations in the document itself. Check each requirement and its criteria as a standalone assignment, then the whole. Verify that the file is present, readable and current. Use draft with its actual prd_path, readiness and handoff references. If the required basis, authority or independent access is missing, give source_gap with only a safe source_issue explaining the problem and affected decision. Never submit a partial candidate.",
       "completionCondition": "The current edition and handoff are complete in the verified workspace or the author identified a specific source gap without pretending the document is complete.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "prd_contract": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "title": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 300
-              },
-              "executive_summary": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 3000
-              },
-              "evidence_sources": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "user-input",
-                        "project-document",
-                        "code",
-                        "analytics",
-                        "interview",
-                        "support",
-                        "research",
-                        "external",
-                        "other"
-                      ]
-                    },
-                    "source": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "finding": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 2000
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "kind",
-                    "source",
-                    "finding"
-                  ]
-                }
-              },
-              "evidence_gaps": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "question": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "decision_impact": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "next_validation": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "question",
-                    "decision_impact",
-                    "next_validation"
-                  ]
-                }
-              },
-              "problem": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "statement": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 3000
-                  },
-                  "target_users": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 20,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        },
-                        "name": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "role": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "context": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name",
-                        "role",
-                        "context"
-                      ]
-                    }
-                  },
-                  "urgency": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "cost_of_inaction": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "evidence_ids": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    }
-                  }
-                },
-                "required": [
-                  "statement",
-                  "target_users",
-                  "urgency",
-                  "cost_of_inaction",
-                  "evidence_ids"
-                ]
-              },
-              "solution": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "description": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 5000
-                  },
-                  "rationale": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 3000
-                  },
-                  "alternatives": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "option": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "decision": {
-                          "type": "string",
-                          "enum": [
-                            "selected",
-                            "rejected",
-                            "deferred"
-                          ]
-                        },
-                        "rationale": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 2000
-                        },
-                        "evidence_ids": {
-                          "type": "array",
-                          "maxItems": 50,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          }
-                        }
-                      },
-                      "required": [
-                        "option",
-                        "decision",
-                        "rationale",
-                        "evidence_ids"
-                      ]
-                    }
-                  },
-                  "in_scope": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "out_of_scope": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "constraints": {
-                    "type": "array",
-                    "maxItems": 50,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "dependencies": {
-                    "type": "array",
-                    "maxItems": 50,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "previous_attempts": {
-                    "type": "array",
-                    "maxItems": 30,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "attempt": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "outcome": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "lesson": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "evidence_ids": {
-                          "type": "array",
-                          "maxItems": 50,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          }
-                        }
-                      },
-                      "required": [
-                        "attempt",
-                        "outcome",
-                        "lesson",
-                        "evidence_ids"
-                      ]
-                    }
-                  },
-                  "evidence_ids": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    }
-                  }
-                },
-                "required": [
-                  "description",
-                  "rationale",
-                  "alternatives",
-                  "in_scope",
-                  "out_of_scope",
-                  "constraints",
-                  "dependencies",
-                  "previous_attempts",
-                  "evidence_ids"
-                ]
-              },
-              "requirements": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 100,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "statement": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 2000
-                    },
-                    "priority": {
-                      "type": "string",
-                      "enum": [
-                        "must",
-                        "should",
-                        "could",
-                        "wont"
-                      ]
-                    },
-                    "priority_rationale": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "evidence_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    },
-                    "acceptance_criteria": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 30,
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          },
-                          "statement": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 2000
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "statement"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "statement",
-                    "priority",
-                    "priority_rationale",
-                    "evidence_ids",
-                    "acceptance_criteria"
-                  ]
-                }
-              },
-              "user_stories": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 100,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "actor": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 300
-                    },
-                    "goal": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "outcome": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "requirement_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    },
-                    "acceptance_criterion_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "actor",
-                    "goal",
-                    "outcome",
-                    "requirement_ids",
-                    "acceptance_criterion_ids"
-                  ]
-                }
-              },
-              "edge_cases": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "scenario": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "expected_behavior": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "recovery": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "requirement_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "scenario",
-                    "expected_behavior",
-                    "recovery",
-                    "requirement_ids"
-                  ]
-                }
-              },
-              "metrics": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "primary": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 300
-                      },
-                      "baseline": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 1000
-                      },
-                      "target": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 1000
-                      },
-                      "measurement_method": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 1500
-                      },
-                      "timeframe": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "evidence_ids": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 50,
-                        "uniqueItems": true,
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        }
-                      },
-                      "requirement_ids": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 50,
-                        "uniqueItems": true,
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        }
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "baseline",
-                      "target",
-                      "measurement_method",
-                      "timeframe",
-                      "evidence_ids",
-                      "requirement_ids"
-                    ]
-                  },
-                  "secondary": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        },
-                        "name": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 300
-                        },
-                        "target": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "measurement_method": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1500
-                        },
-                        "timeframe": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 500
-                        },
-                        "requirement_ids": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 50,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          }
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name",
-                        "target",
-                        "measurement_method",
-                        "timeframe",
-                        "requirement_ids"
-                      ]
-                    }
-                  }
-                },
-                "required": [
-                  "primary",
-                  "secondary"
-                ]
-              },
-              "assumptions": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "statement": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "validation_method": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "impact_if_false": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "evidence_ids": {
-                      "type": "array",
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "statement",
-                    "validation_method",
-                    "impact_if_false",
-                    "evidence_ids"
-                  ]
-                }
-              },
-              "risks": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "description": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "likelihood": {
-                      "type": "string",
-                      "enum": [
-                        "high",
-                        "medium",
-                        "low",
-                        "unknown"
-                      ]
-                    },
-                    "impact": {
-                      "type": "string",
-                      "enum": [
-                        "high",
-                        "medium",
-                        "low",
-                        "unknown"
-                      ]
-                    },
-                    "mitigation": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "requirement_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "description",
-                    "likelihood",
-                    "impact",
-                    "mitigation",
-                    "requirement_ids"
-                  ]
-                }
-              },
-              "applicability_decisions": {
-                "type": "array",
-                "maxItems": 30,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "domain": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "applicable",
-                        "not-applicable",
-                        "unknown"
-                      ]
-                    },
-                    "rationale": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "evidence_ids": {
-                      "type": "array",
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "domain",
-                    "status",
-                    "rationale",
-                    "evidence_ids"
-                  ]
-                }
-              },
-              "open_questions": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1000
-                }
-              },
-              "limitations": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1500
-                }
-              },
-              "readiness": {
-                "type": "string",
-                "enum": [
-                  "ready",
-                  "ready-with-limitations",
-                  "not-ready"
-                ]
-              },
-              "readiness_rationale": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
-              }
-            },
-            "required": [
-              "title",
-              "executive_summary",
-              "evidence_sources",
-              "evidence_gaps",
-              "problem",
-              "solution",
-              "requirements",
-              "user_stories",
-              "edge_cases",
-              "metrics",
-              "assumptions",
-              "risks",
-              "applicability_decisions",
-              "open_questions",
-              "limitations",
-              "readiness",
-              "readiness_rationale"
-            ]
-          },
           "author_outcome": {
             "type": "string",
             "enum": [
@@ -894,7 +59,8 @@
           "author_outcome"
         ],
         "globalInputs": [
-          "workspace_path",
+          "prd_path",
+          "readiness",
           "handoff"
         ],
         "allOf": [
@@ -911,17 +77,13 @@
             },
             "then": {
               "required": [
-                "workspace_path",
-                "prd_contract",
+                "prd_path",
+                "readiness",
                 "handoff"
               ],
               "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "source_issue"
-                    ]
-                  }
+                "required": [
+                  "source_issue"
                 ]
               }
             },
@@ -933,17 +95,17 @@
                 "anyOf": [
                   {
                     "required": [
-                      "workspace_path"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "prd_contract"
+                      "prd_path"
                     ]
                   },
                   {
                     "required": [
                       "handoff"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "readiness"
                     ]
                   }
                 ]
@@ -952,22 +114,14 @@
           },
           {
             "if": {
-              "required": [
-                "prd_contract"
-              ],
               "properties": {
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "readiness": {
-                      "const": "ready"
-                    }
-                  },
-                  "required": [
-                    "readiness"
-                  ]
+                "readiness": {
+                  "const": "ready"
                 }
-              }
+              },
+              "required": [
+                "readiness"
+              ]
             },
             "then": {
               "properties": {
@@ -982,24 +136,15 @@
                       "type": "array",
                       "maxItems": 0
                     },
-                    "open_questions": {
-                      "type": "array",
-                      "maxItems": 0
-                    }
-                  }
-                },
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "evidence_gaps": {
+                    "question_ids": {
                       "type": "array",
                       "maxItems": 0
                     },
-                    "open_questions": {
+                    "gap_ids": {
                       "type": "array",
                       "maxItems": 0
                     },
-                    "limitations": {
+                    "limitation_ids": {
                       "type": "array",
                       "maxItems": 0
                     }
@@ -1010,22 +155,14 @@
           },
           {
             "if": {
-              "required": [
-                "prd_contract"
-              ],
               "properties": {
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "readiness": {
-                      "const": "ready-with-limitations"
-                    }
-                  },
-                  "required": [
-                    "readiness"
-                  ]
+                "readiness": {
+                  "const": "ready-with-limitations"
                 }
-              }
+              },
+              "required": [
+                "readiness"
+              ]
             },
             "then": {
               "properties": {
@@ -1035,13 +172,8 @@
                     "eligible_ids": {
                       "type": "array",
                       "minItems": 1
-                    }
-                  }
-                },
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "limitations": {
+                    },
+                    "limitation_ids": {
                       "type": "array",
                       "minItems": 1
                     }
@@ -1052,22 +184,14 @@
           },
           {
             "if": {
-              "required": [
-                "prd_contract"
-              ],
               "properties": {
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "readiness": {
-                      "const": "not-ready"
-                    }
-                  },
-                  "required": [
-                    "readiness"
-                  ]
+                "readiness": {
+                  "const": "not-ready"
                 }
-              }
+              },
+              "required": [
+                "readiness"
+              ]
             },
             "then": {
               "properties": {
@@ -1083,10 +207,6 @@
                       "minItems": 1
                     }
                   }
-                },
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {}
                 }
               }
             }
@@ -1095,11 +215,12 @@
       },
       "connections": {
         "success": "resolve-source",
-        "candidate": "project-author"
+        "candidate": "review"
       },
       "progressNodeId": "author",
       "connectionLabels": {
-        "success": "source needed to draft the PRD"
+        "success": "source needed to draft the PRD",
+        "candidate": "candidate ready for independent review"
       },
       "cases": [
         {
@@ -1117,7 +238,7 @@
     {
       "id": "review",
       "type": "agent-directive",
-      "directive": "Delegate an independent review in a separate host-supported context or child execution. Do not self-review and do not require a client-specific tool name or hard-coded subagent type. The reviewer must read complete current `{{workspace_path}}/prd-requirements.md`, `{{workspace_path}}/prd-standards.md`, `{{workspace_path}}/prd.contract.json`, `{{workspace_path}}/prd.md`, and relevant authorized primary evidence directly; do not send copied bodies.\n\nFirst read each actual requirement with its criteria on its own, before using neighboring text to fill gaps. Could a fresh agent take a materially different action or accept a wrong result? Check both versions for a usable standalone item, including the consumer's inputs, limits, outcomes and relevant recovery. Flag unjustified implementation constraints as well as missing obligations.\n\nThen independently reconstruct the agreed task from the primary words, corrections and withdrawals. Compare that account with the requirements record, both projections and downstream decisions, even when the projections agree. Look for an omission shared by both or a proposal silently made mandatory. Apply the same checks to corrections. A clear obligation lost in the document belongs to repair. Unresolved authority or a faulty upstream criterion belongs to the requirements owner.\n\nVerify completeness for the actual requested scope, evidence support and honest gaps, applicability decisions, problem/solution consistency, stable IDs and all cross-links, prioritized requirements and observable acceptance criteria, user-story traceability, relevant edge/error/recovery behavior, metric baseline/target/method/timeframe, assumptions, risks and mitigations, open questions, limitations, readiness honesty, exact JSON-to-Markdown representation, and local-only authority. Unsupported claims, fabricated padding, dangling or duplicate IDs, lost structured content, an unjustified omission, vague acceptance, unmeasurable success, hidden material uncertainty, or authority expansion is blocking.\n\nCheck the actual incoming visit with execution action progress. Read the corresponding local candidate from author or repair in execution_context and the current handoff and readiness. Verify this exact edition against prd.contract.json, both file digests, the current user request and authorized revisions. Read original decisions directly, including withdrawn or superseded requirements, dates, authority and downstream effects. Verify open_questions exactly, the actual return owner and the complete disjoint partition of active IDs with no withdrawn, excluded or wont entries. Do not treat a correctly recorded implementation obstacle as a defect in the document. No eligible IDs are allowed for not-ready. For ready-with-limitations require evidence that each eligible part is independent of every listed obstacle. For ready verify every prerequisite. Neither document acceptance nor readiness confers permission to act. When reviewing a correction, read repair.root_cause_class and repair.changed_knowledge for that visit and verify that the original failure is now addressed. Keep the candidate fixed throughout review. On any change during review discard the verdict and return the cause for reassessment.\n\nHave the independent reviewer write the complete current set of findings and the actual decision in {{workspace_path}}/review.md. Identify the exact reviewed bytes of all four files by SHA-256 and the corresponding handoff values and source decisions. Diagnose only. Return only review_outcome=pass for zero blockers after full verification, or repair only when every finding is owned by this document under a sound contract. Return review_outcome=replan with source_issue for an upstream, mixed, unprovable or unavailable basis, including unavailable review or lost access. Never manufacture a report on behalf of an unavailable reviewer. Keep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "directive": "Work only in ./moira-ws/prd-creation-{{executionId}}. Read handoff.md, quality.md and readiness.md there before acting. Delegate independent review in a separate host-supported context. Give the reviewer direct authorized access to process-id.txt, quality.md, readiness.md, handoff.md, the current {{prd_path}}, prior decisions and relevant primary sources. Require direct reading of these sources. Never supply a copy of the document as the assignment. Inspect only the authorized workspace. Verify the file exists at the expected path in this run's workspace before relying on it.\n\nFirst judge each actual requirement with its criteria on its own. Could a new agent take a materially wrong action and still appear to meet it? Identify missing constraints or unsupported restrictions on the method. Reconstruct the assignment from original decisions, revisions and withdrawals independently of the document. Check all the substantive coverage required in quality.md, including evidence, applicability, traceability, measures, reachable failures, risks, priorities and open questions. Unsupported claims, fabricated padding, omissions, unusable criteria or broken links block acceptance.\n\nUse execution progress and execution_context for the actual author or repair visit. Verify the current readiness, owner and every handoff reference against prd.md. Verify every active requirement appears exactly once in the eligible or held set and that dependencies justify this distinction. A genuine, clearly stated implementation limitation need not block the document. For a correction verify repair.root_cause_class and repair.changed_knowledge against the earlier finding.\n\nThe independent reviewer records the current assignment, reviewed edition, scope, sources, all findings, evidence, limits and decision in review.md. Do not change the PRD during review. Return pass only for a current independent decision with zero blockers. Use repair only for confirmed local defects in the document or the submitted path, readiness or handoff under a sound assignment. Use replan with source_issue for an upstream, mixed, uncertain or changed basis, including unavailable independent review or source access. Never invent a review.",
       "completionCondition": "The independent report identifies the exact edition and all blockers with the correct decision, or the real prerequisite preventing review is returned.",
       "inputSchema": {
         "type": "object",
@@ -1201,14 +322,14 @@
       ],
       "connectionLabels": {
         "pass": "no blocking document findings",
-        "repair": "confirmed document defects",
+        "repair": "confirmed document or handoff defects",
         "success": "review needs a sound basis"
       }
     },
     {
       "id": "present",
       "type": "agent-directive",
-      "directive": "Read the full current {{workspace_path}}/prd-requirements.md, {{workspace_path}}/prd-standards.md, {{workspace_path}}/prd.contract.json, {{workspace_path}}/prd.md and {{workspace_path}}/review.md. Read the current request, primary decisions and execution_context. Confirm this exact independent pass with no blockers, the identity of the files by their reviewed digests, the handoff, the scope and the current source basis. Confirm readiness {{readiness}} matches this edition. Verify that every withdrawal has authority and the owner and remaining questions are current. Do not silently repair, reinterpret or substitute files during handoff.\n\nOn any missing, stale or inconsistent basis return present_outcome=stale with source_issue only. Otherwise return present_outcome=current with result_summary only. Identify the exact PRD path, problem, chosen scope, primary metric, readiness, eligible and held work, known limits and next owner. For not-ready make clear that implementation remains on hold. For limited scope name the dependency boundary. Tell the caller to reopen the referenced files, verify the digests and decisions before use, and obtain separate authority before any implementation. Recommend only justified follow-on work. Direct the consuming agent to retrieve each actual requirement together with its own criteria and current limits from the verified edition. An ID locates the item. It cannot replace the assignment or authorize work. Keep dependent work on hold if the recipient cannot verify the basis. Separate binding constraints from optional methods.\n\nKeep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
+      "directive": "Work only in ./moira-ws/prd-creation-{{executionId}}. Read handoff.md, quality.md and readiness.md there before acting. Read {{prd_path}}, review.md, execution_context and the current primary decisions. Confirm a clean independent decision for this exact work, the real authorized path and the scope of the latest assignment. Check readiness {{readiness}} and the handoff against the actual requirements, evidence, withdrawals, outstanding questions and permissions. Do not silently repair or reinterpret the document.\n\nIf the document, decision, authority or basis is missing, stale or inconsistent, return stale with only source_issue. Otherwise present the verified path and a concise explanation of the problem, scope, primary measure, readiness, limits and next owner. Return current with result_summary only. Identify the boundary between eligible and held work without reproducing the lists. Tell the caller to open the verified PRD, inspect current decisions, read the actual requirements with criteria and recheck authority before any use. A not-ready document holds all implementation.",
       "completionCondition": "The handed-off edition is still the exact independently accepted PRD with a truthful implementation boundary, or the current discrepancy goes back to its owner.",
       "inputSchema": {
         "type": "object",
@@ -1300,847 +421,12 @@
     {
       "id": "repair",
       "type": "agent-directive",
-      "directive": "Read the full current {{workspace_path}}/review.md, {{workspace_path}}/prd-requirements.md, {{workspace_path}}/prd-standards.md, {{workspace_path}}/prd.contract.json, {{workspace_path}}/prd.md and the authorized primary sources. Reproduce every blocker, verify its owner and compare with the last attempt before editing. A false, upstream, mixed or unreproducible finding, an unsound criterion or a repeated cause without new knowledge requires reassessment before any mutation. Return repair_outcome=reassess and only source_issue alongside it. If a required source, a sound method, independent access or authority is missing, explain the specific issue and affected decision in source_issue. Avoid sensitive details. Do not submit a partial candidate or fabricate a required record. A missing implementation prerequisite can be recorded honestly in an otherwise valid document.\n\nFor confirmed document defects fix the entire affected class at its source in this workspace. Keep valid content, evidence, stable IDs, traceability and authority intact. When explanatory facts change, retain their earlier basis and supersession in prd-requirements.md. Correct prd-standards.md only for a proven defect against the original requirements. Never lower the standard. Update the canonical document where necessary and regenerate the exact Markdown projection. Preserve every unchanged correct artifact. Never resolve a source gap by altering the request. Recheck that the handoff matches the new bytes.\n\nReapply the standalone requirement rule to each affected item and its criteria. Reconcile both versions with the original decisions and latest corrections, then recheck dependencies, stories, readiness and the actual handoff. Preserve binding constraints and remove any unjustified restriction on the implementer's method.\n\nReturn repair_outcome=changed only for a correction backed by a new observation, source or method. Name root_cause_class and changed_knowledge for the reviewer, including what changed and which previous failure it can now distinguish. Skip unchanged retries.\n\nFor changed, supply the local prd_contract exactly as saved in prd.contract.json. Apply the scope and readiness rules in prd-standards.md to that edition. Submit its complete handoff, including freshly calculated file digests, under the same schema. Treat an absent or conflicting basis for those rules as a reason to reassess before changing any files.\n\nKeep the entire task local to the authorized PRD workspace. Do not implement, change project files, execute tests, use version control, upload, publish, notify, deploy or administer systems.",
-      "completionCondition": "A reproduced document defect was corrected and the edition resubmitted with new evidence, or its earliest cause was returned without mutation.",
+      "directive": "Work only in ./moira-ws/prd-creation-{{executionId}}. Read handoff.md, quality.md and readiness.md there before acting. Treat {{prd_path}} as a claim. Open the actual authorized prd.md in this run's workspace, the matching review.md, current primary sources and the actual review response. Verify the reviewed assignment and reproduce all blockers. If the issue is upstream, mixed, false or unprovable, the supplied standards are faulty, or no knowledge has changed, return reassess with only source_issue before mutation.\n\nFix the confirmed defect where it occurred. If only the path, owner, references or readiness in the step answer were wrong, correct that answer without editing an accurate PRD. For a document error correct every affected part of prd.md. Preserve valid work, stable links and the prior basis. Do not change the rules or the original assignment to pass. Check each affected requirement alone, then re-evaluate the whole and every dependent readiness decision. Verify the actual document is readable. For changed return the actual prd_path, readiness and handoff references, with root_cause_class and changed_knowledge stating what now distinguishes the correction.",
+      "completionCondition": "The document or handoff was corrected at its source and resubmitted for independent review, or the unsupported basis returned for reassessment.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "prd_contract": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "title": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 300
-              },
-              "executive_summary": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 3000
-              },
-              "evidence_sources": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "kind": {
-                      "type": "string",
-                      "enum": [
-                        "user-input",
-                        "project-document",
-                        "code",
-                        "analytics",
-                        "interview",
-                        "support",
-                        "research",
-                        "external",
-                        "other"
-                      ]
-                    },
-                    "source": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "finding": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 2000
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "kind",
-                    "source",
-                    "finding"
-                  ]
-                }
-              },
-              "evidence_gaps": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "question": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "decision_impact": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "next_validation": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "question",
-                    "decision_impact",
-                    "next_validation"
-                  ]
-                }
-              },
-              "problem": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "statement": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 3000
-                  },
-                  "target_users": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 20,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        },
-                        "name": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "role": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
-                        },
-                        "context": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name",
-                        "role",
-                        "context"
-                      ]
-                    }
-                  },
-                  "urgency": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "cost_of_inaction": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "evidence_ids": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    }
-                  }
-                },
-                "required": [
-                  "statement",
-                  "target_users",
-                  "urgency",
-                  "cost_of_inaction",
-                  "evidence_ids"
-                ]
-              },
-              "solution": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "description": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 5000
-                  },
-                  "rationale": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 3000
-                  },
-                  "alternatives": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "option": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "decision": {
-                          "type": "string",
-                          "enum": [
-                            "selected",
-                            "rejected",
-                            "deferred"
-                          ]
-                        },
-                        "rationale": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 2000
-                        },
-                        "evidence_ids": {
-                          "type": "array",
-                          "maxItems": 50,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          }
-                        }
-                      },
-                      "required": [
-                        "option",
-                        "decision",
-                        "rationale",
-                        "evidence_ids"
-                      ]
-                    }
-                  },
-                  "in_scope": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "out_of_scope": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "constraints": {
-                    "type": "array",
-                    "maxItems": 50,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "dependencies": {
-                    "type": "array",
-                    "maxItems": 50,
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    }
-                  },
-                  "previous_attempts": {
-                    "type": "array",
-                    "maxItems": 30,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "attempt": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "outcome": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "lesson": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "evidence_ids": {
-                          "type": "array",
-                          "maxItems": 50,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          }
-                        }
-                      },
-                      "required": [
-                        "attempt",
-                        "outcome",
-                        "lesson",
-                        "evidence_ids"
-                      ]
-                    }
-                  },
-                  "evidence_ids": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    }
-                  }
-                },
-                "required": [
-                  "description",
-                  "rationale",
-                  "alternatives",
-                  "in_scope",
-                  "out_of_scope",
-                  "constraints",
-                  "dependencies",
-                  "previous_attempts",
-                  "evidence_ids"
-                ]
-              },
-              "requirements": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 100,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "statement": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 2000
-                    },
-                    "priority": {
-                      "type": "string",
-                      "enum": [
-                        "must",
-                        "should",
-                        "could",
-                        "wont"
-                      ]
-                    },
-                    "priority_rationale": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "evidence_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    },
-                    "acceptance_criteria": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 30,
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          },
-                          "statement": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 2000
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "statement"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "statement",
-                    "priority",
-                    "priority_rationale",
-                    "evidence_ids",
-                    "acceptance_criteria"
-                  ]
-                }
-              },
-              "user_stories": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 100,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "actor": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 300
-                    },
-                    "goal": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "outcome": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1000
-                    },
-                    "requirement_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    },
-                    "acceptance_criterion_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "actor",
-                    "goal",
-                    "outcome",
-                    "requirement_ids",
-                    "acceptance_criterion_ids"
-                  ]
-                }
-              },
-              "edge_cases": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "scenario": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "expected_behavior": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "recovery": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "requirement_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "scenario",
-                    "expected_behavior",
-                    "recovery",
-                    "requirement_ids"
-                  ]
-                }
-              },
-              "metrics": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "primary": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 300
-                      },
-                      "baseline": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 1000
-                      },
-                      "target": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 1000
-                      },
-                      "measurement_method": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 1500
-                      },
-                      "timeframe": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500
-                      },
-                      "evidence_ids": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 50,
-                        "uniqueItems": true,
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        }
-                      },
-                      "requirement_ids": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 50,
-                        "uniqueItems": true,
-                        "items": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        }
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "name",
-                      "baseline",
-                      "target",
-                      "measurement_method",
-                      "timeframe",
-                      "evidence_ids",
-                      "requirement_ids"
-                    ]
-                  },
-                  "secondary": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                        },
-                        "name": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 300
-                        },
-                        "target": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1000
-                        },
-                        "measurement_method": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 1500
-                        },
-                        "timeframe": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 500
-                        },
-                        "requirement_ids": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 50,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string",
-                            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                          }
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name",
-                        "target",
-                        "measurement_method",
-                        "timeframe",
-                        "requirement_ids"
-                      ]
-                    }
-                  }
-                },
-                "required": [
-                  "primary",
-                  "secondary"
-                ]
-              },
-              "assumptions": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "statement": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "validation_method": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "impact_if_false": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "evidence_ids": {
-                      "type": "array",
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "statement",
-                    "validation_method",
-                    "impact_if_false",
-                    "evidence_ids"
-                  ]
-                }
-              },
-              "risks": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 50,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                    },
-                    "description": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "likelihood": {
-                      "type": "string",
-                      "enum": [
-                        "high",
-                        "medium",
-                        "low",
-                        "unknown"
-                      ]
-                    },
-                    "impact": {
-                      "type": "string",
-                      "enum": [
-                        "high",
-                        "medium",
-                        "low",
-                        "unknown"
-                      ]
-                    },
-                    "mitigation": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "requirement_ids": {
-                      "type": "array",
-                      "minItems": 1,
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "description",
-                    "likelihood",
-                    "impact",
-                    "mitigation",
-                    "requirement_ids"
-                  ]
-                }
-              },
-              "applicability_decisions": {
-                "type": "array",
-                "maxItems": 30,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "domain": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "applicable",
-                        "not-applicable",
-                        "unknown"
-                      ]
-                    },
-                    "rationale": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 1500
-                    },
-                    "evidence_ids": {
-                      "type": "array",
-                      "maxItems": 50,
-                      "uniqueItems": true,
-                      "items": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-                      }
-                    }
-                  },
-                  "required": [
-                    "domain",
-                    "status",
-                    "rationale",
-                    "evidence_ids"
-                  ]
-                }
-              },
-              "open_questions": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1000
-                }
-              },
-              "limitations": {
-                "type": "array",
-                "maxItems": 50,
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 1500
-                }
-              },
-              "readiness": {
-                "type": "string",
-                "enum": [
-                  "ready",
-                  "ready-with-limitations",
-                  "not-ready"
-                ]
-              },
-              "readiness_rationale": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 2000
-              }
-            },
-            "required": [
-              "title",
-              "executive_summary",
-              "evidence_sources",
-              "evidence_gaps",
-              "problem",
-              "solution",
-              "requirements",
-              "user_stories",
-              "edge_cases",
-              "metrics",
-              "assumptions",
-              "risks",
-              "applicability_decisions",
-              "open_questions",
-              "limitations",
-              "readiness",
-              "readiness_rationale"
-            ]
-          },
           "repair_outcome": {
             "type": "string",
             "enum": [
@@ -2168,6 +454,8 @@
           "repair_outcome"
         ],
         "globalInputs": [
+          "prd_path",
+          "readiness",
           "handoff"
         ],
         "allOf": [
@@ -2184,18 +472,15 @@
             },
             "then": {
               "required": [
-                "prd_contract",
+                "prd_path",
+                "readiness",
                 "handoff",
                 "root_cause_class",
                 "changed_knowledge"
               ],
               "not": {
-                "anyOf": [
-                  {
-                    "required": [
-                      "source_issue"
-                    ]
-                  }
+                "required": [
+                  "source_issue"
                 ]
               }
             },
@@ -2207,12 +492,17 @@
                 "anyOf": [
                   {
                     "required": [
-                      "prd_contract"
+                      "prd_path"
                     ]
                   },
                   {
                     "required": [
                       "handoff"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "readiness"
                     ]
                   },
                   {
@@ -2231,22 +521,14 @@
           },
           {
             "if": {
-              "required": [
-                "prd_contract"
-              ],
               "properties": {
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "readiness": {
-                      "const": "ready"
-                    }
-                  },
-                  "required": [
-                    "readiness"
-                  ]
+                "readiness": {
+                  "const": "ready"
                 }
-              }
+              },
+              "required": [
+                "readiness"
+              ]
             },
             "then": {
               "properties": {
@@ -2261,24 +543,15 @@
                       "type": "array",
                       "maxItems": 0
                     },
-                    "open_questions": {
-                      "type": "array",
-                      "maxItems": 0
-                    }
-                  }
-                },
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "evidence_gaps": {
+                    "question_ids": {
                       "type": "array",
                       "maxItems": 0
                     },
-                    "open_questions": {
+                    "gap_ids": {
                       "type": "array",
                       "maxItems": 0
                     },
-                    "limitations": {
+                    "limitation_ids": {
                       "type": "array",
                       "maxItems": 0
                     }
@@ -2289,22 +562,14 @@
           },
           {
             "if": {
-              "required": [
-                "prd_contract"
-              ],
               "properties": {
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "readiness": {
-                      "const": "ready-with-limitations"
-                    }
-                  },
-                  "required": [
-                    "readiness"
-                  ]
+                "readiness": {
+                  "const": "ready-with-limitations"
                 }
-              }
+              },
+              "required": [
+                "readiness"
+              ]
             },
             "then": {
               "properties": {
@@ -2314,13 +579,8 @@
                     "eligible_ids": {
                       "type": "array",
                       "minItems": 1
-                    }
-                  }
-                },
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "limitations": {
+                    },
+                    "limitation_ids": {
                       "type": "array",
                       "minItems": 1
                     }
@@ -2331,22 +591,14 @@
           },
           {
             "if": {
-              "required": [
-                "prd_contract"
-              ],
               "properties": {
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {
-                    "readiness": {
-                      "const": "not-ready"
-                    }
-                  },
-                  "required": [
-                    "readiness"
-                  ]
+                "readiness": {
+                  "const": "not-ready"
                 }
-              }
+              },
+              "required": [
+                "readiness"
+              ]
             },
             "then": {
               "properties": {
@@ -2362,10 +614,6 @@
                       "minItems": 1
                     }
                   }
-                },
-                "prd_contract": {
-                  "type": "object",
-                  "properties": {}
                 }
               }
             }
@@ -2374,11 +622,18 @@
       },
       "connections": {
         "success": "resolve-source",
-        "candidate": "project-repair"
+        "candidate": "review"
       },
       "progressNodeId": "repair",
       "connectionLabels": {
-        "success": "finding requires reassessment"
+        "success": "finding requires reassessment",
+        "candidate": {
+          "label": "corrected candidate needs review",
+          "cycle": {
+            "cause": "An owned defect required a correction to the PRD or its handoff.",
+            "exit": "Review passes or an unresolved issue returns to the requirements owner."
+          }
+        }
       },
       "cases": [
         {
@@ -2394,44 +649,10 @@
       ]
     },
     {
-      "id": "project-author",
-      "type": "expression",
-      "progressNodeId": "author",
-      "expressions": [
-        "readiness = author.prd_contract.readiness"
-      ],
-      "connections": {
-        "default": "review"
-      },
-      "connectionLabels": {
-        "default": "candidate ready for independent review"
-      }
-    },
-    {
-      "id": "project-repair",
-      "type": "expression",
-      "progressNodeId": "repair",
-      "expressions": [
-        "readiness = repair.prd_contract.readiness"
-      ],
-      "connections": {
-        "default": "review"
-      },
-      "connectionLabels": {
-        "default": {
-          "label": "corrected candidate needs review",
-          "cycle": {
-            "cause": "An owned defect required a correction to the requirements, contract, standards or readable projection.",
-            "exit": "The review passes or the reviewer or repairer sends the issue to the requirements owner."
-          }
-        }
-      }
-    },
-    {
       "type": "agent-directive",
       "id": "resolve-source",
       "progressNodeId": "source",
-      "directive": "Act as the requirements owner for the incoming issue. Identify the immediately preceding visit with execution action progress. Read that visit's source_issue on author, repair, review or present in execution_context. Check the original request, current decisions, authorized primary evidence and the actual affected records, including the matching review if one exists. A first refusal can precede any workspace. If a workspace exists, use its known path from execution_context or verified prior records. Before deciding or writing, read the full existing prd-requirements.md, prd-standards.md, prd.contract.json, prd.md and the matching review.md where present. Check any missing expected file and reconcile unfinished writes before relying on this edition. Never reuse a verdict for different bytes. For any existing candidate, apply the scope and readiness rules in prd-standards.md when assessing its basis. Avoid historical values left by other visits. Stop on uncertainty about a previous write or the identity of the workspace.\n\nTrace the same obligation across revisions, previous assignments and resumptions before another attempt. Recover uncertain outcomes first. A new execution or a different assignee alone supplies no new basis. Keep unaffected decisions and identify the dependent work that must wait or change.\n\nReconcile the earliest missing source, ambiguous criterion, invalid interpretation, unavailable independent review or change since review. Resolve only what the original authority and current facts support. Compare a proposed withdrawal with the original obligation and the actual decision of its owner. An inference, inconvenience or a missing file cannot cancel it. A correct record of a limitation may leave dependent implementation on hold. Do not waive a requirement or overstate readiness. Preserve the previous basis and its impact when an authorized decision supersedes it.\n\nReturn source_outcome=resolved with changed_knowledge only for a material new fact, corrected interpretation or discriminating method. Include its precise authorized reference, affected obligations and why this changes the next attempt. The author must reapply it to the full retained contract before a fresh review. For a real authorized change of task, update its name before completing the decision. Read execution({ action: \"execution_context\", executionId }) for {{executionId}}. Persist the actual task using execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with revision and metadataRevisions.taskIdentity. Use a concise safe title of at most 500 trimmed characters without control characters. On conflict reread the task and guards before reconciling. Never infer the title from a note. Keep the existing identity for ordinary corrections.\n\nWhen a decision, source or capability is still missing, the authority is unclear or no relevant knowledge has changed, return source_outcome=blocked with a safe blocked_reason explaining the obstacle and next step and return_owner identifying who can resolve it. Never repeat an unchanged cycle or fabricate evidence. No external contact, automatic follow-on work, product changes or edits to accepted files here.",
+      "directive": "Work only in ./moira-ws/prd-creation-{{executionId}}. Read handoff.md, quality.md and readiness.md there before acting. Act within actual authority as the requirements owner for this issue. Read the source_issue of the immediately preceding author, review, repair or present visit using execution progress and execution_context. Check the original request, current decisions and authorized primary evidence. Inspect actual prd.md and review.md where present. A first gap can precede any document. Reconcile outstanding writes and reuse the existing workspace even on that route. Hold on uncertain ownership or effects.\n\nTrace the same obligation across revisions, previous assignments and resumptions before another attempt. Recover uncertain outcomes first. A new execution or a different assignee alone supplies no new basis. Keep unaffected decisions and identify the dependent work that must wait or change.\n\nReconcile the earliest missing source, ambiguous criterion, invalid interpretation, unavailable independent review or change since review. Resolve only what the original authority and current facts support. Compare a proposed withdrawal with the original obligation and the actual decision of its owner. An inference, inconvenience or a missing file cannot cancel it. A correct record of a limitation may leave dependent implementation on hold. Do not waive a requirement or overstate readiness. Preserve the previous basis and its impact when an authorized decision supersedes it.\n\nReturn source_outcome=resolved with changed_knowledge only for a material new fact, corrected interpretation or discriminating method. Include its precise authorized reference, affected obligations and why this changes the next attempt. The author must reapply it to the full retained contract before a fresh review. For a real authorized change of task, update its name before completing the decision. Apply Task identity in handoff.md. Keep the existing identity for ordinary corrections.\n\nWhen a decision, source or capability is still missing, the authority is unclear or no relevant knowledge has changed, return source_outcome=blocked with a safe blocked_reason explaining the obstacle and next step and return_owner identifying who can resolve it. Never repeat an unchanged cycle or fabricate evidence. No external contact, automatic follow-on work, product changes or edits to accepted files here.",
       "completionCondition": "The requirements owner identified material new grounds for a fresh edition or named the unresolved prerequisite, owner and next step without weakening the request.",
       "inputSchema": {
         "type": "object",
@@ -2563,16 +784,36 @@
         "blocked_reason",
         "return_owner"
       ]
+    },
+    {
+      "id": "materialize-workspace",
+      "type": "materialize",
+      "basePath": "./moira-ws/prd-creation-{{executionId}}",
+      "files": [
+        {
+          "path": "process-id.txt",
+          "from": "workspace_process_id_file"
+        },
+        {
+          "path": "quality.md",
+          "from": "quality_guide"
+        },
+        {
+          "path": "readiness.md",
+          "from": "readiness_guide"
+        },
+        {
+          "path": "handoff.md",
+          "from": "handoff_guide"
+        }
+      ],
+      "connections": {
+        "success": "author"
+      },
+      "progressNodeId": "author"
     }
   ],
   "variableRegistry": {
-    "workspace_path": {
-      "type": "string",
-      "description": "Traversal-safe relative workspace containing the current PRD artifacts at fixed child names",
-      "minLength": 25,
-      "maxLength": 152,
-      "pattern": "^\\./moira-ws/prd-creation-[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
-    },
     "result_summary": {
       "type": "string",
       "description": "Bounded final summary identifying the accepted durable PRD, readiness, and limitations",
@@ -2584,14 +825,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "requirements_sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "contract_sha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
         "eligible_ids": {
           "type": "array",
           "items": {
@@ -2615,56 +848,53 @@
           "maxLength": 300,
           "pattern": "\\S"
         },
-        "open_questions": {
+        "question_ids": {
           "type": "array",
-          "maxItems": 50,
           "items": {
             "type": "string",
-            "maxLength": 1000,
-            "pattern": "\\S"
-          }
-        },
-        "withdrawals": {
-          "type": "array",
-          "maxItems": 100,
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          },
           "uniqueItems": true,
+          "maxItems": 50
+        },
+        "gap_ids": {
+          "type": "array",
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "id": {
-                "type": "string",
-                "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
-              },
-              "authority_ref": {
-                "type": "string",
-                "maxLength": 1000,
-                "pattern": "\\S"
-              },
-              "impact": {
-                "type": "string",
-                "maxLength": 1200,
-                "pattern": "\\S"
-              }
-            },
-            "required": [
-              "id",
-              "authority_ref",
-              "impact"
-            ]
-          }
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 50
+        },
+        "limitation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 50
+        },
+        "withdrawal_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 100
         }
       },
       "required": [
-        "requirements_sha256",
-        "contract_sha256",
         "eligible_ids",
         "held_ids",
         "return_owner",
-        "open_questions",
-        "withdrawals"
+        "question_ids",
+        "gap_ids",
+        "limitation_ids",
+        "withdrawal_ids"
       ],
-      "description": "Reviewed scope for this edition. Match both file digests, the withdrawal decisions, open questions and allowed or held requirement IDs before relying on it."
+      "description": "References into the current PRD. Check the actual work and independent decision before relying on them."
     },
     "readiness": {
       "type": "string",
@@ -2694,6 +924,32 @@
       "maxLength": 1200,
       "pattern": "\\S",
       "description": "Specific missing prerequisite and next action for a PRD that cannot be accepted."
+    },
+    "quality_guide": {
+      "type": "string",
+      "description": "What makes a requirement and its evidence usable",
+      "default": "# Writing and judging the PRD\n\nWrite one readable prd.md. Give the document a title and concise summary. Start from the actual request and primary decisions, including agreements made together, corrections and explicit withdrawals. Preserve original wording where permitted or an accessible protected reference. Record who decided, what changed, why it matters and which obligations depend on it. Keep product-specific constraints here. A suggestion becomes binding only with real authority or a necessary dependency. No duplicate requirements file or parallel representation.\n\n## Coverage\n\n- Describe the problem, who encounters it and in what context, why it matters now and what inaction costs. Distinguish evidence, hypotheses and choices. Identify each source, kind and finding. Link claims to evidence. For each gap give its decision impact and what would resolve it. Never invent research, numbers, requests, alternatives or examples to fill space.\n- Explain the selected approach and supporting observations. Give included and excluded scope, constraints, dependencies, relevant alternatives with decisions and reasons, and the outcomes of previous attempts and lessons where known. Check existing capabilities before expanding an interface. Respect the cost of extra options for the actual consumer.\n- Give each requirement a stable identifier, priority (must, should, could or wont) and reason, supporting evidence and at least one observable criterion. Read each item with its criteria in isolation. A new agent needs the consumer, task, relevant inputs, limits, required behavior and a way to distinguish success from a plausible wrong result. Leave implementation open within binding constraints. For an agent interface, consider how it selects an operation, interprets the response and recovers under actual permissions.\n- Cover user stories with actor, goal and outcome linked to requirements and criteria. Include realistic boundary or failure cases, expected behavior and recovery tied to affected requirements. Describe at least one supported risk. Link each risk to affected requirements and give likelihood, impact and mitigation. Explain how to check consequential assumptions and what changes if false.\n- Identify a primary measure, baseline or explicit gap, target, method, time window, evidence and affected requirements. For each applicable secondary measure state the target, measurement method, time frame and affected requirements. For each applicability decision explain the area, status, reasons and supporting evidence. State the open questions, limitations and rationale for readiness.\n- Use stable, unique references and check all links. Include real evidence, consumers, both scope boundaries, requirements, stories, edge cases, measures and risks. Do not omit an essential area. If a core fact needed to write the document cannot be established, return the gap. A well described obstacle to implementation can remain in an otherwise sound PRD.\n\nConsider independently useful outcomes with their safeguards. For a consequential uncertainty, especially visual interaction, consider what a bounded prototype would resolve, the cost and how to reuse it. Record any specific permission, refusal or outstanding decision. Never commission or create a prototype here. A recommendation requires an explicit owner decision before creation even in autonomous work. Refusal leaves the underlying goal intact.\n"
+    },
+    "readiness_guide": {
+      "type": "string",
+      "description": "Eligibility, blocked dependencies and readiness",
+      "default": "# Readiness for further work\n\nDocument acceptance and implementation readiness are separate. Give stable short IDs in prd.md to the requirements, open questions, evidence gaps, limitations and withdrawals that affect the decision. Record the authority, original obligation and impact of each withdrawal. Never infer cancellation from omission. Check every dependency, including earlier approvals. Preserve justified decisions through corrections.\n\nPartition all active requirements exactly once between eligible_ids and held_ids. Exclude withdrawn, out-of-scope and wont items. Supply references only in question_ids, gap_ids, limitation_ids and withdrawal_ids, including withdrawals no longer present in active work. Match every list against the actual current document and primary decisions. Name the real return_owner for the scope. Never copy the full document into a step answer.\n\n- ready requires the full justified active scope. Nothing held, no open question, evidence gap or limitation.\n- ready-with-limitations requires an actual recorded limitation and an independently usable eligible part. Hold every requirement that depends on any obstacle or pending choice.\n- not-ready holds all active work. A sound document can accurately describe this state.\n\nOnly consider a part after checking the current reviewed requirement, its own criteria, dependencies and authority. A PRD grants no permission for implementation, prototypes or delivery.\n"
+    },
+    "handoff_guide": {
+      "type": "string",
+      "description": "Edition, review, workspace safety and transfer",
+      "default": "# Current PRD and authority\n\nUse the single workspace for this run. Before working, verify process-id.txt, actual ownership, relevant sources and any prior writes. An identifier alone does not establish ownership. Do not overwrite unrelated work or extract a fresh archive over a used workspace. On an engine update obtain the current applicable guides before confirming the version, preserving working records. Do not carry a superseded answer into a new step.\n\nInspect the actual incoming visit in execution progress and execution_context. Check the real assignment, PRD path, current decisions, document contents and prior review. Trace protected sources under their actual permissions. Preserve relevant earlier decisions and findings before changing the document or replacing a review. Resolve missing inputs and uncertain operations before relying on them. Keep the work unchanged during independent review. On a change withhold that judgment. A matching path alone cannot establish either existence or acceptance.\n\nAt handoff point to the actual approved document and independent decision. The caller must reopen the current document and read each relevant requirement with its criteria and limitations. An identifier cannot replace that assignment. Recheck the original authority and hold dependent work on any discrepancy. Do not repeat settled choices. A new worker, run or plan does not justify redoing accepted work.\n\nKeep this task local to the authorized PRD workspace. Do not implement, edit the project, run tests, use version control, upload, publish, notify, deploy or administer a system.\n\n## Task identity\n\nRead execution({ action: \"execution_context\", executionId }) for this PRD execution. Persist the actual task using execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) with revision and metadataRevisions.taskIdentity. Use a concise safe title of at most 500 trimmed characters without control characters. On conflict reread the task and guards before reconciling. Never infer the title from a note.\n"
+    },
+    "workspace_process_id_file": {
+      "type": "string",
+      "description": "Execution identity for the delivered workspace.",
+      "default": "{{executionId}}"
+    },
+    "prd_path": {
+      "type": "string",
+      "description": "Path to the one reviewed PRD in the authorized workspace of this execution.",
+      "pattern": "^\\./moira-ws/prd-creation-[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}/prd\\.md$",
+      "maxLength": 159
     }
   },
   "progress": {
@@ -2704,21 +960,21 @@
         "id": "author",
         "label": "Author the PRD",
         "content": {
-          "summary": "Read the authorized primary evidence, record the requested scope, evidence gaps and the standards every later role must meet, then write the canonical structured PRD and its readable projection into one workspace."
+          "summary": "Receive the shared rules, establish the actual decisions and write one document covering requirements, evidence and readiness."
         }
       },
       {
         "id": "review",
         "label": "Independent review",
         "content": {
-          "summary": "An independent reviewer checks the actual files and their evidence, then separates document defects from a missing basis."
+          "summary": "The reviewer checks requirements and handoff against primary evidence, distinguishing local defects from missing authority or facts."
         }
       },
       {
         "id": "repair",
         "label": "Repair findings",
         "content": {
-          "summary": "Correct supported findings at their source and submit the revised edition, or return an upstream issue without changing the work."
+          "summary": "Correct the affected document or handoff only, or return an unsupported basis to its owner."
         }
       },
       {
