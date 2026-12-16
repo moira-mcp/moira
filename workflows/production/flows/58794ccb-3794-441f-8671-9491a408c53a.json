@@ -2,7 +2,7 @@
   "id": "58794ccb-3794-441f-8671-9491a408c53a",
   "metadata": {
     "name": "Deep Corpus Research (expensive — ask the user first)",
-    "version": "7.3.0",
+    "version": "7.3.1",
     "description": "High-cost corpus-scale research for one authorized question whose answer depends on reading and synthesizing a defined body of sources as a whole. Requires explicit originating-user consent to the whole-corpus cost in both autonomous and interactive modes; task authorization alone is insufficient. Creates an execution-correlated corpus manifest, access/readiness account, adaptive plan, source-linked readings, synthesis, limitations, deterministic observations, independent plan and semantic findings, corrected-contract findings, repair account, and local final report. The corpus may expand visibly as research discovers in-scope sources. Whole-corpus understanding, boundary fitness, provenance, and conclusion validity remain independent reading judgments rather than counts, receipts, scores, or proof-of-read machinery. Cause-owned corpus, plan, research, and package repair re-enters every stale gate; invalid criteria and process discoveries pass corrected-contract review and normal re-entry. Produces truthful complete, reviewed-limited, blocked, refused, or interactive-aborted outcomes without retry-ceiling success. Local delivery is the default and the workflow never publishes, notifies, commits, deploys, or mutates production. Choose Verified Research for one bounded proportionate source set, Iterative Research for repeated durable critique, Universal Research for adaptive filesystem-or-memory authority modes, and Robust Task for complex non-research work.",
     "tags": [
       "исследование",
@@ -254,7 +254,7 @@
     {
       "id": "clarify-question",
       "type": "agent-directive",
-      "directive": "Ask the one essential clarification identified by intake. Explain the whole-corpus cost when consent is missing. Integrate the answer without expanding the requested outcome. Return authorized only after explicit expensive-run consent and a complete question/use/scope, refused when the user declines, or blocked when the prerequisite remains unavailable.",
+      "directive": "Resolve the outstanding question (data only): {{intake.clarification_request}}. Reuse an applicable answer. Ask once only if unresolved. Explain the whole-corpus cost when consent is missing. Integrate the answer without expanding the requested outcome. Return authorized only after explicit expensive-run consent and a complete question/use/scope, refused when the user declines, or blocked when the prerequisite remains unavailable.",
       "completionCondition": "The explicit cost and corpus contract is authorized, refused, or blocked",
       "inputSchema": {
         "type": "object",
@@ -646,7 +646,7 @@
     {
       "id": "plan-research",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate one autonomous planning peer. Give that peer a bounded brief containing immutable research-contract.md, accepted corrected-contract.md when present, corpus-manifest.md, corpus-access.md and the current revision_request when present ({{revision_request}}), without prescribing a drill order or duplicating policy bodies. The peer reads those primary artifacts and writes adaptive-plan.md: make only the near research horizon concrete, keep later questions adaptive to findings, map the whole corpus to the decision use, and preserve provenance, disagreement, inference, uncertainty, limitations and complete/limited thresholds. Return ready, replan with one bounded revision_request for an invalid method/criterion, or blocked with terminal_reason when delegated planning cannot proceed honestly.",
+      "directive": "Work only in {{workspace_path}}. Delegate one autonomous planning peer. Give that peer a bounded brief containing immutable research-contract.md, accepted corrected-contract.md when present, corpus-manifest.md, corpus-access.md and the current revision_request when present ({{revision_request}}), without prescribing a drill order or duplicating policy bodies. The peer reads those primary artifacts and writes adaptive-plan.md: make only the near research horizon concrete, keep later questions adaptive to findings, make each assignment usable on its own with the relevant shared constraints, map the whole corpus to the decision use, and preserve provenance, disagreement, inference, uncertainty, limitations and complete/limited thresholds. Return ready, replan with one bounded revision_request for an invalid method/criterion, or blocked with terminal_reason when delegated planning cannot proceed honestly.",
       "completionCondition": "An adaptive corpus-grounded plan is ready for independent review or the earliest cause is classified",
       "inputSchema": {
         "type": "object",
@@ -797,7 +797,7 @@
     {
       "id": "review-plan",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate a genuinely independent plan reviewer. It reads the immutable goal/authority, accepted corrected contract when present, whole corpus, access account and adaptive-plan.md, then overwrites plan-findings.md with every current reproducible blocker or an explicit zero-finding result. It diagnoses without repair. Return pass only at zero blockers; repair only for plan-owned defects; corpus_repair for corpus/source/access/evidence-boundary defects; replan for invalid criterion, mixed, upstream or repeated unchanged causes; blocked when genuine independence is unavailable. The graph routes each repair outcome to a source-specific owner. corpus_repair and replan also return one bounded revision_request summarizing the routed cause.",
+      "directive": "Work only in {{workspace_path}}. Delegate a genuinely independent plan reviewer. It reads the immutable goal/authority, accepted corrected contract when present, whole corpus, access account and adaptive-plan.md, checks applicable conditions in the individual assignments and the combined plan, then overwrites plan-findings.md with every current reproducible blocker or an explicit zero-finding result. It diagnoses without repair. Return pass only at zero blockers; repair only for plan-owned defects; corpus_repair for corpus/source/access/evidence-boundary defects; replan for invalid criterion, mixed, upstream or repeated unchanged causes; blocked when genuine independence is unavailable. The graph routes each repair outcome to a source-specific owner. corpus_repair and replan also return one bounded revision_request summarizing the routed cause.",
       "completionCondition": "The adaptive plan has a complete independent review and cause-correct outcome",
       "inputSchema": {
         "type": "object",
@@ -986,7 +986,7 @@
     {
       "id": "repair-plan",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly plan-findings.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every plan-owned blocker, repair the complete confirmed class in adaptive-plan.md, record changed relevant knowledge in repair-account.md, and invalidate plan rereview and every downstream stage. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from plan-findings.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce every plan-owned blocker, repair the complete confirmed class in adaptive-plan.md, record changed relevant knowledge in repair-account.md, and invalidate plan rereview and every downstream stage. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
       "completionCondition": "Confirmed plan defects change before rereview, or non-plan causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -1161,7 +1161,7 @@
     {
       "id": "research-evidence",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Execute adaptive-plan.md under immutable research-contract.md plus accepted corrected-contract.md and the current bounded revision request when present: {{revision_request}}. Use delegated peers where corpus size or specialization justifies them; give each peer the effective contract and canonical corpus once with freedom over reasoning. Read the defined accessible corpus as a whole, update the manifest before relying on newly discovered in-scope sources, and write corpus-readings.md with source-to-claim support. Refresh corpus_status to ready or limited for actual current reach. Return ready only with corpus_status ready|limited, replan with one bounded revision_request for an invalid method/criterion, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Execute adaptive-plan.md under immutable research-contract.md plus accepted corrected-contract.md and the current bounded revision request when present: {{revision_request}}. Use delegated peers where corpus size or specialization justifies them; give each peer the effective contract and canonical corpus once with freedom over reasoning. State the consequence of shared conditions for each assignment. Preserve required reading and source access limits. Read the defined accessible corpus as a whole, update the manifest before relying on newly discovered in-scope sources, and write corpus-readings.md with source-to-claim support. Refresh corpus_status to ready or limited for actual current reach. Return ready only with corpus_status ready|limited, replan with one bounded revision_request for an invalid method/criterion, or blocked with terminal_reason.",
       "completionCondition": "Whole-corpus readings and the actual current corpus class are ready for synthesis, or the earliest cause is classified",
       "inputSchema": {
         "type": "object",
@@ -1485,7 +1485,7 @@
     {
       "id": "package-completion",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read immutable research-contract.md, accepted corrected-contract.md and the current bounded revision request when present ({{revision_request}}), then perform a fresh completion pass over the actual manifest, access account, plan, readings, synthesis and limitations. Close obvious omissions and stale conclusions. This node is the sole pre-gate writer of answer_summary, limitation_summary and result_status complete|limited for the exact current bytes. Any upstream package change invalidates and refreshes all three. Return ready with all three outputs, replan with one bounded revision_request for an invalid criterion/method, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Read immutable research-contract.md, accepted corrected-contract.md and the current bounded revision request when present ({{revision_request}}), then perform a fresh completion pass over the actual manifest, access account, plan, readings, synthesis and limitations. On return check the applicable cause and correction in repair-account.md against the supporting evidence. Close obvious omissions and stale conclusions. This node is the sole pre-gate writer of answer_summary, limitation_summary and result_status complete|limited for the exact current bytes. Any upstream package change invalidates and refreshes all three. Return ready with all three outputs, replan with one bounded revision_request for an invalid criterion/method, or blocked with terminal_reason.",
       "completionCondition": "The complete package and current bounded status/summaries are producer-ready or the earliest non-product cause is classified",
       "inputSchema": {
         "type": "object",
@@ -1869,7 +1869,7 @@
     {
       "id": "semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate one genuinely independent whole-package reviewer. It reads the immutable goal/cost/authority, accepted corrected contract, current bounded revision request when present ({{revision_request}}), canonical corpus, access account, adaptive plan, readings, synthesis, limitations, deterministic observations, current corpus_status {{corpus_status}}, exact result_status {{result_status}}, and primary sources. It overwrites semantic-review.md with all blockers or zero findings. Return pass only at zero; repair with one repair_owner for the graph's source-specific owner; replan with one bounded revision_request for mixed/upstream/criterion/repeated roots; blocked with terminal_reason when independence is unavailable.",
+      "directive": "Work only in {{workspace_path}}. Delegate one genuinely independent whole-package reviewer in a fresh context. It reads the immutable goal/cost/authority, accepted corrected contract, current bounded revision request when present ({{revision_request}}), canonical corpus, access account, adaptive plan, readings, synthesis, limitations, deterministic observations, current corpus_status {{corpus_status}}, exact result_status {{result_status}}, and primary sources. The reviewer checks the outgoing summaries below against primary evidence and the current package, including changed dependencies and shared limits. Missing or stale meaning matters even when the files exist. The reviewer overwrites semantic-review.md with all blockers or zero findings. Return pass only at zero; repair with one repair_owner for the graph's source-specific owner; replan with one bounded revision_request for mixed/upstream/criterion/repeated roots; blocked with terminal_reason when independence is unavailable.\nCandidate data for this edition\nAnswer: {{answer_summary}}\nLimits: {{limitation_summary}}",
       "completionCondition": "A complete independent corpus semantic review or factual inability record is durable and cause-correct",
       "inputSchema": {
         "type": "object",
@@ -2154,7 +2154,7 @@
     {
       "id": "repair-answer",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every package/synthesis-owned blocker, repair the complete confirmed class in synthesis.md or limitations.md, record changed relevant knowledge in repair-account.md, and invalidate producer completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from package-validation.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce all package defects against the actual synthesis, limitations and summaries below. Correct the affected text in synthesis.md or limitations.md. For a summary-only error preserve accurate sources and identify the discrepancy and grounded correction for package completion. Record the change in repair-account.md and invalidate completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.\nCandidate answer: {{answer_summary}}\nCandidate limits: {{limitation_summary}}",
       "completionCondition": "Confirmed package defects change before all stale gates or non-local causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -2329,7 +2329,7 @@
     {
       "id": "repair-evidence",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every corpus/source/reading blocker, repair the complete confirmed class in corpus manifest/access/readings, record changed relevant knowledge in repair-account.md, and invalidate corpus, plan, research, synthesis, completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from package-validation.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce every corpus/source/reading blocker, repair the complete confirmed class in corpus manifest/access/readings, record changed relevant knowledge in repair-account.md, and invalidate corpus, plan, research, synthesis, completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
       "completionCondition": "Evidence defects change before every dependent artifact is recomputed or non-local causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -2504,7 +2504,7 @@
     {
       "id": "reassess-contract",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Reassess the concrete current revision_request: {{revision_request}}. Read immutable research-contract.md as the original goal/cost/scope/authority source and preserve every still-valid corpus member, reading and supported conclusion. Write only the corrected derived supplement to corrected-contract.md and changed knowledge to repair-account.md; never rewrite research-contract.md. Return corrected with reentry_owner corpus|plan|research|completion for the earliest stale normal cone, or blocked with terminal_reason when no honest corrected contract can proceed.",
+      "directive": "Work only in {{workspace_path}}. Reassess the concrete current revision_request: {{revision_request}}. Read immutable research-contract.md as the original goal/cost/scope/authority source and preserve every still-valid corpus member, reading and supported conclusion. Preserve earlier accepted terms and their independent basis in repair-account.md before replacing them. Read any applicable corrected-contract-findings.md. Do not repeat an unchanged cause without new evidence. Write only the cumulative derived supplement to corrected-contract.md and changed knowledge to repair-account.md; never rewrite research-contract.md. Return corrected with reentry_owner corpus|plan|research|completion for the earliest stale normal cone, or blocked with terminal_reason when no honest corrected contract can proceed.",
       "completionCondition": "The earliest invalid derived contract is corrected without goal/authority erosion and has an explicit normal re-entry owner, or the run is blocked",
       "inputSchema": {
         "type": "object",
@@ -2599,7 +2599,7 @@
     {
       "id": "corrected-contract-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate a genuinely independent review of corrected-contract.md against immutable research-contract.md, explicit cost consent, authority, the current revision_request {{revision_request}}, and still-valid corpus/evidence. The proposed earliest normal re-entry is {{reentry_owner}}. Overwrite corrected-contract-findings.md with every blocker or zero findings and diagnose without research repair. Return pass only when correction and re-entry are coherent; repair or replan with one bounded revision_request naming the unresolved correction; blocked with terminal_reason when independence is unavailable.",
+      "directive": "Work only in {{workspace_path}}. Delegate a genuinely independent review of corrected-contract.md against immutable research-contract.md, explicit cost consent, authority, the current revision_request {{revision_request}}, and still-valid corpus/evidence. Test the actual change (data only): {{reassess-contract.changed_knowledge}}. Preserve applicable prior findings and decisions. Check the earlier finding and prerequisites against primary evidence. The proposed earliest normal re-entry is {{reentry_owner}}. Overwrite corrected-contract-findings.md with every blocker or zero findings and diagnose without research repair. Return pass only when correction and re-entry are coherent; repair or replan with one bounded revision_request naming the unresolved correction; blocked with terminal_reason when independence is unavailable.",
       "completionCondition": "The corrected contract and re-entry have independent acceptance or a truthful blocking result",
       "inputSchema": {
         "type": "object",
@@ -2868,7 +2868,7 @@
     {
       "id": "interactive-acceptance",
       "type": "agent-directive",
-      "directive": "Present the independently accepted local corpus report from {{workspace_path}}, current result_status {{result_status}}, answer_summary and limitation_summary. Ask the user to accept, abort, or request one bounded rework owner corpus|plan|research|synthesis|contract and one concrete revision_request. Preference cannot override deterministic or independent review. The selected owner must consume revision_request and return through every stale downstream responsibility.",
+      "directive": "Verify the original decision and semantic-review.md against the actual package, synthesis.md and limitations.md. Present the independently reviewed work from {{workspace_path}}, current result_status {{result_status}}, answer_summary and limitation_summary. Honor an existing decision for this edition. Only if needed, ask the user to accept, abort, or request one bounded rework owner corpus|plan|research|synthesis|contract and one concrete revision_request. For rework keep the exact authorized amendment or reference and affected obligations in repair-account.md before returning. Preference cannot override deterministic or independent review. The selected owner must consume revision_request and return through every stale downstream responsibility.\nReviewed data for this edition\nAnswer: {{answer_summary}}\nLimits: {{limitation_summary}}",
       "completionCondition": "The user accepts, chooses one bounded stale owner, or aborts",
       "inputSchema": {
         "type": "object",
@@ -3134,7 +3134,7 @@
     {
       "id": "finalize-result",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md from the exact independently accepted complete package. Preserve result_status {{result_status}}, answer_summary and limitation_summary without reinterpretation. State local-only delivery and no publication, notification, VCS, deployment or production mutation. Return artifact_path exactly {{workspace_path}}/final-report.md and terminal_status complete.",
+      "directive": "Work only in {{workspace_path}}. Compare the actual sources, current decisions, package and semantic-review.md with the outgoing values. {{#eq operating_mode 'interactive'}}Verify the actual decision {{interactive-acceptance.user_decision}} for this edition.{{/eq}} Hold on stale evidence or withdrawn authority. Write final-report.md from the exact independently accepted complete package. Preserve result_status {{result_status}}, answer_summary and limitation_summary without reinterpretation. State local-only delivery and no publication, notification, VCS, deployment or production mutation. Return artifact_path exactly {{workspace_path}}/final-report.md and terminal_status complete.\nReviewed data for this edition\nAnswer: {{answer_summary}}\nLimits: {{limitation_summary}}",
       "completionCondition": "The accepted complete local corpus result is truthfully projected without semantic mutation",
       "inputSchema": {
         "type": "object",
@@ -3172,7 +3172,7 @@
     {
       "id": "finalize-limited",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md from the exact independently accepted limited package. Preserve result_status {{result_status}}, answer_summary and limitation_summary; prominently state missing or inaccessible corpus and its decision effect. State local-only delivery. Return artifact_path exactly {{workspace_path}}/final-report.md and terminal_status limited.",
+      "directive": "Work only in {{workspace_path}}. Compare the actual sources, current decisions, package and semantic-review.md with the outgoing values. {{#eq operating_mode 'interactive'}}Verify the actual decision {{interactive-acceptance.user_decision}} for this edition.{{/eq}} Hold on stale evidence or withdrawn authority. Write final-report.md from the exact independently accepted limited package. Preserve result_status {{result_status}}, answer_summary and limitation_summary; prominently state missing or inaccessible corpus and its decision effect. State local-only delivery. Return artifact_path exactly {{workspace_path}}/final-report.md and terminal_status limited.\nReviewed data for this edition\nAnswer: {{answer_summary}}\nLimits: {{limitation_summary}}",
       "completionCondition": "The accepted limited local corpus result is truthfully projected without semantic mutation",
       "inputSchema": {
         "type": "object",
@@ -3210,7 +3210,7 @@
     {
       "id": "finalize-blocked",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md with completed useful work, terminal_reason, unavailable corpus/authority/review prerequisite and recovery action. Do not claim full reading or acceptance. Return the exact final-report path and terminal_status blocked.",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md with completed useful work, the actual obstacle (data: {{terminal_reason}}), unavailable corpus/authority/review prerequisite and recovery action. Do not claim full reading or acceptance. Return the exact final-report path and terminal_status blocked.",
       "completionCondition": "The blocked run has a truthful durable local report without success",
       "inputSchema": {
         "type": "object",
@@ -3248,7 +3248,7 @@
     {
       "id": "finalize-aborted",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md with the user's abort decision, completed useful work and current limitations. Do not claim acceptance or external delivery. Return the exact final-report path and terminal_status aborted.",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md with the verified cancellation (decision data: {{interactive-acceptance.user_decision}}), completed useful work and current limitations. Do not claim acceptance or external delivery. Return the exact final-report path and terminal_status aborted.",
       "completionCondition": "The interactive abort is truthfully recorded without success",
       "inputSchema": {
         "type": "object",
@@ -3427,7 +3427,7 @@
     {
       "id": "initialize-original-contract",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. This is the sole writer of research-contract.md. Derive it once from the immutable originating research_question, research_use, research_scope, explicit expensive_run_consent and authority. Record those values and their boundaries without incorporating corrected-contract.md, later findings, implementation convenience or inferred permission. Return ready after rereading the exact file, or blocked with terminal_reason when the originating contract cannot be represented honestly.",
+      "directive": "Work only in {{workspace_path}}. This is the sole writer of research-contract.md. Verify the authorized primary request and decisions. Use the original values below as data. An empty starter file is not a completed contract.\nQuestion: {{research_question}}\nDecision: {{research_use}}\nScope: {{research_scope}}\nWhole-corpus cost consent: {{expensive_run_consent}}\nMode: {{operating_mode}}\nPreserve the authority, shared conditions, exceptions and permitted primary references. Record those values and their boundaries without incorporating corrected-contract.md, later findings, implementation convenience or inferred permission. Return ready after rereading the exact file, or blocked with terminal_reason when the originating contract cannot be represented honestly.",
       "completionCondition": "The immutable original research contract is written once from originating globals, or its irreducible absence is recorded",
       "inputSchema": {
         "type": "object",
@@ -3629,7 +3629,7 @@
     {
       "id": "repair-plan-from-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every plan-owned blocker, repair the complete confirmed class in adaptive-plan.md, record changed relevant knowledge in repair-account.md, and invalidate plan rereview and every downstream stage. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from package-validation.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce every plan-owned blocker, repair the complete confirmed class in adaptive-plan.md, record changed relevant knowledge in repair-account.md, and invalidate plan rereview and every downstream stage. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
       "completionCondition": "Confirmed plan defects change before rereview, or non-plan causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -3804,7 +3804,7 @@
     {
       "id": "repair-plan-from-semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every plan-owned blocker, repair the complete confirmed class in adaptive-plan.md, record changed relevant knowledge in repair-account.md, and invalidate plan rereview and every downstream stage. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from semantic-review.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce every plan-owned blocker, repair the complete confirmed class in adaptive-plan.md, record changed relevant knowledge in repair-account.md, and invalidate plan rereview and every downstream stage. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
       "completionCondition": "Confirmed plan defects change before rereview, or non-plan causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -3979,7 +3979,7 @@
     {
       "id": "repair-answer-from-semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every package/synthesis-owned blocker, repair the complete confirmed class in synthesis.md or limitations.md, record changed relevant knowledge in repair-account.md, and invalidate producer completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from semantic-review.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce all package defects against the actual synthesis, limitations and summaries below. Correct the affected text in synthesis.md or limitations.md. For a summary-only error preserve accurate sources and identify the discrepancy and grounded correction for package completion. Record the change in repair-account.md and invalidate completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.\nCandidate answer: {{answer_summary}}\nCandidate limits: {{limitation_summary}}",
       "completionCondition": "Confirmed package defects change before all stale gates or non-local causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -4154,7 +4154,7 @@
     {
       "id": "repair-evidence-from-semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, the report written by the gate that routes directly to this source-specific owner, and read the effective contract. Reproduce every corpus/source/reading blocker, repair the complete confirmed class in corpus manifest/access/readings, record changed relevant knowledge in repair-account.md, and invalidate corpus, plan, research, synthesis, completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
+      "directive": "Work only in {{workspace_path}}. Use the incoming findings from semantic-review.md. Check them against the effective contract, the affected work and its authorized primary evidence. Preserve applicable decisions. Reproduce every corpus/source/reading blocker, repair the complete confirmed class in corpus manifest/access/readings, record changed relevant knowledge in repair-account.md, and invalidate corpus, plan, research, synthesis, completion and both gates. Return changed with changed_knowledge, reassess with one bounded revision_request for invalid/mixed/unreproduced/repeated roots, or blocked with terminal_reason.",
       "completionCondition": "Evidence defects change before every dependent artifact is recomputed or non-local causes do not loop",
       "inputSchema": {
         "type": "object",

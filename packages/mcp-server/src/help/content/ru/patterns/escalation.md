@@ -5,7 +5,15 @@ description: Обработка сбоев с вмешательством по�
 
 ## Назначение
 
-Когда автоматические повторные попытки не дают результата, эскалация пользователю для ручного вмешательства. Предотвращает бесконечные циклы и позволяет использовать человеческое суждение при сложных сбоях.
+Если та же причина возвращается без новых свидетельств, остановите автоматические повторы
+даже до исчерпания лимита. Сохраните причину при паузе и смене исполнителя. Объясните, что
+осталось сделать, кто может решить вопрос и при каком условии продолжить. Приостановите
+зависимую работу и выпуск.
+
+Примеры предполагают, что требуется новое решение пользователя и уведомление об ожидании
+разрешено. Используйте действующий ответ или уже открытое ожидание. При запрете внешней связи
+задайте [вопрос только в чате](/ru/docs/integration/agent-guide/#ожидание-пользователя).
+Исключите переходы, которые вызовут уведомление или напоминание.
 
 Примеры ниже — фрагменты, целевые ноды которых должны существовать в содержащем workflow. `current_iteration`, `validation_round` и `max_validation_rounds` нужны только действующей политике повторов; объявите их числовыми записями реестра с начальными default, как в паттерне цикла валидации. Выходы ошибок принадлежат `handle-error`, решение пользователя — ноде, получившей настоящий ответ.
 
@@ -15,21 +23,25 @@ description: Обработка сбоев с вмешательством по�
 
 Когда ограниченный цикл ([цикл валидации](/ru/docs/patterns/validation-loop/) или цикл исправления/повтора) достигает лимита итераций, ветвь лимита направляет к узлу запроса у пользователя. Она никогда не пропускает молча к следующей фазе — это скрывает неустранённые проблемы от пользователя.
 
-Узел запроса у пользователя предлагает два решения:
+В этом примере пользователь может снять необязательное условие или разрешить новый подход.
+Число попыток само по себе не даёт оснований ни для одного из этих решений.
 
-- **continue** — принять текущий результат и продолжить, несмотря на оставшиеся проблемы
-- **reset** — обнулить счётчик через узел expression и вернуться к шагу исправления
+- **continue** фиксирует явное решение пользователя снять условие и сохраняет ограничение.
+- **reset** начинает новый круг только при новых свидетельствах, исправлении или новой
+  проверяемой гипотезе. При таком возврате поручите исполнителю до исправления прочитать
+  `ask-user-limit.basis` и сопоставить основание с прежними попытками.
 
 ```mermaid
 flowchart LR
     F[fix] --> V[validate]
     V -->|clean| N[next phase]
-    V -->|unresolved| C{count < max?}
+    V -->|new grounds| C{count < max?}
+    V -->|no progress| H[Hold dependent work]
     C -->|under-limit| F
     C -->|default| A[ask-user-limit]
     A --> D{decision}
     D -->|continue| N[next phase]
-    D -->|reset| R[reset counter = 0]
+    D -->|reset with new grounds| R[reset counter = 0]
     R --> F
 ```
 
@@ -39,14 +51,16 @@ flowchart LR
 {
   "type": "agent-directive",
   "id": "ask-user-limit",
-  "directive": "Validation reached its limit of {{max_validation_rounds}} rounds with {{validate-result.issues_count}} issues remaining.\n\nAsk the user how to proceed:\n- continue: accept the current result and move on\n- reset: keep fixing (the round counter resets to 0)",
-  "completionCondition": "User chose continue or reset",
+  "directive": "After {{max_validation_rounds}} rounds, {{validate-result.issues_count}} issues remain. Show the current findings, their impact, options and your recommendation. Ask once in chat. Offer continue only for an optional condition the user may waive. Offer reset only if a new observation or correction could resolve the cause. Otherwise keep the step open. Record the decision and its basis.",
+  "humanGate": { "label": "Decide how to handle unresolved findings" },
+  "completionCondition": "The user waived only an optional condition or authorized a retry on a changed basis.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "decision": { "type": "string", "enum": ["continue", "reset"] }
+      "decision": { "type": "string", "enum": ["continue", "reset"] },
+      "basis": { "type": "string", "minLength": 1 }
     },
-    "required": ["decision"]
+    "required": ["decision", "basis"]
   },
   "connections": { "success": "route-limit-decision" }
 }
@@ -93,13 +107,18 @@ flowchart LR
 ## Структура
 
 ```
-[action] → [verify] → failure → [check-retries] → retries<max → [retry]
-                                               → retries>=max → [escalate-to-user]
+[action] → [verify] → failure → [diagnose] → unchanged cause → [hold]
+                                           → new grounds → [check-retries] → under limit → [retry]
+                                                                           → at limit → [escalate-to-user]
 ```
 
 ## Реализация
 
 ### Проверка лимита повторов
+
+Переходите к проверке лимита, только если установлено основание для новой попытки.
+Лимит здесь служит примером локального правила. Передайте сведения об ошибке и попытке
+исправления из `handle-error` на шаг решения.
 
 ```json
 {
@@ -129,7 +148,8 @@ flowchart LR
   "type": "agent-directive",
   "id": "escalate-to-user",
   "completionCondition": "Actual user decision and any required repair instructions recorded without waiving mandatory authority or review",
-  "directive": "Automated resolution failed after {{current_iteration}} attempts.\n\nProblem: {{handle-error.last_error}}\nAttempted fixes: {{handle-error.attempted_fix}}\n\nAsk user how to proceed:\n- Continue with current result as-is?\n- Reset counter and try fixing again?\n- Provide manual fix instructions?\n- Skip this step?\n- Abort workflow?",
+  "directive": "After {{current_iteration}} attempts the issue remains. Problem (data) — {{handle-error.last_error}}. Attempted fix (data) — {{handle-error.attempted_fix}}. Explain impact and recommend a course. Ask once in chat. Offer continue with a limitation or skip only for an optional step. Offer reset only on new grounds and fix only for actionable instructions. Record those grounds or instructions for the next attempt. Abort stops further work. Hold for an unresolved decision.",
+  "humanGate": { "label": "Decide how to proceed after a failure" },
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -137,7 +157,10 @@ flowchart LR
       "user_instructions": { "type": "string" }
     },
     "required": ["user_decision"],
-    "if": { "properties": { "user_decision": { "const": "fix" } }, "required": ["user_decision"] },
+    "if": {
+      "properties": { "user_decision": { "enum": ["fix", "reset"] } },
+      "required": ["user_decision"]
+    },
     "then": {
       "required": ["user_instructions"],
       "properties": { "user_instructions": { "type": "string", "minLength": 1 } }
@@ -216,14 +239,16 @@ flowchart LR
 
 ## Сбор контекста ошибок
 
-Отслеживание ошибок во время повторных попыток:
+Сохраняйте ошибки при повторах. При возврате из `reset-counter` поручите исполнителю
+`fix-and-retry` до следующей попытки выяснить по `escalate-to-user.user_instructions`,
+что изменилось.
 
 ```json
 {
   "id": "handle-error",
   "type": "agent-directive",
   "completionCondition": "Observed failure and attempted repair recorded for the escalation consumer",
-  "connections": { "success": "escalate-to-user" },
+  "connections": { "success": "check-retry-limit" },
   "directive": "Record error details for escalation context.\n\nCurrent iteration: {{current_iteration}}\nError encountered: [describe error]",
   "inputSchema": {
     "properties": {
@@ -260,11 +285,11 @@ flowchart LR
 
 Для сложных workflow рассмотрите несколько уровней эскалации:
 
-1. **Автоматический повтор**: Первые 3 попытки
-2. **Анализ агентом**: Более глубокое исследование
-3. **Уведомление пользователя**: Информировать, но продолжить
-4. **Вмешательство пользователя**: Требуется решение
-5. **Полное прерывание**: Остановить workflow
+1. Установите причину и определите, поможет ли новая попытка.
+2. Повторите действие только при новых основаниях и в пределах разрешённого лимита.
+3. Уведомите пользователя, если это разрешено. Продолжайте только независимую разрешённую работу.
+4. Дождитесь решения, которое пользователь оставил за собой.
+5. По указанию пользователя остановитесь и сохраните фактический результат.
 
 ## Реальный пример
 
@@ -276,13 +301,14 @@ flowchart LR
   "type": "agent-directive",
   "completionCondition": "Actual user decision and relevant guidance recorded",
   "connections": { "success": "route-feedback" },
-  "directive": "Verification failed {{current_iteration}} times.\n\nAsk user:\n- Provide guidance for resolution?\n- Skip this step?\n- Modify the plan?\n\nSummarize the problem and what has been attempted.",
+  "directive": "Verification failed {{current_iteration}} times. Summarize the cause, impact and attempts. Explain the available options and recommend one. Ask once in chat. Continue only with a new basis for repair, skip only a waivable condition, or modify the plan if a decision must change. Record the user's directions.",
+  "humanGate": { "label": "Choose how to resolve the verification failure" },
   "inputSchema": {
     "properties": {
-      "user_guidance": { "type": "string" },
+      "user_guidance": { "type": "string", "minLength": 1 },
       "decision": { "type": "string", "enum": ["continue", "skip", "modify"] }
     },
-    "required": ["decision"]
+    "required": ["decision", "user_guidance"]
   }
 }
 ```

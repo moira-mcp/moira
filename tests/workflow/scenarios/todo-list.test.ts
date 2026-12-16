@@ -221,7 +221,10 @@ describe("todo-list minimal sequential checklist", () => {
     expect(revise.directive).toContain("revision.md");
     expect(revise.directive).toContain("workflow-guide.md");
     // The last item and a revision that removes the entire tail can both finish the run.
-    for (const terminal of [execute, revise]) expect(terminal.directive).toContain("acceptance.md");
+    for (const terminal of [execute, revise]) {
+      expect(terminal.directive).toContain("acceptance.md");
+      expect(terminal.completionCondition).toContain("positive independent judgment");
+    }
     expect(revise.hint).toContain("Not for a task that is merely hard, blocked, or failing");
     // Older callers can still send a position. The execution scenarios below check who owns it.
     expect(revise.inputSchema).toMatchObject({
@@ -544,11 +547,12 @@ describe("todo-list minimal sequential checklist", () => {
     },
   );
 
-  test("replaces the unfinished tail without asking the caller for a position", async () => {
+  test("resumes at the correction without treating a completed position as current evidence", async () => {
+    const change = "The file needs the new configuration before the suite can run";
     const revisedTasks = [
       suppliedTasks[0],
       {
-        action: "Repair the configuration the first task revealed as wrong",
+        action: "Update the file to match the revised configuration",
         expected_result: "The service starts with the corrected configuration",
       },
       {
@@ -556,20 +560,26 @@ describe("todo-list minimal sequential checklist", () => {
         expected_result: "The suite passes against the corrected configuration",
       },
     ];
-    const executedActions: unknown[] = [];
+    const presented: Array<string | undefined> = [];
 
     const result = await runScenario(workflow, {
       name: "checklist revision through the teleport",
       mockInputs: {
         "obtain-tasks": intake(suppliedTasks),
-        "execute-task": ({ variables }) => {
-          executedActions.push(variables.current_task_action);
-          return completedTask(`Verified task ${String(variables.current_task)}`);
+        "execute-task": ({ directive, visitCount }) => {
+          presented.push(directive);
+          return completedTask(
+            [
+              "The file matches the original configuration",
+              "The service starts with the updated file",
+              "The suite passed with the updated file and independent review accepted the result",
+            ][visitCount],
+          );
         },
         "teleport-revise-tasks": {
           tasks: revisedTasks,
-          progress_checklist_outcome: "3 revised tasks with completed prefix preserved",
-          progress_execution_outcome: "Task 1 verified",
+          progress_checklist_outcome: change,
+          progress_execution_outcome: "Pending",
         },
       },
       teleportAfter: reviseAfterFirst,
@@ -579,18 +589,20 @@ describe("todo-list minimal sequential checklist", () => {
         contextContains: {
           total_tasks: 3,
           current_task: 4,
-          progress_checklist_outcome: "3 revised tasks with completed prefix preserved",
+          progress_checklist_outcome: change,
         },
       },
     });
 
-    // The completed first task is not executed again, and execution continues with the revised
-    // tail rather than restarting at position one.
-    expect(executedActions).toEqual([
-      suppliedTasks[0].action,
-      revisedTasks[1].action,
-      revisedTasks[2].action,
-    ]);
+    expect(presented).toEqual(
+      revisedTasks.map(({ action, expected_result }) =>
+        expect.stringContaining(`Action: ${action}\nExpected result: ${expected_result}`),
+      ),
+    );
+    expect(presented[1]).toContain(change);
+    expect(presented[1]).toContain("No applicable earlier result supplied");
+    expect(presented[1]).not.toContain("The file matches the original configuration");
+    expect(presented[2]).toContain("The service starts with the updated file");
     expect(result.finalContext.tasks).toEqual(revisedTasks);
     expect(result.inputSubmissionCounts["teleport-revise-tasks"]).toBe(1);
   });

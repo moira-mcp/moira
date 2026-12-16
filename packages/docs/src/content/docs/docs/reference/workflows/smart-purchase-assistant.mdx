@@ -1,11 +1,13 @@
 ---
 title: Smart Purchase Assistant
-description: Evidence-linked product selection with durable research, reviewed recommendations, a self-contained buyer report, and separately authorized delivery.
+description: Compare products using current sources, get independently reviewed recommendations and control who can see the buyer report.
 ---
 
-Smart Purchase Assistant turns one product need into a durable, evidence-linked purchase decision package. It captures intended use, region and currency, budget, constraints, deadline, research depth, privacy limits, operating mode, and separate publication and notification authority before researching the market.
+Describe what you need to buy, how you will use it, the region and currency, budget, constraints, deadline, research depth and privacy limits. The agent advises you. It never buys or reserves a product, contacts sellers, submits forms, spends money, changes settings, commits, deploys or modifies production.
 
-```bash
+## Start
+
+```js
 mcp__moira__execution({
   action: "prepare",
   workflowId: "moira/smart-purchase-assistant",
@@ -15,22 +17,40 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-`skipNotificationCheck: true` is captured during prepare and bypasses only Moira's execute-time graph preflight for the optional `user-notification` node. It does not authorize a notification. Actual channel delivery is attempted only after the local result passes review and only when notification authority was explicitly granted.
+For a child run, replace `"none"` with the running parent’s ID. Without a configured channel, `skipNotificationCheck: true` on `prepare` skips the startup check for the optional notification. It neither authorizes nor disables sending.
+
+The agent uses the mode you specified or a clear autonomous assignment. Otherwise it asks once. In `autonomous` an unresolved prerequisite blocks the decision. In `interactive` you can accept the reviewed result, request specific changes or stop. Decisions you reserve still require your answer.
+
+The agent reuses a current answer or pending question. It asks for acceptance once in private chat, without adding `await-user`. A neutral external reminder about this question requires a separate request and permission for the recipient and channel. The question remains open even when external contact is prohibited.
 
 ## Result and evidence
 
-The workflow creates one execution-correlated filesystem package containing the decision contract, dated source evidence, Markdown report, self-contained HTML, deterministic observations, independent findings, repair account, and final report. Research covers relevant category trade-offs, variants, specifications, current prices and availability, seller terms, warranty, returns, delivery, independent reviews, and customer evidence in proportion to the decision—not to fixed source, candidate, store, or recommendation quotas.
+In `./moira-ws/smart-purchase-assistant-<executionId>/`, `decision-contract.md` records each constraint, its source, exceptions and effect on the comparison. For example, a delivery deadline affects which sellers qualify and what the buyer should verify before checkout.
 
-Material claims record the inspected source, publisher or seller, observation date, access result, geography, claim support, conflicts, sponsorship or aggregation limits, inference, and unknowns. Missing live price, stock, review verification, or model data remains a limitation instead of being invented to fill a schema.
+Research covers category trade-offs, models and variants, specifications, current prices and availability, seller terms, warranty, returns, delivery, independent reviews and customer experiences. The decision determines how much to investigate. There are no fixed quotas for sources, candidates, stores or recommendations.
 
-The buyer package contains profile-specific recommendations, direct observed links when available, a comparison, category and buyer guidance, purchase-condition caveats, unresolved uncertainty, and checks to perform before checkout. The HTML uses no CDN, external scripts, fonts, forms, fetches, or tracking.
+For each material claim, `source-evidence.md` identifies the source, publisher or seller, observation date, access result, region, supporting facts, conflicts, sponsorship or aggregation limits, inferences and unknowns. Missing prices, stock information, model details or review verification remain explicit limitations.
 
-## Review, recovery, and outcomes
+`purchase-report.md` and the offline `purchase-report.html` give the same comparison, recommendations for your needs, observed product links, buyer guidance, caveats and pre-purchase checks. The HTML embeds its assets and uses no external scripts, fonts, forms, network requests or tracking.
 
-A genuinely independent reviewer reads the complete current contract, evidence, report, HTML, mechanical observations, bounded terminal summaries, and changed-knowledge account. Evidence defects return through research and every dependent stage; report-only defects refresh Markdown, HTML, validation observations, and summaries before the same review. Mixed causes, invalid criteria, or non-discriminating evidence methods enter independently reviewed contract reassessment.
+## Review and corrections
 
-Outcomes distinguish reviewed complete and reviewed-limited local results, factual blockers, and explicit interactive abort. Artifact upload and user notification are independent optional effects. Upload, not-sent, or transport-error outcomes remain visible but never invalidate the accepted local report.
+A fresh independent reviewer without the working conversation checks the original request, current decisions, primary sources, both reports, validation observations, corrections and summaries. The reviewer opens the rendered HTML and assesses its usefulness for this buyer. A successful parse alone cannot establish that.
 
-The workflow is advisory. It never buys or reserves a product, contacts sellers, submits forms, spends money, changes settings, commits, deploys, or mutates production.
+The agent traces a finding to its source and records what changed in `repair-account.md`. Corrected evidence requires rebuilding the dependent reports. A report-only fix updates both formats, checks and summaries while preserving the evidence limits. Mixed causes, invalid criteria or an inadequate research method require independent review of the revised decision criteria. The previous reviewer can verify a specific fix. Each whole review starts with a fresh reviewer.
 
-Use Smart Purchase Assistant when the deliverable is a product-selection package. Use [Verified Research](/docs/reference/workflows/verified-research/) or another research workflow for evidence synthesis without purchase semantics, [Data Analysis](/docs/reference/workflows/data-analysis/) for supplied datasets, or [Robust Task](/docs/reference/workflows/robust-task/) for already-decided operational work.
+## Read the outcome
+
+`result_class` describes the local result. Both `complete` and `limited` passed independent review. Read `limitations_summary` alongside the recommendation. Improving the presentation cannot remove an evidence gap. A missing prerequisite gives `blocked`. Only an explicit stop at interactive acceptance gives `aborted`. Where a workspace exists, `artifact_path` points to `final-report.md`.
+
+Publishing the exact HTML file and sending a completion message through configured channels each require explicit permission. Accepting the report grants neither. The agent checks both decisions before an answer can trigger delivery and checks notification permission again at upload. Anyone with the published link can open the report.
+
+- Both `publication_status` and `notification_status` distinguish `not_requested` from a refusal or withdrawal (`declined`). Withdrawing publication before upload produces no link. A separately authorized message can still go out.
+- Upload success gives `succeeded`. Withdrawing a pending message leaves that publication intact. If permission to share the link with this recipient is withdrawn, the agent omits `public_url` from the result and keeps the address out of subsequent messages and summaries.
+- `sent` means at least one channel accepted the message. The report identifies partial delivery. This does not establish user receipt. `not_sent` indicates no successful channel on the ordinary notification path. An upload or transport error gives `failed` for that action and preserves the reviewed local result.
+
+## Resume a paused run
+
+Check `current_step` on the same run. If a reply was lost, establish the original outcome before proceeding. Never repeat an uncertain upload or message. On `GUIDANCE_UPDATE_REQUIRED`, [refresh and acknowledge the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) without replacing working files. Read the current step again and check the report edition, decisions and withdrawals against their sources and `final-report.md`. Diagnose an incompatible pause before recovery. Never submit a superseded answer.
+
+For evidence synthesis use [Verified Research](/docs/reference/workflows/verified-research/), for supplied datasets [Data Analysis](/docs/reference/workflows/data-analysis/) and for already-decided operational work [Robust Task](/docs/reference/workflows/robust-task/).

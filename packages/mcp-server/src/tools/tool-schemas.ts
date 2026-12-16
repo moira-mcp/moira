@@ -406,6 +406,12 @@ export const getSessionInfoHandlerSchema = z.object({
       "Route cursor for progress: project the run as of this visit sequence number (the route is cut there, variables carry the values written up to it)",
     ),
   // Parameters for execution_context action
+  metadataOnly: z
+    .boolean()
+    .optional()
+    .describe(
+      "Return only IDs, task identity, status, stop details and revisions for update-task-title, set-parent or stop-execution. Omit for full context.",
+    ),
   variables: z
     .array(z.string())
     .optional()

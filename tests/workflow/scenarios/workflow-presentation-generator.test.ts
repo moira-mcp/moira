@@ -122,7 +122,7 @@ async function run(scenario: TestScenario, materializeError = false): Promise<Sc
 describe("workflow-presentation-generator", () => {
   test("validates the executable presentation graph", async () => {
     const graph = workflow();
-    expect(graph.metadata.version).toBe("2.2.0");
+    expect(graph.metadata.version).toBe("2.2.1");
     expect(await new GraphValidator().validateWorkflow(graph)).toMatchObject({
       valid: true,
       errors: [],

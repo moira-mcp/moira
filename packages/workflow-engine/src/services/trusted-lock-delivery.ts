@@ -3,7 +3,7 @@ import { getLockService } from "@mcp-moira/shared/services";
 import { ValidationError } from "@mcp-moira/shared/errors";
 import type { LockDeliverySecret } from "@mcp-moira/shared/services/lock-service";
 import type { IDataRepository } from "../interfaces/data-repository.js";
-import { buildApproveKeyboard } from "../types/telegram-types.js";
+import { buildApproveKeyboard, TELEGRAM_WEBHOOK_SECRET_KEY } from "../types/telegram-types.js";
 import { getTelegramClient } from "./telegram-client-factory.js";
 import { notificationHeading, runPageUrl } from "../utils/notification-text.js";
 import type { TelegramClient } from "./telegram-client.js";
@@ -172,11 +172,18 @@ export async function createTrustedExecutionLock(
         );
         const message = `🔒 ${heading}\n\nReason: ${options.reason}\nPIN: ${pin}`;
 
+        // Missing webhook configuration leaves the existing PIN path available.
+        let secret: string | null = null;
+        try {
+          secret = await repository.getSetting<string>(options.userId, TELEGRAM_WEBHOOK_SECRET_KEY);
+        } catch {
+          operationLogger.warn("Telegram approval unavailable, delivering PIN only", { lockId });
+        }
         await client.sendMessage({
           chatId,
           text: message,
           disableLinkPreview: true,
-          replyMarkup: buildApproveKeyboard(options.executionId, options.nodeId),
+          replyMarkup: buildApproveKeyboard(lockId, chatId, secret),
         });
 
         operationLogger.info("Lock PIN delivered through trusted Telegram destination", {

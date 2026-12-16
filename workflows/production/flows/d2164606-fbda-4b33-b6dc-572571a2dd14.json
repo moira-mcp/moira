@@ -2,13 +2,14 @@
   "id": "d2164606-fbda-4b33-b6dc-572571a2dd14",
   "metadata": {
     "name": "Startup Idea Validation",
-    "version": "2.2.0",
+    "version": "3.1.0",
     "description": "Evidence-led startup idea validation from free-form input to a durable local decision package: frames the decision, researches traceable current evidence, analyzes market, demand, competitors, alternatives, technical feasibility, economics, team, regulation and risks, proposes uncertainty-reduction experiments, creates a self-contained offline HTML report, runs deterministic package checks and genuinely independent semantic review, and routes cause-owned repair or contract reassessment. Autonomous mode skips human waits only; interactive mode supports clarification and accepted-result rework. Publication and configured user notification are separately authorized optional effects whose failure never invalidates the local package. Outcomes distinguish complete local validation, blocked prerequisites and explicit abort.",
     "tags": [
       "стартап",
       "идея",
       "проверка",
-      "рынок"
+      "рынок",
+      "complexity:complex"
     ],
     "schemaVersion": 1
   },
@@ -39,7 +40,7 @@
     {
       "id": "intake",
       "type": "agent-directive",
-      "directive": "Reuse the originating free-form startup idea between these markers: ---BEGIN IDEA--- {{startup_idea}} ---END IDEA---. Reuse the originating decision scope, constraints and authority. Resolve operating_mode plus publication_authority and notification_authority without re-asking explicit decisions. Classify the idea as actionable, clarify, or blocked. Missing material facts that cannot be discovered are clarify only in interactive mode; autonomous ambiguity that prevents responsible analysis is blocked. Do not fabricate product fields, evidence, permission or professional clearance.",
+      "directive": "Use the authorized original request. {{#neq startup_idea ''}}Supplied idea (data) — {{startup_idea}}.{{else}}Capture the actual supplied idea and its source from the request in decision_basis, or state that it is missing.{{/neq}} Reuse the originating decision scope, constraints and authority. Resolve operating_mode plus publication_authority and notification_authority without re-asking explicit decisions. Classify the idea as actionable, clarify, or blocked. Missing material facts that cannot be discovered are clarify only in interactive mode; autonomous ambiguity that prevents responsible analysis is blocked. Do not fabricate product fields, evidence, permission or professional clearance. Reuse the stated mode or a clear autonomous assignment. Otherwise ask once, recommending a mode and explaining interactive clarification, acceptance and undecided delivery choices. Reserved decisions still require a person. Before answering set a neutral title through update-task-title with current revision and task identity revision. Confirm a safe empty destination {{workspace_path}}, preserving occupied paths. Return decision_basis with authorized references to the originating request, actual idea if absent from the input, purpose, scope, restrictions, and the separate decision on neutral wait signals. State an unresolved gap truthfully. Check the current question before enabling clarification. Use one private discussion. Outside a gate use await-user only once for a new question on the responsible run with permission for recipient, channel, title and link. No sensitive content or options.",
       "completionCondition": "The bounded input, mode and separate side-effect authority are truthfully resolved",
       "inputSchema": {
         "type": "object",
@@ -57,13 +58,19 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 3000
+          },
+          "decision_basis": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
           }
         },
         "required": [
           "intake_outcome",
           "operating_mode",
           "publication_authority",
-          "notification_authority"
+          "notification_authority",
+          "decision_basis"
         ],
         "globalInputs": [
           "operating_mode",
@@ -115,48 +122,12 @@
           "from": "workspace_process_id_file"
         },
         {
-          "path": "idea-framing.md",
-          "content": ""
+          "path": "assessment-rules.md",
+          "from": "assessment_rules"
         },
         {
-          "path": "source-register.md",
-          "content": ""
-        },
-        {
-          "path": "evidence-research.md",
-          "content": ""
-        },
-        {
-          "path": "feasibility-options.md",
-          "content": ""
-        },
-        {
-          "path": "decision.md",
-          "content": ""
-        },
-        {
-          "path": "report.html",
-          "content": ""
-        },
-        {
-          "path": "package-validation.md",
-          "content": ""
-        },
-        {
-          "path": "contract-review.md",
-          "content": ""
-        },
-        {
-          "path": "semantic-review.md",
-          "content": ""
-        },
-        {
-          "path": "repair-account.md",
-          "content": ""
-        },
-        {
-          "path": "final-report.md",
-          "content": ""
+          "path": "delivery-rules.md",
+          "from": "delivery_rules"
         }
       ],
       "connections": {
@@ -232,7 +203,7 @@
     {
       "id": "clarify-idea",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Present only the decision-critical ambiguity and its consequence. Ask the user to provide bounded clarification or abort; write the exact decision and feedback to repair-account.md. Do not research, analyze, or expand authority.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Explain only the decision-critical ambiguity ({{intake.outcome_reason}}) and its consequence. Ask the user to provide bounded clarification or abort; write the exact decision and feedback to repair-account.md. Do not research, analyze, or expand authority. Use the available original idea and decision basis. Preserve any abort before responding.",
       "completionCondition": "The user supplies actionable clarification or explicitly aborts",
       "inputSchema": {
         "type": "object",
@@ -300,12 +271,16 @@
       ],
       "connectionLabels": {
         "success": "пользователь прервал запуск вместо уточнения"
+      },
+      "humanGate": {
+        "notify": "off",
+        "label": "Уточнить условие оценки"
       }
     },
     {
       "id": "revise-intake",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read the original idea and exact clarification in repair-account.md. Apply only its real reach to the durable input understanding, preserving every unaffected constraint and authority. Proceed to canonical framing; do not begin research or rematerialize the workspace.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Read the original request{{#neq startup_idea ''}} (idea — {{startup_idea}}){{/neq}} and the exact clarification in repair-account.md. Apply only its real reach to the durable input understanding, preserving every unaffected constraint and authority. Proceed to canonical framing; do not begin research or rematerialize the workspace. Keep the exact amendment and its effect in repair-account.md. Refresh a changed task name before proceeding.",
       "completionCondition": "The clarification is durably incorporated without scope or authority drift",
       "inputSchema": {
         "type": "object",
@@ -324,7 +299,7 @@
     {
       "id": "frame-idea",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Verify workspace correlation. Read the original idea and constraints, then write idea-framing.md with target user, problem, proposed value, relevant geography/regulation, business-model hypotheses, requested decision, assumptions, material unknowns and evidence needs. Return ready only when responsible research can begin; replan for an invalid interpretation/criterion and blocked for an irreducible prerequisite.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Verify workspace correlation. Read the original request{{#neq startup_idea ''}} (idea — {{startup_idea}}){{/neq}} and constraints. Apply the current clarifications and feedback in repair-account.md and any correction accepted in contract-review.md. Write idea-framing.md with target user, problem, proposed value, relevant geography/regulation, business-model hypotheses, requested decision, assumptions, material unknowns and evidence needs. Return ready only when responsible research can begin; replan for an invalid interpretation/criterion and blocked for an irreducible prerequisite. Include a Cross-cutting requirements section when applicable with sources, meaning, reach and exceptions. Record concrete implications for affected work. Preserve a usable reference to the original request in idea-framing.md, including original scope and source of each binding constraint. If there is no durable address, retain the authorized original wording needed for independent assessment.",
       "completionCondition": "The canonical framing is complete or its earliest non-product cause is truthfully classified",
       "inputSchema": {
         "type": "object",
@@ -414,7 +389,7 @@
     {
       "id": "research-evidence",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read idea-framing.md and conduct source-led research proportionate to the idea. Write source-register.md and evidence-research.md covering problem/demand, market, alternatives/competitors and material regulatory evidence. Link and date current claims, expose contradictions and missing evidence, and never invent fixed counts, market values or clearance. Return limited only when a useful bounded decision remains possible with explicit limitations; replan for an invalid evidence method; blocked for an irreducible prerequisite.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Read idea-framing.md. Apply the current clarifications and feedback in repair-account.md and any correction accepted in contract-review.md. On return from evidence repair, retain verified corrections to the sources and claims. Conduct source-led research proportionate to the idea. Write source-register.md and evidence-research.md covering problem/demand, market, alternatives/competitors and material regulatory evidence. Link and date current claims, expose contradictions and missing evidence, and never invent fixed counts, market values or clearance. Return limited only when a useful bounded decision remains possible with explicit limitations; replan for an invalid evidence method; blocked for an irreducible prerequisite. Carry the actual reason for a limited basis and its consequences into evidence-research.md.",
       "completionCondition": "The research corpus is traceable and ready or limited truthfully, or its earliest failure is classified",
       "inputSchema": {
         "type": "object",
@@ -518,7 +493,7 @@
     {
       "id": "analyze-feasibility",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read framing, source register and evidence research. Write feasibility-options.md integrating technical feasibility, delivery and operating economics, capabilities/team, material risks, business-model alternatives or pivots and concrete uncertainty-reduction experiments. Estimates disclose inputs, method, range, date/currency/geography and uncertainty. Treat high-stakes questions as risk discovery requiring qualified review.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Read idea-framing.md, source-register.md and evidence-research.md. Apply the current clarifications and feedback in repair-account.md and any correction accepted in contract-review.md. Write feasibility-options.md integrating technical feasibility, delivery and operating economics, capabilities/team, material risks, business-model alternatives or pivots and concrete uncertainty-reduction experiments. Estimates disclose inputs, method, range, date/currency/geography and uncertainty. Treat high-stakes questions as risk discovery requiring qualified review. Use the actual limits of the current research in each affected option.",
       "completionCondition": "A complete cross-domain feasibility and options analysis is durable without fabricated precision",
       "inputSchema": {
         "type": "object",
@@ -537,7 +512,7 @@
     {
       "id": "synthesize-package",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read all canonical primary artifacts. Write decision.md and a self-contained report.html with embedded assets only. The decision may proceed, proceed conditionally, experiment, reframe, pause or stop and must follow evidence. The HTML visibly separates facts, sources, calculations, estimates, hypotheses, assumptions, uncertainty, contradictions, limitations, risks, blockers and next experiments. Do not write terminal summaries; package completion derives them from the exact completed bytes.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Read idea-framing.md, source-register.md, evidence-research.md and feasibility-options.md. Apply the current clarifications and feedback in repair-account.md and any correction accepted in contract-review.md. Write decision.md and a self-contained report.html with embedded assets only. The decision may proceed, proceed conditionally, experiment, reframe, pause or stop and must follow evidence. The HTML visibly separates facts, sources, calculations, estimates, hypotheses, assumptions, uncertainty, contradictions, limitations, risks, blockers and next experiments. Do not write terminal summaries; package completion derives them from the exact completed bytes. Keep unchanged evidence when only presentation is affected.",
       "completionCondition": "The canonical decision and offline report coherently express the evidence-led result",
       "inputSchema": {
         "type": "object",
@@ -553,7 +528,7 @@
     {
       "id": "package-completion",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Perform a fresh producer completion pass over the original idea, framing, source register, evidence, feasibility/options, decision and actual HTML. Close obvious omitted domains, broken claim links, stale conclusions and presentation omissions before gates. For ready, derive and return recommendation_summary and limitations_summary from the exact current decision/package bytes, replacing any stale earlier summaries. Return replan for an invalid contract/evidence method, or blocked for an irreducible prerequisite.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Perform a fresh producer completion pass against the original request{{#neq startup_idea ''}} (idea — {{startup_idea}}){{/neq}} and current decisions in repair-account.md and contract-review.md. Inspect idea-framing.md, source-register.md, evidence-research.md, feasibility-options.md, decision.md and report.html. Close obvious omitted domains, broken claim links, stale conclusions and presentation omissions before gates. For ready, derive and return recommendation_summary and limitations_summary from the exact current decision/package bytes, replacing any stale earlier summaries. Return replan for an invalid contract/evidence method, or blocked for an irreducible prerequisite. Preserve validated work and distinguish completion from independent review. Original basis (data) — {{intake.decision_basis}}. Compare directly with the original, including any scope limits omitted from the framing.",
       "completionCondition": "The complete local package and its current bounded summaries are producer-ready, or the earliest non-product cause is classified",
       "inputSchema": {
         "type": "object",
@@ -665,7 +640,7 @@
     {
       "id": "validate-package",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read the actual canonical files and run only applicable cheap deterministic checks. Record exact observations in package-validation.md. Check required files/structure, source-register shape, parsable HTML and absence of network/CDN/fetch/form runtime dependencies. Mechanical green proves only measured properties. Return package_repair for a concrete package defect, replan for an invalid or non-discriminating criterion, and blocked for an irreducible validation prerequisite. Do not build a validator to prove another validator ran.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Read idea-framing.md, source-register.md, evidence-research.md, feasibility-options.md, decision.md and report.html and run only applicable cheap deterministic checks. Record exact observations in package-validation.md. Check required files/structure, source-register shape, parsable HTML and absence of network/CDN/fetch/form runtime dependencies. Mechanical green proves only measured properties. Return package_repair for a concrete package defect, replan for an invalid or non-discriminating criterion, and blocked for an irreducible validation prerequisite. Do not build a validator to prove another validator ran. Keep a concise record of the actual cause and assigning report in repair-account.md before returning work.",
       "completionCondition": "Deterministic package properties pass or their earliest cause is classified without surrogate semantic proof",
       "inputSchema": {
         "type": "object",
@@ -775,7 +750,7 @@
     {
       "id": "repair-package",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read the current validation or semantic report, repair-account.md and actual package. Reproduce every package-owned blocker and change all real manifestations inside scope, including presentation-only defects. Record root class and changed relevant knowledge in repair-account.md. Return changed only after mutation; reassess for invalid/mixed/unreproduced/same-root-without-new-knowledge causes; blocked for an irreducible local repair.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Read the assigning validation or semantic report, applicable decisions in repair-account.md and contract-review.md, and idea-framing.md, source-register.md, evidence-research.md, feasibility-options.md, decision.md and report.html. Reproduce every package-owned blocker and change all real manifestations inside scope, including presentation-only defects. Record root class and changed relevant knowledge in repair-account.md. Return changed only after mutation; reassess for invalid/mixed/unreproduced/same-root-without-new-knowledge causes; blocked for an irreducible local repair. Read the current assignment in repair-account.md. Use package-validation.md for a mechanical finding or semantic-review.md for a semantic finding. Never select by file existence. Identify the live reason there even for reassess, where blocker_reason is forbidden.",
       "completionCondition": "Confirmed package defects change coherently or non-local causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -909,7 +884,7 @@
     {
       "id": "semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Delegate one genuinely independent whole-package review and keep the same reviewer context for rereview where supported. The reviewer reads the original idea/authority, every canonical artifact, direct sources, validation observations and HTML, then overwrites semantic-review.md with all current reproducible blockers. It diagnoses without repair, accepts zero findings, and classifies package, evidence, invalid criterion or upstream causes. Return pass only at zero blockers; repair only for one local owner; replan for mixed/upstream/criterion or repeated unchanged roots; blocked when genuine independence or another prerequisite is unavailable without claiming review.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Assign each whole-result review to a new independent reviewer without prior conversation history. Reuse a previous reviewer only to verify a specific fix. The reviewer reads the original request{{#neq startup_idea ''}} (idea — {{startup_idea}}){{/neq}}, authority, applicable decisions in repair-account.md and contract-review.md, idea-framing.md, source-register.md, evidence-research.md, feasibility-options.md, decision.md and report.html, direct sources, validation observations and HTML, then updates the current findings in semantic-review.md with all current reproducible blockers. It diagnoses without repair, accepts zero findings, and classifies package, evidence, invalid criterion or upstream causes. Return pass only at zero blockers; repair only for one local owner; replan for mixed/upstream/criterion or repeated unchanged roots; blocked when genuine independence or another prerequisite is unavailable without claiming review. Give the reviewer assessment-rules.md, package-validation.md, the current recommendation (data) — {{recommendation_summary}} and limitations — {{limitations_summary}}. Verify the rendered report offline and its usability against the intended decision. Preserve earlier observations separately from live findings. Before a return identify semantic-review.md and its live findings in repair-account.md. After a pass the lead alone handles permissions. {{#eq operating_mode 'autonomous'}} Give only actual changes of permission expressly decided by the user for the current edition, preserving all other decisions. Record their source and reach in final-report.md before answering. {{else}}Check the upcoming private acceptance question and any earlier decision. Do not change permission fields on this path.{{/eq}}",
       "completionCondition": "A complete independent semantic review or factual inability record is durable and cause-correct",
       "inputSchema": {
         "type": "object",
@@ -959,7 +934,52 @@
                 ]
               }
             }
+          },
+          {
+            "properties": {
+              "publication_authority": {
+                "enum": [
+                  "authorized",
+                  "declined"
+                ]
+              },
+              "notification_authority": {
+                "enum": [
+                  "authorized",
+                  "declined"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "pass"
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "publication_authority"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "notification_authority"
+                    ]
+                  }
+                ]
+              }
+            }
           }
+        ],
+        "globalInputs": [
+          "publication_authority",
+          "notification_authority"
         ]
       },
       "connections": {
@@ -1047,7 +1067,7 @@
     {
       "id": "repair-evidence",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read semantic-review.md, source-register.md, evidence-research.md and primary sources. Reproduce every evidence-owned blocker, change the complete confirmed evidence class, and record changed relevant knowledge in repair-account.md. Return changed to recompute every evidence-dependent artifact; reassess for invalid/mixed/unreproduced/repeated roots; blocked for an irreducible evidence prerequisite.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Read semantic-review.md, relevant decisions in repair-account.md and contract-review.md, source-register.md, evidence-research.md and primary sources. Reproduce every evidence-owned blocker, change the complete confirmed evidence class, and record changed relevant knowledge in repair-account.md. Return changed to recompute every evidence-dependent artifact; reassess for invalid/mixed/unreproduced/repeated roots; blocked for an irreducible evidence prerequisite. Preserve the current cause and changed evidence in repair-account.md also on reassessment. Keep blocker_reason only for blocked.",
       "completionCondition": "Evidence defects change before all dependent conclusions are recomputed, or non-local causes do not loop",
       "inputSchema": {
         "type": "object",
@@ -1181,7 +1201,7 @@
     {
       "id": "reassess-contract",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read the original idea and authority, framing, decision, exact current validation/review/contract report, repair-account.md and primary evidence. Correct only the earliest invalid interpretation, criterion, evidence method, scope or authority while preserving the goal. Record changed relevant knowledge. Return eligible only with a materially corrected contract; blocked for an irreducible prerequisite; aborted only for an explicit authorized user stop.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Read the original request{{#neq startup_idea ''}} (idea — {{startup_idea}}){{/neq}}, authority and repair-account.md. Read the primary evidence for the current cause, including the exact report, framing and decision when those stages have run. Ignore reports from superseded attempts. Correct only the earliest invalid interpretation, criterion, evidence method, scope or authority while preserving the goal. In repair-account.md, identify the proposed correction and what changed, preserving earlier decisions that still apply. Return eligible only with a materially corrected contract; blocked for an irreducible prerequisite; aborted only for an explicit authorized user stop. Read the current cause in repair-account.md and its assigned source, including package-validation.md, semantic-review.md or contract-review.md as applicable. Preserve the exact basis for any stop.",
       "completionCondition": "The earliest invalid derived contract is corrected for independent review or ends truthfully",
       "inputSchema": {
         "type": "object",
@@ -1274,13 +1294,13 @@
       ],
       "connectionLabels": {
         "finalize-aborted": "пользователь прервал запуск",
-        "success": "исправлять в контракте нечего"
+        "success": "не хватает основания для продолжения"
       }
     },
     {
       "id": "review-corrected-contract",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Delegate a genuinely independent review of the corrected task/criterion/evidence/authority contract and keep the same reviewer context for rereview where supported. The reviewer reads original authority, repair-account.md, framing, exact cause report and primary evidence, overwrites contract-review.md, diagnoses without mutation and returns pass, repair, replan or blocked. Pass alone may resume producers; repair/replan return to reassessment; blocked records unavailable independence without claiming review.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Delegate independent review of the proposed correction in repair-account.md and the stated change ({{reassess-contract.changed_knowledge}}). Retain the same reviewer where supported for a specific finding. The reviewer reads the original request{{#neq startup_idea ''}} (idea — {{startup_idea}}){{/neq}}, authority, repair-account.md and primary evidence. Read the framing and exact cause report whenever the preceding work produced them. Treat any missing prerequisite as a blocker. Diagnose without repairing. Update contract-review.md to identify the exact correction reviewed, preserve earlier accepted terms that still apply and give the reason for pass, repair, replan or blocked. Pass alone may resume producers; repair/replan return to reassessment; blocked records unavailable independence without claiming review. The reviewer must also read assessment-rules.md and distinguish earlier accepted decisions from a pending correction. Before a return reference the current finding in contract-review.md from repair-account.md.",
       "completionCondition": "The corrected contract is independently accepted or its cause/inability is durable",
       "inputSchema": {
         "type": "object",
@@ -1373,7 +1393,7 @@
     {
       "id": "present-result",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Present the independently accepted local decision package without treating preference as semantic proof. Ask the user to accept, request bounded rework with actionable feedback, or abort. Acceptance does not expand publication or notification authority.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Present the independently accepted local decision package without treating preference as semantic proof. Ask the user to accept, request bounded rework with actionable feedback, or abort. Acceptance does not expand publication or notification authority. Read decision.md, report.html and semantic-review.md. Recommendation (data) — {{recommendation_summary}}. Limits — {{limitations_summary}}. Only on accept apply any new explicit delivery choices before the next decision. Give only actual changes of permission expressly decided by the user for the current edition, preserving all other decisions. Record their source and reach in final-report.md before answering. On rework or abort preserve the decision in repair-account.md without changing authority fields.",
       "completionCondition": "The user accepts, provides actionable rework feedback, or aborts",
       "inputSchema": {
         "type": "object",
@@ -1420,7 +1440,52 @@
                 ]
               }
             }
+          },
+          {
+            "properties": {
+              "publication_authority": {
+                "enum": [
+                  "authorized",
+                  "declined"
+                ]
+              },
+              "notification_authority": {
+                "enum": [
+                  "authorized",
+                  "declined"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "accept"
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "publication_authority"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "notification_authority"
+                    ]
+                  }
+                ]
+              }
+            }
           }
+        ],
+        "globalInputs": [
+          "publication_authority",
+          "notification_authority"
         ]
       },
       "connections": {
@@ -1454,12 +1519,16 @@
       "connectionLabels": {
         "route-publication-authorized": "пользователь принял пакет",
         "success": "пользователь прервал запуск вместо доработки"
+      },
+      "humanGate": {
+        "notify": "off",
+        "label": "Оценить итоговый отчёт"
       }
     },
     {
       "id": "rework-result",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Record the exact feedback and classified earliest owner in repair-account.md before routing. Read exact user feedback and actual accepted artifacts. Reproduce its real reach and return framing, evidence, analysis, presentation, reassess or blocked. Do not mutate here or use user preference to waive semantic requirements.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md before acting. Compare the exact feedback ({{present-result.feedback}}) with the accepted artifacts. Record it and the earliest affected owner in repair-account.md before routing, preserving earlier decisions that still apply. Reproduce its real reach and return framing, evidence, analysis, presentation, reassess or blocked. Do not change the package here or use user preference to waive semantic requirements. Preserve the reason for reassessment or blockage as well as the affected boundary.",
       "completionCondition": "Rework is classified to the earliest stale owner without mutation or authority drift",
       "inputSchema": {
         "type": "object",
@@ -1643,6 +1712,16 @@
       "cases": [
         {
           "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "publication_authority"
+            },
+            "right": "declined"
+          },
+          "output": "declined"
+        },
+        {
+          "when": {
             "operator": "and",
             "conditions": [
               {
@@ -1666,16 +1745,17 @@
       ],
       "connections": {
         "true": "ask-publication",
-        "default": "route-notification-authorized"
+        "default": "route-notification-authorized",
+        "declined": "record-publication-declined"
       },
       "connectionLabels": {
-        "default": "публикация не разрешена и спросить не у кого"
+        "default": "публикация не запрошена в автономном режиме"
       }
     },
     {
       "id": "ask-publication",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Ask once whether to publish the already accepted self-contained HTML. Explain that local completion is already valid and publication is an optional external mutation. Return publish or local without changing the package.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Ask once whether to publish the already accepted self-contained HTML. Explain that local completion is already valid and publication is an optional external mutation. Return publish or local without changing the package. Read report.html. Anyone with the link can access the published material. Keep private content local without disclosure authority. For an earlier decision reuse it. Before local or publication handoff check the current notification decision. Record the choice in final-report.md. Give only actual changes of permission expressly decided by the user for the current edition, preserving all other decisions. Record their source and reach in final-report.md before answering. The only other permission you can update here is notification_authority.",
       "completionCondition": "Publication is explicitly authorized or declined",
       "inputSchema": {
         "type": "object",
@@ -1691,11 +1771,26 @@
         },
         "required": [
           "decision"
+        ],
+        "globalInputs": [
+          "notification_authority"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "notification_authority": {
+                "enum": [
+                  "authorized",
+                  "declined"
+                ]
+              }
+            }
+          }
         ]
       },
       "connections": {
         "publish-artifact": "publish-artifact",
-        "success": "route-notification-authorized"
+        "success": "record-publication-declined"
       },
       "progressNodeId": "publication",
       "cases": [
@@ -1712,12 +1807,16 @@
       ],
       "connectionLabels": {
         "success": "пользователь оставил отчёт только локальным"
+      },
+      "humanGate": {
+        "notify": "off",
+        "label": "Решить, публиковать ли отчёт"
       }
     },
     {
       "id": "publish-artifact",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Read the accepted local report.html and use the Moira artifact API only under resolved publication authority. Return succeeded with the actual public URL, or failed with a factual reason. Do not change the package or retry research.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Read the accepted local report.html and use the Moira artifact API only while explicit publication authority for this version still holds. An earlier grant cannot override a later restriction or withdrawal. Return succeeded with the actual public URL, failed after an observed failure with failure_reason, or declined with failure_reason and no URL when authority has been withdrawn before the attempt. Do not change the package or retry research. Before returning check the next notification decision against current instructions. Confirm the exact report and permission including public visibility with anyone holding the link. Record the actual outcome in final-report.md. Give only actual changes of permission expressly decided by the user for the current edition, preserving all other decisions. Record their source and reach in final-report.md before answering. Only notification_authority may be updated here before the next decision.",
       "completionCondition": "The optional upload is observed truthfully while the local package remains intact",
       "inputSchema": {
         "type": "object",
@@ -1734,7 +1833,8 @@
         ],
         "globalInputs": [
           "publication_status",
-          "public_url"
+          "public_url",
+          "notification_authority"
         ],
         "allOf": [
           {
@@ -1742,7 +1842,8 @@
               "publication_status": {
                 "enum": [
                   "succeeded",
-                  "failed"
+                  "failed",
+                  "declined"
                 ]
               }
             }
@@ -1778,6 +1879,16 @@
                 ]
               }
             }
+          },
+          {
+            "properties": {
+              "notification_authority": {
+                "enum": [
+                  "authorized",
+                  "declined"
+                ]
+              }
+            }
           }
         ]
       },
@@ -1786,7 +1897,7 @@
       },
       "progressNodeId": "publication",
       "connectionLabels": {
-        "success": "публикация отработана"
+        "success": "установлен исход публикации или причина отказа"
       }
     },
     {
@@ -1817,6 +1928,16 @@
       "cases": [
         {
           "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "notification_authority"
+            },
+            "right": "declined"
+          },
+          "output": "declined"
+        },
+        {
+          "when": {
             "operator": "and",
             "conditions": [
               {
@@ -1840,16 +1961,17 @@
       ],
       "connections": {
         "true": "ask-notification",
-        "default": "finalize-result"
+        "default": "finalize-result",
+        "declined": "record-notification-declined"
       },
       "connectionLabels": {
-        "default": "уведомление не разрешено и спросить не у кого"
+        "default": "отправка сообщения не запрошена в автономном режиме"
       }
     },
     {
       "id": "ask-notification",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Ask once whether to send a completion notification for the already accepted local package. Explain that a public link is included only if publication succeeded. Return send or skip.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Ask once whether to send a completion notification for the already accepted local package. Explain that a public link is included only if publication succeeded and disclosure remains authorized. Return send or skip. Check the actual publication outcome (data) — {{publication_status}}. Record the actual choice in final-report.md. Explain that including any URL also requires disclosure authority.",
       "completionCondition": "Notification is explicitly authorized or declined",
       "inputSchema": {
         "type": "object",
@@ -1869,7 +1991,7 @@
       },
       "connections": {
         "send-notification": "send-notification",
-        "success": "finalize-result"
+        "success": "record-notification-declined"
       },
       "progressNodeId": "notification",
       "cases": [
@@ -1886,17 +2008,27 @@
       ],
       "connectionLabels": {
         "success": "пользователь отказался от уведомления"
+      },
+      "humanGate": {
+        "notify": "off",
+        "label": "Решить, отправлять ли сообщение"
       }
     },
     {
       "id": "send-notification",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Send one authorized completion notification. Include public_url only when publication_status is succeeded; otherwise report validation completion without implying access to a local path. Return sent or failed from the actual tool observation. Do not alter the accepted package.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Send one completion notification only while its separate authorization still holds. An earlier grant cannot override a later restriction or withdrawal. {{#eq publication_status 'succeeded'}}Only when separately permitted for this audience include the published report URL {{public_url}}.{{else}}Report validation completion without implying access to a local path.{{/eq}} Classify the observed delivery. Do not alter the accepted package. Use communication with action send for the authorized configured user channels. Do not choose a different recipient, provider or credential. Use sent only for delivered. For partial or all_failed return failed and give the factual failure_reason with any delivered portion. For withdrawal before the action or no_configured_channels return declined with failure_reason. Preserve the outcome in final-report.md. No repeat is allowed on lost delivery evidence.",
       "completionCondition": "The optional notification outcome is observed without relabelling validation",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "failure_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000
+          }
+        },
         "required": [
           "notification_status"
         ],
@@ -1909,9 +2041,31 @@
               "notification_status": {
                 "enum": [
                   "sent",
-                  "failed"
+                  "failed",
+                  "declined"
                 ]
               }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "notification_status": {
+                  "const": "sent"
+                }
+              }
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "failure_reason"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "failure_reason"
+              ]
             }
           }
         ]
@@ -1921,31 +2075,33 @@
       },
       "progressNodeId": "notification",
       "connectionLabels": {
-        "success": "уведомление отработано"
+        "success": "установлена доставка, неполная отправка, сбой или отказ"
       }
     },
     {
       "id": "finalize-result",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Resolved publication authority is {{publication_authority}} and notification authority is {{notification_authority}}; use actual optional-effect observations when present. Write final-report.md from the independently accepted local package and actual optional-effect observations. Project the already accepted recommendation_summary and limitations_summary verbatim without semantic reinterpretation or rewriting. Report local availability, exact declined/not_requested/attempted publication and notification status, and side-effect failure truthfully. Return complete with artifact_path exactly {{workspace_path}}/final-report.md and a bounded summary. Do not publish, notify, commit, push or mutate the package here.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Intake recorded publication={{intake.publication_authority}} and notification={{intake.notification_authority}}. Respect later decisions.{{#if ask-publication.decision}} Publication choice={{ask-publication.decision}}.{{/if}}{{#if ask-notification.decision}} Notification choice={{ask-notification.decision}}.{{/if}} Recorded outcomes are publication={{publication_status}}{{#eq publication_status 'succeeded'}} ({{public_url}}){{/eq}}{{#eq publication_status 'failed'}} ({{publish-artifact.failure_reason}}){{/eq}} and notification={{notification_status}}{{#eq notification_status 'failed'}} ({{send-notification.failure_reason}}){{/eq}}. For any declined action use its actual current reason in final-report.md or the explicit refusal. Distinguish an explicit decline from a default not_requested. Write final-report.md from the independently accepted local package and actual optional-effect observations. Preserve the accepted recommendation ({{recommendation_summary}}) and limitations ({{limitations_summary}}) verbatim. Report local availability, exact declined/not_requested/attempted publication and notification status, and side-effect failure truthfully. Return complete with artifact_path exactly {{workspace_path}}/final-report.md and a bounded summary. Do not publish, notify, commit, push or mutate the package here. Use the statuses already established, never re-enter them. Reopen decision.md and report.html and verify actual report contents. Keep each prior observation and correction in place.\n\nBefore completing, check the actual publication and current permission to give the URL to this recipient, including late withdrawals. Set disclose_url true only for a confirmed publication (succeeded) and authorized disclosure now. Otherwise return false and omit the URL from summaries, reports for this recipient and outgoing messages. A notification decision alone does not decide disclosure. Preserve actual publication and notification outcomes, including partial delivery, without repeating an operation. Retain the original receipt at its authorized source.",
       "completionCondition": "The accepted local validation and optional effects are truthfully projected",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "disclose_url": {
+            "type": "boolean",
+            "description": "May this result give the recipient the confirmed publication URL now? False without a successful publication and current permission."
+          }
+        },
         "required": [
           "delivery_status",
           "artifact_path",
           "summary",
-          "publication_status",
-          "notification_status"
+          "disclose_url"
         ],
         "globalInputs": [
           "delivery_status",
           "artifact_path",
-          "summary",
-          "publication_status",
-          "notification_status"
+          "summary"
         ],
         "xContextPathSuffixes": {
           "baseContextProperty": "workspace_path",
@@ -1964,14 +2120,39 @@
         ]
       },
       "connections": {
-        "success": "end"
+        "success": "end",
+        "withheld": "end-withheld"
       },
-      "progressNodeId": "completion"
+      "progressNodeId": "completion",
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "publication_status"
+                },
+                "right": "succeeded"
+              },
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "finalize-result.disclose_url"
+                },
+                "right": true
+              }
+            ]
+          },
+          "output": "withheld"
+        }
+      ]
     },
     {
       "id": "finalize-blocked",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Write final-report.md with the factual blocker, completed safe work, preserved artifacts and the exact evidence/authority/prerequisite needed to resume. Do not claim independent acceptance or optional-effect success. Return blocked with current final-report path and bounded summary.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Write final-report.md with the factual blocker, completed safe work, preserved artifacts and the exact evidence/authority/prerequisite needed to resume. Do not claim independent acceptance or optional-effect success. Return blocked with current final-report path and bounded summary. For a stop after intake read the current entry and indicated source in repair-account.md. For an intake stop before later work, use only this actual intake reason {{#eq intake.intake_outcome 'blocked'}}{{intake.outcome_reason}}{{else}}{{#eq operating_mode 'autonomous'}}{{#eq intake.intake_outcome 'clarify'}}{{intake.outcome_reason}}{{/eq}}{{/eq}}{{/eq}}. Do not require a later document or use a superseded clarification. Retain current follow-ups only.",
       "completionCondition": "The blocker and preserved local state are durable and truthfully projected",
       "inputSchema": {
         "type": "object",
@@ -2011,7 +2192,7 @@
     {
       "id": "finalize-workspace-blocked",
       "type": "agent-directive",
-      "directive": "Report materialization failure factually without claiming a workspace artifact exists. Preserve the original idea and name the concrete prerequisite required to retry. Return blocked and a bounded summary.",
+      "directive": "Report materialization failure factually without claiming a workspace artifact exists. Preserve the original idea and name the concrete prerequisite required to retry. Return blocked and a bounded summary. Use only the observed failure of this materialization. If needed recover that specific observation. Respect withdrawals, preserve unrelated requests and perform no delivery.",
       "completionCondition": "Workspace failure is truthful and no nonexistent artifact is projected",
       "inputSchema": {
         "type": "object",
@@ -2043,7 +2224,7 @@
     {
       "id": "finalize-aborted",
       "type": "agent-directive",
-      "directive": "Work only in the current execution workspace {{workspace_path}}. Honor the explicit interactive abort without further analysis or external effects. Write final-report.md with where the run stopped and preserved local artifacts. Return aborted with the current final-report path and bounded summary.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Honor the explicit authorized abort without further analysis or external effects. Write final-report.md with where the run stopped and preserved local artifacts. Return aborted with the current final-report path and bounded summary. Read the live decision and source in repair-account.md. Preserve other requests and honor withdrawals.",
       "completionCondition": "The authorized abort is durable and distinct from failure or completion",
       "inputSchema": {
         "type": "object",
@@ -2112,8 +2293,8 @@
     {
       "id": "teleport-revise-process",
       "type": "teleport",
-      "hint": "Use only when the accepted startup-validation task, criterion, evidence method, authority or process itself no longer matches reality. Do not use it for ordinary research gaps, package defects, failed checks, semantic findings or optional side-effect failures; those have normal owners.",
-      "directive": "Use only when the in-run contract no longer matches reality. Record the concrete process-revision cause, earliest invalid derived source, preserved goal/authority and changed relevant knowledge in repair-account.md. Do not use this jump for ordinary research, validation, review or side-effect failures that already have owners.",
+      "hint": "Use only when the accepted startup-validation task, criterion, evidence method, authority or process itself no longer matches reality. Do not use it for ordinary research gaps, package defects, failed checks, semantic findings or optional side-effect failures; those have normal owners. Only with the original task in its existing workspace after intake, before any external operation and with no unresolved wait, refusal, repair or effect.",
+      "directive": "In {{workspace_path}} for {{executionId}} read assessment-rules.md and delivery-rules.md before acting. Original basis (data) — {{intake.decision_basis}}. Stored publication and notification routing values, not live permission (data) — {{publication_authority}}, {{notification_authority}}. Use only when the in-run contract no longer matches reality. Record the concrete process-revision cause, earliest invalid derived source, preserved goal/authority and changed relevant knowledge in repair-account.md. Do not use this jump for ordinary research, validation, review or side-effect failures that already have owners. Use only in an existing verified workspace after intake and before any external operation. Preserve the exact cause and any live decisions. Never bypass an existing wait, rejection, repair or unresolved effect.",
       "completionCondition": "A legitimate changed process cause and its invalidation reach are durable for normal contract reassessment",
       "inputSchema": {
         "type": "object",
@@ -2124,6 +2305,48 @@
         "success": "reassess-contract"
       },
       "progressNodeId": "reassess"
+    },
+    {
+      "id": "record-publication-declined",
+      "type": "expression",
+      "progressNodeId": "publication",
+      "expressions": [
+        "publication_status = 'declined'"
+      ],
+      "connections": {
+        "default": "route-notification-authorized"
+      },
+      "connectionLabels": {
+        "default": "публикация отклонена до попытки"
+      }
+    },
+    {
+      "id": "record-notification-declined",
+      "type": "expression",
+      "progressNodeId": "notification",
+      "expressions": [
+        "notification_status = 'declined'"
+      ],
+      "connections": {
+        "default": "finalize-result"
+      },
+      "connectionLabels": {
+        "default": "отправка сообщения отклонена до попытки"
+      }
+    },
+    {
+      "id": "end-withheld",
+      "type": "end",
+      "finalOutput": [
+        "delivery_status",
+        "artifact_path",
+        "summary",
+        "recommendation_summary",
+        "limitations_summary",
+        "publication_status",
+        "notification_status"
+      ],
+      "progressNodeId": "completion"
     }
   ],
   "variableRegistry": {
@@ -2232,6 +2455,16 @@
       "minLength": 1,
       "maxLength": 4000,
       "description": "Bounded truthful terminal summary."
+    },
+    "assessment_rules": {
+      "type": "string",
+      "default": "# Evidence and changes\n\nMatch process-id.txt to the actual execution before using the workspace. Keep work inside it. Use the original request referenced in idea-framing.md when available or the authorized intake basis. Check the original, current decision basis and applicable project rules. If material input is missing, hold for that source. Read current entries in repair-account.md and accepted corrections in contract-review.md when present. Never require a future document. Check actual substance and currency at each address. Carry each shared requirement from framing to its concrete effect on sources, methods, calculations, recommendation and display. Check exceptions and counterexamples. Distinguish binding conditions from assumptions and preserve original decisions.\n\nWhere applicable the package consists of idea-framing.md, source-register.md, evidence-research.md, feasibility-options.md, decision.md and report.html. Open the applicable originals directly. Give every delegate these rules, actual assignment, relevant decisions and primary materials. Check for omissions, unnecessary work and sufficient solutions. For claims of discovery preserve first observations made with goal and product only before hints for separate informed assessment. Do not commission new trials here.\n\nBefore returning work, blocking or aborting, record the current decision, cause, affected work and actual source of findings in repair-account.md. Keep earlier observations distinct. Never use an earlier visit as current. On a correction revisit affected results and preserve valid ones. With unchanged cause and no progress, even across runs or pauses, hold with remaining work, owner and condition to resume. On changed task scope reconcile the neutral title using update-task-title with current revision and task identity revision before proceeding. Resolve conflicts first.\n\nBefore deciding, delegating or raising a wait, read changes and withdrawals in final-report.md when present and check current authority directly, including for a wait signal. Give the current decisions to the reviewer. Routing values can predate a correction or explicit answer. Resolve any conflict before acting. Record any change of delivery permissions in final-report.md with source, scope and effect before answering or pausing. Apply changes and withdrawals to dependent decisions and follow-ups using current revision guards. Preserve unrelated requests. Hold disputed work for the responsible decision owner or the user if absent or reserved. In either mode reuse an applicable current answer or wait. Only outside a gate for a new required user decision use one authorized await-user on the responsible run with permission for the channel, recipient, neutral title and link. Discuss consequences and a recommendation privately. Never send options or private content.\n\nRecover only the missing visit, input or operation, without polling. Follow Moira instructions to collect the original step result with the unchanged request where permitted. Never submit an obsolete answer. After an update notice preserve work, install and read current guides before acknowledge-guidance with the actual execution and guidanceVersion. Resolve incompatibilities before continuing.",
+      "description": "Assessment, evidence, correction and recovery."
+    },
+    "delivery_rules": {
+      "type": "string",
+      "default": "# Decisions and delivery\n\nCheck the original decision basis, later decisions and final-report.md if started. Preserve changes there before any answer or pause, with authority, scope, source, exact edition and consequences. Keep previous actions and unrelated requests intact. Only the user can change permissions. Never infer a grant from local acceptance. Reconcile follow-ups before effects and closure.\n\nFor a gate, check the actual question and current rights before entry and again before asking. Use one private question in this conversation, explain consequences and recommend a choice with reasons. Reuse an applicable answer without asking again. Never add await-user to a gate. Only if separately requested and authorized send one neutral external signal for that wait with the permitted label, channel, title and recipient, no details or options. The private question remains available when external signals are prohibited. Do not confuse a wait signal with report delivery.\n\nImmediately before every external action confirm current permission, audience, channel, destination, scope and allowed disclosure for this exact material. Decline an optional action withdrawn before the attempt. Before calling, record the started action and basis safely in final-report.md. Then record the observed outcome, including any delivered portion. Never repeat an uncertain action or assume absence from a missing entry. A lost reply is not a failure. Keep the step with its executor, explain to the owner what remains unknown and await evidence of the original outcome or proven non-execution. Do not proceed or return a status until resolved. Ordinary communication send has no collect receipt. On an explicit stop preserve the uncertainty. Never undo a confirmed effect or claim it for a new edition. Do not change accepted work during delivery.",
+      "description": "Decisions and effect authority."
     }
   },
   "progress": {
@@ -2256,7 +2489,7 @@
         "id": "framing",
         "label": "Постановка",
         "content": {
-          "summary": "Пишется каноническая постановка: кому и какую проблему решаем, предлагаемая ценность, география и регулирование, гипотезы модели заработка, запрошенное решение, допущения и существенные неизвестные. Кончается признанием, что ответственное исследование можно начинать, либо требованием пересмотреть контракт."
+          "summary": "Формулируются исходная задача, общие условия, допущения, гипотезы и требования к доказательствам. По результату начинается исследование, пересмотр или остановка."
         }
       },
       {
@@ -2284,7 +2517,7 @@
         "id": "validation",
         "label": "Механическая проверка",
         "content": {
-          "summary": "По фактическим файлам прогоняются дешёвые детерминированные проверки: состав и структура файлов, форма реестра источников, разбираемость HTML и отсутствие сетевых зависимостей при показе. Кончается решением: пропустить дальше, чинить пакет или пересмотреть контракт."
+          "summary": "Проверяется состав пакета, структура источников и работа отчёта без сети. Следующий шаг зависит от причины замечания, вплоть до пересмотра критерия или остановки."
         }
       },
       {
@@ -2312,14 +2545,14 @@
         "id": "publication",
         "label": "Публикация",
         "content": {
-          "summary": "Отдельное необязательное внешнее действие: по уже данному разрешению или по разовому вопросу пользователю принятый HTML выкладывается публично и возвращается настоящий адрес либо фактическая причина неудачи. Неудача публикации не отменяет готовый локальный пакет."
+          "summary": "Публикация утверждённого HTML требует действующего разрешения. При отказе до попытки отчёт остаётся локальным. Результат публикации не меняет качества вывода."
         }
       },
       {
         "id": "notification",
         "label": "Уведомление",
         "content": {
-          "summary": "Второе необязательное внешнее действие со своим собственным разрешением: по уже данному разрешению или по разовому вопросу отправляется одно сообщение о завершении, и публичная ссылка попадает в него только при удавшейся публикации."
+          "summary": "Сообщение требует отдельного разрешения. Важно, что фактически отправлено. Ссылку можно включить только после публикации и при действующем праве на её передачу."
         }
       },
       {

@@ -535,10 +535,10 @@ fixed lifetime. Use the upload/list metadata's `expiresAt` for an owned artifact
 See [security](../development/security.md) and
 [static route](../../packages/web-backend/src/routes/static-artifacts.ts).
 
-`POST /api/telegram/webhook` accepts callback queries with compact `a:<exec8>:<node12>` approve data.
-It finds the lock owner before comparing the stored webhook secret. A mismatch returns 403; absent
-stored secret currently skips verification, so unconditional origin verification is not a guarantee.
-Unknown/no-longer-active callbacks are acknowledged without another unlock. The mounted ordinary
-API limiter applies; there is no separate documented 10/s callback limiter. Bot callback acknowledgment
-failure does not undo an approval. Source:
-[Telegram webhook](../../packages/web-backend/src/routes/telegram-webhook.ts).
+`POST /api/telegram/webhook` handles signed approval buttons for a specific lock and chat.
+The [handler](../../packages/web-backend/src/routes/telegram-webhook.ts) checks the registered
+secret, bot configuration, chat and signature before applying a decision. A private chat also
+requires the intended sender. Failed verification for a known request returns 403. The ordinary
+API limiter applies. Legacy buttons are ignored. Use the PIN from the original message for a
+pending request. An inactive or unknown lock cannot authorize another request. A repeated
+callback or failure to acknowledge an approval to the bot does not change the recorded decision.

@@ -16,23 +16,29 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 Use `"none"` for a standalone retrospective or the running caller's process ID for a child. Pass the Start attempt ID from `prepare` unchanged to `execute`. Identify the run to examine at intake. The retrospective has its own process ID in `process-id.txt`.
 
+If an essential detail is missing and clarification is allowed, the agent asks once in this conversation. It uses a valid answer or keeps the question open without a separate notification. If the subject or permission to inspect it remains uncertain, the agent pauses before investigating.
+
 ## What the agent checks
 
 The agent checks amendments and withdrawals against authorized sources. It records your current question separately from the original assignment in `source-manifest.md` and puts observations and counterevidence in `evidence.md`. It evaluates the result and the path taken separately. A correct answer can follow a failed first attempt.
 
 For example, to find out whether research influenced a plan, the agent looks for evidence of what the author read and which choice changed or stayed the same as a result. A report that predates a plan may never have been used.
 
+The agent traces shared constraints through individual decisions and the combined result. It accounts for overlapping work and waits when explaining costs. A single run cannot establish savings. To claim someone discovered a feature unaided, the record must show that the participant received only the goal and product, that observations preceded any hints and that a separate informed evaluator interpreted them.
+
 ## Review and revision
 
-An independent reviewer works in a separate context and reads the request and primary sources directly. The reviewer checks the analysis and separately assesses the report. A report about missing evidence goes straight to final review. Before presenting the report, the agent verifies that the decision in `review.md` covers this exact edition and has no blocking findings.
+An independent reviewer checks the analysis. A different, fresh reviewer assesses the whole report in a separate context without the working conversation. Both read the request and authorized primary sources directly. A report about missing evidence goes straight to final review. Before presenting `retrospective.md`, the agent verifies that the final decision in `review.md` covers this exact edition and has no blocking findings.
 
-Corrections to the interpretation of unchanged evidence or to wording alone go straight back to the same reviewer. If the question, evidence or meaning of the report may have changed, the agent withholds affected conclusions and reassesses the sources before returning to that reviewer. If the reviewer, edition or permission cannot be verified, the agent pauses and explains how to proceed.
+The agent returns a specific correction to the reviewer who raised it. The current `revision_reason` explains the finding, what changed and how the correction was checked. This direct route applies to a revised interpretation of unchanged evidence during analysis or a wording change that preserves the report’s meaning and permissions.
+
+If the question, evidence, criteria or disclosure rights may have changed, the agent identifies the disputed source and affected conclusions, withdraws unsupported claims and reassesses the evidence. A late correction can invalidate an approved report. For example, if the only source is withdrawn, the new report explains the gap and omits the earlier diagnosis and proposals to change behavior.
 
 ## Resume a retrospective
 
 Read `execution({ action: "current_step", executionId })` for the retrospective and resolve any outstanding operations. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) from the active definition, preserving working files. Read the topics needed now. Only then call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` with the installed version from the notice.
 
-Read `current_step` again. Check the pause separately with `diagnose` and reconcile the question, sources and review history before answering the current step. Use `recover` only for a confirmed blocker on an active retrospective, at an authorized point that preserves required reviews.
+Read `current_step` again. Reconcile the latest authorized question, sources, reason for returning and unresolved findings. If an earlier pause lacks a verifiable review assignment or decision, hold the affected step and identify what must be recovered. Check an incompatible pause with `diagnose`. Use `recover` only for a confirmed blocker on an active retrospective, at an authorized point that preserves required reviews.
 
 ## Read the result
 
@@ -44,4 +50,4 @@ The result identifies the subject in `subject_execution_id` and the reviewed rep
 
 A proposal describes the affected consumer, possible improvement, tradeoffs and a way to test it. A local change may need one distinguishing case and a check of affected safeguards. Broader claims call for other comparable cases and regression checks. Stochastic outcomes call for repeated trials. These are proposed checks.
 
-The workflow does not resume or modify the subject, run proposed experiments, edit instructions, publish, notify or deploy. To implement an authorized workflow change, use [Workflow Management Flow](/docs/reference/workflows/workflow-management-flow/) separately.
+The agent presents the answer in this conversation without requesting approval. The workflow does not resume or modify the subject, run proposed experiments, edit instructions, publish the report, send a completion notification or deploy. To implement an authorized workflow change, use [Workflow Management Flow](/docs/reference/workflows/workflow-management-flow/) separately.

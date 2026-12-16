@@ -7,8 +7,15 @@ A workflow that builds a multi-step plan and then executes its items needs a way
 after execution has started. This is the plan-shaped case of
 [Process Revision](/docs/patterns/process-revision/): the same three parts — a jump entry, a revision
 owner, a re-entry into the normal loop — applied to a plan. Three situations reach the revision: the
-agent sees mid-execution that the plan itself is wrong, a step review concludes the failure is not
-local to that step, or a coverage check before delivery finds requirements the plan never covered.
+agent sees mid-execution that the plan itself is wrong, a step review invalidates a decision,
+or a coverage check before delivery finds requirements the plan never covered.
+
+Choose the return by cause. An architecture reviewer may find that the importer omitted an
+agreed duplicate check. Repair it in the same item without asking for plan approval again.
+A failing test may show the chosen identifier cannot distinguish two valid rows. If a decision,
+boundary, dependency or criterion must change, revise the affected plan first. Preserve valid
+work. If evidence alone is missing, obtain it before deciding. After repair, follow the
+[checks affected by the change](/docs/patterns/repair-reach/), including all mandatory repeats.
 
 ## The routes
 
@@ -19,28 +26,29 @@ flowchart TD
     R -->|step ok| B
     R -->|plan must change| U[revise-plan]
     B --> F[validate-requirements-coverage]
-    F -->|gaps > 0| U
-    F -->|gaps = 0| D[deliver]
-    T[teleport-replan] -.anytime.-> U
+    F -->|plan gap| U
+    F -->|implementation gap| B
+    F -->|covered| D[final review]
+    T[teleport-replan] -.when available.-> U
     U --> V[review-plan] --> B
 ```
 
 One revision owner serves all three routes. Adding a second revision node, or a dispatcher variable
 that selects between several of them, duplicates the same contract and lets the copies drift apart.
 
-## 1. Teleport, at any point in execution
+## Teleport during execution
 
 A `teleport` node is reachable with `execution({ action: "step", processId, attemptId, teleportTo: "teleport-replan" })`,
 using the attempt ID from the current presentation. It has no
 incoming connections — it is excluded from unreachable-node warnings and cannot be reached through
-normal routing. Its `hint` reaches the agent on every step, so it states both the legitimate trigger
-and the cases that belong to other owners:
+normal routing. Use an available jump only when the current step lacks a suitable return.
+An active lock still requires approval.
 
 ```json
 {
   "type": "teleport",
   "id": "teleport-replan",
-  "hint": "Jump here during execution when the approved plan itself no longer fits reality: new facts, scope that was missed, or the outcome of an executed unit invalidates the remaining plan. Not for a blocking review finding, not for a defect in the produced result, and not for a unit that is merely hard or blocked.",
+  "hint": "Jump when new facts invalidate the plan and the step has no replan route. Keep local defects with the repair owner.",
   "directive": "You jumped here because the approved plan no longer fits the real work. State plainly what changed and what the plan must become: which units are obsolete, which must be added or reordered, and which completed outcomes stay valid.\n\nKeep every unit already executed at its position: the cursor is unchanged, so preserved positions are what let the run continue instead of repeating finished work. Their evidence entries stay as written.",
   "completionCondition": "The reason the plan no longer fits and the required plan change are stated, with executed units preserved at their positions and their recorded execution evidence left as written",
   "inputSchema": { "type": "object", "properties": {} },
@@ -53,7 +61,7 @@ Do NOT provide `input` when teleporting. The teleport node presents its own dire
 jump lands. Execution context, including the cursor over the plan, is preserved across the jump.
 :::
 
-## 2. Step review that finds the plan wrong
+## Step review that finds the plan wrong
 
 When a per-step review concludes that the plan — not just the current step — must change, it routes
 to the same revision owner instead of retrying the step:
@@ -81,46 +89,50 @@ to the same revision owner instead of retrying the step:
 
 The `review-step` node declares local `step_scope` with enum `step` / `plan` in inputSchema. No global is needed. These fragments assume their named targets exist in the containing workflow.
 
-## 3. Coverage check before delivery
+## Coverage check before delivery
 
-Before final delivery, a coverage check counts requirements with no concrete evidence of completion.
-Gaps route to the revision owner, which extends the plan; zero gaps route to delivery:
+Check the cause of any gap against the original request and its amendments. Here `execute-step`
+resumes the affected item from the finding. The final review checks the whole result before
+any separately authorized delivery.
 
 ```json
 {
   "type": "agent-directive",
   "id": "validate-requirements-coverage",
-  "directive": "Compare the produced work against every original requirement. Count the requirements with no concrete evidence of completion.",
-  "completionCondition": "Every requirement checked against the artifact and gap count reported",
+  "directive": "Compare the current work with the original request and later decisions. Resolve missing evidence before deciding. Return plan if any agreed decision must change, repair if all gaps fit the current plan, or covered if all obligations are met. For a gap identify the item, cause and evidence for the next owner.",
+  "completionCondition": "The result accounts for every current requirement and explains the cause of any gap.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "requirements_gaps_count": { "type": "integer", "minimum": 0 },
-      "coverage_notes": { "type": "string" }
+      "outcome": { "type": "string", "enum": ["plan", "repair", "covered"] },
+      "finding": { "type": "string", "minLength": 1 }
     },
-    "required": ["requirements_gaps_count"]
+    "required": ["outcome"],
+    "if": { "properties": { "outcome": { "enum": ["plan", "repair"] } } },
+    "then": { "required": ["finding"] }
   },
-  "connections": { "success": "check-requirements-gaps" }
-}
-```
-
-```json
-{
-  "type": "condition",
-  "id": "check-requirements-gaps",
   "cases": [
     {
       "when": {
         "operator": "eq",
-        "left": { "contextPath": "validate-requirements-coverage.requirements_gaps_count" },
-        "right": 0
+        "left": { "contextPath": "validate-requirements-coverage.outcome" },
+        "right": "plan"
       },
-      "output": "complete"
+      "output": "plan"
+    },
+    {
+      "when": {
+        "operator": "eq",
+        "left": { "contextPath": "validate-requirements-coverage.outcome" },
+        "right": "repair"
+      },
+      "output": "repair"
     }
   ],
   "connections": {
-    "complete": "deliver",
-    "default": "revise-plan"
+    "plan": "revise-plan",
+    "repair": "execute-step",
+    "success": "final-review"
   }
 }
 ```

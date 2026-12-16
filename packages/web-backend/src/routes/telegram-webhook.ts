@@ -7,128 +7,109 @@
 
 import { Router, Request, Response } from "express";
 import { asyncHandler } from "../middleware/error-middleware.js";
-import { TelegramClient, parseApproveCallback } from "@mcp-moira/workflow-engine";
-import { getLockService, getSettingsService, createLogger, Component } from "@mcp-moira/shared";
-import { LockNotFoundError, LockNotActiveError } from "@mcp-moira/shared";
+import {
+  TelegramClient,
+  parseApproveCallback,
+  verifyApproveCallback,
+  TELEGRAM_WEBHOOK_SECRET_KEY,
+} from "@mcp-moira/workflow-engine";
+import {
+  getLockService,
+  getSettingsService,
+  createLogger,
+  Component,
+  LockNotFoundError,
+  LockNotActiveError,
+} from "@mcp-moira/shared";
+import { timingSafeEqual } from "node:crypto";
 
 const router = Router();
 const logger = createLogger({ component: Component.Execution });
 
-/** Webhook secret token setting key */
-const WEBHOOK_SECRET_KEY = "telegram.webhook_secret";
+function matchesSecret(expected: string | null, received: unknown): expected is string {
+  if (!expected?.trim() || typeof received !== "string") return false;
+  const secret = Buffer.from(expected);
+  const header = Buffer.from(received);
+  return secret.length === header.length && timingSafeEqual(secret, header);
+}
 
-/**
- * POST /api/telegram/webhook
- * Receives Telegram Update objects with callback_query from inline buttons.
- * Validates origin via secret_token header, parses approve action,
- * finds the lock, unlocks it, then answers the callback query.
- */
+// A private approval belongs to the configured person. In a configured group the
+// people who can read the PIN in that chat share the same approval authority.
+function fromRecipient(
+  query: { from?: { id: number }; message?: { chat?: { type: string; id: number } } },
+  chatId: string,
+): boolean {
+  const chat = query.message?.chat;
+  const sender = query.from?.id;
+  if (
+    !chat ||
+    !sender ||
+    !Number.isSafeInteger(sender) ||
+    sender < 1 ||
+    !Number.isSafeInteger(chat.id) ||
+    String(chat.id) !== chatId
+  )
+    return false;
+  if (chat.type === "private") return sender === chat.id;
+  return chat.id < 0 && (chat.type === "group" || chat.type === "supergroup");
+}
+
 router.post(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
-    const update = req.body;
-
-    // Only handle callback_query updates
-    if (!update?.callback_query) {
+    const query = req.body?.callback_query;
+    const approval = parseApproveCallback(query?.data);
+    if (!approval) {
       res.json({ ok: true });
       return;
     }
 
-    const callbackQuery = update.callback_query;
-    const callbackData = callbackQuery.data;
-
-    if (!callbackData) {
-      res.json({ ok: true });
+    const locks = getLockService();
+    const lock = await locks.getLock(approval.lockId);
+    if (!lock) {
+      res.json({ ok: true, error: "lock_not_found" });
       return;
     }
 
-    // Parse the compact callback data (a:<exec8>:<node12>)
-    const parsed = parseApproveCallback(callbackData);
-    if (!parsed) {
-      logger.debug("Ignoring unknown callback_data", { data: callbackData });
-      res.json({ ok: true });
+    const settings = getSettingsService();
+    const [secret, chatId, botToken] = await Promise.all([
+      settings.get<string>(lock.lockedBy, TELEGRAM_WEBHOOK_SECRET_KEY),
+      settings.get<string>(lock.lockedBy, "telegram.chat_id"),
+      settings.get<string>(lock.lockedBy, "telegram.bot_token"),
+    ]);
+    if (
+      !matchesSecret(secret, req.headers["x-telegram-bot-api-secret-token"]) ||
+      !botToken?.trim() ||
+      !chatId ||
+      !fromRecipient(query, chatId) ||
+      !verifyApproveCallback(approval, chatId, secret)
+    ) {
+      res.status(403).json({ ok: false, error: "invalid_secret" });
       return;
     }
 
-    const { executionIdPrefix, nodeIdPrefix } = parsed;
-    const lockService = getLockService();
-    const settingsService = getSettingsService();
-
-    // 1. Find lock (read-only) to identify the user
-    // 2. Validate webhook secret BEFORE any mutation
-    // 3. Only then approve the lock
     try {
-      const lock = await lockService.findActiveLockByPrefix(executionIdPrefix, nodeIdPrefix);
-
-      // Validate origin: check the secret token header against stored secret
-      const expectedSecret = await settingsService.get<string>(lock.lockedBy, WEBHOOK_SECRET_KEY);
-      if (expectedSecret) {
-        const receivedSecret = req.headers["x-telegram-bot-api-secret-token"];
-        if (receivedSecret !== expectedSecret) {
-          logger.warn("Webhook secret mismatch", {
-            executionIdPrefix,
-            hasReceivedSecret: !!receivedSecret,
-          });
-          res.status(403).json({ ok: false, error: "invalid_secret" });
-          return;
-        }
-      } else {
-        logger.warn("No webhook secret configured — validation skipped", {
-          userId: lock.lockedBy,
-          executionIdPrefix,
-        });
-      }
-
-      // Secret validated — unlock
-      await lockService.unlockByApproval(executionIdPrefix, nodeIdPrefix);
-
-      // Answer callback query using the bot token of the lock owner
-      const botToken = await settingsService.get<string>(lock.lockedBy, "telegram.bot_token");
-
-      if (botToken && callbackQuery.id) {
-        try {
-          const client = new TelegramClient({ botToken });
-          await client.answerCallbackQuery(callbackQuery.id, "✅ Lock approved");
-        } catch (answerError) {
-          logger.warn("Failed to answer callback query", {
-            error: String(answerError),
-            callbackQueryId: callbackQuery.id,
-          });
-        }
-      }
-
-      logger.info("Telegram callback processed", {
-        action: "approve",
-        executionIdPrefix,
-        nodeIdPrefix,
-        lockId: lock.id,
-      });
-
-      res.json({ ok: true });
+      await locks.unlockByApproval(lock.id);
     } catch (error) {
-      if (error instanceof LockNotFoundError) {
-        logger.warn("Lock not found for callback", {
-          executionIdPrefix,
-          nodeIdPrefix,
+      if (error instanceof LockNotFoundError || error instanceof LockNotActiveError) {
+        res.json({
+          ok: true,
+          error: error instanceof LockNotFoundError ? "lock_not_found" : "lock_not_active",
         });
-        res.json({ ok: true, error: "lock_not_found" });
         return;
       }
-
-      if (error instanceof LockNotActiveError) {
-        logger.warn("Lock not active for callback", {
-          executionIdPrefix,
-          nodeIdPrefix,
-          error: (error as Error).message,
-        });
-        res.json({ ok: true, error: "lock_not_active" });
-        return;
-      }
-
       throw error;
     }
+
+    if (query.id) {
+      try {
+        await new TelegramClient({ botToken }).answerCallbackQuery(query.id, "✅ Lock approved");
+      } catch {
+        logger.warn("Failed to answer Telegram callback query", { lockId: lock.id });
+      }
+    }
+    res.json({ ok: true });
   }),
 );
 
-export { WEBHOOK_SECRET_KEY };
 export default router;

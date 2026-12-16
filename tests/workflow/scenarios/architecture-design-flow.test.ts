@@ -146,7 +146,7 @@ function routeVisits(result: ScenarioResult): string[] {
 describe("architecture-design-flow", () => {
   test("validates the executable architecture workflow", async () => {
     const graph = workflow();
-    expect(graph.metadata.version).toBe("4.0.0");
+    expect(graph.metadata.version).toBe("4.1.1");
     expect(await new GraphValidator().validateWorkflow(graph)).toMatchObject({
       valid: true,
       errors: [],
@@ -828,6 +828,36 @@ describe("architecture-design-flow", () => {
     });
     expect(result.error).toBeUndefined();
     expect(result.passed).toBe(true);
+  });
+
+  test("completion sees only the incoming package correction after two different reviews", async () => {
+    const link = "The index now points to the reviewed component diagram.";
+    const scope = "The diagram now labels the external billing service as out of scope.";
+    const completions: Array<string | undefined> = [];
+    const result = await run({
+      name: "Repair package links, then correct the system boundary",
+      mockInputs: inputs({
+        "complete-architecture-package": ({ directive }) => {
+          completions.push(directive);
+          return completion;
+        },
+        "validate-architecture-package": [
+          { validation_outcome: "repair", repair_owner: "package" },
+          { validation_outcome: "pass" },
+          { validation_outcome: "pass" },
+        ],
+        "architecture-review": [{ review_outcome: "repair", repair_owner: "package" }, reviewed],
+        "repair-package-validation": { ...changed, changed_knowledge: link },
+        "repair-package-semantic": { ...changed, changed_knowledge: scope },
+      }),
+      expect: { status: "completed", reaches: ["end"] },
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.passed).toBe(true);
+    expect(completions).toHaveLength(3);
+    expect(completions[1]).toContain(link);
+    expect(completions[2]).toContain(scope);
+    expect(completions[2]).not.toContain(link);
   });
 
   test("executes every deterministic and semantic repair owner", async () => {

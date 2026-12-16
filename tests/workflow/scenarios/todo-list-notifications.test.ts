@@ -70,28 +70,39 @@ describe("Todo List notifications", () => {
     );
   });
 
-  test("a revised checklist is what the finish message lists", async () => {
-    const revised = [
-      tasks[0],
-      { action: "Split the changes by release", expected_result: "One list per release" },
-    ];
+  test.each([
+    {
+      change: "Split the changes by release instead of grouping and summarizing",
+      revised: [
+        tasks[0],
+        { action: "Split the changes by release", expected_result: "One list per release" },
+      ],
+      checklist: "📝 2/2\n✓ 1. Collect the merged changes\n✓ 2. Split the changes by release",
+    },
+    {
+      change: "Only the collected changes remain in scope after independent review",
+      revised: [tasks[0]],
+      checklist: "📝 1/1\n✓ 1. Collect the merged changes",
+    },
+  ])("finishes once after revision: $change", async ({ change, revised, checklist }) => {
     const run = await runScenario({
       mockInputs: answers({
         "teleport-revise-tasks": {
           tasks: revised,
-          resume_from_task: 2,
-          progress_checklist_outcome: "Revised to two tasks",
+          progress_checklist_outcome: change,
           progress_execution_outcome: "First task done",
         },
       }),
       teleportAt: { node: "execute-task", visit: 2, teleportTo: "teleport-revise-tasks" },
     });
-    const finished = run.notifications.at(-1)!;
-    expect(finished.nodeId).toBe("notify-finished");
-    expect(finished.text).toContain(
-      "📝 2/2\n✓ 1. Collect the merged changes\n✓ 2. Split the changes by release",
-    );
-    expect(finished.text).not.toContain("Group them by area");
+    expect(run.notifications.map((message) => message.nodeId)).toEqual([
+      "notify-checklist-ready",
+      "notify-finished",
+    ]);
+    const finished = run.notifications[1].text;
+    expect(finished).toContain(checklist);
+    expect(finished).not.toContain("Group them by area");
+    expect(finished).not.toContain("Write the summary");
   });
 
   test("the flow validates without a notification content warning", async () => {

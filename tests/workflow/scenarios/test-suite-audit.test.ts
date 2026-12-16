@@ -5,7 +5,6 @@
  * before mutation, verifies each logical mutation class, and keeps every delivery outcome distinct.
  */
 
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
 import {
   GraphExecutionEngine,
   GraphTemplateProcessor,
@@ -13,14 +12,13 @@ import {
   MaterializeHandler,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
+import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
+import { resumeEarlierQuestion } from "../../helpers/resume-earlier-question.js";
 import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
 
-const catalogEntry = findCatalogEntryBySlug("test-suite-audit")!;
-
-function loadWorkflow(): WorkflowGraph {
-  return structuredClone(catalogEntry.graph) as unknown as WorkflowGraph;
-}
+const reportUrl = "https://audit.static.moira-mcp.com/";
+const scopeBasis = "Audit billing tests in src and tests. Preserve unrelated local edits.";
 
 function node(workflow: WorkflowGraph, id: string): any {
   const found = workflow.nodes.find((candidate) => candidate.id === id);
@@ -53,7 +51,7 @@ function cleanInputs(
   const changeClasses = options.changeClasses ?? 1;
   const delivery = options.delivery ?? "local";
   return {
-    "resolve-scope": {},
+    "resolve-scope": { scope_basis: scopeBasis },
     "materialize-workspace": {},
     "discover-corpus": { batch_total: batches, batch_cursor: 0 },
     "review-taxonomy": { issues_count: 0 },
@@ -77,9 +75,10 @@ function cleanInputs(
     "delivery-decision": { delivery },
     "upload-report": {
       upload_state: "uploaded",
-      report_url: "https://audit.static.moira-mcp.com/",
+      report_url: reportUrl,
+      notification_state: "not_requested",
     },
-    "notify-user": { notification_state: "sent" },
+    "notify-user": { notification_state: "sent", disclose_url: true },
   };
 }
 
@@ -88,10 +87,102 @@ function run(workflow: WorkflowGraph, value: TestScenario) {
 }
 
 describe("test-suite-audit", () => {
-  let workflow: WorkflowGraph;
+  const workflow = catalogGraph("test-suite-audit");
+  const earlier = { fixture: "test-suite-audit-4.2.1", engineSetup: useMaterializeGrant };
+  const earlierInventory = [{}, undefined];
+  const earlierRecommendations = [
+    ...earlierInventory,
+    { batch_total: 0, batch_cursor: 0 },
+    { issues_count: 0 },
+    { decision: "accept" },
+    {},
+    { issues_count: 0 },
+  ];
 
-  beforeAll(() => {
-    workflow = loadWorkflow();
+  test("a 4.2.1 inventory pause can resume without a scope_basis from the old first step", async () => {
+    const { question, resumed } = await resumeEarlierQuestion(workflow, {
+      ...earlier,
+      nodeId: "discover-corpus",
+      answers: earlierInventory,
+      response: { batch_total: 1, batch_cursor: 0 },
+    });
+    expect(question).toContain("authorized original");
+    expect(question).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
+    expect(resumed.currentNodeId).toBe("review-taxonomy");
+  });
+
+  test.each([
+    {
+      nodeId: "repair-changes",
+      beforeReview: [],
+      instruction: "confirmed absence of audit changes",
+      repair_reach: "scope_changing",
+    },
+    {
+      nodeId: "repair-final-report",
+      beforeReview: [{ issues_count: 0 }, { verification_state: "pass" }, {}],
+      instruction: "return analysis for independent reassessment",
+      repair_reach: "analysis",
+    },
+  ])(
+    "a 4.2.1 pause at $nodeId takes a clean return through review before switching to analysis only",
+    async ({ nodeId, beforeReview, instruction, repair_reach }) => {
+      const { question, resumed, step, read } = await resumeEarlierQuestion(workflow, {
+        ...earlier,
+        nodeId,
+        answers: [
+          ...earlierRecommendations,
+          { decision: "apply" },
+          { baseline_state: "ready", change_class_total: 1, change_class_cursor: 0 },
+          {},
+          { check_state: "pass" },
+          ...beforeReview,
+          { issues_count: 1 },
+        ],
+        response: { repair_reach },
+      });
+      expect(question).toContain("separate decision");
+      expect(question).toContain(instruction);
+      expect(resumed.currentNodeId).toBe("review-analysis");
+      const choice = await step({ issues_count: 0 });
+      expect(choice).toContain("separate decision");
+      await step({ decision: "analysis_only" });
+      const report = await read();
+      expect(report.currentNodeId).toBe("write-final-report");
+      expect(report.globalContext.variables).toMatchObject({
+        outcome: "analysis_only",
+        change_class_cursor: 0,
+        change_class_total: 0,
+      });
+      const baselines = report.visits?.filter((visit) => visit.nodeId === "establish-baseline");
+      expect(baselines).toHaveLength(1);
+    },
+  );
+
+  test("a 4.2.1 notification pause honors a later withdrawal without repeating upload", async () => {
+    const { question, resumed } = await resumeEarlierQuestion(workflow, {
+      ...earlier,
+      nodeId: "notify-user",
+      answers: [
+        ...earlierRecommendations,
+        { decision: "analysis_only" },
+        {},
+        { issues_count: 0 },
+        { delivery: "publish_notify" },
+        { upload_state: "uploaded", report_url: reportUrl },
+      ],
+      response: { notification_state: "declined", disclose_url: false },
+    });
+    expect(question).toContain("original receipt");
+    expect(question).not.toContain(reportUrl);
+    expect(resumed.status).toBe("completed");
+    expect(resumed.visits?.filter((visit) => visit.nodeId === "upload-report")).toHaveLength(1);
+    expect(resumed.globalContext.variables.report_url).toBe(reportUrl);
+    expect(resumed.globalContext.variables["end-withheld"]).toEqual({
+      outcome: "analysis_only",
+      report_path: "final-report.md",
+      notification_state: "declined",
+    });
   });
 
   test("validates the executable audit graph", async () => {
@@ -153,12 +244,19 @@ describe("test-suite-audit", () => {
     expect(result.visitedNodes).not.toContain("apply-user-correction");
   });
 
-  test("rejects an invented URL on upload failure", async () => {
+  test.each([
+    ["failed", "not_requested"],
+    ["declined", "declined"],
+  ])("rejects an invented URL when upload is %s", async (upload_state, notification_state) => {
     const result = await run(workflow, {
       name: "invented upload URL",
       mockInputs: {
         ...cleanInputs({ batches: 0, delivery: "publish" }),
-        "upload-report": { upload_state: "failed", report_url: "https://invented.example/report" },
+        "upload-report": {
+          upload_state,
+          report_url: "https://invented.example/report",
+          notification_state,
+        },
       },
       expect: { status: "completed" },
     });
@@ -180,7 +278,7 @@ describe("test-suite-audit", () => {
           { decision: "correct", correction_target: "scope", feedback: "Exclude generated tests." },
           { decision: "accept" },
         ],
-        "apply-user-correction": { batch_cursor: 0 },
+        "apply-user-correction": { batch_cursor: 0, batch_total: 0 },
       },
       expect: { status: "completed" },
     });
@@ -190,7 +288,7 @@ describe("test-suite-audit", () => {
     const taxonomy = await run(workflow, {
       name: "taxonomy correction re-reviews",
       mockInputs: {
-        ...cleanInputs({ batches: 0 }),
+        ...cleanInputs({ batches: 1 }),
         "review-taxonomy": [{ issues_count: 0 }, { issues_count: 0 }],
         "confirm-scope-taxonomy": [
           {
@@ -200,21 +298,71 @@ describe("test-suite-audit", () => {
           },
           { decision: "accept" },
         ],
-        "apply-user-correction": { batch_cursor: 0 },
+        "apply-user-correction": { batch_cursor: 0, batch_total: 2 },
       },
       expect: { status: "completed" },
     });
     expect(taxonomy.passed).toBe(true);
     expect(taxonomy.inputSubmissionCounts["discover-corpus"]).toBe(1);
     expect(taxonomy.inputSubmissionCounts["review-taxonomy"]).toBe(2);
+    expect(taxonomy.inputSubmissionCounts["review-mapping"]).toBe(2);
   });
 
   test("combined discriminating scenarios cover every executable node and branch", async () => {
+    const decisionChange = "The owner withdrew approval for edits and requested analysis only.";
+    const inventory: { directive?: string; state: Record<string, unknown> }[] = [];
+    const recommendations: (string | undefined)[] = [];
     const scenarios: TestScenario[] = [
       {
         name: "analysis zero local",
         mockInputs: cleanInputs({ batches: 0 }),
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          avoids: ["map-batch", "apply-change-class", "upload-report", "notify-user"],
+          contextContains: {
+            "end-report": {
+              outcome: "analysis_only",
+              report_path: "final-report.md",
+              report_url: "",
+              notification_state: "not_requested",
+            },
+          },
+        },
+      },
+      {
+        name: "a revised boundary retires the original inventory before delivery",
+        teleportAfter: { afterNode: "delivery-decision", teleportTo: "revise-scope" },
+        mockInputs: {
+          ...cleanInputs({ batches: 0 }),
+          "revise-scope": { change: "The owner excluded generated invoice tests." },
+          "discover-corpus": ({ visitCount, directive, variables }) => {
+            inventory.push({ directive, state: { ...variables } });
+            return { batch_total: visitCount === 0 ? 1 : 0, batch_cursor: 0 };
+          },
+        },
+        expect: {
+          status: "completed",
+          reaches: ["retire-scope", "end-report"],
+          contextContains: { batch_total: 0, outcome: "analysis_only" },
+        },
+      },
+      {
+        name: "a later decision withdraws apply before a baseline is created",
+        teleportAfter: { afterNode: "establish-baseline", teleportTo: "revise-decision" },
+        mockInputs: {
+          ...cleanInputs({ batches: 0 }),
+          "revise-decision": { change: decisionChange },
+          "present-recommendations": ({ visitCount, directive }) => {
+            recommendations.push(directive);
+            return { decision: visitCount === 0 ? "apply" : "analysis_only" };
+          },
+        },
+        expect: {
+          status: "completed",
+          reaches: ["retire-decision", "end-report"],
+          avoids: ["apply-change-class"],
+          contextContains: { outcome: "analysis_only" },
+        },
       },
       {
         name: "user scope correction regenerates derived evidence",
@@ -233,7 +381,7 @@ describe("test-suite-audit", () => {
             },
             { decision: "accept" },
           ],
-          "apply-user-correction": { batch_cursor: 0 },
+          "apply-user-correction": { batch_cursor: 0, batch_total: 0 },
         },
         expect: { status: "completed" },
       },
@@ -245,8 +393,80 @@ describe("test-suite-audit", () => {
           changeClasses: 2,
           delivery: "publish_notify",
         }),
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          contextContains: {
+            batch_cursor: 2,
+            change_class_cursor: 2,
+            "end-report": {
+              outcome: "changes_applied",
+              report_path: "final-report.md",
+              report_url: reportUrl,
+              notification_state: "sent",
+            },
+          },
+        },
       },
+      {
+        name: "publication withdrawn before upload leaves no receipt or notification",
+        mockInputs: {
+          ...cleanInputs({ delivery: "publish_notify" }),
+          "upload-report": {
+            upload_state: "declined",
+            report_url: "",
+            notification_state: "declined",
+          },
+        },
+        expect: {
+          status: "completed",
+          avoids: ["notify-user", "end-report"],
+          contextContains: {
+            report_url: "",
+            "end-withheld": {
+              outcome: "analysis_only",
+              report_path: "final-report.md",
+              notification_state: "declined",
+            },
+          },
+        },
+      },
+      {
+        name: "withdrawal after sending excludes the URL but preserves the delivery result",
+        mockInputs: {
+          ...cleanInputs({ delivery: "publish_notify" }),
+          "notify-user": { notification_state: "sent", disclose_url: false },
+        },
+        expect: {
+          status: "completed",
+          reaches: ["notify-user"],
+          contextContains: {
+            report_url: reportUrl,
+            "end-withheld": {
+              outcome: "analysis_only",
+              report_path: "final-report.md",
+              notification_state: "sent",
+            },
+          },
+        },
+      },
+      ...(["declined", "partial"] as const).map((notification_state) => ({
+        name: `notification ${notification_state} with permission to share the public URL`,
+        mockInputs: {
+          ...cleanInputs({ delivery: "publish_notify" }),
+          "notify-user": { notification_state, disclose_url: true },
+        },
+        expect: {
+          status: "completed" as const,
+          contextContains: {
+            "end-report": {
+              outcome: "analysis_only",
+              report_path: "final-report.md",
+              report_url: reportUrl,
+              notification_state,
+            },
+          },
+        },
+      })),
       {
         name: "taxonomy repair no changes",
         mockInputs: {
@@ -254,7 +474,11 @@ describe("test-suite-audit", () => {
           "review-taxonomy": [{ issues_count: 2 }, { issues_count: 0 }],
           "repair-taxonomy": { repair_reach: "taxonomy", batch_total: 0, batch_cursor: 0 },
         },
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          avoids: ["apply-change-class"],
+          contextContains: { outcome: "no_changes" },
+        },
       },
       {
         name: "taxonomy repair discovers stale scope",
@@ -282,7 +506,7 @@ describe("test-suite-audit", () => {
             },
             { decision: "accept" },
           ],
-          "apply-user-correction": { batch_cursor: 0 },
+          "apply-user-correction": { batch_cursor: 0, batch_total: 1 },
         },
         expect: { status: "completed" },
       },
@@ -293,9 +517,21 @@ describe("test-suite-audit", () => {
           "review-taxonomy": { issues_count: 1 },
           "repair-taxonomy": { repair_reach: "irreducible", batch_total: 0, batch_cursor: 0 },
           "irreducible-decision": { decision: "limited_report" },
-          "upload-report": { upload_state: "failed", report_url: "" },
+          "upload-report": {
+            upload_state: "failed",
+            report_url: "",
+            notification_state: "not_requested",
+          },
         },
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          avoids: ["notify-user"],
+          contextContains: {
+            outcome: "limited_analysis",
+            report_url: "",
+            notification_state: "upload_failed",
+          },
+        },
       },
       {
         name: "irreducible mapping abort",
@@ -305,7 +541,11 @@ describe("test-suite-audit", () => {
           "repair-mapping": { repair_reach: "irreducible" },
           "irreducible-decision": { decision: "abort" },
         },
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          avoids: ["write-final-report"],
+          contextContains: { "end-abort": { outcome: "aborted" } },
+        },
       },
       {
         name: "mapping contained",
@@ -463,8 +703,55 @@ describe("test-suite-audit", () => {
           "review-analysis": [{ issues_count: 0 }, { issues_count: 0 }],
           "present-recommendations": [{ decision: "apply" }, { decision: "analysis_only" }],
         },
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          avoids: ["broad-verification"],
+          contextContains: {
+            outcome: "analysis_only",
+            change_class_cursor: 0,
+            change_class_total: 0,
+          },
+        },
       },
+      {
+        name: "new evidence at the next recommendation decision blocks a clean return",
+        mockInputs: {
+          ...cleanInputs({ batches: 0, decision: "apply" }),
+          "review-changes": { issues_count: 1 },
+          "repair-changes": { repair_reach: "scope_changing" },
+          "present-recommendations": [{ decision: "apply" }, { decision: "blocked" }],
+        },
+        expect: {
+          status: "completed",
+          avoids: ["write-final-report", "revert-changes", "delivery-decision"],
+          contextContains: { "end-blocked": { outcome: "recovery_blocked" } },
+        },
+      },
+      ...(["abort", "blocked"] as const).flatMap((repair_reach) =>
+        (["changes", "final-report"] as const).map((owner) => ({
+          name: `${owner} repair ends with ${repair_reach} after a decision on remaining edits`,
+          mockInputs: {
+            ...cleanInputs({ decision: "apply", delivery: "publish_notify" }),
+            [`review-${owner}`]: { issues_count: 1 },
+            [`repair-${owner}`]: { repair_reach },
+          },
+          expect: {
+            status: "completed" as const,
+            reaches: [`repair-${owner}`],
+            avoids: [
+              "delivery-decision",
+              "upload-report",
+              "notify-user",
+              "revert-changes",
+              ...(owner === "changes" ? ["broad-verification", "write-final-report"] : []),
+            ],
+            contextContains:
+              repair_reach === "abort"
+                ? { "end-abort": { outcome: "aborted" } }
+                : { "end-blocked": { outcome: "recovery_blocked" } },
+          },
+        })),
+      ),
       {
         name: "broad repair",
         mockInputs: {
@@ -492,8 +779,27 @@ describe("test-suite-audit", () => {
           "review-final-report": [{ issues_count: 1 }, { issues_count: 0 }],
           "repair-final-report": { repair_reach: "report" },
         },
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          avoids: ["notify-user"],
+          contextContains: { report_url: reportUrl, notification_state: "not_requested" },
+        },
       },
+      ...(["scope", "taxonomy"] as const).map((repair_reach) => ({
+        name: `final review sends ${repair_reach} through its source and independent review`,
+        mockInputs: {
+          ...cleanInputs(),
+          "review-final-report": [{ issues_count: 1 }, { issues_count: 0 }],
+          "repair-final-report": { repair_reach },
+          "review-mapping": [{ issues_count: 0 }, { issues_count: 1 }, { issues_count: 0 }],
+          "repair-mapping": { repair_reach: "mapping" },
+        },
+        expect: {
+          status: "completed" as const,
+          reaches: [`reset-for-${repair_reach}`, "repair-mapping", "end-report"],
+          contextContains: { outcome: "analysis_only", batch_cursor: 1 },
+        },
+      })),
       {
         name: "final analysis repair",
         mockInputs: {
@@ -525,9 +831,16 @@ describe("test-suite-audit", () => {
           "review-final-report": [{ issues_count: 1 }, { issues_count: 0 }],
           "repair-final-report": { repair_reach: "work_reverted" },
           "repair-final-reverted-work": { restoration_state: "restored" },
-          "notify-user": { notification_state: "failed" },
+          "notify-user": { notification_state: "failed", disclose_url: true },
         },
-        expect: { status: "completed" },
+        expect: {
+          status: "completed",
+          contextContains: {
+            outcome: "changes_reverted",
+            notification_state: "failed",
+            report_url: reportUrl,
+          },
+        },
       },
       {
         name: "final reverted repair remains restoration blocked",
@@ -575,6 +888,16 @@ describe("test-suite-audit", () => {
         })),
       );
     expect(failed).toEqual([]);
+    expect(inventory[0].directive).toContain(scopeBasis);
+    expect(inventory[1].state).toMatchObject({
+      batch_total: 0,
+      batch_cursor: 0,
+      outcome: "pending",
+    });
+    expect(recommendations).toEqual([
+      expect.not.stringContaining(decisionChange),
+      expect.stringContaining(decisionChange),
+    ]);
     const coverage = calculateCoverage(workflow, results, { includeGapAnalysis: true });
     if (coverage.nodeCoverage !== 100 || coverage.branchCoverage !== 100)
       console.error({

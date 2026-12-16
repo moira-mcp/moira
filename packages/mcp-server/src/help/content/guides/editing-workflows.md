@@ -37,8 +37,8 @@ Choose `edit` and identify the workflow. State any restrictions on server access
 want the result saved.
 
 :::tip
-For a complex edit, ask for the full path. It includes a whole-workflow audit, independent review
-of the plan before editing, validation of the resulting graph and independent review of the result.
+Ask explicitly for a full audit if you want the agent to examine the entire workflow for defects.
+The level of the workflow alone does not determine how far an edit reaches.
 :::
 
 ### Via the Workflow CLI
@@ -196,9 +196,9 @@ recommendation when only you can resolve a remaining question.
 The agent checks the requirements against your original request, examples and later decisions,
 including material you approved by reference. Suggestions count only if you accepted them. Private
 material stays at its authorized source. The agent records a safe reference that an authorized
-reviewer can follow. After a pause, the agent checks the workspace guides against the active definition of
-Workflow Management Flow and reads the current versions before continuing. If a required guide
-is unavailable, work waits.
+reviewer can follow. At intake, `request_basis` carries the request or that reference.
+Reuse current workspace guides. On `GUIDANCE_UPDATE_REQUIRED`, refresh and confirm the guidance
+before continuing. If a required guide is missing, restore it first.
 
 The agent starts from the workflow's `complexity:` tag. Without one it assesses the workflow and
 your request. The tag records the final level, not which checks ran on a particular revision.
@@ -208,13 +208,20 @@ your request. The tag records the final level, not which checks ran on a particu
   why any open questions can safely wait.
 - **Standard** edits include a plan and full quality review. A separate audit of the whole source
   for known defects is optional. Without it, analysis covers the change and its dependencies.
-- **Complex** edits require that audit before planning, even if you declined it at a lower level.
+- **Complex** edits require an impact assessment before planning. For a local change the agent
+  follows the affected inputs, transitions and indirect effects. For example, changing when a
+  question is open can affect existing pauses and messages sent before the question appears.
+
+Widen the assessment for systemic findings. A full audit applies when you request it, when a rule
+requires it or when the impact cannot be bounded. A late full audit request on a simple edit
+returns to the level decision before rebuilding. The agent uses at least standard and applies
+the existing choice without asking again. Resolve conflicting permissions before proceeding.
 
 In interactive mode you decide whether to run an optional audit and which confirmed fixes to
 include. In autonomous mode the agent resolves open choices from the evidence, including fixes
-that block the requested outcome or are safe and directly related. Other findings stay in the
-audit report. A review can raise the level for the whole workflow. Only your explicit request in
-interactive mode can lower it.
+that block the requested outcome or are safe and directly related. The agent records local
+findings in the edit requirements and a full audit in its own report. A review can raise the
+level for the whole workflow. Only your explicit request in interactive mode can lower it.
 
 After feedback, the agent checks affected decisions against the discussion and updates the
 requirements. It preserves unaffected decisions, records the basis for each withdrawal and
@@ -242,9 +249,9 @@ or workflow. They verify that the revision stays fixed throughout the review. If
 the revision or a material source is unavailable, the review stays open.
 
 The agent records findings in the workspace and checks which earlier findings still apply.
-Confirmed defects go back for repair and independent review. A flawed interpretation, criterion
-or check goes back to the step that defined it. If a finding recurs without new evidence or
-only the checks keep changing, the agent reassesses what those checks can establish.
+Repair a missed implementation detail within the approved plan. Revisit the decision that
+defined a faulty requirement, dependency or criterion, even when a test exposed it. Preserve
+independent review and required repeats. Stop unchanged retries until new evidence is available.
 
 If the author cannot reproduce a finding, the reviewer checks the evidence against the original
 request and the current revision. A dispute or an attempt limit cannot settle the issue. While
@@ -272,7 +279,7 @@ of the value in the file.
   workflow. Use only `adminOverride=true`. A public slug can take precedence over the file ID.
   Resolve any conflict before sending.
 
-Read the completed run's `execution_context` and check the actual ending (`end` or `end-cancelled`).
+Check the actual ending (`end` or `end-cancelled`). Use `execution_context` for missing evidence.
 Use `delivery_ref` to find the record of this revision and its operations. Compare the permissions
 (`upload_confirmed`, `sync_authorized`) and selected `upload_method` with the actual outcomes
 (`upload_success`, `repository_result`). For a server save, verify ID, owner, slug, visibility, version and full
@@ -438,8 +445,9 @@ tool exists, and nothing in the definition says so. The workflow JSON is the art
 
 A bundled workflow can have a repository file and a server catalog entry. For an offline edit,
 use only local sources. When server access is allowed, match the public `owner/slug`, internal
-UUID and local path, then compare the complete definitions. Request a one-time URL and download
-the file from that URL.
+UUID and local path, then compare the complete definitions. Reuse an authorized workspace copy
+when its identity, version and full contents match a current authorized read. Otherwise, if
+permitted, download the definition to the private workspace using a one-time URL.
 
 ```typescript
 mcp__moira__workflow({ action: "download", workflowId: "moira/quick-task" });

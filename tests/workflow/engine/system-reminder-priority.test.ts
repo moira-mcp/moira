@@ -11,6 +11,7 @@ import { runWithContextAsync } from "@mcp-moira/shared/logging/context";
 import {
   AGENT_LANGUAGE_REMINDER,
   InMemoryRepository,
+  recoverContinuation,
   UniversalGraphExecutor,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -185,6 +186,127 @@ describe("Actual execution reminder presentation", () => {
       );
     },
   );
+
+  test("a return shows the latest selected outcome across routing steps without replaying answers", async () => {
+    const repository = new InMemoryRepository();
+    const workflow = graph("Keep working");
+    const task = workflow.nodes[1];
+    if (task.type !== "agent-directive") throw new Error("Missing task");
+    task.directive = "Review{{#if task.report}} using {{task.report}}{{/if}}";
+    task.inputSchema = {
+      type: "object",
+      properties: { answer: { type: "string" }, report: { type: "string" } },
+      required: ["answer", "report"],
+    };
+    task.connections.success = "decision";
+    workflow.nodes.push(
+      {
+        id: "decision",
+        type: "condition",
+        cases: [
+          {
+            when: { operator: "eq", left: { contextPath: "task.answer" }, right: "again" },
+            output: "repair",
+          },
+        ],
+        connections: { repair: "advance", default: "advance" },
+        connectionLabels: {
+          repair: { label: "Revise the draft", cycle: { cause: "Needs work", exit: "Approved" } },
+          default: "Check the next draft",
+        },
+      },
+      {
+        id: "advance",
+        type: "expression",
+        expressions: ["position = 1"],
+        connections: { default: "task" },
+      },
+    );
+    await repository.saveWorkflow(workflow, "user");
+    const executor = new UniversalGraphExecutor(repository);
+    const id = await executor.startWorkflow(workflow, undefined, "user");
+    const first = await executor.executeStep(id, undefined, undefined, {
+      userId: "user",
+      createPresentation: true,
+    });
+    expect(first).not.toContain("Incoming route:");
+    const answer = async (value: string, report = "review.md") => {
+      const { attemptId } = (await repository.getCurrentExecutionAttempt(id, "user"))!;
+      return executor.executeStep(id, { answer: value, report }, undefined, {
+        userId: "user",
+        attemptId,
+      });
+    };
+    const repair = await answer("again");
+    expect(repair).toContain("Incoming route: task.success → decision.repair (Revise the draft)");
+    const resumed = await answer("again");
+    expect(resumed).toContain("decision.repair (Revise the draft)");
+    expect(resumed).toContain("Your next task: Review using review.md");
+    expect(await executor.presentCurrentStep(id)).toBe(resumed);
+
+    const next = await answer("private draft text", "next.md");
+    expect(next).toContain("Your next task: Review using next.md");
+    expect(next).not.toContain("review.md");
+    expect(next).toContain("decision.default (Check the next draft)");
+    expect(next).not.toContain("Revise the draft");
+    expect(next).not.toContain("private draft text");
+
+    const paused = (await repository.getExecution(id))!;
+    task.completionCondition = "Review completed";
+    const condition = workflow.nodes.find((node) => node.id === "decision")!;
+    condition.connectionLabels = { default: "Revise the draft" };
+    await repository.saveWorkflow(workflow, "user");
+    const recovered = await recoverContinuation(repository, paused, "task", {}, (executionId) =>
+      executor.executeStep(executionId, undefined, undefined, {
+        userId: "user",
+        createPresentation: true,
+      }),
+    );
+    expect(recovered).toMatchObject({
+      outcome: "recovered",
+      result: { presentation: expect.stringContaining("decision.default") },
+    });
+    if (recovered.outcome !== "recovered") throw new Error("Expected recovery");
+    expect(recovered.result.presentation).not.toContain("Revise the draft");
+  });
+
+  test("long explanations do not hide a decision between matching route endpoints", async () => {
+    const workflow = graph("Review");
+    const source = workflow.nodes[1];
+    if (source.type !== "agent-directive") throw new Error("Missing task");
+    source.connections.success = "decision";
+    const label =
+      "Check the reported outcome against the approved scope, including any outstanding changes to the original instructions.";
+    source.connectionLabels = { success: label };
+    for (const [id, next] of [
+      ["decision", "policy"],
+      ["policy", "scope"],
+      ["scope", "task"],
+    ]) {
+      workflow.nodes.push({
+        type: "condition",
+        id,
+        cases: [
+          {
+            when: { operator: "eq", left: { contextPath: "task.answer" }, right: id },
+            output: "repair",
+          },
+        ],
+        connections: { repair: next, default: next },
+        connectionLabels: { repair: label, default: label },
+      });
+    }
+    const repository = new InMemoryRepository();
+    await repository.saveWorkflow(workflow, "user");
+    const executor = new UniversalGraphExecutor(repository);
+    const id = await executor.startWorkflow(workflow, undefined, "user");
+    await executor.executeStep(id);
+    const repair = await executor.executeStep(id, { answer: "decision" });
+    const other = await executor.executeStep(id, { answer: "private text" });
+    expect(repair).toContain("task.success → decision.repair → policy.default → scope.default");
+    expect(other).toContain("task.success → decision.default → policy.default → scope.default");
+    expect(other).not.toContain("private text");
+  });
 
   test("lookup failure cannot remove universal language guidance", async () => {
     settings({}).mockRejectedValue(new Error("Controlled settings outage"));

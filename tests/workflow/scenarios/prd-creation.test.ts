@@ -362,10 +362,10 @@ describe("prd-creation", () => {
         name: "a changed source after review blocks handoff even after an earlier resolution",
         mockInputs: {
           author: (context) => (context.visitCount === 0 ? gap : draft(context)),
-          "resolve-source": ({ variables, visitCount }) => {
-            expect(visitCount === 0 ? variables.author : variables.present).toStrictEqual(
-              visitCount === 0 ? gap : stale,
-            );
+          "resolve-source": ({ directive, variables, visitCount }) => {
+            const issue = visitCount === 0 ? gap : stale;
+            expect(visitCount === 0 ? variables.author : variables.present).toStrictEqual(issue);
+            expect(directive).toContain(issue.source_issue);
             return visitCount === 0
               ? { source_outcome: "resolved", changed_knowledge: "Signed brief D3 is available." }
               : { source_outcome: "blocked", ...disputed };

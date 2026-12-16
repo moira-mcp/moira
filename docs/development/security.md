@@ -36,7 +36,7 @@ Keep per-artifact Host resolution, wildcard origin/TLS configuration, raw-frame 
 
 Configure trusted proxies to the real topology before trusting forwarded client addresses. CORS governs browsers and cannot authenticate server-to-server callers. Rate limits and callback state/account binding are independent checks. GitHub connection callbacks retain same-account/state and predecessor-custody rules; sanitize callback queries and tokenized paths in logs and error diagnostics.
 
-Telegram webhook verification uses the configured secret when present; the current handler skips that check when no secret is stored. Do not treat an absent secret as enforced verification. Registration/delivery configuration and actual [telegram-webhook.ts](../../packages/web-backend/src/routes/telegram-webhook.ts) behavior must agree before relying on that boundary. Callback content and a model-provided approval answer do not grant new administrative or repository authority.
+[Telegram approvals](../../packages/web-backend/src/routes/telegram-webhook.ts) require a matching webhook secret and a signed button for the exact request and configured chat. In a private chat the sender must be the recipient. A configured group or supergroup shares approval authority with its members. Use a private chat for individual decisions. Without a usable button, the recipient can still use the delivered PIN while that request is active. The decision applies only to the current request and confers no administrative or repository authority.
 
 ## Verification scope
 

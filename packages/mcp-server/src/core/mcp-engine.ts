@@ -12,6 +12,7 @@ import {
   IDataRepository,
   DatabaseRepository,
   ExecutionMutationCoordinator,
+  LockHandler,
   currentAttemptGuidance,
   withAgentLanguageReminder,
 } from "@mcp-moira/workflow-engine";
@@ -31,7 +32,6 @@ import {
   ConflictError,
   ValidationError,
   sanitizeInput,
-  getLockService,
   executionMutationAttemptsTotal,
   activeExecutionsGauge,
   workflowExecutionsTotal,
@@ -348,6 +348,7 @@ class MCPEngineClass {
 
       // Refuse a foreign or unavailable capability before reading lock or workflow details. The
       // executor repeats the full revision/node/digest binding check atomically at claim time.
+      let completedAttempt = false;
       if (attemptId) {
         const attempt = await this.repository.getExecutionAttempt(attemptId);
         if (
@@ -363,32 +364,25 @@ class MCPEngineClass {
             { attemptOutcome: "stale_rejection" },
           );
         }
+        // The executor checks the fingerprint and returns the saved receipt without a claim.
+        completedAttempt = attempt.state === "completed";
       }
 
-      // Block step if execution has an agent-created lock (not a lock-node lock)
-      if (executionBefore && executionBefore.status === "running") {
-        const lockService = getLockService();
-        const activeLock = await lockService.getActiveLock(processId);
+      // Only the waiting gate can accept an answer to its own approval request.
+      // A separate lock may name the same node, and a teleport skips its handler.
+      if (!completedAttempt && executionBefore?.status === "running") {
+        const activeLock = await LockHandler.activeRequest(executionBefore.globalContext);
         if (activeLock) {
-          // Allow step if current node IS a lock node (LockHandler manages its own locks)
-          let isLockNode = false;
-          try {
-            const graph = await this.repository.getWorkflowGraph(
-              executionBefore.workflowId,
-              userId,
-            );
-            if (graph) {
-              const currentNode = graph.nodes.find(
-                (n: { id: string; type: string }) => n.id === executionBefore.currentNodeId,
-              );
-              isLockNode = currentNode?.type === "lock";
-            }
-          } catch {
-            // If we can't load graph, fail open (let executor handle it)
-          }
-          if (!isLockNode) {
+          const answeringGate =
+            !teleportTo &&
+            nodeIdBefore !== null &&
+            LockHandler.ownsLock(executionBefore.globalContext, nodeIdBefore, activeLock) &&
+            (
+              await this.repository.getWorkflowGraph(executionBefore.workflowId, userId)
+            )?.nodes.some((node) => node.id === nodeIdBefore && node.type === "lock");
+          if (!answeringGate) {
             throw new ValidationError(
-              `Execution is locked (reason: "${activeLock.reason}"). Use execution({ action: "unlock", executionId: "${processId}", pin: "<PIN>" }) to unlock before continuing.`,
+              `Execution is locked (reason: "${activeLock.reason}"). Wait for approval or use execution({ action: "unlock", executionId: "${processId}", pin: "<PIN>" }) with the user's PIN before continuing.`,
               { executionId: processId, lockId: activeLock.id },
             );
           }

@@ -54,7 +54,10 @@ function answers(mode: "interactive" | "autonomous", extra: Record<string, unkno
       issues_count: 0,
       progress_review_outcome: "Result reviewed clean",
       result_ref: `${ws(ctx)}/answer-${ctx.visit}.md`,
-      result_summary: "The guide explains the dark_mode setting",
+      result_summary:
+        ctx.visit === 1
+          ? "The guide explains the dark_mode setting"
+          : "The corrected guide covers the system preference",
     }),
     "present-autonomous-result": { progress_result_outcome: "Result presented" },
     ...extra,
@@ -98,7 +101,9 @@ describe("Quick Task notifications", () => {
       "notify-result-ready",
       "notify-finished",
     ]);
-    const [plan, revised, result, , finished] = run.notifications.map((message) => message.text);
+    const [plan, revised, result, corrected, finished] = run.notifications.map(
+      (message) => message.text,
+    );
     expect(run.taskIdentity?.title).toBe(taskTitle);
     expect(run.note).toBe(note);
     for (const { text } of run.notifications) {
@@ -120,8 +125,12 @@ describe("Quick Task notifications", () => {
     // message that asks for them ends by saying so.
     expect(gateMarks(run, "present-plan")).toEqual([true, true]);
     expect(gateMarks(run, "present-to-user")).toEqual([true, true]);
-    for (const text of [plan, revised, result]) {
+    for (const text of [plan, revised, result, corrected]) {
       expect(text).toMatch(/🙋 waiting for you: [^\n]+$/u);
+    }
+    for (const text of [corrected, finished]) {
+      expect(text).toContain("The corrected guide covers the system preference");
+      expect(text).not.toContain("The guide explains the dark\\_mode setting");
     }
     // The finish: the result and every unit done.
     expect(finished).toContain("Accepted");

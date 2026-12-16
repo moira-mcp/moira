@@ -251,7 +251,15 @@ const routes: Route[] = [
     name: "stale evidence overrides inherited acceptance after explicit approval of the revision",
     initialVariables: acceptedOutput,
     interactive: true,
-    answers: { ...revised, "present-for-approval": [revise, accept], "prepare-accepted": stale },
+    answers: {
+      ...revised,
+      "present-for-approval": [revise, accept],
+      "prepare-accepted": stale,
+      "prepare-review-blocker": ({ directive }) => {
+        expect(directive).toContain(stale.stale_reason);
+        return outputs["prepare-review-blocker"];
+      },
+    },
     steps: [...presentedAgain, "prepare-accepted"],
     prepare: "prepare-review-blocker",
   },

@@ -92,6 +92,15 @@ describe("public workflow selection surfaces", () => {
           `${leftSlug}/${leftId}`.localeCompare(`${rightSlug}/${rightId}`),
         ),
     ).toEqual([
+      ["content-creation", "notify-interactive-acceptance"],
+      ["data-analysis", "notify-approve-final"],
+      ["data-analysis", "notify-approve-problem"],
+      ["product-orchestrator", "notify-choice"],
+      ["product-orchestrator", "notify-finished"],
+      ["product-orchestrator", "notify-intake"],
+      ["product-orchestrator", "notify-next"],
+      ["product-orchestrator", "notify-program"],
+      ["product-orchestrator", "notify-use"],
       ["quick-task", "notify-finished"],
       ["quick-task", "notify-plan-approval"],
       ["quick-task", "notify-result-ready"],
@@ -200,15 +209,18 @@ describe("public workflow selection surfaces", () => {
 
     expect(configPrompt).toContain("complete current workflow list result");
     expect(configPrompt).toContain('workflow({ action: "list" })');
-    expect(configPrompt).toContain('execution({ action: "add-reminder", ... })');
+    expect(configPrompt).toContain("the run whose completion matters with `add-reminder`");
+    expect(russianPrompt).toContain("через `add-reminder` в том запуске");
+    expect(configPrompt).toContain("keep the question in chat only");
+    expect(russianPrompt).toContain("ограничьтесь вопросом в чате");
     expect(configPrompt).toContain(
       'call `execution({ action: "await-user", executionId, question, options })`',
     );
     expect(russianPrompt).toContain(
       'вызовите `execution({ action: "await-user", executionId, question, options })`',
     );
-    expect(configPrompt).toContain("active reminders only when that workflow completes");
-    expect(configPrompt).toContain("neither performs nor authorizes it");
+    expect(configPrompt).toContain("active reminders automatically at completion");
+    expect(configPrompt).toContain("A reminder or saved receipt cannot grant permission");
     expect(configPrompt).not.toContain(
       "Use one software-development workflow for one complete repository implementation lifecycle",
     );

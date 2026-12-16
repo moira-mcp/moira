@@ -114,18 +114,18 @@ export class GraphTemplateProcessor extends TemplateCore {
       for (const match of escaped.matchAll(/\{\{([a-zA-Z_][a-zA-Z0-9_-]*)\}\}/gu)) {
         if (this.isTemplateFragmentVar(match[1], context)) return false;
       }
-      await this.processDirectiveAsyncInternal(directive, context, [], true);
+      await this.processDirectiveAsyncInternal(directive, context, [], "reject");
       return true;
     } catch {
       return false;
     }
   }
 
-  private async processDirectiveAsyncInternal(
+  protected async processDirectiveAsyncInternal(
     directive: string,
     context: ExecutionContext,
     unresolvedPlaybooks: UnresolvedPlaybookReference[],
-    localOnly = false,
+    external: "resolve" | "reject" | "inspect" = "resolve",
   ): Promise<string> {
     if (!directive || typeof directive !== "string") {
       return directive;
@@ -146,17 +146,14 @@ export class GraphTemplateProcessor extends TemplateCore {
       processed = this.processDirectiveInternal(processed, context);
 
       if (
-        localOnly &&
+        external === "reject" &&
         (/\{\{note:([a-zA-Z0-9_-]+)\}\}/u.test(processed) ||
           collectPlaybookReferences(processed).length > 0)
       ) {
         throw new Error("Presentation requires external template resolution");
       }
 
-      // Then resolve note references (async) - handles {{note:KEY}}
-      processed = await this.processNoteReferences(processed, context);
-
-      // And playbook references - handles {{playbook:NAME}} and {{playbook:@owner/NAME}}
+      processed = await this.processNoteReferences(processed, context, external === "inspect");
       processed = await this.processPlaybookReferences(processed, context, unresolvedPlaybooks);
 
       iterations++;
@@ -184,6 +181,7 @@ export class GraphTemplateProcessor extends TemplateCore {
   private async processNoteReferences(
     directive: string,
     context: ExecutionContext,
+    inspect: boolean,
   ): Promise<string> {
     // Pattern: {{note:KEY}} where KEY is alphanumeric/underscore/hyphen
     const notePattern = /\{\{note:([a-zA-Z0-9_-]+)\}\}/g;
@@ -207,7 +205,11 @@ export class GraphTemplateProcessor extends TemplateCore {
       const noteKey = match[1];
 
       try {
-        const note = await this.noteService.get(context.userId, noteKey);
+        // A diagnostic read must not record a note delivery. Actual presentation still does.
+        const note = inspect
+          ? await this.noteService.getOrNull(context.userId, noteKey)
+          : await this.noteService.get(context.userId, noteKey);
+        if (!note) throw new NoteNotFoundError(noteKey);
         result = result.replace(fullMatch, note.value);
 
         this.logger?.debug("Note reference resolved", {

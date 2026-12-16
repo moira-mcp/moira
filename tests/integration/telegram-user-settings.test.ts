@@ -6,8 +6,9 @@
 import { afterAll, describe, test, expect, beforeAll } from "@jest/globals";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { getDatabase, user } from "@mcp-moira/shared";
+import { getDatabase, getSettingsService, user } from "@mcp-moira/shared";
 import { DatabaseRepository } from "@mcp-moira/workflow-engine";
+import { seedSettingDefinitions } from "../../scripts/seed-settings-definitions.js";
 
 describe("Telegram User Settings Integration", () => {
   let repository: DatabaseRepository;
@@ -59,6 +60,17 @@ describe("Telegram User Settings Integration", () => {
 
     // Verify token loaded (repository handles encryption/decryption)
     expect(loadedToken).toBe(secretToken);
+  });
+
+  test("registration can store a private webhook secret after installation", async () => {
+    await seedSettingDefinitions();
+    const key = "telegram.webhook_secret";
+    const secret = randomUUID();
+    await repository.setSetting(testUserId, key, secret);
+    const settings = getSettingsService();
+    expect(await settings.get(testUserId, key)).toBe(secret);
+    expect(await settings.getRaw(testUserId, key)).not.toBe(secret);
+    expect(await settings.getDefinition(key)).toMatchObject({ adminOnly: true, protected: true });
   });
 
   test("user without settings returns null (env fallback path)", async () => {

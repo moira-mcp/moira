@@ -87,11 +87,20 @@ function answers(
     },
     "implement-plan-unit": {},
     "complete-plan-unit": { completion_outcome: "ready" },
-    "validate-cheap": { issues_count: 0 },
+    "validate-cheap": {
+      issues_count: 0,
+      observation: "The export test returned the selected rows",
+    },
     "review-test-adequacy": { review_outcome: "pass" },
     "review-architecture": { review_outcome: "pass" },
-    "validate-runtime": { validation_outcome: "not_applicable" },
-    "validate-expensive": { validation_outcome: "not_applicable" },
+    "validate-runtime": {
+      validation_outcome: "pass",
+      observation: "The export opened with all columns. Inspected captures in evidence/export/",
+    },
+    "validate-expensive": {
+      validation_outcome: "not_applicable",
+      observation: "The project has no separate packaging check",
+    },
     "update-unit-documentation": { documentation_outcome: "ready" },
     "review-unit-completeness": {
       review_outcome: "pass",
@@ -100,7 +109,10 @@ function answers(
     "create-and-upload-step-report": { report_url: REPORT },
     "review-plan-unit-with-user": { acceptance_decision: "accepted" },
     "checkpoint-plan-unit": {},
-    "validate-feature-wide": { validation_outcome: "not_applicable" },
+    "validate-feature-wide": {
+      validation_outcome: "pass",
+      observation: "The button downloaded the spreadsheet from the new endpoint",
+    },
     "review-final-semantics": {
       review_outcome: "pass",
       gaps_count: 0,
@@ -345,11 +357,21 @@ describe("Software Development Flow notifications", () => {
         stage === "finalization"
           ? "resolve-finalization-blocker"
           : `wait-for-${stage}-state-change`;
+      const validation = outcome === "validation_outcome";
       const blocked = {
         "activate-reviewed-plan": { current_step_index: 1, vcs_commits_authorized: true },
         [source]: [
-          { [outcome]: "external_blocker", blocker_summary: reason },
-          { [outcome]: "pass" },
+          {
+            [outcome]: "external_blocker",
+            blocker_summary: reason,
+            ...(validation ? { observation: "Registry connection refused in export setup" } : {}),
+          },
+          {
+            [outcome]: "pass",
+            ...(validation
+              ? { observation: "The export check passed with the restored package" }
+              : {}),
+          },
         ],
         [waitStep]: { blocker_decision: "retry", retry_summary: change },
       };
@@ -425,6 +447,7 @@ describe("Software Development Flow notifications", () => {
       mockInputs: answers("interactive", {
         "validate-runtime": {
           validation_outcome: "external_blocker",
+          observation: "Database connection failed before the browser could load the export",
           blocker_summary: "The staging database is down",
         },
         "wait-for-runtime-state-change": { blocker_decision: "end_workflow" },
@@ -457,6 +480,7 @@ describe("Software Development Flow notifications", () => {
       {
         "validate-feature-wide": {
           validation_outcome: "external_blocker",
+          observation: "Database connection failed during the combined export check",
           blocker_summary: "The staging database is down",
         },
         "wait-for-feature-state-change": { blocker_decision: "end_workflow" },
@@ -657,18 +681,26 @@ describe("Software Development Flow notifications", () => {
     expectClean(run);
   });
 
-  // The reader lines exist only because the flow refuses an answer without them.
+  // A public summary or progress line cannot replace the required evidence for the next step.
   test.each([
     ["capture-task-and-context", "goal_summary", {}],
     ["create-plan", "plan_units", {}],
     ["review-plan", "goal_summary", {}],
+    ["validate-cheap", "observation", {}],
+    ["validate-runtime", "observation", {}],
+    ["validate-expensive", "observation", {}],
+    ["validate-feature-wide", "observation", {}],
     ["review-unit-completeness", "unit_result_summary", {}],
     ["create-final-report", "final_report_url", {}],
     ["create-final-report", "outcome_summary", {}],
     [
       "validate-runtime",
       "blocker_summary",
-      { validation_outcome: "external_blocker", blocker_summary: "Down" },
+      {
+        validation_outcome: "external_blocker",
+        observation: "Database connection failed",
+        blocker_summary: "Down",
+      },
     ],
   ] as const)("%s refuses an answer without %s", async (nodeId, field, base) => {
     const all = answers("interactive", Object.keys(base).length ? { [nodeId]: base } : {});

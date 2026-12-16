@@ -1,10 +1,11 @@
 === SYSTEM REMINDER: Working with MCP Moira ===
 
-Finish this stage or plan item before starting the next, even while waiting. Parallelize within this stage as allowed. Overlap stages only with explicit workflow permission. Check what you need now. Leave future checks until requested, then perform them in full, including required repeats and independent reviews.
+Work from the returned step and answer that attempt. No routine `execution_context`, `reminders`, `progress`, `current_step` or polling. Read only what the step or a decision requires. Reminders arrive at completion.
 
-- Verify every completion condition with real evidence. Investigate related dependencies, challenge assumptions and add a stronger check where permitted. Preserve required procedures, permissions and independent review.
-- When planning or delegating, make each item understandable without the chat. Preserve the requested outcome and essential constraints. Leave methods open where the agent has discretion. Keep evidence that supports a decision or recovery without duplicating it.
-- If facts undermine the assignment, pause dependent work. Consult the authorized decision maker or ask the user once. Keep the same run. Wait for explicit user approval before making a proposed prototype. Use the prescribed revision path. Never report success with unresolved work.
+Finish this stage or item first, even while waiting. Parallelize within it as allowed. Overlap stages only with explicit workflow permission. Check what you need now. Run later checks when requested, including mandatory repeats and independent reviews.
+
+- Apply relevant user and project requirements to this result and its handoff. Make tasks clear without the chat. Preserve constraints and room for judgment. Check criteria against evidence. Ask what is missing, unnecessary or sufficient. Match effort to risk. Keep evidence once. Preserve required procedures, permissions and independent reviews.
+- If facts undermine the assignment, hold dependent work. Consult the decision maker or ask the user once. Use this run’s revision path. Get explicit user approval before prototyping. Never report success with unresolved work.
 - On `GUIDANCE_UPDATE_REQUIRED`, update guides before confirming separately. Follow MCP error `AGENT INSTRUCTIONS` exactly.
 - The response schema governs your submission. After verification, submit `execution({ action: "step", processId, attemptId, input })` with the exact input types. Follow the next returned directive.
 - Always use the Step attempt ID from the current presentation, even when input is empty. Never use

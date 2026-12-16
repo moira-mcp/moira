@@ -22,16 +22,23 @@ import { createLogger, type WorkflowLogger } from "@mcp-moira/shared/logging/log
 import { InternalError } from "@mcp-moira/shared/errors";
 import { getLockService } from "@mcp-moira/shared/services";
 
+interface ExistingLock {
+  lockId: string;
+  status: "active" | "unlocked" | "changed";
+  reason: string;
+}
+
 /**
  * Handler for lock nodes
  * Creates a lock, sends PIN via Telegram, and pauses until unlocked
  */
 export class LockHandler implements INodeHandler {
-  private templateProcessor: GraphTemplateProcessor;
+  private static readonly templateProcessor = new GraphTemplateProcessor();
+  static readonly changedRequest =
+    "The approval request has changed. Do not reuse the previous decision or PIN. Restore the original question and its values, or ask the workflow owner for a distinct approval step.";
   private logger: WorkflowLogger;
 
   constructor() {
-    this.templateProcessor = new GraphTemplateProcessor();
     this.logger = createLogger({ component: "LockHandler" });
   }
 
@@ -56,10 +63,13 @@ export class LockHandler implements INodeHandler {
     }
 
     // Check if we already have a lock for this execution+node (resuming after pause)
-    const existingLock = await this.getExistingLock(context);
+    const existingLock = await LockHandler.getExistingLock(context, node);
 
     if (existingLock) {
-      return this.handleExistingLock(node, context, existingLock, messageQueue, input);
+      const result = await this.handleExistingLock(node, existingLock, messageQueue, input);
+      // The approval belongs to this visit. A later loop through this gate needs a new request.
+      if (result.action === "continue") delete context.variables._lockId;
+      return result;
     }
 
     // First visit: create lock and send PIN via Telegram
@@ -70,26 +80,88 @@ export class LockHandler implements INodeHandler {
     return isLockNode(node);
   }
 
-  /**
-   * Check for an existing active lock for this execution
-   */
-  private async getExistingLock(
+  /** A manual lock can share the current node ID without belonging to its gate. */
+  static ownsLock(
     context: ExecutionContext,
-  ): Promise<{ lockId: string; status: string } | null> {
-    const lockId = context.variables?.["_lockId"] as string | undefined;
-    if (!lockId) return null;
+    nodeId: string,
+    lock: { id: string; executionId: string; lockedBy: string; nodeId: string },
+  ): boolean {
+    return (
+      lock.id === context.variables._lockId &&
+      lock.executionId === context.executionId &&
+      lock.lockedBy === context.userId &&
+      lock.nodeId === nodeId
+    );
+  }
 
-    try {
-      const lockService = getLockService();
-      const lock = await lockService.getLock(lockId);
-      if (lock) {
-        return { lockId: lock.id, status: lock.status };
-      }
-    } catch {
-      // Lock not found — treat as no existing lock
+  static async activeRequest(context: ExecutionContext) {
+    const gateId = context.variables._lockId;
+    return getLockService().getActiveLock(
+      context.executionId,
+      typeof gateId === "string" ? gateId : undefined,
+    );
+  }
+
+  static async hasConflictingLock(context: ExecutionContext, nodeId: string): Promise<boolean> {
+    const active = await LockHandler.activeRequest(context);
+    return active !== null && !LockHandler.ownsLock(context, nodeId, active);
+  }
+
+  private static renderQuestion(node: LockNode, context: ExecutionContext): string {
+    // Only the request reference is internal. A recovery may supply inputs under
+    // any other name, including the gate's own node ID.
+    const variables = { ...context.variables };
+    if (Object.hasOwn(variables, "_lockId"))
+      Object.defineProperty(variables, "_lockId", { enumerable: false });
+    return LockHandler.templateProcessor.processDirective(node.reason, { ...context, variables });
+  }
+
+  /** Only this gate can reuse the approval already issued for its run. */
+  static async getExistingLock(
+    context: ExecutionContext,
+    node: LockNode,
+  ): Promise<ExistingLock | null> {
+    const lockId = context.variables._lockId;
+    if (typeof lockId !== "string" || !lockId) return null;
+
+    const lock = await getLockService().getLock(lockId);
+    if (
+      !lock ||
+      !LockHandler.ownsLock(context, node.id, lock) ||
+      (lock.status !== "active" && lock.status !== "unlocked")
+    ) {
+      return null;
     }
+    const reason = LockHandler.renderQuestion(node, context);
+    return {
+      lockId: lock.id,
+      reason: lock.reason,
+      status: reason === lock.reason ? lock.status : "changed",
+    };
+  }
 
-    return null;
+  static presentExistingLock(
+    nodeId: string,
+    lock: ExistingLock,
+    messageQueue: AgentMessageQueue,
+  ): void {
+    if (lock.status === "changed") {
+      messageQueue.addNotification(nodeId, LockHandler.changedRequest, "lock_changed");
+      return;
+    }
+    if (lock.status === "unlocked") {
+      messageQueue.addNotification(
+        nodeId,
+        `Execution unlocked. Approved request: ${lock.reason}\nCall step with this response's Process ID and Step attempt ID and input {} to continue.`,
+        "lock_unlocked",
+      );
+      return;
+    }
+    messageQueue.addNotification(
+      nodeId,
+      `Execution locked. Pending request: ${lock.reason}\nCall step with this response's Process ID and Step attempt ID, using input { pin: "YOUR_PIN" }. The user can also approve with the button on this request if available.`,
+      "lock_active",
+    );
   }
 
   /**
@@ -97,67 +169,37 @@ export class LockHandler implements INodeHandler {
    */
   private async handleExistingLock(
     lockNode: LockNode,
-    _context: ExecutionContext,
-    existingLock: { lockId: string; status: string },
+    existingLock: ExistingLock,
     messageQueue: AgentMessageQueue,
     input?: unknown,
   ): Promise<NodeExecutionResult> {
-    const lockService = getLockService();
-
-    // If input contains a PIN, attempt validation
-    if (input && typeof input === "object" && "pin" in input) {
-      const pin = String((input as Record<string, unknown>).pin);
-      const result = await lockService.validatePin(existingLock.lockId, pin);
-
-      if (result.valid) {
-        return NodeResultBuilder.continue(lockNode.id, "unlocked", {
-          lockResolution: "unlocked",
-          lockId: existingLock.lockId,
-        });
+    if (existingLock.status === "changed") {
+      LockHandler.presentExistingLock(lockNode.id, existingLock, messageQueue);
+      return NodeResultBuilder.pause(lockNode.id);
+    }
+    if (existingLock.status === "active") {
+      if (!input || typeof input !== "object" || !("pin" in input)) {
+        LockHandler.presentExistingLock(lockNode.id, existingLock, messageQueue);
+        return NodeResultBuilder.pause(lockNode.id);
       }
-
-      // Still active — pause again for retry
-      messageQueue.addNotification(
-        lockNode.id,
-        `Invalid PIN. Call step with this response's Process ID and Step attempt ID, using input { pin: "YOUR_PIN" }.`,
-        "pin_invalid",
-      );
-      return NodeResultBuilder.pause(lockNode.id, {
-        lockId: existingLock.lockId,
-        lockStatus: "active",
-        message: `Invalid PIN. Try again.`,
-      });
-    }
-
-    // No PIN input — check current lock status
-    const lock = await lockService.getLock(existingLock.lockId);
-    if (!lock) {
-      return NodeResultBuilder.error(lockNode.id, `Lock ${existingLock.lockId} not found`);
-    }
-
-    switch (lock.status) {
-      case "unlocked":
-        return NodeResultBuilder.continue(lockNode.id, "unlocked", {
-          lockResolution: "unlocked",
-          lockId: lock.id,
-        });
-
-      case "active":
-        // Still active — pause with instructions for agent
+      const result = await getLockService().validatePin(existingLock.lockId, String(input.pin));
+      if (!result.valid && result.lockStatus !== "unlocked") {
         messageQueue.addNotification(
           lockNode.id,
-          `Execution locked. Call step with this response's Process ID and Step attempt ID, using input { pin: "YOUR_PIN" }, or wait for Telegram approval.`,
-          "lock_active",
+          `Invalid PIN. Call step with this response's Process ID and Step attempt ID, using input { pin: "YOUR_PIN" }.`,
+          "pin_invalid",
         );
-        return NodeResultBuilder.pause(lockNode.id, {
-          lockId: lock.id,
-          lockStatus: "active",
-          message: "Waiting for PIN validation or lock resolution",
-        });
-
-      default:
-        return NodeResultBuilder.error(lockNode.id, `Unknown lock status: ${lock.status}`);
+        return NodeResultBuilder.pause(lockNode.id);
+      }
     }
+
+    return NodeResultBuilder.continue(lockNode.id, "unlocked", {
+      lockResolution: "unlocked",
+      lockId: existingLock.lockId,
+      lockStatus: "unlocked",
+      reason: existingLock.reason,
+      message: "Execution unlocked.",
+    });
   }
 
   /**
@@ -172,8 +214,7 @@ export class LockHandler implements INodeHandler {
   ): Promise<NodeExecutionResult> {
     const userId = context.userId || "system";
 
-    // Process reason template
-    const reason = this.templateProcessor.processDirective(lockNode.reason, context);
+    const reason = LockHandler.renderQuestion(lockNode, context);
 
     const lockResult = await createTrustedExecutionLock(repository, {
       executionId: context.executionId,
@@ -197,16 +238,12 @@ export class LockHandler implements INodeHandler {
     // Add notification to message queue for agent
     messageQueue.addNotification(
       lockNode.id,
-      `Execution locked: ${reason}. PIN sent via Telegram. Call step with this response's Process ID and Step attempt ID, using input { pin: "YOUR_PIN" }, or wait for Telegram approval.`,
+      `Execution locked: ${reason}. PIN sent via Telegram. Call step with this response's Process ID and Step attempt ID, using input { pin: "YOUR_PIN" }. The user can also approve with the button on this request if available.`,
       "lock_created",
     );
 
-    // Pause execution until lock is resolved
-    return NodeResultBuilder.pause(lockNode.id, {
-      lockId: lockResult.lockId,
-      lockStatus: "active",
-      reason,
-      message: "Execution locked. PIN sent via Telegram. Provide PIN to unlock.",
-    });
+    // The request already holds the pending status. Publishing a node result
+    // before approval would change the inputs to the very question just sent.
+    return NodeResultBuilder.pause(lockNode.id);
   }
 }

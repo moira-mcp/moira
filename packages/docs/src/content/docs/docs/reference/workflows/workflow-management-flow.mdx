@@ -24,21 +24,25 @@ The guides arrive together in the workspace. Delivery alone cannot establish tha
 
 The requirements describe what you need, what must stay intact and how to check the result. [The level](#what-each-level-runs) determines the work before and after the official command-line tool (CLI) changes the definition. At the two higher levels, an independent reviewer checks the design or edit plan before the change. At every level an independent reviewer checks the requirements themselves against the original request and evaluates the complete definition against the request, requirements and any approved design. Each review requires a stable edition and a reviewer who did not produce or repair it. If that reviewer is unavailable, the step stays open even in autonomous mode.
 
-The agent fixes a defect in the definition and repeats affected checks. When the problem lies in a criterion or the design, it revisits the underlying decision first. The report explains the result, protected behavior, checks and limitations. Use `workflow_artifact_path` to locate the reviewed definition. Relative to the run's workspace, the file is `workflow.json` for creation and `workspace/workflow.json` for an edit. Both paths use `workspace/workflow-schema.txt` for the structural projection.
+The report explains the result, protected behavior, checks and limitations. Use `workflow_artifact_path` to locate the reviewed definition. Relative to the run's workspace, the file is `workflow.json` for creation and `workspace/workflow.json` for an edit. Both paths use `workspace/workflow-schema.txt` for the structural projection.
 
 ### Resuming after a workflow update
 
 Read `execution({ action: "current_step", executionId })` on the original run. Resolve outstanding operations first. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) from the active definition, including any new topics. Saved variables can retain old defaults. Preserve working files, reports and filled templates. Read the topics needed now. Only after a successful refresh, call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` with the installed version from the notice.
 
-Read `current_step` again. Confirmation leaves the step unanswered. Use `diagnose` to check the pause separately. Follow a compatible step's current instructions. Never resubmit a stale answer. Use `recover` only for a diagnosed blocker on an active run, at an authorized position that preserves required checks.
+Read `current_step` again. Confirmation leaves the step unanswered. Follow a compatible step's current instructions. Never resubmit a stale answer. If the step is stale or blocked, call `execution({ action: "diagnose", executionId })`. Use `recover` only for a diagnosed blocker on an active run, at an authorized position that preserves required checks.
 
-A refusal about unresolved references (`RECOVERY_REFUSED`, engine reason `missing_variables`) can list values from a branch the run never took. For example, a first design review may lack a repair result because no repair ran. Check the actual route. Never invent values or run a repair just to satisfy a reference. Returning to an earlier step such as requirements is safe only if its result still holds and the path back preserves approvals and avoids repeating effects. Otherwise keep the run on hold and report the unresolved references.
+If the paused node still fits, pass `currentNodeId` from the diagnosis as `nodeId` in `execution({ action: "recover", executionId, nodeId })`. For example, a first design review can resume directly when only the retry instruction refers to a repair result. Leave that result unset. Follow the returned instruction and use the new Step attempt ID for `step` without replaying earlier answers.
+
+If `RECOVERY_REFUSED` names missing values, check the selected instruction and any required expression inputs. Supply only verified values in `variableValues`. If you cannot establish them, keep the run paused and report what is missing.
 
 ### Revising the assignment
 
 If you withdraw one of two changes, the agent preserves the other, records the withdrawal and checks the next plan, build and messages against the current requirements. It compares an existing build with the retained original so the withdrawn change cannot survive in the file. The revised list starts with its own progress.
 
-A change of source requires fresh reconciliation and requirements. A reason for raising the level stays with the source it describes. At the standard level you can reverse an earlier audit choice. If you also lower the level when rejecting the plan or result, the agent records both decisions before revising the work. Changing only the list of repairs keeps an applicable audit decision.
+If you change the source or audit decision at plan or final approval, the agent records the rejection and your feedback first, including any change of level. The next step reopens the affected decision. A new source or destination requires fresh reconciliation and a check of requirements and level. A reason for raising the level stays with its source.
+
+For the same source, your latest applicable choice to request or decline the optional audit takes precedence. On an update, an answered audit question stays settled without another reminder. A genuinely open question still needs an answer. Changing only which repairs to keep leaves the audit decision intact.
 
 ### How the workflow is presented
 
@@ -48,13 +52,17 @@ A workflow with meaningful stages groups every node into one block. Each block d
 
 The CLI command `derive` must produce no diagnostics. Reviewers also check the wording, order and availability of every displayed value on the relevant routes. The interface and PNG renderer use the same projection. An agent with a paired controller can request a short-lived, single-use PNG link. WMF itself sends text and links.
 
+WMF's list shows what one build produces. Review and delivery follow separately. When designing a program with independently acceptable results, use the same plan to select the next assignment, record acceptance, show progress and send notices. After a pause or revision, the owner must still see which parts are accepted, whose answer is needed and what remains. Returning to a step or finishing a child run cannot by itself close a part. Check the whole result and the interactions between parts once all required work is accepted.
+
 ## The requirements conversation
 
 The agent uses `reference/conversation.md` to recover what you agreed across the discussion. If you say “do all of that”, it checks which proposals you accepted, what you withdrew and what is still undecided. It asks only about material gaps. The requirements file preserves the relevant wording or a usable reference to the authorized source. Private text stays at its authorized location. For sensitive feedback or a request to lower the level, the agent can return a safe reference that the next owner can verify. Without access to necessary evidence, the step stays open.
 
 The agent checks whether the proposed workflow starts early enough and whether its constraints let the executor find and verify a useful result. For example, comparing a list of links may be mandatory. If you also want to know what happens on a phone, the list alone cannot show where tapping a link leads. The reviewer checks that the workflow allows both observations within the permitted access.
 
-The reviewer checks each assignment as the next agent receives it. A condition can survive in the overall plan and disappear from the assigned item. Under `reference/programs.md`, if evidence contradicts the assignment, the worker pauses dependent work and refers the disputed question to the authorized caller. You decide if you reserved the choice or no caller has authority. The worker resumes the same run with that decision. Recheck the whole result.
+The agent records each shared requirement once in the current plan or requirements, with its source, scope and exceptions. Each affected assignment explains what that rule changes and how to observe it. Reviewers check a later item and a return against the original decisions and project sources. After a change, they check which accepted, current and future results it affects.
+
+Under `reference/programs.md`, if evidence contradicts the assignment, the worker pauses dependent work and refers the disputed question to the authorized caller. You decide if you reserved the choice or no caller has authority. The worker resumes the same run with that decision. Recheck the whole result.
 
 A workflow that calls for a prototype must obtain your explicit consent to that specific demonstration before commissioning or building it, even in autonomous mode. Declining changes the approach and preserves the goal. Approval to build still leaves the result for you to assess. To test whether someone can discover a feature, give a fresh participant only the goal and the product. Record the first observations before giving hints. Use a separate informed reviewer.
 
@@ -76,22 +84,30 @@ An interactive run confirms the level with you. An autonomous run chooses and re
 
 ## What each level runs
 
-- **simple** builds or edits directly from the requirements and any selected template. It skips a separate design or edit plan, its review and approval, and the full audit. A light independent review checks the minimum below and four questions. Does the workflow fulfill the original request? Does each completion condition describe an observable result? Do questions explain the options and the reasons for the recommendation? Does every notification follow the [content rules](#notification-rules-for-authors)? If you reject the result or the captured assignment is wrong, the agent corrects the requirements and rebuilds on the simple path.
-- **standard** and **complex** include design for creation or an edit plan for changes. An independent reviewer checks it before the build, and an interactive run also asks you to approve it. A full quality review follows the build. For a standard edit, an existing audit decision applies. Otherwise you decide in interactive mode and the agent decides in autonomous mode. A complex edit always includes the full audit.
+- **simple** builds or edits directly from the requirements and any selected template. It skips a separate design or edit plan, its review and approval, and the full audit. A light independent review checks the minimum below and four questions. Does the workflow fulfill the original request? Does each completion condition describe an observable result? Do questions explain the options and the reasons for the recommendation? Does every notification follow the [content rules](#notification-rules-for-authors)? After rejection the agent corrects the requirements and rebuilds directly if the work still fits this level.
+- **standard** and **complex** include design for creation or an edit plan for changes. An independent reviewer checks it before the build, and an interactive run also asks you to approve it. A full independent quality review follows the build.
 
-A confirmed local defect goes back for repair and independent review. If the author cannot reproduce it, the reviewer checks the evidence against the current edition. A further repair needs new evidence. While a material question remains unresolved, the reviewer records what is missing, who can resolve it and when work can resume. Repeated attempts alone never justify acceptance. Only an explicitly justified nonblocking point may stay open at acceptance.
+If the agreed plan still works, the author fixes a confirmed omission in the definition, repeats affected checks and returns it for independent review. If a finding invalidates a decision, boundary, dependency or criterion, the agent revisits the earliest affected decision first. If the author disputes a finding, the reviewer checks the evidence against this edition. Missing evidence under a sound plan keeps the step open. The reviewer identifies the gap, who can resolve it and what would justify another attempt. The same reviewer can verify a specific fix. Acceptance of the whole requires a fresh independent assessment. Only a point shown to have no effect on acceptance may remain open.
 
 Apply the rules for the current level and all lower levels. The standard and complex levels use `reference/state.md` for execution and repair state and `reference/handoffs.md` for dependencies and delegation. Complex work adds `reference/evidence.md` for planning and validation. A full audit covers every applicable entry.
 
 At every level, the CLI must report no errors or unreachable nodes with `validate`. Even an unreachable-node warning blocks acceptance. Every route from `start` must end at an `end`. Keep exactly one `complexity:<level>` tag in `metadata.tags` through every repair. Include all other tags when using `set-tags`, which replaces the list. The web app shows the level badge on the workflow card and page header only when the tag exists.
 
-A light review or its repair can raise the level. Full quality review can raise it only to `complex`. Continue with the current requirements and built file. For creation, design and review the structure. For edits, resolve the audit choice at `standard` or perform the full audit at `complex`, then prepare and review the edit plan. Carry the reason forward. In interactive mode explain the increase and its cost at approval and final review.
+A light review or its repair can raise the level. Full quality review can raise it only to `complex`. Apply the higher level's responsibilities to the whole current workflow. For creation, design and review the structure. For edits, reassess the audit scope before planning and reviewing the change. Carry the reason forward. In interactive mode explain the increase and its cost at approval and final review.
 
-The final review or autonomous report states the actual level, the reason for any increase, what the run skipped, any open findings and how to request a full edit. On a standard edit, check whether an audit actually ran for this edition. An earlier refusal can be superseded by a mandatory audit.
-
-An edit starts from the recorded `complexity:` tag. The tag describes the final level. Check the history for work actually performed. A higher level covers the whole workflow. Without a tag the agent derives the level from the workflow and the request.
+An edit starts from the recorded `complexity:` tag. Without a tag the agent derives the level from the workflow and the request. The tag records the final level. The final review or autonomous report explains any change of level, actual audit coverage and its basis, skipped checks and open findings.
 
 The level can go down only at your explicit request in interactive mode, during requirements, at design or plan approval, or when rejecting the final result. The agent records the chosen level and your words or a safe reference to them in the requirements, then follows that level and reports what ran before the change.
+
+### How much of an edit gets audited
+
+At every level the agent traces the change from its inputs through direct and indirect dependencies. For a changed question, this includes runs already waiting there and any message sent before the question appears. The agent widens the assessment for systemic findings or uncertain impact. A full audit covers the entire definition when you request it, an applicable rule requires it or the impact cannot be bounded. If that conflicts with your limits, the agent pauses for a decision.
+
+- **simple** has no separate audit. A late request for a full audit or an impact the agent cannot bound sends the edit back to requirements to select at least `standard`.
+- **standard** applies your current decision about the optional full audit. If undecided, you choose in interactive mode. In autonomous mode the agent decides from the consequences of the edit.
+- **complex** always includes an impact assessment before planning. A justified local assessment preserves the level and its independent reviews.
+
+The agent records a bounded assessment in `edit-requirements.md` and a full audit in `full-antipattern-audit.md`. You choose which confirmed fixes to include in interactive mode. In autonomous mode the agent includes authorized fixes for blockers and safe, directly related defects, and records the rest for later. To request a full audit after the run ends, start WMF in edit mode for that workflow.
 
 ## Publication and local synchronization
 
@@ -109,13 +125,15 @@ The last two methods require explicit permission, including after an error. Veri
 
 ### Reading the result
 
-After the run, use `execution({ action: "execution_context", executionId })`. Read `context.variables.end` or, on cancellation, `context.variables["end-cancelled"]`. Open the delivery record at `delivery_ref` for the reviewed edition, decisions and actual effects.
+Use the returned result. If you need to retrieve it after completion, call `execution({ action: "execution_context", executionId })`. Read `context.variables.end` or, on cancellation, `context.variables["end-cancelled"]`. Open the delivery record at `delivery_ref` for the reviewed edition, decisions and actual effects.
 
 | Question | Fields to inspect |
 | --- | --- |
 | Which file passed review? | `workflow_artifact_path`, `workflow_name`, `workflow_version`, `complexity_tier` |
 | What did the server save? | Check `upload_confirmed` and `upload_method` for permission and method. Only `upload_success=yes` confirms the save. `unknown` requires reconciliation. |
 | Was the project updated? | Check `local_workflow_path` and `sync_authorized`. Only `repository_result=synced` confirms the update. |
+
+If you withdraw server permission before the first attempt, `upload_success=withheld`. Withdrawing a retry before it starts gives `retry_withheld` and preserves the earlier failure. If the operation may already have run, reconcile it first. A separate project update can proceed only if it remains authorized and independent of any unresolved operation.
 
 ## Notifications
 
@@ -136,4 +154,6 @@ The light and full reviews check each notification against `reference/engine.md`
 
 Interactive approval, audit, delivery and recovery questions show **waiting for you** only for outstanding choices. The last line of WMF's notification shows `🙋 waiting for you` and the decision needed. After a day without an answer, Moira sends one reminder with a link. Autonomous runs skip routine approvals. Decisions you reserve remain yours in either mode.
 
-Follow `reference/waiting.md` when authoring a wait. Use `humanGate` where the step waits on arrival, with a condition when the agent decides in one mode. Set `notify: "off"` after the workflow's own notification. For a question that arises during work, use `execution` with `action: "await-user"` once on the responsible run when asking. For example, an interactive audit asks which repairs to include only after examining the workflow. Never duplicate the wait on a parent and child. A missing or false wait or duplicate notification blocks review.
+Follow `reference/waiting.md`. Check authority for the channel, audience, title, link and content before triggering a message or reminder. If external contact is prohibited, ask only in chat and hold any automatic send.
+
+Use `humanGate` for an immediate decision, conditional on an outstanding question. Set `notify: "off"` when the workflow sends the first message itself. If a question arises during work, such as which repairs to include after an audit, ask in chat and use the authorized `execution` action `await-user` once on the responsible run, outside an existing wait. Reviewers check for a missing first authorized message, a false wait or a duplicate across parent and child.

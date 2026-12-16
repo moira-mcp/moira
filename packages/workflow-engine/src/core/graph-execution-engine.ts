@@ -31,7 +31,7 @@ import { AgentDirectiveHandler } from "../handlers/agent-directive-handler.js";
 import { ConditionHandler } from "../handlers/condition-handler.js";
 import { TelegramNotificationHandler } from "../handlers/telegram-notification-handler.js";
 import { UserNotificationHandler } from "../handlers/user-notification-handler.js";
-import { SubgraphNodeHandler } from "../handlers/subgraph-handler.js";
+import { inlineWait, SubgraphNodeHandler } from "../handlers/subgraph-handler.js";
 import { ExpressionHandler } from "../handlers/expression-handler.js";
 import { ReadNoteHandler } from "../handlers/read-note-handler.js";
 import { WriteNoteHandler } from "../handlers/write-note-handler.js";
@@ -170,11 +170,48 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
         nodeId,
       });
     }
+    if (node.type === "subgraph") {
+      const child = inlineWait(context, nodeId);
+      if (child?.kind === "waiting") {
+        return this.presentPausedNode(
+          child.graph,
+          { ...child.context, userId: context.userId },
+          messageQueue,
+          child.node.id,
+        );
+      }
+      if (child?.kind === "unsafe") {
+        messageQueue.addNotification(
+          nodeId,
+          `Child node '${child.nodeId}' cannot be presented safely. Verify the original operation's outcome before continuing.`,
+          "presentation_missing",
+        );
+        return;
+      }
+    }
     if (node.type === "lock" || node.type === "subgraph") {
-      const effect =
-        node.type === "lock"
-          ? "A step may request approval or resume a resolved lock."
-          : "A step may start the child workflow or submit an answer to its current step.";
+      if (node.type === "lock") {
+        const lock = await LockHandler.getExistingLock(
+          {
+            ...context,
+            _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(
+              graph.variableRegistry,
+            ),
+          },
+          node,
+        );
+        if (lock) {
+          LockHandler.presentExistingLock(nodeId, lock, messageQueue);
+        } else {
+          messageQueue.addNotification(
+            nodeId,
+            "No matching approval request is available. This read sent nothing. Resolve any delivery problem before using this attempt without teleportTo to request approval.",
+            "presentation_missing",
+          );
+        }
+        return;
+      }
+      const effect = "A step may start the child workflow or submit an answer to its current step.";
       messageQueue.addNotification(
         nodeId,
         `No saved presentation for ${node.type} node '${nodeId}'. This read did not run it. ` +
@@ -304,6 +341,10 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           nodeType: currentNode.type,
         });
       }
+
+      // Only the initial wait can resume an approval. A fresh arrival, including
+      // a loop, must ignore old references and values written by preceding nodes.
+      if (currentNode.type === "lock" && visits.length > 0) delete updatedContext.variables._lockId;
 
       // Pass userInput ONLY to first node that receives it (startNodeId), then mark as consumed
       // This prevents userInput from being re-used when workflow loops back to the same node

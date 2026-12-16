@@ -406,6 +406,9 @@ export class InMemoryRepository implements IDataRepository {
           workflowId: row.workflowId,
           userId: row.userId,
           status: row.status,
+          currentNodeId: row.currentNodeId,
+          parentExecutionId: row.parentExecutionId ?? null,
+          taskIdentity: structuredClone(row.taskIdentity ?? null),
           revision: row.revision,
           stopReason: row.stopReason ?? null,
           hasExecutingAttempt: [...this.executionAttempts.values()].some(
@@ -1237,22 +1240,9 @@ export class InMemoryRepository implements IDataRepository {
     return attempts[0] ? structuredClone(attempts[0]) : null;
   }
 
-  async claimExecutionAttempt(input: {
-    attemptId: string;
-    userId: string;
-    executionId: string;
-    executionRevision: number;
-    nodeId: string;
-    workflowId: string;
-    expectedWorkflowVersion?: string;
-    replacement?: PresentedExecutionAttempt;
-    continuationDigest: string;
-    inputFingerprint: string;
-    ownerId: string;
-    now: number;
-    leaseMs: number;
-    retryUnknown?: { workflowDigest: string; fence: number; expectedExecution: WorkflowExecution };
-  }): Promise<ExecutionAttemptClaimResult> {
+  async claimExecutionAttempt(
+    input: Parameters<IDataRepository["claimExecutionAttempt"]>[0],
+  ): Promise<ExecutionAttemptClaimResult> {
     const attempt = input.replacement
       ? presentedStepAttempt(input.replacement)
       : this.executionAttempts.get(input.attemptId);
@@ -1289,9 +1279,12 @@ export class InMemoryRepository implements IDataRepository {
       execution.userId !== input.userId ||
       this.workflows.get(input.workflowId)?.graph.metadata.version !==
         (input.expectedWorkflowVersion ?? attempt.workflowVersion) ||
+      (input.expectedWorkflowRevision !== undefined &&
+        this.workflows.get(input.workflowId)?.revision !== input.expectedWorkflowRevision) ||
       !["running", "waiting"].includes(execution.status) ||
       execution.revision !== input.executionRevision ||
-      execution.currentNodeId !== input.nodeId
+      execution.currentNodeId !== input.nodeId ||
+      (input.gate && canonicalJson(execution.globalContext) !== canonicalJson(input.gate.context))
     )
       return { kind: "stale" };
     if (retrying) {
@@ -1359,7 +1352,10 @@ export class InMemoryRepository implements IDataRepository {
     if (current && current.state !== "presented") return "attempt_in_progress";
     if (
       this.workflows.get(input.nextAttempt.workflowId)?.graph.metadata.version !==
-      input.nextAttempt.workflowVersion
+        input.nextAttempt.workflowVersion ||
+      (input.expectedWorkflowRevision !== undefined &&
+        this.workflows.get(input.nextAttempt.workflowId)?.revision !==
+          input.expectedWorkflowRevision)
     )
       return "execution_changed";
 

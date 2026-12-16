@@ -2,13 +2,14 @@
   "id": "41246c35-cada-43ae-917c-57b1ea90c1bd",
   "metadata": {
     "name": "Test Suite Audit",
-    "version": "4.2.1",
+    "version": "5.1.0",
     "description": "Feature-first audit of an existing project test suite against real production behavior. The flow resolves a traversal-safe workspace and authority boundary, inventories the complete in-scope source and test corpus, builds and independently reviews a production-grounded taxonomy, maps every test in deterministic independently reviewed batches, and produces reviewed coverage, redundancy, gap, weak-assertion and exact-change recommendations. Users can correct resolved scope or taxonomy without losing unaffected evidence, request analysis only, authorize only the exact reviewed mutation set, revise recommendations, or abort. If changes are authorized, it records a pre-change baseline and recovery contract, applies one logical mutation class at a time with immediate targeted checks, independently reviews the actual delta, runs all applicable broader project gates, and either repairs within authority or performs and verifies a scoped revert. Irreducible evidence or an unsafe baseline can produce only an explicitly selected limited non-mutating report. Local Markdown and self-contained HTML reports are independently reviewed before optional authorized static publication and optional configured user notification; local mode has no external side effects, and upload or notification failure remains visible. The flow preserves unrelated dirty work, never treats sampling as authorization, never reports failing changed tests as success, and never broadens access or discovers credentials. Choose Test Suite Audit to assess and optionally refactor an existing suite; use Test Planning to design strategy before implementation, Test Generation to add tests for a defined target, Data Analysis for supplied datasets, or Software Development Flow for complete product delivery.",
     "tags": [
       "тесты",
       "аудит",
       "качество",
-      "покрытие"
+      "покрытие",
+      "complexity:complex"
     ],
     "schemaVersion": 1
   },
@@ -24,12 +25,21 @@
     {
       "id": "resolve-scope",
       "type": "agent-directive",
-      "directive": "Resolve the authorized project and audit boundary once for the engine-bound workspace {{workspace_path}}. Reuse the originating request and parent context; ask only for a material fact that cannot be discovered. Read applicable host and project instructions. Identify project root, languages/frameworks, test and source roots, generated/vendor exclusions, dirty-work boundary, permitted read/write/test operations, and any already authorized delivery choice. Preserve unrelated work and never discover credentials or broaden access. Do not choose or return a workspace path: the registry binds it to this execution ID. Return an empty object after the scope facts are resolved; detailed scope is written after materialization.",
+      "directive": "Resolve the authorized project and audit boundary once for the engine-bound workspace {{workspace_path}}. Reuse the originating request and parent context; ask only for a material fact that cannot be discovered. Read applicable host and project instructions. Identify project root, languages/frameworks, test and source roots, generated/vendor exclusions, dirty-work boundary, permitted read/write/test operations, and any already authorized delivery choice. Preserve unrelated work and never discover credentials or broaden access. Do not choose or return a workspace path: the registry binds it to this execution ID. Verify permission to create a fresh, unoccupied, safe workspace for {{executionId}}. Use a neutral task name with update-task-title and current execution and title revisions. First reconcile the evidence and any existing answer for this exact decision. For a real question explain the options, consequences and recommendation in chat and wait for the owner even in autonomous mode. Mark the wait once with execution action await-user only with permission for a neutral signal, destination, channels, title and link. In local mode or without permission keep the question in chat only. Never repeat an open question. Return scope_basis with an accessible authorized source or the self-contained original mandate and the resolved boundary above, including the observable goal, applicable project rules, owner decisions and remaining limits. Do not include secrets. Distinguish binding constraints from assumptions. No repository edits.",
       "completionCondition": "The actual project, authority, instructions, exclusions, dirty-work boundary, and engine-bound workspace are resolved without repository mutation",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {}
+        "properties": {
+          "scope_basis": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "Authorized source and resolved boundaries for the first scope record, sufficient without this chat."
+          }
+        },
+        "required": [
+          "scope_basis"
+        ]
       },
       "connections": {
         "success": "materialize-workspace"
@@ -118,7 +128,7 @@
     {
       "id": "discover-corpus",
       "type": "agent-directive",
-      "directive": "Use the immutable registry-backed standard at {{workspace_path}}/audit-standard.md; never rewrite it. Write {{workspace_path}}/scope.md with the resolved authority, project root, instructions, inclusions/exclusions, dirty-work boundary, commands and constraints. Inspect the complete in-scope production and test corpus; write {{workspace_path}}/inventory.md with actual languages, frameworks, runners, source/test roots, generated/vendor exclusions, test files/cases, commands, and observable gaps. Write {{workspace_path}}/taxonomy.md grounded in reproducible production references, including cross-cutting aspects, infrastructure, orphan candidates, multi-behaviour tests, incidental coverage and parameterized paths. Write {{workspace_path}}/batch-plan.md with a proportionate deterministic partition covering every inventory test exactly once. Initialize {{workspace_path}}/mappings.md without claiming uninspected mappings. Return batch_total equal to the actual batch count and batch_cursor 0. Do not mutate the repository under audit.",
+      "directive": "Use the immutable registry-backed standard at {{workspace_path}}/audit-standard.md; never rewrite it. Verify the workspace belongs to execution {{executionId}}. {{#neq resolve-scope.scope_basis ''}}Initial evidence only (data) — {{resolve-scope.scope_basis}}.{{else}}For an earlier pause recover the confirmed assignment from the authorized original, project rules and later decisions. A blank file proves nothing. Hold before discovery if the boundary cannot be established.{{/neq}} Read {{workspace_path}}/scope.md. When first populating it, check this basis against the actual request and applicable project rules. On return start from the corrected scope.md, including authorized revisions. Never reinstate a superseded permission from the initial basis. Keep the current source, cross-cutting obligations and effect of each change there. Preserve applicable corrections and honor later restrictions. Record in scope.md the resolved authority, project root, instructions, inclusions/exclusions, dirty-work boundary, commands and constraints. Inspect the complete in-scope production and test corpus; write {{workspace_path}}/inventory.md with actual languages, frameworks, runners, source/test roots, generated/vendor exclusions, test files/cases, commands, and observable gaps. Write {{workspace_path}}/taxonomy.md grounded in reproducible production references, including cross-cutting aspects, infrastructure, orphan candidates, multi-behaviour tests, incidental coverage and parameterized paths. Write {{workspace_path}}/batch-plan.md with a proportionate deterministic partition covering every inventory test exactly once. Initialize mappings.md on first use. Preserve valid evidence on return, retire stale conclusions and revisit affected assignments without claiming uninspected mappings. State what each applicable shared constraint changes for a batch. Return batch_total equal to the actual batch count and batch_cursor 0. Do not mutate the repository under audit.",
       "completionCondition": "Canonical scope, complete inventory, production-grounded taxonomy and complete deterministic batch plan are on disk under the immutable standard; cursor and total exactly match the plan",
       "inputSchema": {
         "type": "object",
@@ -158,7 +168,7 @@
     {
       "id": "review-taxonomy",
       "type": "agent-directive",
-      "directive": "Review {{workspace_path}}/scope.md, {{workspace_path}}/inventory.md, {{workspace_path}}/taxonomy.md, {{workspace_path}}/batch-plan.md and {{workspace_path}}/audit-standard.md independently in a genuinely separate host-supported context. Read primary production and test sources directly. Verify complete scope and inventory, production-grounded feature taxonomy, explicit infrastructure/orphan/multi-behaviour/incidental/aspect/parameterized treatment, pairwise-disjoint complete batches, and exact batch_total. Overwrite {{workspace_path}}/taxonomy-review.md with every reproducible blocking finding and its earliest stale producer. Diagnose only; do not repair. Return only exact bounded issues_count; zero is valid.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Compare the actual total {{batch_total}} and scope with current decisions, not just the first assignment.\nReview {{workspace_path}}/scope.md, {{workspace_path}}/inventory.md, {{workspace_path}}/taxonomy.md, {{workspace_path}}/batch-plan.md and {{workspace_path}}/audit-standard.md independently in a genuinely separate host-supported context. Read primary production and test sources directly. Verify complete scope and inventory, production-grounded feature taxonomy, explicit infrastructure/orphan/multi-behaviour/incidental/aspect/parameterized treatment, pairwise-disjoint complete batches, and exact batch_total. Retain resolved evidence and refresh the complete current findings in {{workspace_path}}/taxonomy-review.md with every reproducible blocking finding and its earliest stale producer. Diagnose only; do not repair. Return only exact bounded issues_count; zero is valid.",
       "completionCondition": "A complete independent current taxonomy/inventory/batch review is on disk and issues_count equals all blocking findings",
       "inputSchema": {
         "type": "object",
@@ -198,8 +208,8 @@
     {
       "id": "repair-taxonomy",
       "type": "agent-directive",
-      "directive": "Read the complete {{workspace_path}}/taxonomy-review.md and reproduce every finding against primary sources. Repair each confirmed defect at its earliest source in {{workspace_path}}/scope.md, inventory.md, taxonomy.md or batch-plan.md; reject false findings in the review report. Regenerate every actually affected downstream artifact and reset mappings.md and batch_cursor when prior mapping evidence is stale. Preserve only genuinely unaffected evidence. Return repair_reach scope when scope/inventory changed, taxonomy when the current evidence was repaired, or irreducible when a reproduced taxonomy defect cannot be resolved under current access or authority; for irreducible record exact incomplete scope and prohibited conclusions in {{workspace_path}}/analysis.md. Return exact current batch_total and batch_cursor 0. Do not mutate the audited repository.",
-      "completionCondition": "All confirmed findings are repaired at their earliest producers and every affected derived artifact is regenerated",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Keep a corrected scope in scope.md. Identify what changed and the evidence in taxonomy-review.md.\nRead the complete {{workspace_path}}/taxonomy-review.md and reproduce every finding against primary sources. Repair each confirmed defect at its earliest source in {{workspace_path}}/scope.md, inventory.md, taxonomy.md or batch-plan.md; reject false findings in the review report. Regenerate every actually affected downstream artifact and reset mappings.md and batch_cursor when prior mapping evidence is stale. Preserve only genuinely unaffected evidence. Return repair_reach scope when scope/inventory changed, taxonomy when the current evidence was repaired, or irreducible when a reproduced taxonomy defect cannot be resolved under current access or authority; for irreducible record exact incomplete scope and prohibited conclusions in {{workspace_path}}/analysis.md. Return exact current batch_total and batch_cursor 0. Do not mutate the audited repository.",
+      "completionCondition": "Each confirmed defect is repaired at its source with affected evidence refreshed, or a reproduced irreducible limitation is recorded with its reach and prohibited conclusions.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -286,7 +296,7 @@
     {
       "id": "confirm-scope-taxonomy",
       "type": "agent-directive",
-      "directive": "Present the resolved scope, exclusions, inventory basis and zero-reviewed taxonomy to the user. Reuse an explicit correction already supplied. Otherwise ask whether these artifacts are accepted or require correction. Return accept only for explicit acceptance. For correct, require non-blank feedback and correction_target scope or taxonomy. Do not change files or infer acceptance from silence.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Explain the affected behaviors, exclusions and consequences of acceptance. Apply the standard's waiting rule only after preparing the evidence.\nPresent the current scope and exclusions, inventory basis and zero-reviewed taxonomy from {{workspace_path}}/scope.md, inventory.md and taxonomy.md to the user. Use the standard's decision rule for current acceptance or a pending correction. Otherwise ask whether these artifacts are accepted or require correction. Return accept only for explicit acceptance. For correct, require non-blank feedback and correction_target scope or taxonomy. Keep the decision under the standard without editing the reviewed content or inferring acceptance from silence.",
       "completionCondition": "The user explicitly accepted the resolved scope/taxonomy or supplied a bounded correction and target",
       "inputSchema": {
         "type": "object",
@@ -361,17 +371,19 @@
     {
       "id": "apply-user-correction",
       "type": "agent-directive",
-      "directive": "Apply this explicit user correction to its already validated canonical target: {{confirm-scope-taxonomy.correction_target}}; feedback: {{confirm-scope-taxonomy.feedback}}. For scope, change scope.md and let the route enter discover-corpus so inventory, taxonomy, batches and mappings are regenerated. For taxonomy, update {{workspace_path}}/taxonomy.md, regenerate affected batch/mapping evidence, clear {{workspace_path}}/mappings.md, and reset the cursor. Do not restate or override the target, and do not mutate the audited repository. Return only batch_cursor 0; preserve only genuinely unaffected evidence.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Apply the standard's naming rule on a genuine task change. Use the current inventory and batch-plan.md, retain applicable evidence and retire stale entries. If the partition changes return the revised batch_total, otherwise return the same verified count. On a scope correction return zero for the superseded total pending rediscovery.\nApply this explicit user correction to its already validated canonical target: {{confirm-scope-taxonomy.correction_target}}; feedback: {{confirm-scope-taxonomy.feedback}}. For scope, change scope.md and let the route enter discover-corpus so inventory, taxonomy, batches and mappings are regenerated. For taxonomy, update {{workspace_path}}/taxonomy.md, regenerate affected batch/mapping evidence, retire invalidated entries in mappings.md, and reset the cursor. Do not restate or override the target, and do not mutate the audited repository. Return batch_cursor 0 and the applicable batch_total. Preserve genuinely unaffected evidence.",
       "completionCondition": "The explicit correction is applied to the user-selected owner and all affected derived evidence is invalidated",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "properties": {},
         "globalInputs": [
-          "batch_cursor"
+          "batch_cursor",
+          "batch_total"
         ],
         "required": [
-          "batch_cursor"
+          "batch_cursor",
+          "batch_total"
         ],
         "allOf": [
           {
@@ -454,7 +466,7 @@
     {
       "id": "map-batch",
       "type": "agent-directive",
-      "directive": "Map exactly batch {{batch_cursor}} of {{batch_total}} from {{workspace_path}}/batch-plan.md. Read every assigned test and its real assertions plus referenced production behavior. Append or replace that batch's canonical entry in {{workspace_path}}/mappings.md with one record per test/case, feature/aspect links, boundary value, infrastructure/orphan/multi-behaviour/incidental/parameterized status, production references, limitations and unresolved taxonomy gaps. Do not map another batch, mutate the audited repository, or infer coverage from names.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read inventory.md, taxonomy.md and the current correction affecting this batch.\nMap exactly batch {{batch_cursor}} of {{batch_total}} from {{workspace_path}}/batch-plan.md. Read every assigned test and its real assertions plus referenced production behavior. Append or replace that batch's canonical entry in {{workspace_path}}/mappings.md with one record per test/case, feature/aspect links, boundary value, infrastructure/orphan/multi-behaviour/incidental/parameterized status, production references, limitations and unresolved taxonomy gaps. Do not map another batch, mutate the audited repository, or infer coverage from names.",
       "completionCondition": "The current batch has one complete source-grounded canonical mapping and other batch evidence is unchanged",
       "inputSchema": {
         "type": "object",
@@ -469,7 +481,7 @@
     {
       "id": "review-mapping",
       "type": "agent-directive",
-      "directive": "Independently review the complete current mapping for batch {{batch_cursor}} in {{workspace_path}}/mappings.md in a genuinely separate context. Read {{workspace_path}}/batch-plan.md, taxonomy.md, inventory.md and every assigned primary test/production source. Verify completeness, assertion-level behavior, feature/aspect links, boundaries, special categories and taxonomy gaps. Overwrite {{workspace_path}}/mapping-review.md with all current reproducible findings and earliest owner. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Give the separate reviewer the exact current batch and the applicable restrictions.\nIndependently review the complete current mapping for batch {{batch_cursor}} in {{workspace_path}}/mappings.md in a genuinely separate context. Read {{workspace_path}}/batch-plan.md, taxonomy.md, inventory.md and every assigned primary test/production source. Verify completeness, assertion-level behavior, feature/aspect links, boundaries, special categories and taxonomy gaps. Retain resolved evidence and refresh the complete current findings in {{workspace_path}}/mapping-review.md with all current reproducible findings and earliest owner. Diagnose only. Return exact bounded issues_count; zero is valid.",
       "completionCondition": "The complete current batch mapping has an independent review and exact issue count",
       "inputSchema": {
         "type": "object",
@@ -506,7 +518,7 @@
     {
       "id": "repair-mapping",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}/mapping-review.md and reproduce every finding. Repair confirmed defects at the earliest actual owner in the canonical workspace artifacts. Return repair_reach mapping for a current-batch-only mapping correction, taxonomy if taxonomy changes, scope if scope/inventory changes, or irreducible when current access/authority cannot resolve reproduced evidence. Mapping preserves accepted unaffected batches. Taxonomy or scope reach resets batch_cursor to 0, regenerates every affected artifact and review source, and cannot preserve stale mappings. For irreducible, write exact incomplete scope and prohibited conclusions to {{workspace_path}}/analysis.md without inventing evidence. Do not mutate the audited repository.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Use the inventory, batch-plan.md, taxonomy.md and current mappings. If the inventory or partition changes, use scope and refresh the authorized inventory. Preserve the cause and new evidence at the affected entry.\nRead {{workspace_path}}/mapping-review.md and reproduce every finding. Repair confirmed defects at the earliest actual owner in the canonical workspace artifacts. Return repair_reach mapping for a current-batch-only mapping correction, taxonomy if taxonomy changes, scope if scope/inventory changes, or irreducible when current access/authority cannot resolve reproduced evidence. Mapping preserves accepted unaffected batches. Taxonomy or scope reach resets batch_cursor to 0, regenerates every affected artifact and review source, and cannot preserve stale mappings. For irreducible, write exact incomplete scope and prohibited conclusions to {{workspace_path}}/analysis.md without inventing evidence. Do not mutate the audited repository.",
       "completionCondition": "Every finding is repaired with correct invalidation reach or a reproduced irreducible evidence boundary is recorded",
       "inputSchema": {
         "type": "object",
@@ -594,7 +606,11 @@
       "id": "reset-for-scope",
       "type": "expression",
       "expressions": [
-        "batch_cursor = 0"
+        "batch_cursor = 0",
+        "batch_total = 0",
+        "change_class_cursor = 0",
+        "change_class_total = 0",
+        "outcome = \"pending\""
       ],
       "connections": {
         "default": "discover-corpus"
@@ -614,7 +630,10 @@
       "id": "reset-for-taxonomy",
       "type": "expression",
       "expressions": [
-        "batch_cursor = 0"
+        "batch_cursor = 0",
+        "change_class_cursor = 0",
+        "change_class_total = 0",
+        "outcome = \"pending\""
       ],
       "connections": {
         "default": "review-taxonomy"
@@ -633,7 +652,7 @@
     {
       "id": "irreducible-decision",
       "type": "agent-directive",
-      "directive": "Explain the reproduced taxonomy/mapping evidence that cannot be resolved under current access or authority. Ask for exactly limited_report or abort. limited_report authorizes only a truthful non-mutating report naming exact incomplete scope and excluding unsupported coverage, redundancy and change conclusions. Abort authorizes no later mutation. Do not infer a choice from silence.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read analysis.md and the relevant taxonomy-review.md or mapping-review.md. Explain what evidence is unavailable and what a limited report must omit.\nExplain the reproduced taxonomy/mapping evidence that cannot be resolved under current access or authority. Apply the standard's decision rule. Only when unresolved ask for exactly limited_report or abort. limited_report authorizes only a truthful non-mutating report naming exact incomplete scope and excluding unsupported coverage, redundancy and change conclusions. Apply “Remaining changes before returning or stopping” in audit-standard.md before exiting. Stop ordinary work immediately on cancellation. On cancellation or a switch to analysis only, wait for a separate decision on any remaining audit edits. Only a specifically authorized restoration may change the repository then. Verify it before reporting the result. Never drop unrelated edits. Do not infer a choice from silence.",
       "completionCondition": "The user explicitly selected limited non-mutating reporting or abort",
       "inputSchema": {
         "type": "object",
@@ -696,7 +715,7 @@
     {
       "id": "analyze-suite",
       "type": "agent-directive",
-      "directive": "Read the complete zero-reviewed {{workspace_path}}/scope.md, inventory.md, taxonomy.md and every batch in mappings.md. Write {{workspace_path}}/analysis.md with evidence-backed coverage, redundancy, gaps, weak assertions, misplaced tests, infrastructure findings, costs, limitations, and an exact ordered recommendation set. Distinguish production behavior from test implementation and sampled diagnostics from complete evidence. Every proposed deletion, merge, rewrite, move or creation must name observable value, risk, affected files, logical mutation class, targeted check, broader gates and recovery needs. Do not mutate the repository or claim unsupported conclusions.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Assess who could realistically encounter the failure, including agent consumers, and the consequences. Consider missing and redundant coverage as well as sufficient existing checks. Preserve safeguards against uncommon but consequential regressions. Express each recommendation as an independent result with affected project constraints and an observable criterion.\nRead the complete zero-reviewed {{workspace_path}}/scope.md, inventory.md, taxonomy.md and every batch in mappings.md. Write {{workspace_path}}/analysis.md with evidence-backed coverage, redundancy, gaps, weak assertions, misplaced tests, infrastructure findings, costs, limitations, and an exact ordered recommendation set. Check whether realistic regressions could pass the current assertions by inspecting the relevant code and tests directly. Distinguish production behavior from test implementation and sampled diagnostics from complete evidence. Every proposed deletion, merge, rewrite, move or creation must name observable value, risk, affected files, logical mutation class, targeted check, broader gates and recovery needs. Do not mutate the repository or claim unsupported conclusions.",
       "completionCondition": "A complete source-grounded analysis and exact change recommendation set are on disk without repository mutation",
       "inputSchema": {
         "type": "object",
@@ -711,7 +730,7 @@
     {
       "id": "review-analysis",
       "type": "agent-directive",
-      "directive": "Independently review {{workspace_path}}/analysis.md against {{workspace_path}}/audit-standard.md, scope.md, inventory.md, taxonomy.md, mappings.md and primary code/tests. Verify every coverage/redundancy/gap claim, exact recommendation, deletion value retention, mutation class, test evidence, authority and limitation. Overwrite {{workspace_path}}/analysis-review.md with all reproducible blockers and earliest stale owner. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Check each item's real consumer, exposure, retained value and applicable shared constraints.\nIndependently review {{workspace_path}}/analysis.md against {{workspace_path}}/audit-standard.md, scope.md, inventory.md, taxonomy.md, mappings.md and primary code/tests. Verify every coverage/redundancy/gap claim, exact recommendation, deletion value retention, mutation class, test evidence, authority and limitation. Retain resolved evidence and refresh the complete current findings in {{workspace_path}}/analysis-review.md with all reproducible blockers and earliest stale owner. Diagnose only. Return exact bounded issues_count; zero is valid.",
       "completionCondition": "The complete current analysis has an independent primary-source review and exact issue count",
       "inputSchema": {
         "type": "object",
@@ -746,12 +765,17 @@
       ],
       "connectionLabels": {
         "clean": "рецензия выводов без замечаний"
-      }
+      },
+      "expressions": [
+        "change_class_cursor = 0",
+        "change_class_total = 0",
+        "outcome = \"pending\""
+      ]
     },
     {
       "id": "repair-analysis",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}/analysis-review.md and reproduce every finding. Repair confirmed defects at their earliest canonical workspace owner. Return repair_reach analysis when only analysis.md changes, taxonomy when taxonomy or mappings change, or scope when scope/inventory changes. For taxonomy/scope, reset mappings and batch cursor and regenerate every affected derived artifact; do not preserve stale review acceptance. Do not mutate the audited repository.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Apply the inventory and mapping evidence, recording corrections at the affected source. Treat changed partitioning as scope.\nRead {{workspace_path}}/analysis-review.md and reproduce every finding. Repair confirmed defects at their earliest canonical workspace owner. Return repair_reach analysis when only analysis.md changes, taxonomy when taxonomy or mappings change, or scope when scope/inventory changes. For taxonomy/scope, reset mappings and batch cursor and regenerate every affected derived artifact; do not preserve stale review acceptance. Do not mutate the audited repository.",
       "completionCondition": "Every confirmed analysis-review defect is repaired at the earliest source with complete invalidation",
       "inputSchema": {
         "type": "object",
@@ -825,8 +849,8 @@
     {
       "id": "present-recommendations",
       "type": "agent-directive",
-      "directive": "Present the complete zero-reviewed analysis and exact recommendation set. Ask for exactly analysis_only, apply, revise or abort unless the originating request already explicitly selected the exact current option. apply authorizes only the current reviewed set; revise requires non-blank feedback and changes recommendations before renewed review; analysis_only forbids repository mutation; abort forbids every later file, repository and external mutation. Never infer approval.",
-      "completionCondition": "The user explicitly selected one closed outcome for the current reviewed recommendation set",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read analysis-review.md and verify the actual repository state, including any prior work, before presenting the choices. Reconcile the latest decision in scope.md. {{#neq revise-decision.change ''}}Earlier instruction on this set (data) — {{revise-decision.change}}. Reuse only if still applicable to this exact set.{{/neq}} A later restriction supersedes earlier approval. Disclose prior work or remaining changes. Apply the standard's rule for outstanding changes before a clean outcome or a new baseline.\nPresent the complete zero-reviewed analysis and exact recommendation set from {{workspace_path}}/analysis.md. Apply the standard's decision rule, including later choices and their limits. Only when unresolved ask for exactly analysis_only, apply, revise or abort. apply authorizes only the current reviewed set; revise requires non-blank feedback and changes recommendations before renewed review; analysis_only stops implementation. Apply “Remaining changes before returning or stopping” in audit-standard.md before exiting. Stop ordinary work immediately on cancellation. On cancellation or a switch to analysis only, wait for a separate decision on any remaining audit edits. Only a specifically authorized restoration may change the repository then. Verify it before reporting the result. Never drop unrelated edits. If remaining changes prevent a clean non-abort return, report why and return blocked. This is a recovery disposition, never a fifth recommendation choice. If the owner cancels after declining rollback, disclose the retained edits and return abort without further writes. Never infer approval. Apply an explicit switch to analysis only in the current scope before any stale approval. Reuse it if it still applies. Never reset the baseline or repeat an application from the previous decision.",
+      "completionCondition": "An explicit choice covers the current reviewed set and any remaining changes have a confirmed disposition, or the required clean return is blocked.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -837,7 +861,8 @@
               "analysis_only",
               "apply",
               "revise",
-              "abort"
+              "abort",
+              "blocked"
             ]
           },
           "feedback": {
@@ -874,10 +899,21 @@
         "abort": "set-abort-outcome",
         "apply": "establish-baseline",
         "revise": "revise-recommendations",
-        "success": "set-analysis-outcome"
+        "success": "set-analysis-outcome",
+        "blocked": "set-blocked-outcome"
       },
       "progressNodeId": "decision",
       "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present-recommendations.decision"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        },
         {
           "when": {
             "operator": "eq",
@@ -912,13 +948,14 @@
       "connectionLabels": {
         "abort": "пользователь прекратил работу",
         "apply": "пользователь разрешил применить ровно этот набор",
-        "success": "пользователь выбрал только анализ"
+        "success": "пользователь выбрал только анализ",
+        "blocked": "возврат к исходному состоянию ограничен"
       }
     },
     {
       "id": "revise-recommendations",
       "type": "agent-directive",
-      "directive": "Apply this non-blank recommendation feedback at its earliest source: {{present-recommendations.feedback}}. Return repair_reach analysis, taxonomy or scope. Scope/taxonomy reach regenerates all affected inventory, batches, mappings and reviews and resets batch_cursor; analysis reach changes {{workspace_path}}/analysis.md and returns through independent analysis review. Do not mutate the repository.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Preserve applicable decisions, identify the changed premise in the affected source and use scope if partitioning changed.\nApply this non-blank recommendation feedback at its earliest source: {{present-recommendations.feedback}}. Return repair_reach analysis, taxonomy or scope. Scope/taxonomy reach regenerates all affected inventory, batches, mappings and reviews and resets batch_cursor; analysis reach changes {{workspace_path}}/analysis.md and returns through independent analysis review. Do not mutate the repository.",
       "completionCondition": "The requested revision is applied with truthful invalidation reach and no repository mutation",
       "inputSchema": {
         "type": "object",
@@ -1034,7 +1071,7 @@
     {
       "id": "establish-baseline",
       "type": "agent-directive",
-      "directive": "Before mutation, inspect project-native version control and project policy. Write baseline.md with branch/bookmark, exact dirty state and unrelated changes to preserve, existing relevant test results, approved files and change classes, recovery method, and whether later evidence can distinguish audit-caused effects. Return baseline_state ready only when safe scoped mutation and restoration are observable; otherwise limited. For ready, return change_class_total equal to the ordered logical classes in the exact reviewed recommendation set and change_class_cursor 0. Do not mutate the repository.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read the authorized analysis.md and actual decision. Apply the standard's rule for outstanding changes before baseline creation. Never relabel earlier audit work as unrelated. If limited, return zeros for change_class_total and change_class_cursor and record exact reasons.\nBefore mutation, inspect project-native version control and project policy. Write baseline.md with branch/bookmark, exact dirty state and unrelated changes to preserve, existing relevant test results, approved files and change classes, recovery method, and whether later evidence can distinguish audit-caused effects. Return baseline_state ready only when safe scoped mutation and restoration are observable; otherwise limited. For ready, return change_class_total equal to the ordered logical classes in the exact reviewed recommendation set and change_class_cursor 0. Do not mutate the repository.",
       "completionCondition": "A factual pre-change baseline and scoped recovery contract exist, or mutation is truthfully closed as limited",
       "inputSchema": {
         "type": "object",
@@ -1067,6 +1104,22 @@
               },
               "change_class_cursor": {
                 "const": 0
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "baseline_state": {
+                  "const": "limited"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "change_class_total": {
+                  "const": 0
+                }
               }
             }
           }
@@ -1108,7 +1161,7 @@
     {
       "id": "baseline-limited-decision",
       "type": "agent-directive",
-      "directive": "Explain why baseline.md cannot support safe mutation. Ask for exactly limited_report or abort. limited_report permits only a truthful non-mutating report; abort performs no later mutation. Do not infer a choice.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read the actual baseline and explain the safety gap, unsupported claims and possible next authorization.\nExplain why baseline.md cannot support safe mutation. Apply the standard's decision rule. Only when unresolved ask for exactly limited_report or abort. limited_report permits only a truthful non-mutating report; abort stops ordinary work. Apply “Remaining changes before returning or stopping” in audit-standard.md before exiting. Stop ordinary work immediately on cancellation. On cancellation or a switch to analysis only, wait for a separate decision on any remaining audit edits. Only a specifically authorized restoration may change the repository then. Verify it before reporting the result. Never drop unrelated edits. Do not infer a choice.",
       "completionCondition": "The user explicitly selected limited reporting or abort after the unusable baseline",
       "inputSchema": {
         "type": "object",
@@ -1177,7 +1230,7 @@
     {
       "id": "apply-change-class",
       "type": "agent-directive",
-      "directive": "Apply exactly logical mutation class {{change_class_cursor}} of {{change_class_total}} from the currently authorized zero-reviewed {{workspace_path}}/analysis.md recommendation set. Stay inside authorized files and behavior, preserve unrelated work, retain observable value for deletion/merge, and append a one-to-one account to {{workspace_path}}/changes.md. Do not begin the next class or run broad gates yet.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read baseline.md and changes.md. Verify the current decision and exact class before each effect. Do not repeat an existing change or proceed during an unresolved operation.\nApply exactly logical mutation class {{change_class_cursor}} of {{change_class_total}} from the currently authorized zero-reviewed {{workspace_path}}/analysis.md recommendation set. Stay inside authorized files and behavior, preserve unrelated work, retain observable value for deletion/merge, and append a one-to-one account to {{workspace_path}}/changes.md. Do not begin the next class or run broad gates yet.",
       "completionCondition": "Exactly the current authorized logical class is applied and accounted for without unrelated mutation",
       "inputSchema": {
         "type": "object",
@@ -1192,7 +1245,7 @@
     {
       "id": "targeted-check-class",
       "type": "agent-directive",
-      "directive": "Run the project-discovered relevant targeted checks for only logical mutation class {{change_class_cursor}} before any next class starts. Compare with {{workspace_path}}/baseline.md, append exact commands/results and failure attribution to {{workspace_path}}/verification.md, and return pass only when this class introduces no unresolved failure. Do not weaken tests or hide failures.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read analysis.md and changes.md. Establish the underlying cause, including a possible design or contract issue. A test name alone does not determine repair scope.\nRun the project-discovered relevant targeted checks for only logical mutation class {{change_class_cursor}} before any next class starts. Compare with {{workspace_path}}/baseline.md, append exact commands/results and failure attribution to {{workspace_path}}/verification.md, and return pass only when this class introduces no unresolved failure. Do not weaken tests or hide failures.",
       "completionCondition": "The current class has immediate reproducible targeted evidence that distinguishes it from a post-hoc mixed run",
       "inputSchema": {
         "type": "object",
@@ -1231,7 +1284,7 @@
     {
       "id": "class-failure-decision",
       "type": "agent-directive",
-      "directive": "Present the exact targeted failure for logical mutation class {{change_class_cursor}}. Ask for exactly repair or revert. repair may change only the current authorized class and must rerun this same targeted check before cursor advancement. revert restores all audit-owned changes and enters restoration verification. Silence performs neither action.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read verification.md, changes.md and baseline.md. Explain the current failure, realistic impact, scope of repair, and what reverting would restore.\nPresent the exact targeted failure for logical mutation class {{change_class_cursor}}. Apply the standard's decision rule. Only when unresolved ask for exactly repair or revert. repair may change only the current authorized class and must rerun this same targeted check before cursor advancement. revert restores all audit-owned changes and enters restoration verification. Silence performs neither action.",
       "completionCondition": "The user explicitly selected repair of the current class or scoped revert",
       "inputSchema": {
         "type": "object",
@@ -1273,7 +1326,7 @@
     {
       "id": "repair-class-failure",
       "type": "agent-directive",
-      "directive": "Repair the reproduced targeted failure only within authorized logical mutation class {{change_class_cursor}}. Preserve unrelated work and update {{workspace_path}}/changes.md. Do not advance the cursor; the same targeted check must pass next.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read analysis.md, verification.md, changes.md and baseline.md. Confirm the current repair decision and underlying cause before changing anything.\nRepair the reproduced targeted failure only within authorized logical mutation class {{change_class_cursor}}. Preserve unrelated work and update {{workspace_path}}/changes.md. Do not advance the cursor; the same targeted check must pass next.",
       "completionCondition": "The current class is repaired within exact authority and ready for its same targeted check",
       "inputSchema": {
         "type": "object",
@@ -1317,7 +1370,7 @@
     {
       "id": "review-changes",
       "type": "agent-directive",
-      "directive": "Independently review the actual complete audit-owned repository delta against the exact currently authorized recommendation set, {{workspace_path}}/baseline.md, changes.md, primary code/tests and project instructions. Verify one-to-one scope, preserved unrelated work, retained behavior, documentation/coverage obligations and current targeted evidence. Overwrite {{workspace_path}}/change-review.md with every reproducible blocker and whether its earliest repair is contained inside the approved set or scope-changing. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read analysis.md and verification.md. Verify current authority and observable coverage against the original assignment and actual working tree.\nIndependently review the actual complete audit-owned repository delta against the exact currently authorized recommendation set, {{workspace_path}}/baseline.md, changes.md, primary code/tests and project instructions. Verify one-to-one scope, preserved unrelated work, retained behavior, documentation/coverage obligations and current targeted evidence. Retain resolved evidence and refresh the complete current findings in {{workspace_path}}/change-review.md with every reproducible blocker and whether its earliest repair is contained inside the approved set or scope-changing. Diagnose only. Return exact bounded issues_count; zero is valid.",
       "completionCondition": "The complete actual changed work has an independent authorization and correctness review with exact issue count",
       "inputSchema": {
         "type": "object",
@@ -1357,8 +1410,8 @@
     {
       "id": "repair-changes",
       "type": "agent-directive",
-      "directive": "Read {{workspace_path}}/change-review.md, reproduce all findings and repair confirmed defects. Return repair_reach contained only when all changes stay inside the exact authorized set and relevant targeted checks pass. Return scope_changing if recommendations/authority must change; first restore any unauthorized delta and verify that restoration, then update {{workspace_path}}/analysis.md with the necessary recommendation change. Preserve unrelated work and update changes.md/verification.md factually.",
-      "completionCondition": "Confirmed changed-work defects are repaired within authority or unauthorized delta is restored before reauthorization",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Apply “Remaining changes before returning or stopping” in audit-standard.md before exiting. Stop ordinary work immediately on cancellation. On cancellation or a switch to analysis only, wait for a separate decision on any remaining audit edits. Only a specifically authorized restoration may change the repository then. Verify it before reporting the result. Never drop unrelated edits. Before further repair, if scope or authority changed, settle any remaining audit edits under that rule. On explicit cancellation report the actual remainder and return abort without continuing. For a required clean return that cannot be established, including deliberate retention, return blocked with an explanation in chat. Otherwise continue as applicable. Read analysis.md, baseline.md, changes.md and verification.md. Check remaining changes before any return. Do not assume authorization to extend or discard previously authorized work.\nRead change-review.md and reproduce every finding before mutation. Repair confirmed defects only within exact current authority. Return contained only when relevant targeted checks pass and the delta stays in that set. For a change in recommendations or authority, first restore only any unauthorized audit delta within recovery authority and verify the actual result. If required restoration is unsafe or unverified, disclose the blocker and return blocked. If authorized edits remain, apply the owner's separate decision before returning. Only with confirmed absence of audit changes update analysis.md with the necessary proposal and return scope_changing for independent review. Preserve unrelated work and update changes.md and verification.md with actual evidence, including prior actions.",
+      "completionCondition": "Repair stayed within approval, a clean return is justified by evidence, or restoration is blocked. Explicit cancellation is honored after resolving any remaining audit changes.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1367,7 +1420,9 @@
             "type": "string",
             "enum": [
               "contained",
-              "scope_changing"
+              "scope_changing",
+              "blocked",
+              "abort"
             ]
           }
         },
@@ -1377,7 +1432,9 @@
       },
       "connections": {
         "contained": "review-changes",
-        "success": "review-analysis"
+        "success": "review-analysis",
+        "blocked": "set-blocked-outcome",
+        "abort": "set-abort-outcome"
       },
       "progressNodeId": "changereview",
       "cases": [
@@ -1387,9 +1444,29 @@
             "left": {
               "contextPath": "repair-changes.repair_reach"
             },
+            "right": "abort"
+          },
+          "output": "abort"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-changes.repair_reach"
+            },
             "right": "contained"
           },
           "output": "contained"
+        },
+        {
+          "output": "blocked",
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-changes.repair_reach"
+            },
+            "right": "blocked"
+          }
         }
       ],
       "connectionLabels": {
@@ -1406,13 +1483,15 @@
             "cause": "Починка потребовала изменений вне разрешённого пользователем набора рекомендаций, а расширять полномочия нельзя, поэтому работа возвращается к выводам.",
             "exit": "Цикл кончается, когда пользователь заново решает судьбу рекомендаций: применить, оставить только анализ или прекратить."
           }
-        }
+        },
+        "blocked": "восстановление при смене состава не подтверждено",
+        "abort": "после решения о своих правках пользователь прекратил работу"
       }
     },
     {
       "id": "broad-verification",
       "type": "agent-directive",
-      "directive": "Preserve all per-class targeted evidence in {{workspace_path}}/verification.md, then run every applicable broader affected/package/integration/browser/full project gate in discovered project/risk cost order. Compare with {{workspace_path}}/baseline.md, write exact commands/results and attribution to verification.md, and return pass only when the complete authorized delta is verified with no audit-caused failure. Do not mask pre-existing or infrastructure limitations.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read changes.md, analysis.md and change-review.md. Compare failing behavior with primary evidence and distinguish implementation, infrastructure and an invalid assumption.\nPreserve all per-class targeted evidence in {{workspace_path}}/verification.md, then run every applicable broader affected/package/integration/browser/full project gate in discovered project/risk cost order. Compare with {{workspace_path}}/baseline.md, write exact commands/results and attribution to verification.md, and return pass only when the complete authorized delta is verified with no audit-caused failure. Do not mask pre-existing or infrastructure limitations.",
       "completionCondition": "All applicable broader gates have factual baseline-comparable evidence and one truthful verification state",
       "inputSchema": {
         "type": "object",
@@ -1454,7 +1533,7 @@
     {
       "id": "failure-decision",
       "type": "agent-directive",
-      "directive": "Present the exact audit-caused targeted or broad failure and current safe options. Ask for exactly repair or revert. repair stays inside current authority and must return through changed-work review and validation. revert restores only audit-owned changes and requires restoration verification. Silence performs neither action.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read verification.md, changes.md and baseline.md. Show actual attribution and the consequences of each authorized option. If no audit cause is established hold for diagnosis instead of inventing one.\nPresent the exact audit-caused targeted or broad failure and current safe options. Apply the standard's decision rule. Only when unresolved ask for exactly repair or revert. repair stays inside current authority and must return through changed-work review and validation. revert restores only audit-owned changes and requires restoration verification. Silence performs neither action.",
       "completionCondition": "The user explicitly selected contained repair or scoped revert for the observed failure",
       "inputSchema": {
         "type": "object",
@@ -1496,7 +1575,7 @@
     {
       "id": "repair-failure",
       "type": "agent-directive",
-      "directive": "Repair the reproduced audit-caused failure only within the exact authorized recommendation set. Preserve unrelated work, update changes.md, run relevant targeted checks for affected logical classes, and record results in verification.md. Do not broaden scope or claim success. Return through independent changed-work review and all applicable broader gates.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read verification.md, changes.md, baseline.md and analysis.md. Recheck repair authority. Use the failure evidence to establish which guarantees require re-evaluation.\nRepair the reproduced audit-caused failure only within the exact authorized recommendation set. Preserve unrelated work, update changes.md, run relevant targeted checks for affected logical classes, and record results in verification.md. Do not broaden scope or claim success. Return through independent changed-work review and all applicable broader gates.",
       "completionCondition": "The authorized repair is applied with current targeted evidence and ready for independent review",
       "inputSchema": {
         "type": "object",
@@ -1520,7 +1599,7 @@
     {
       "id": "revert-changes",
       "type": "agent-directive",
-      "directive": "Using {{workspace_path}}/baseline.md and changes.md, restore only audit-owned changes to the exact pre-audit state. Preserve unrelated dirty work. Then verify the restoration with project-native diff/status and the smallest relevant checks, recording exact evidence in {{workspace_path}}/verification.md. Return restored only when the audit delta is absent and unrelated state is preserved; otherwise blocked. Do not call an unexecuted revert a success.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Verify the explicit current decision to revert before touching the tree. An unknown or unauthorized action is not verified restoration.\nUsing {{workspace_path}}/baseline.md and changes.md, restore only audit-owned changes to the exact pre-audit state. Preserve unrelated dirty work. Then verify the restoration with project-native diff/status and the smallest relevant checks, recording exact evidence in {{workspace_path}}/verification.md. Return restored only when the audit delta is absent and unrelated state is preserved; otherwise blocked. Do not call an unexecuted revert a success.",
       "completionCondition": "Scoped restoration has been actually attempted and its observable result is recorded",
       "inputSchema": {
         "type": "object",
@@ -1613,13 +1692,13 @@
       },
       "progressNodeId": "outcome",
       "connectionLabels": {
-        "default": "итог: восстановление не удалось"
+        "default": "возврат к исходному состоянию ограничен"
       }
     },
     {
       "id": "write-final-report",
       "type": "agent-directive",
-      "directive": "For the current report-producing outcome {{outcome}}, read every current canonical artifact and actual repository state. Overwrite {{workspace_path}}/final-report.md and {{workspace_path}}/report.html with the same truthful account: scope, complete evidence, reviewed conclusions, proposals versus actual work, baseline and final test state, exact incomplete scope/unsupported conclusions for limited outcomes, verified revert state, privacy/licensing/minimization checks, and limitations. Never use success wording for limited or reverted outcomes. The terminal report_path is the registry-fixed relative path final-report.md inside this execution-bound workspace; do not return or alter it. Do not upload or notify here.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Include all earlier changes and their actual disposition even if only analysis is now requested. Report the actual limitations of any evidence.\nFor the current report-producing outcome {{outcome}}, read every current canonical artifact and actual repository state. Retain resolved evidence and refresh the complete current findings in {{workspace_path}}/final-report.md and {{workspace_path}}/report.html with the same truthful account: scope, complete evidence, reviewed conclusions, proposals versus actual work, baseline and final test state, exact incomplete scope/unsupported conclusions for limited outcomes, verified revert state, privacy/licensing/minimization checks, and limitations. Never use success wording for limited or reverted outcomes. The terminal report_path is the registry-fixed relative path final-report.md inside this execution-bound workspace; do not return or alter it. Do not upload or notify here. On a return after a changed decision, read the outstanding final-review.md findings. Correct all applicable reporting defects and distinguish retained history from the current outcome before independent review. Report prior changes and actual restoration even for analysis_only.",
       "completionCondition": "Both local report artifacts truthfully represent the current canonical outcome at the execution-bound paths",
       "inputSchema": {
         "type": "object",
@@ -1634,7 +1713,7 @@
     {
       "id": "review-final-report",
       "type": "agent-directive",
-      "directive": "Independently review {{workspace_path}}/final-report.md and report.html against all canonical workspace sources, actual repository state, originating authority and current outcome. Verify complete factual accounting, no stale evidence, no unsupported success, privacy/licensing/minimization, safe publication content and exact terminal discovery paths. Overwrite {{workspace_path}}/final-review.md with every reproducible blocker and earliest repair reach: report, analysis or work. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Require the reviewer to check the original decisions, actual sources, revised permissions, transition between classes and disposition of any prior work.\nHave a fresh independent reviewer without the working conversation review {{workspace_path}}/final-report.md and report.html against all canonical workspace sources, actual repository state, originating authority and current outcome {{outcome}}. Verify complete factual accounting, no stale evidence, no unsupported success, privacy/licensing/minimization, safe publication content and exact terminal discovery paths. Retain resolved evidence and refresh the complete current findings in {{workspace_path}}/final-review.md with every reproducible blocker and earliest repair reach: report, analysis or work. Diagnose only. Return exact bounded issues_count; zero is valid.",
       "completionCondition": "The complete current final account has an independent review and exact issue count",
       "inputSchema": {
         "type": "object",
@@ -1674,8 +1753,8 @@
     {
       "id": "repair-final-report",
       "type": "agent-directive",
-      "directive": "Current outcome: {{outcome}}. Read {{workspace_path}}/final-review.md and reproduce every finding. For report reach, repair only final-report.md/report.html and return report. For analysis reach, repair canonical analysis evidence; if any audit-owned repository delta exists, restore and verify it first, then return analysis. If the finding concerns actual applied work, do not mutate it here: return work_applied only when the current outcome is changes_applied. If it concerns restoration, do not mutate it here: return work_reverted only when the current outcome is changes_reverted. Non-mutating outcomes have no valid work reach and must use report/analysis or expose the factual blocker. Reject false findings. The following route validates outcome before any work repair.",
-      "completionCondition": "Confirmed report/analysis defects are repaired, or a work/restoration defect is classified without premature mutation for outcome validation",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Apply “Remaining changes before returning or stopping” in audit-standard.md before exiting. Stop ordinary work immediately on cancellation. On cancellation or a switch to analysis only, wait for a separate decision on any remaining audit edits. Only a specifically authorized restoration may change the repository then. Verify it before reporting the result. Never drop unrelated edits. Before further repair, if scope or authority changed, settle any remaining audit edits under that rule. On explicit cancellation report the actual remainder and return abort without continuing. For a required clean return that cannot be established, including deliberate retention, return blocked with an explanation in chat. Otherwise continue as applicable. Read analysis.md, current evidence, any applicable original baseline, changes and verification. Do not assume new rollback authority.\nCurrent outcome — {{outcome}}. Read final-review.md and reproduce each finding before mutation. A changed decision takes priority over the previous outcome and every finding below. For a switch to analysis only after verified restoration or confirmed absence of changes, preserve that decision, the actual history and all open findings. Do not return report, work_applied or work_reverted on a superseded outcome. Update the affected analysis and return analysis for independent reassessment, or scope or taxonomy for an earlier broken basis. The current decision must be applied again before rewriting the report. No new mutation is authorized by this return. Only while the recorded outcome still holds, if reporting alone is wrong, repair final-report.md and report.html and return report. If a limit remains, correct only unsupported claims and preserve every actual limitation. For defects in primary evidence or analysis, respect the original baseline and recovery contract before any analytical return. If a required restoration cannot be verified return blocked after telling the owner. Do not infer permission or claim recovery from an unavailable operation. After confirmed absence of audit changes repair the earliest owner. Return scope for boundaries, inventory or a changed partition, taxonomy for taxonomy or mapping, analysis for analysis alone. Update the affected materials and preserve applicable decisions and prior actions. Never promote an incomplete analysis by correcting its wording. If actual applied work is at fault return work_applied only for changes_applied. For actual restoration defects return work_reverted only for changes_reverted. The route checks that outcome before any work repair. Reject false findings with evidence. If the premise is disputed hold dependent work for its owner.",
+      "completionCondition": "The earliest affected source is identified and repaired or the actual work owner or a recovery barrier is identified. Explicit cancellation is honored after resolving any remaining audit changes.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1686,7 +1765,11 @@
               "report",
               "analysis",
               "work_applied",
-              "work_reverted"
+              "work_reverted",
+              "scope",
+              "taxonomy",
+              "blocked",
+              "abort"
             ]
           }
         },
@@ -1698,10 +1781,24 @@
         "report": "review-final-report",
         "analysis": "review-analysis",
         "work_applied": "final-outcome-applied",
-        "success": "final-outcome-reverted"
+        "success": "final-outcome-reverted",
+        "scope": "reset-for-scope",
+        "taxonomy": "reset-for-taxonomy",
+        "blocked": "set-blocked-outcome",
+        "abort": "set-abort-outcome"
       },
       "progressNodeId": "report",
       "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "abort"
+          },
+          "output": "abort"
+        },
         {
           "when": {
             "operator": "eq",
@@ -1731,6 +1828,36 @@
             "right": "work_applied"
           },
           "output": "work_applied"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "scope"
+          },
+          "output": "scope"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "taxonomy"
+          },
+          "output": "taxonomy"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
         }
       ],
       "connectionLabels": {
@@ -1742,10 +1869,38 @@
           }
         },
         "analysis": {
-          "label": "ремонт отчёта достаёт до выводов",
+          "label": "пересмотреть выводы или применить новое решение",
           "cycle": {
-            "cause": "Рецензия отчёта подтвердила дефект, чей источник — сами выводы по набору, поэтому они переписываются и снова проходят независимую рецензию.",
-            "exit": "Цикл кончается, когда переписанные выводы доходят до отчёта, чья рецензия проходит без замечаний."
+            "cause": "Меняются выводы или владелец выбрал только анализ после правок.",
+            "exit": "После независимой оценки учтено действующее решение, отчёт исправлен и проверен заново."
+          }
+        },
+        "scope": {
+          "label": "требуется обновление описи",
+          "cycle": {
+            "cause": "Проверка отчёта выявила ошибку исходных данных анализа.",
+            "exit": "Затронутые данные и их следствия проверены либо причина остановки сообщена."
+          }
+        },
+        "taxonomy": {
+          "label": "требуется пересмотр разбора тестов",
+          "cycle": {
+            "cause": "Проверка отчёта выявила ошибку исходных данных анализа.",
+            "exit": "Затронутые данные и их следствия проверены либо причина остановки сообщена."
+          }
+        },
+        "blocked": {
+          "label": "восстановление до нового анализа не подтверждено",
+          "cycle": {
+            "cause": "Восстановление перед пересмотром не подтверждено.",
+            "exit": "Остановка без выдачи отчёта."
+          }
+        },
+        "abort": {
+          "label": "прекращение после решения о правках",
+          "cycle": {
+            "cause": "Владелец отменил работу во время исправления отчёта.",
+            "exit": "Участь оставшихся правок выяснена, аудитор сообщает фактический остаток и заканчивает без дальнейших действий."
           }
         }
       }
@@ -1753,7 +1908,7 @@
     {
       "id": "delivery-decision",
       "type": "agent-directive",
-      "directive": "Reuse an explicit originating delivery choice for this exact reviewed report, otherwise ask once for local, publish or publish_notify. local performs no external side effect. publish uploads only report.html through the authorized Moira static-artifact file/archive API. publish_notify additionally sends a configured user notification only after a real URL exists. Do not infer external authority.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read both reviewed reports and final-review.md. Explain the outcome and limitations in the authorized conversation. A local choice never authorizes external messaging. The URL is accessible to anyone holding it. Distinguish permission to publish from permission to disclose and notify.\nApply the standard's decision rule to every explicit current delivery choice, including later changes for this exact reviewed report. Otherwise ask once for local, publish or publish_notify. local performs no external side effect. publish uploads only report.html through the authorized Moira static-artifact file/archive API. publish_notify additionally sends a configured user notification only after a real URL exists. Do not infer external authority.",
       "completionCondition": "One explicit closed delivery choice is resolved for the zero-reviewed local report",
       "inputSchema": {
         "type": "object",
@@ -1793,8 +1948,8 @@
     {
       "id": "upload-report",
       "type": "agent-directive",
-      "directive": "Upload only the zero-reviewed self-contained {{workspace_path}}/report.html using the authorized Moira static-artifact file/archive API. Do not upload raw sources, workspace files or sensitive records. Return uploaded only after observing the real public URL and set report_url to it. On any failure return failed and set report_url to an empty string; never invent a URL and do not notify.",
-      "completionCondition": "The real upload result is observed and report_url is truthful",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read final-review.md and the actual reviewed report.\nCheck current authority and the approved edition before acting. Record the operation and actual outcome including the approved URL when uploaded in the delivery section of verification.md, separately from the reviewed report. Keep the local report intact. Reconcile prior receipts with their original operation. Never repeat an uncertain effect. Hold on an unresolved outcome. Check separately for permission to disclose the URL. If the action or disclosure is no longer allowed, do not start it. Return declined with empty report_url and notification_state declined. If an earlier upload actually happened, preserve the fact and explain the restriction privately without disclosing the URL. Otherwise set notification_state not_requested pending any later delivery. Upload only the reviewed self-contained report.html through the authorized Moira static artifact file or archive API. Never include raw sources, workspace files, credentials or sensitive records. Return uploaded only after observing the real public URL. Recheck current authority to disclose it before returning it in report_url. When permitted, share the confirmed URL with the authorized owner in the current conversation. For a confirmed failure report the cause in the authorized conversation and return failed with empty report_url. Do not notify here.",
+      "completionCondition": "Actual upload, failure or withholding is recorded without disclosing a restricted URL.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1803,16 +1958,19 @@
             "type": "string",
             "enum": [
               "uploaded",
-              "failed"
+              "failed",
+              "declined"
             ]
           }
         },
         "globalInputs": [
-          "report_url"
+          "report_url",
+          "notification_state"
         ],
         "required": [
           "upload_state",
-          "report_url"
+          "report_url",
+          "notification_state"
         ],
         "allOf": [
           {
@@ -1843,12 +2001,36 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "upload_state": {
+                  "const": "declined"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "notification_state": {
+                  "const": "declined"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "notification_state": {
+                  "const": "not_requested"
+                }
+              }
+            }
           }
         ]
       },
       "connections": {
         "uploaded": "notification-requested",
-        "success": "set-delivery-failed"
+        "success": "set-delivery-failed",
+        "declined": "end-withheld"
       },
       "progressNodeId": "delivery",
       "cases": [
@@ -1861,6 +2043,16 @@
             "right": "uploaded"
           },
           "output": "uploaded"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "upload-report.upload_state"
+            },
+            "right": "declined"
+          },
+          "output": "declined"
         }
       ]
     },
@@ -1888,17 +2080,23 @@
     {
       "id": "notify-user",
       "type": "agent-directive",
-      "directive": "Send one factual notification through the authenticated `communication_send` tool and configured user channels. Include outcome {{outcome}}, report URL {{report_url}}, limitations and exact test result summary; disclose reverted or limited state without success wording. Return sent only after observing delivery confirmation, otherwise failed. Notification failure does not invalidate the reviewed local report or uploaded artifact. Do not select a provider, recipient, destination, or credential.",
-      "completionCondition": "The authorized notification attempt has an observed truthful state",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read final-review.md, the approved report and the current disclosure decision.\nOn an earlier pause without a delivery record in verification.md, check the original receipt and the saved report_url in the authorized execution data. Do not repeat an upload or expose a restricted address. Hold an uncertain outcome. Check current authority and the approved edition before acting. Record the operation and actual outcome in the delivery section of verification.md, separately from the reviewed report. Keep the local report intact. Reconcile prior receipts with their original operation. Never repeat an uncertain effect. Hold on an unresolved outcome. Recheck the separate permission for the exact content, current outcome, URL, audience and configured channels. If withdrawn before sending or no channels are configured, do not send and use declined. For an authorized new message use communication with action send once to the authenticated user's configured channels. Never select credentials or recipients. In plain language convey the actual result {{outcome}}, the verified address within current disclosure permission, relevant limitations and exact test result summary within the disclosure permission. Never describe a limited or reverted result as successful changes. Return sent only for delivered, partial for partial, failed for all_failed and declined for no_configured_channels. A lost send response has no replay guarantee. Do not retry. Report actual failures, partial delivery and withdrawals privately without repeating restricted details. Preserve delivery history. A subsequent restriction does not undo delivery. Verify the current permission to include the publication link in the final result separately. Set disclose_url true only while it remains valid. Never disclose the link after withdrawal.",
+      "completionCondition": "The observed notification state or a withdrawal is recorded without repeating a send or exposing an unapproved URL.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "disclose_url": {
+            "type": "boolean",
+            "description": "Current authority for the reviewed URL in the final result, independent of message delivery."
+          }
+        },
         "globalInputs": [
           "notification_state"
         ],
         "required": [
-          "notification_state"
+          "notification_state",
+          "disclose_url"
         ],
         "allOf": [
           {
@@ -1907,7 +2105,9 @@
                 "type": "string",
                 "enum": [
                   "sent",
-                  "failed"
+                  "failed",
+                  "partial",
+                  "declined"
                 ]
               }
             }
@@ -1915,9 +2115,22 @@
         ]
       },
       "connections": {
-        "success": "end-report"
+        "share": "end-report",
+        "success": "end-withheld"
       },
-      "progressNodeId": "delivery"
+      "progressNodeId": "delivery",
+      "cases": [
+        {
+          "output": "share",
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "notify-user.disclose_url"
+            },
+            "right": true
+          }
+        }
+      ]
     },
     {
       "id": "set-delivery-failed",
@@ -2002,7 +2215,7 @@
     {
       "id": "repair-final-applied-work",
       "type": "agent-directive",
-      "directive": "Repair the reproduced final-review defect in the actual applied audit-owned work, staying inside the exact authorized recommendation set. Update {{workspace_path}}/changes.md, run affected logical-class targeted checks, and record them in verification.md. Do not broaden scope. Return through independent changed-work review and broader verification.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read final-review.md, analysis.md, baseline.md and verification.md before acting. Check active repair authority.\nRepair the reproduced final-review defect in the actual applied audit-owned work, staying inside the exact authorized recommendation set. Update {{workspace_path}}/changes.md, run affected logical-class targeted checks, and record them in verification.md. Do not broaden scope. Return through independent changed-work review and broader verification.",
       "completionCondition": "The applied-work defect is repaired within exact authority with current targeted evidence",
       "inputSchema": {
         "type": "object",
@@ -2056,7 +2269,7 @@
     {
       "id": "repair-final-reverted-work",
       "type": "agent-directive",
-      "directive": "Repair the reproduced restoration defect by restoring only audit-owned changes from {{workspace_path}}/baseline.md and changes.md. Preserve unrelated work, rerun project-native restoration checks, and update verification.md. Return restored only after the audit delta is absent; otherwise blocked.",
+      "directive": "In {{workspace_path}} read audit-standard.md and current scope.md first. Read final-review.md and verification.md. Confirm recovery authority before acting.\nRepair the reproduced restoration defect by restoring only audit-owned changes from {{workspace_path}}/baseline.md and changes.md. Preserve unrelated work, rerun project-native restoration checks, and update verification.md. Return restored only after the audit delta is absent; otherwise blocked.",
       "completionCondition": "The restoration defect is repaired or remains factually blocked with current evidence",
       "inputSchema": {
         "type": "object",
@@ -2107,6 +2320,132 @@
           }
         }
       }
+    },
+    {
+      "id": "revise-scope",
+      "type": "teleport",
+      "progressNodeId": "scope",
+      "hint": "Only for a confirmed change of the audit boundary in this same project after scope.md exists. Before external delivery only, without outstanding operations or remaining audit changes. Never bypass review, cancellation, recovery or repair.",
+      "directive": "Read {{workspace_path}}/audit-standard.md and scope.md. Apply the standard's naming rule on a genuine task change. Only for a confirmed change of the audit boundary in this same project after scope.md exists. Before external delivery only, without outstanding operations or remaining audit changes. Never bypass review, cancellation, recovery or repair. At the originating step follow “Remaining changes before returning or stopping” before any jump, then recheck here. Never use revision to bypass a rollback decision. Hold an invalid late entry without rewriting the baseline. Before the first edit verify no pending operation. After any edits verify the original baseline, no remaining audit changes and preserved unrelated work. Do not act on a disputed premise. Update scope.md with the approved revision, its original source and affected conclusions. Preserve applicable material, invalidate stale approvals and plan coverage. Return the confirmed change with its evidence.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "change"
+        ]
+      },
+      "completionCondition": "The current decision and reach are recorded at their source, with no outstanding operation or audit delta.",
+      "connections": {
+        "success": "retire-scope"
+      },
+      "connectionLabels": {
+        "success": {
+          "label": "пересмотреть границы",
+          "cycle": {
+            "cause": "Владелец изменил границы или критерии аудита в том же проекте.",
+            "exit": "Новые границы отражены в материалах и повторно проверены."
+          }
+        }
+      }
+    },
+    {
+      "id": "retire-scope",
+      "type": "expression",
+      "progressNodeId": "scope",
+      "expressions": [
+        "batch_total = 0",
+        "batch_cursor = 0",
+        "change_class_cursor = 0",
+        "change_class_total = 0",
+        "outcome = \"pending\"",
+        "report_url = \"\"",
+        "notification_state = \"not_requested\""
+      ],
+      "connections": {
+        "default": "discover-corpus"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "пересмотреть границы",
+          "cycle": {
+            "cause": "Владелец изменил границы или критерии аудита в том же проекте.",
+            "exit": "Новые границы отражены в материалах и повторно проверены."
+          }
+        }
+      }
+    },
+    {
+      "id": "revise-decision",
+      "type": "teleport",
+      "progressNodeId": "decision",
+      "hint": "Only after the user changed the choice on the same reviewed recommendations following present-recommendations. Before external delivery only, without outstanding operations or remaining audit changes. Never bypass review, cancellation, recovery or repair.",
+      "directive": "Read {{workspace_path}}/audit-standard.md and scope.md. Apply the standard's naming rule on a genuine task change. Only after the user changed the choice on the same reviewed recommendations following present-recommendations. Before external delivery only, without outstanding operations or remaining audit changes. Never bypass review, cancellation, recovery or repair. At the originating step follow “Remaining changes before returning or stopping” before any jump, then recheck here. Never use revision to bypass a rollback decision. Hold an invalid late entry without rewriting the baseline. Before the first edit verify no pending operation. After any edits verify the original baseline, no remaining audit changes and preserved unrelated work. Do not act on a disputed premise. Read analysis.md and analysis-review.md. Verify the choice against the exact current reviewed set. Keep the new instruction and its source in scope.md without overwriting the original mandate. For changed recommendation content use revise on the next decision. Do not treat a change as approval. Return the confirmed change with its evidence.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "change"
+        ]
+      },
+      "completionCondition": "The current decision and reach are recorded at their source, with no outstanding operation or audit delta.",
+      "connections": {
+        "success": "retire-decision"
+      },
+      "connectionLabels": {
+        "success": {
+          "label": "применить уточнённый выбор",
+          "cycle": {
+            "cause": "При неизменных границах и проверенных рекомендациях владелец изменил выбор.",
+            "exit": "Решение отражено в действующем выборе без повторного анализа."
+          }
+        }
+      }
+    },
+    {
+      "id": "retire-decision",
+      "type": "expression",
+      "progressNodeId": "decision",
+      "expressions": [
+        "change_class_cursor = 0",
+        "change_class_total = 0",
+        "outcome = \"pending\"",
+        "report_url = \"\"",
+        "notification_state = \"not_requested\""
+      ],
+      "connections": {
+        "default": "present-recommendations"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "применить уточнённый выбор",
+          "cycle": {
+            "cause": "При неизменных границах и проверенных рекомендациях владелец изменил выбор.",
+            "exit": "Решение отражено в действующем выборе без повторного анализа."
+          }
+        }
+      }
+    },
+    {
+      "id": "end-withheld",
+      "type": "end",
+      "progressNodeId": "delivery",
+      "finalOutput": [
+        "outcome",
+        "report_path",
+        "notification_state"
+      ]
     }
   ],
   "variableRegistry": {
@@ -2149,9 +2488,10 @@
         "changes_applied",
         "changes_reverted",
         "aborted",
-        "recovery_blocked"
+        "recovery_blocked",
+        "pending"
       ],
-      "description": "Truthful terminal audit outcome"
+      "description": "Current audit outcome. Pending while a superseded decision is being reconsidered."
     },
     "report_path": {
       "type": "string",
@@ -2170,7 +2510,9 @@
         "not_requested",
         "upload_failed",
         "sent",
-        "failed"
+        "failed",
+        "declined",
+        "partial"
       ],
       "description": "Observed notification or pre-notification delivery state"
     },
@@ -2178,7 +2520,7 @@
       "type": "string",
       "minLength": 1000,
       "maxLength": 20000,
-      "default": "# Test Suite Audit standard\n\n## Authority and scope\n\nAudit only the project, roots, data, commands and side effects supplied by the caller or explicitly authorized by applicable project instructions. Tool availability is not authorization. Never discover credentials, broaden paths, overwrite unrelated work, publish, notify, delete tests, or mutate a repository without the exact authority required by the current route. Record inclusions, exclusions, generated and vendor boundaries, dirty work to preserve, and material limitations before drawing conclusions.\n\n## Complete corpus\n\nDiscover the actual project languages, frameworks, runners, source roots, test roots, commands and policy. Inventory the complete in-scope production and test corpus before deriving counts. Every in-scope test or parameterized case must appear exactly once in the deterministic batch plan. Empty and small corpora are valid and must not be inflated. Unsupported or inaccessible evidence remains explicit.\n\n## Feature-first taxonomy\n\nGround features and behaviors in reproducible production references, not filenames or test names. Preserve test levels only as the project defines them. Represent cross-cutting aspects, infrastructure tests, orphan candidates, multi-behavior tests, incidental coverage, parameterized paths, edge cases, negative paths and defense in depth. A taxonomy gap invalidates affected mappings and downstream analysis.\n\n## Assertion-level mapping\n\nRead each assigned test and its real assertions plus referenced production behavior. Map every test or case to feature and aspect evidence, boundary value, purpose, special category and limitations. Sampling may diagnose quality but never authorize whole-suite conclusions, deletion or mutation. A known-defective or unresolved mapping cannot advance to authoritative recommendations. Irreducible evidence can produce only an explicitly selected limited non-mutating report that names exact incomplete scope and excludes unsupported conclusions.\n\n## Analysis and recommendations\n\nDerive coverage, redundancy, gaps, weak assertions, misplaced tests, costs and risks only from the complete zero-reviewed evidence. Separate production behavior from test implementation. Every proposed creation, rewrite, move, merge or deletion must name affected files, retained observable value, logical mutation class, relevant targeted checks, broader project gates and recovery needs. Deletion requires project permission and retained value. An empty recommendation set is a valid no-changes result.\n\n## Independent review and repair\n\nTaxonomy, each mapping batch, complete analysis, actual changed work and final reports require a genuinely independent review against primary sources. Reviewers diagnose and overwrite the stable review file; they do not repair. Only an exact zero issue count advances to the corresponding authoritative next stage. A repair changes the earliest confirmed owner and returns through every invalidated producer and review. Unchanged loops, fixed retry counts and warning-based success are prohibited.\n\n## Mutation, verification and recovery\n\nRepository mutation requires explicit approval of the exact current zero-reviewed recommendation set. Establish a baseline that distinguishes pre-existing state, audit-owned changes and unrelated work, and prove a scoped recovery method before mutation. Apply one project-discovered logical mutation class at a time and run its relevant targeted checks before the next class. After independent changed-work review, run every applicable affected, package, integration, browser and full project gate in project and risk cost order. An audit-caused failure requires an explicit repair or revert choice. Repair stays within authority and re-enters review and validation. Revert restores only audit-owned changes, preserves unrelated work and is successful only after observable restoration verification. A failing changed suite never becomes successful delivery.\n\n## Reporting, privacy and delivery\n\nCreate truthful local Markdown and self-contained HTML reports before external delivery. Distinguish reviewed analysis, no changes, applied changes, verified revert, limited analysis and recovery blockage. Separate proposals from actual work and state baseline, final checks, incomplete scope and limitations. Minimize sensitive data, respect confidentiality, consent, retention and licensing, and exclude raw private records or secrets. Publication and configured user notification require separate explicit delivery authority. Upload only the reviewed self-contained HTML, record only an observed URL, notify only after successful upload, and expose upload or notification failure without invalidating the local report.",
+      "default": "# Test Suite Audit standard\n\n## Authority and scope\n\nAudit only the project, roots, data, commands and side effects supplied by the caller or explicitly authorized by applicable project instructions. Tool availability is not authorization. Never discover credentials, broaden paths, overwrite unrelated work, publish, notify, delete tests, or mutate a repository without the exact authority required by the current route. Record inclusions, exclusions, generated and vendor boundaries, dirty work to preserve, and material limitations before drawing conclusions.\n\nReview the originating request and the current project's applicable instructions. Check current authority for this action against the source named in scope.md. Apply live corrections and cross-cutting requirements to the work, each assignment and its acceptance. Preserve unaffected conclusions. Before any automatic effect check the actual target, current decision and revocations. On GUIDANCE_UPDATE_REQUIRED install the current guides without replacing work, read the applicable rules, then acknowledge the update separately.\n\nReuse a current explicit decision on this exact edition, including later instructions. Ask only if unresolved. For a new decision outside cancellation and its rollback discussion, before answering keep its authorized primary source or exact terms, affected edition and limits (including expiry and revocations) once in the decisions section of scope.md. Preserve unaffected obligations and record later restrictions there before dependent work. Do not rewrite the reviewed report. For cancellation apply “Remaining changes before returning or stopping” before exiting. If the decision cannot legally be retained and applied, hold the dependent action. When the actual task changes and its name no longer fits, use update-task-title on this run before advancing. Use a concise neutral title and the current execution and task identity revisions. Reconcile conflicts against the latest decision before retrying. Preserve unrelated requests. For a real question explain the options, consequences and recommendation in chat and wait for the owner even in autonomous mode. Mark the wait once with execution action await-user only with permission for a neutral signal, destination, channels, title and link. In local mode or without permission keep the question in chat only. Never repeat an open question.\n\n## Complete corpus\n\nDiscover the actual project languages, frameworks, runners, source roots, test roots, commands and policy. Inventory the complete in-scope production and test corpus before deriving counts. Every in-scope test or parameterized case must appear exactly once in the deterministic batch plan. Empty and small corpora are valid and must not be inflated. Unsupported or inaccessible evidence remains explicit.\n\n## Feature-first taxonomy\n\nGround features and behaviors in reproducible production references, not filenames or test names. Preserve test levels only as the project defines them. Represent cross-cutting aspects, infrastructure tests, orphan candidates, multi-behavior tests, incidental coverage, parameterized paths, edge cases, negative paths and defense in depth. A taxonomy gap invalidates affected mappings and downstream analysis.\n\n## Assertion-level mapping\n\nRead each assigned test and its real assertions plus referenced production behavior. Map every test or case to feature and aspect evidence, boundary value, purpose, special category and limitations. Sampling may diagnose quality but never authorize whole-suite conclusions, deletion or mutation. A known-defective or unresolved mapping cannot advance to authoritative recommendations. Irreducible evidence can produce only an explicitly selected limited non-mutating report that names exact incomplete scope and excludes unsupported conclusions.\n\n## Analysis and recommendations\n\nDerive coverage, redundancy, gaps, weak assertions, misplaced tests, costs and risks only from the complete zero-reviewed evidence. Separate production behavior from test implementation. Every proposed creation, rewrite, move, merge or deletion must name affected files, retained observable value, logical mutation class, relevant targeted checks, broader project gates and recovery needs. Deletion requires project permission and retained value. An empty recommendation set is a valid no-changes result.\n\n## Independent review and repair\n\nTaxonomy, each mapping batch, complete analysis, actual changed work and final reports require a genuinely independent review against primary sources. Use a fresh reviewer without the working conversation for acceptance of a whole result. A previous reviewer may verify a specific correction. Give each reviewer authorized original sources, applicable constraints, location and scope. Ask for actual effects and significance, without a quota. Reviewers diagnose and update the current findings in the stable review file, preserving the basis of resolved findings; they do not repair. Only an exact zero issue count advances to the corresponding authoritative next stage. A repair changes the earliest confirmed owner and returns through every invalidated producer and review. Unchanged loops, fixed retry counts and warning-based success are prohibited. Stop a repeated cause without progress even after a pause or a different attempted fix. Explain what remains, who can resolve it and what new evidence is needed. If the assignment itself is disputed, hold dependent work for the authorized caller or otherwise the owner.\n\n## Mutation, verification and recovery\n\nRepository mutation requires explicit approval of the exact current zero-reviewed recommendation set. Establish a baseline that distinguishes pre-existing state, audit-owned changes and unrelated work, and prove a scoped recovery method before mutation. Apply one project-discovered logical mutation class at a time and run its relevant targeted checks before the next class. After independent changed-work review, run every applicable affected, package, integration, browser and full project gate in project and risk cost order. An audit-caused failure requires an explicit repair or revert choice. Repair stays within authority and re-enters review and validation. Revert restores only audit-owned changes, preserves unrelated work and is successful only after observable restoration verification. A failing changed suite never becomes successful delivery.\n\n## Remaining changes before returning or stopping\n\nBefore a clean return, a switch to analysis only, cancellation or a new baseline, establish\nwhether this audit ever began a change. If it did not and no operation is pending, continue\nwithout a rollback question. Otherwise compare the actual state with the original baseline.md\nand changes.md, including interrupted actions and unrelated work. Never reset the baseline\nto absorb earlier edits. Resolve uncertain operations first.\n\nIf previously authorized audit changes remain, pause before answering or exiting. Show the\nowner exactly what remains, what restoring it would do and what keeping it would leave\nunverified. Ask once whether to restore only those changes or keep them. Use the decision\nrule even in autonomous mode. Reuse an explicit decision only for the same remaining edits.\nWait for the answer. Neither cancellation, narrower scope, the original approval nor silence\nauthorizes rollback. On refusal keep the edits and tell the owner what remains.\n\nOnly with a separate current instruction to restore, undo the identified audit changes while\npreserving unrelated work, including edits in the same files. Verify the actual result against\nthe original baseline with project-native observations. If changes cannot be separated safely,\ndo not overwrite anything. Disclose any unverified or remaining changes. Never claim a clean\nreturn or successful restoration without evidence. For a required clean return blocked by\nretention, uncertainty or unsafe restoration, use the available blocked outcome and state why.\nA refusal is not a failed attempt.\n\nOn cancellation stop ordinary work immediately. Keep the decision and any restoration evidence in the authorized conversation only. Only the decision above, a separately\nauthorized restoration and its verification may precede the exit. Keep the explanation in\nthe authorized conversation. Do not write reports, publish, send a separate notice or perform\nother work. After resolving the disposition, report the actual state and end as aborted.\nWhere restoration was authorized but cannot be verified, report the blocker explicitly.\n\n## Reporting, privacy and delivery\n\nCreate truthful local Markdown and self-contained HTML reports before external delivery. Distinguish reviewed analysis, no changes, applied changes, verified revert, limited analysis and recovery blockage. Separate proposals from actual work and state baseline, final checks, incomplete scope and limitations. Minimize sensitive data, respect confidentiality, consent, retention and licensing, and exclude raw private records or secrets. Publication and configured user notification require separate explicit delivery authority. Upload only the reviewed self-contained HTML, record only an observed URL, notify only after successful upload, and expose upload or notification failure without invalidating the local report.",
       "description": "Immutable project-neutral Test Suite Audit policy materialized for every independent reader"
     }
   },
@@ -2284,7 +2626,7 @@
         "id": "outcome",
         "label": "Объявление класса итога",
         "content": {
-          "summary": "Запуск объявляет один честный класс результата — прекращён, только анализ, ограниченный отчёт, изменений не потребовалось, изменения внесены, изменения откачены или восстановление не удалось — и именно от него зависит, пишется ли отчёт."
+          "summary": "Процесс различает отмену, анализ, ограниченный результат, отсутствие изменений, внесённые и отменённые правки и препятствие восстановлению. Итог определяет, можно ли готовить отчёт."
         }
       },
       {
@@ -2298,18 +2640,19 @@
         "id": "delivery",
         "label": "Выдача отчёта",
         "content": {
-          "summary": "Выбирается способ выдачи: только локально без внешних действий, загрузка проверенного HTML-отчёта в разрешённое хранилище или загрузка с уведомлением пользователя; неудача загрузки остаётся видимой и не подменяет собой итог."
+          "summary": "Владелец выбирает локальный отчёт, публикацию или публикацию с уведомлением. Перед каждым действием проверяются права. Отказ и частичная передача остаются видимыми."
         }
       },
       {
         "id": "stop",
         "label": "Прекращение без отчёта",
         "content": {
-          "summary": "Запуск заканчивается без отчёта: пользователь прервал работу либо восстановление исходного состояния репозитория не удалось."
+          "summary": "Работа прекращена или возврат к исходному состоянию ограничен. Исполнитель сообщает, какие правки остались и почему."
         }
       }
     ]
   },
+  "systemReminder": "Apply the current request and project constraints to this step. Protect unrelated work and prior decisions. Check actual authority immediately before an effect. Hold disputed work and unchanged retries. Do not poll the run. On a guidance update, install and read the current guides before confirming. Never use a revision jump to bypass review, abort or unresolved changes.",
   "slug": "test-suite-audit",
   "owner": "system-moira",
   "visibility": "public"

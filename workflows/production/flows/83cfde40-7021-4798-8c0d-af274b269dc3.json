@@ -2,13 +2,14 @@
   "id": "83cfde40-7021-4798-8c0d-af274b269dc3",
   "metadata": {
     "name": "Content Creation",
-    "version": "2.2.1",
+    "version": "2.4.0",
     "description": "Creates one reviewed text deliverable from an authorized brief. Captures audience, use, format, language, tone, constraints, evidence and effect authority; materializes a durable workspace; develops a content brief, source/provenance notes, structure, draft, final content and limitations; and requires producer completion, deterministic reference checks and genuinely independent semantic review. Complete and reviewed-limited results remain distinct; brief, evidence and content defects use source-specific repair and invalid criteria use cumulative independently reviewed correction. Autonomous mode skips only final acceptance. Local delivery is sufficient; target-bound publication and configured user notification are separate optional effects whose failures do not reclassify content quality. The workflow does not commit, release, deploy or mutate product code. Choose Marketing Campaign for campaign strategy and multi-channel materials, a research workflow when evidence discovery is the result, or Software Development Flow for repository implementation.",
     "tags": [
       "контент",
       "текст",
       "публикация",
-      "редактура"
+      "редактура",
+      "complexity:complex"
     ],
     "schemaVersion": 1
   },
@@ -24,7 +25,7 @@
     {
       "id": "intake",
       "type": "agent-directive",
-      "directive": "Resolve one bounded text-content goal, audience/use, format, language, tone, requested structure or length constraints, supplied evidence and source authority, brand/legal/privacy constraints, operating mode, and separate target-bound publication and user-notification authority. Ask only for material unknowns and never invent a source, quote, statistic, permission or destination. Return ready or blocked.",
+      "directive": "Resolve one bounded text-content goal, audience/use, format, language, tone, requested structure or length constraints, supplied evidence and source authority, brand/legal/privacy constraints, operating mode, and separate target-bound publication and user-notification authority. Ask only for material unknowns and never invent a source, quote, statistic, permission or destination. Return ready or blocked. Reuse the chosen mode, inheriting a clear autonomous assignment. Otherwise ask once and explain that interactive adds final user acceptance. Recommend a mode for this task. Reserved decisions require the user in either mode. Set a safe neutral name for the actual task via update-task-title before answering, using current revision and task identity revision. Capture the latest decisions including withdrawals in the applicable fields. For interactive acceptance record the decision and basis for the neutral wait signal in content_scope separately from optional delivery. The label is “Принять текст или запросить изменения”. Discuss material choices privately with consequences and a recommendation. Reuse an existing decision or wait. Only with authority over recipient, channel, safe title and link use await-user once for a new question on the responsible run, without details or options. Preserve unrelated requests. Before a ready response ensure {{workspace_path}} is safe and free for delivery. Preserve occupied paths. If blocked return the actual reason.",
       "completionCondition": "The content boundary and authority are actionable or the missing prerequisite is explicit",
       "inputSchema": {
         "type": "object",
@@ -163,52 +164,12 @@
           "from": "workspace_process_id_file"
         },
         {
-          "path": "content-contract.md",
-          "content": ""
+          "path": "content-rules.md",
+          "from": "content_rules"
         },
         {
-          "path": "content-brief.md",
-          "content": ""
-        },
-        {
-          "path": "evidence-register.md",
-          "content": ""
-        },
-        {
-          "path": "content-guidance.md",
-          "content": ""
-        },
-        {
-          "path": "final-content.md",
-          "content": ""
-        },
-        {
-          "path": "limitations.md",
-          "content": ""
-        },
-        {
-          "path": "package-validation.md",
-          "content": ""
-        },
-        {
-          "path": "semantic-review.md",
-          "content": ""
-        },
-        {
-          "path": "repair-account.md",
-          "content": ""
-        },
-        {
-          "path": "corrected-contract.md",
-          "content": ""
-        },
-        {
-          "path": "corrected-contract-findings.md",
-          "content": ""
-        },
-        {
-          "path": "final-report.md",
-          "content": ""
+          "path": "delivery-rules.md",
+          "from": "delivery_rules"
         }
       ],
       "connections": {
@@ -223,7 +184,7 @@
     {
       "id": "initialize-contract",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. As sole writer of content-contract.md, record the originating goal, audience/use, format, language, tone, scope, supplied evidence, constraints and authority. Never incorporate later corrections. Return ready or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use these intake answers and the original authorized materials.\nGoal — {{content_goal}}\nUse — {{content_use}}\nMode — {{operating_mode}}\nScope — {{content_scope}}\nPublication — {{publication_authority}}{{#eq publication_authority \"authorized\"}} to {{publication_target}}{{/eq}}\nNotification — {{notification_authority}}\nAs sole writer of content-contract.md, record the originating goal, audience/use, format, language, tone, scope, supplied evidence, constraints and authority. Never incorporate later corrections. Return ready or blocked. Include the sources, scope and exceptions of shared requirements. In interactive mode preserve the source and scope of the decision on the neutral acceptance signal. Record subsequent changes of permission separately in final-report.md.",
       "completionCondition": "The immutable content contract exists or its irreducible absence is recorded",
       "inputSchema": {
         "type": "object",
@@ -295,7 +256,7 @@
     {
       "id": "frame-brief",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read immutable content-contract.md, accepted corrected-contract.md and current revision_request {{revision_request}}. Apply any active request. Write content-brief.md with audience, purpose, format, required claims/sections, success criteria and explicit omissions. Return ready, replan or blocked; ready resets the request sentinel.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-brief.md. Write content-brief.md with audience, purpose, format, required claims/sections, success criteria and explicit omissions. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\" Preserve shared requirements and make their effect explicit for each affected part.",
       "completionCondition": "A truthful content brief is ready or the earliest invalid prerequisite is classified",
       "inputSchema": {
         "type": "object",
@@ -431,7 +392,7 @@
     {
       "id": "build-evidence",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read the effective contract and content brief plus current revision_request {{revision_request}}. Apply any active request. Write evidence-register.md and content-guidance.md. Distinguish sourced facts/quotations, supplied assertions, inference, creative invention, assumptions and unavailable evidence. Return evidence_status ready, limited, replan or blocked; success resets the request sentinel.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md, content-brief.md and authorized primary sources. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-guidance.md. Write evidence-register.md and content-guidance.md. Distinguish sourced facts/quotations, supplied assertions, inference, creative invention, assumptions and unavailable evidence. Return evidence_status ready, limited, replan or blocked. On ready or limited, reset revision_request to \"No active revision request.\"",
       "completionCondition": "The proof, provenance, brand and legal boundary is usable or honestly classified",
       "inputSchema": {
         "type": "object",
@@ -574,7 +535,7 @@
     {
       "id": "create-content",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read the effective contract, brief, evidence, guidance and current revision_request {{revision_request}}. Apply any active request. Write content-structure.md, content-draft.md, final-content.md and limitations.md, preserving audience, format, tone and source references without arbitrary section or word quotas. Return ready, replan or blocked; ready resets the request sentinel.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md, content-brief.md, evidence-register.md and content-guidance.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-structure.md. Write content-structure.md, content-draft.md, final-content.md and limitations.md, preserving audience, format, tone and source references without arbitrary section or word quotas. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\"",
       "completionCondition": "A coherent content package exists or its earliest blocker is classified",
       "inputSchema": {
         "type": "object",
@@ -710,7 +671,7 @@
     {
       "id": "complete-content",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Perform a fresh producer-completion pass over the exact effective contract, brief, evidence, structure, draft, final content and limitations. Close foreseeable omissions. Alone write result_status complete|limited plus content_summary and limitation_summary. Return ready, replan or blocked; ready resets the request sentinel.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Perform a fresh producer-completion pass over content-contract.md and any accepted corrections in corrected-contract.md, brief, evidence, guidance, structure, draft, final content and limitations. Check that the current package reflects applicable user decisions across these materials. Close foreseeable omissions. Alone write result_status complete|limited plus content_summary and limitation_summary. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\" Read content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, content-draft.md, final-content.md and limitations.md directly. Close omissions without duplicating later review.",
       "completionCondition": "The exact package and truthful current result class are producer-complete",
       "inputSchema": {
         "type": "object",
@@ -882,7 +843,7 @@
     {
       "id": "validate-package",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Overwrite package-validation.md with deterministic required-file, parseability, source/reference and link observations only. Return pass, repair with one content|evidence|brief owner, replan or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use content-contract.md and any accepted corrections in corrected-contract.md when checking the current package. Overwrite package-validation.md with deterministic required-file, parseability, source/reference and link observations only. Return pass, repair with one content|evidence|brief owner, replan or blocked. Open content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, content-draft.md, final-content.md and limitations.md at their agreed paths. Reject a placeholder as missing evidence.",
       "completionCondition": "Deterministic observations are current and cause-routed",
       "inputSchema": {
         "type": "object",
@@ -1146,7 +1107,7 @@
     {
       "id": "semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate a genuinely independent whole-content reviewer. Read the effective contract, brief, evidence, structure, final content, limitations, deterministic observations and authorized sources. Judge factual support, audience fit, structure, coherence, tone, originality, usefulness and legal/brand risk. Overwrite semantic-review.md and return pass only at zero blockers, repair with one content|evidence|brief owner, replan or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Delegate review of the whole content package to a new independent reviewer without conversation history. Have them read content-contract.md and any accepted corrections in corrected-contract.md, content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, final-content.md, limitations.md, package-validation.md and authorized primary sources. Ask them to check that the package reflects current user decisions and supports the declared {{result_status}} result.\nSummary — {{content_summary}}\nLimitations — {{limitation_summary}}\nThe reviewer must judge factual support, audience fit, structure, coherence, tone, originality, usefulness and legal/brand risk. Preserve earlier decisions separately and update the current section of semantic-review.md and return pass only at zero blockers, repair with one content|evidence|brief owner, replan or blocked. Have the reviewer also read content-rules.md, content-draft.md, the original brief from the requester and applicable decisions and corrections directly. Mode — {{operating_mode}}.\n\nReturn question_notice on every answer. {{#eq operating_mode 'interactive'}}Read the signal decision in content-contract.md and current amendments in final-report.md when available. Set true only when this answer leads to a new decision, permission is current for the channel, recipient, neutral title, gate label “Принять текст или запросить изменения” and run link, and no prior answer or outstanding wait covers it. On withdrawal, uncertainty, a duplicate or a return for repair use false. The interactive decision still applies in chat.{{else}}Use false in autonomous mode.{{/eq}}",
       "completionCondition": "Independent whole-package findings are complete and cause-routed",
       "inputSchema": {
         "type": "object",
@@ -1171,11 +1132,13 @@
           }
         },
         "required": [
-          "review_outcome"
+          "review_outcome",
+          "question_notice"
         ],
         "globalInputs": [
           "revision_request",
-          "terminal_reason"
+          "terminal_reason",
+          "question_notice"
         ],
         "allOf": [
           {
@@ -1410,7 +1373,7 @@
     {
       "id": "repair-content-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1571,7 +1534,7 @@
     {
       "id": "repair-content-semantic",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1732,7 +1695,7 @@
     {
       "id": "repair-evidence-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1893,7 +1856,7 @@
     {
       "id": "repair-evidence-semantic",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2054,7 +2017,7 @@
     {
       "id": "repair-brief-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2215,7 +2178,7 @@
     {
       "id": "repair-brief-semantic",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2376,7 +2339,7 @@
     {
       "id": "reassess-contract",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Reassess current revision_request {{revision_request}} against immutable content-contract.md. When the cause comes from corrected-contract-review, read corrected-contract-findings.md as the canonical complete diagnosis. Preserve every still-valid accepted correction; rewrite corrected-contract.md as the complete cumulative supplement, recording deliberate supersession and cause. Never rewrite the original. Return corrected with earliest reentry_owner or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Reassess current revision_request {{revision_request}} against immutable content-contract.md and any previously accepted corrections in corrected-contract.md. When the cause comes from corrected-contract-review, read corrected-contract-findings.md as the canonical complete diagnosis. Preserve every still-valid accepted correction. Rewrite corrected-contract.md as the complete cumulative supplement, recording deliberate supersession and cause. Never rewrite the original. Keep references to the original decisions available for review. Distinguish pending changes from accepted ones on a return. Return corrected with earliest reentry_owner or blocked. When the actual task changes update its safe title using update-task-title with current revision and task identity revision before answering. Reconcile a conflict first. Give the actual effect and evidence in changed_knowledge. Do not approve a broader grant.",
       "completionCondition": "The invalid derived contract is corrected without authority erosion",
       "inputSchema": {
         "type": "object",
@@ -2475,7 +2438,7 @@
     {
       "id": "corrected-contract-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate independent review of corrected-contract.md against immutable content-contract.md and every previously accepted correction. Overwrite corrected-contract-findings.md with the complete current finding set or explicit zero findings. Judge the complete cumulative effective contract and typed re-entry owner. Return pass with revision_request reset to the neutral sentinel, replan with a new active request, or blocked.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Have a new independent reviewer without conversation history check corrected-contract.md against immutable content-contract.md and every previously accepted correction. Give them the primary sources for these decisions, the current request {{revision_request}} and the proposed re-entry owner {{reentry_owner}}. Preserve earlier decisions separately and update the current section of corrected-contract-findings.md with the complete current finding set or explicit zero findings. Judge the complete cumulative effective contract and typed re-entry owner. Return pass with revision_request reset to the neutral sentinel, replan with a new active request pointing to the current findings, or blocked. Supply content-rules.md and the current rationale (data) — {{reassess-contract.changed_knowledge}}. Check earlier live obligations and withdrawals directly. Clearly identify the reviewed correction and decision in the findings.",
       "completionCondition": "The correction and re-entry are independently accepted",
       "inputSchema": {
         "type": "object",
@@ -2684,6 +2647,28 @@
       "progressNodeId": "acceptance",
       "cases": [
         {
+          "output": "notice",
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "operating_mode"
+                },
+                "right": "interactive"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "question_notice"
+                },
+                "right": true
+              }
+            ]
+          }
+        },
+        {
           "when": {
             "operator": "eq",
             "left": {
@@ -2696,16 +2681,19 @@
       ],
       "connections": {
         "true": "interactive-acceptance",
-        "default": "route-publication-authorized"
+        "default": "route-publication-authorized",
+        "notice": "notify-interactive-acceptance"
       },
       "connectionLabels": {
-        "default": "автономный режим: приёмка пользователем не проводится"
+        "default": "автономный режим: приёмка пользователем не проводится",
+        "notice": "один разрешённый сигнал перед вопросом",
+        "true": "задать вопрос без внешнего сигнала"
       }
     },
     {
       "id": "interactive-acceptance",
       "type": "agent-directive",
-      "directive": "Present the independently accepted local package. Ask to accept, abort, or request one concrete rework owner brief|evidence|content|contract with active revision_request.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md and delivery-rules.md first. Present the independently accepted local package from {{workspace_path}} with its {{result_status}} result.\nSummary — {{content_summary}}\nLimitations — {{limitation_summary}}\nAsk to accept, abort, or request one concrete rework owner brief|evidence|content|contract with active revision_request. In the authorized private conversation explain the consequences of closing the reviewed package, stopping without delivery or revisiting affected work. Recommend one with reasons. Use only the authorized notice immediately before this question, never a second wait. Before any answer including accept preserve simultaneous changes to either permission in final-report.md. Content acceptance cannot authorize delivery. If no notice was authorized, including on an earlier pause, ask only in the private conversation. Reuse an applicable answer or existing wait. Never infer consent from the absence of a signal. Keep the question open even if delivery failed. Do not send a replacement or repeat an uncertain message.",
       "completionCondition": "The user accepts, aborts, or supplies actionable rework",
       "inputSchema": {
         "type": "object",
@@ -2907,6 +2895,10 @@
             "exit": "Цикл кончается, когда пересмотр называет стадию возврата, работа доходит до приёмки и пользователь принимает пакет или прерывает работу, либо поправка объявляется заблокированной и запуск уходит в остановку."
           }
         }
+      },
+      "humanGate": {
+        "label": "Принять текст или запросить изменения",
+        "notify": "off"
       }
     },
     {
@@ -2933,15 +2925,21 @@
     {
       "id": "finalize-complete",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted complete package without reclassification. Record publication_status, notification_status, public_url only on successful publication, and any factual optional-effect failure reason in final-report.md without changing content quality status.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md and delivery-rules.md first. Complete final-report.md in place from the accepted complete package without reclassification.\nReviewed summary — {{content_summary}}\nLimitations — {{limitation_summary}}\nRecord the observed effects without changing the content quality status.\nPublication — {{publication_status}}{{#eq publication_status \"succeeded\"}} at {{public_url}}{{/eq}}{{#eq publication_status \"failed\"}} ({{publication_failure_reason}}){{/eq}}{{#eq publication_authority \"authorized\"}}{{#eq publication_status \"declined\"}} ({{publication_failure_reason}}){{/eq}}{{/eq}}\nNotification — {{notification_status}}{{#eq notification_status \"failed\"}} ({{notification_failure_reason}}){{/eq}}{{#eq notification_authority \"authorized\"}}{{#eq notification_status \"declined\"}} ({{notification_failure_reason}}){{/eq}}{{/eq}} Reopen final-content.md and limitations.md and verify the report at the returned artifact_path. Keep all confirmed effects and decisions.\n\nBefore completing, check the actual publication and current permission to give the URL to this recipient, including late withdrawals. Set disclose_url true only for a confirmed publication (succeeded) and authorized disclosure now. Otherwise return false and omit the URL from summaries, reports for this recipient and outgoing messages. A notification decision alone does not decide disclosure. Preserve actual publication and notification outcomes, including partial delivery, without repeating an operation. Retain the original receipt at its authorized source. With disclosure withdrawn, verify that the final report at artifact_path is authorized for this recipient and contains no publication URL, including in reasons or copied text. Describe partial delivery safely. Hold if the report cannot be shared safely.",
       "completionCondition": "The exact complete package has a local final report",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "disclose_url": {
+            "type": "boolean",
+            "description": "May this result give the recipient the confirmed publication URL now? False without a successful publication and current permission."
+          }
+        },
         "required": [
           "artifact_path",
-          "terminal_status"
+          "terminal_status",
+          "disclose_url"
         ],
         "globalInputs": [
           "artifact_path",
@@ -2958,22 +2956,53 @@
         ]
       },
       "connections": {
-        "success": "end"
+        "success": "end",
+        "withheld": "end-withheld"
       },
-      "progressNodeId": "finalize"
+      "progressNodeId": "finalize",
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "publication_status"
+                },
+                "right": "succeeded"
+              },
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "finalize-complete.disclose_url"
+                },
+                "right": true
+              }
+            ]
+          },
+          "output": "withheld"
+        }
+      ]
     },
     {
       "id": "finalize-limited",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted limited package, prominently preserving limitations. Record publication_status, notification_status, public_url only on successful publication, and any factual optional-effect failure reason in final-report.md without changing content quality status.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md and delivery-rules.md first. Complete final-report.md in place from the accepted limited package, prominently preserving limitations.\nReviewed summary — {{content_summary}}\nLimitations — {{limitation_summary}}\nRecord the observed effects without changing the content quality status.\nPublication — {{publication_status}}{{#eq publication_status \"succeeded\"}} at {{public_url}}{{/eq}}{{#eq publication_status \"failed\"}} ({{publication_failure_reason}}){{/eq}}{{#eq publication_authority \"authorized\"}}{{#eq publication_status \"declined\"}} ({{publication_failure_reason}}){{/eq}}{{/eq}}\nNotification — {{notification_status}}{{#eq notification_status \"failed\"}} ({{notification_failure_reason}}){{/eq}}{{#eq notification_authority \"authorized\"}}{{#eq notification_status \"declined\"}} ({{notification_failure_reason}}){{/eq}}{{/eq}} Reopen final-content.md and limitations.md and verify the report at the returned artifact_path. Keep all confirmed effects and decisions.\n\nBefore completing, check the actual publication and current permission to give the URL to this recipient, including late withdrawals. Set disclose_url true only for a confirmed publication (succeeded) and authorized disclosure now. Otherwise return false and omit the URL from summaries, reports for this recipient and outgoing messages. A notification decision alone does not decide disclosure. Preserve actual publication and notification outcomes, including partial delivery, without repeating an operation. Retain the original receipt at its authorized source. With disclosure withdrawn, verify that the final report at artifact_path is authorized for this recipient and contains no publication URL, including in reasons or copied text. Describe partial delivery safely. Hold if the report cannot be shared safely.",
       "completionCondition": "The exact reviewed-limited package has a local final report",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "disclose_url": {
+            "type": "boolean",
+            "description": "May this result give the recipient the confirmed publication URL now? False without a successful publication and current permission."
+          }
+        },
         "required": [
           "artifact_path",
-          "terminal_status"
+          "terminal_status",
+          "disclose_url"
         ],
         "globalInputs": [
           "artifact_path",
@@ -2990,14 +3019,39 @@
         ]
       },
       "connections": {
-        "success": "end-limited"
+        "success": "end-limited",
+        "withheld": "end-withheld"
       },
-      "progressNodeId": "finalize"
+      "progressNodeId": "finalize",
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "publication_status"
+                },
+                "right": "succeeded"
+              },
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "finalize-limited.disclose_url"
+                },
+                "right": true
+              }
+            ]
+          },
+          "output": "withheld"
+        }
+      ]
     },
     {
       "id": "finalize-blocked",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md with useful completed work, terminal_reason and recovery action; do not claim acceptance.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Complete final-report.md in place with useful completed work, the blocker {{terminal_reason}} and recovery action. Do not claim acceptance. Reconcile affected requests and prior effects before ending. Do not deliver content. Use only available current sources. If the initial contract could not be written, retain the actual intake and failure without requiring the missing document. Verify the resulting artifact_path.",
       "completionCondition": "The blocked result is truthful and recoverable",
       "inputSchema": {
         "type": "object",
@@ -3029,7 +3083,7 @@
     {
       "id": "finalize-aborted",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md with the user's abort and useful completed work.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md and delivery-rules.md first. Complete final-report.md in place with the user's abort and useful completed work. Confirm the actual abort, avoid further delivery and preserve prior effects. Verify the report at artifact_path.",
       "completionCondition": "The abort is recorded without acceptance",
       "inputSchema": {
         "type": "object",
@@ -3061,7 +3115,7 @@
     {
       "id": "finalize-workspace-blocked",
       "type": "agent-directive",
-      "directive": "Report the observed materialization failure and recovery action.",
+      "directive": "Report the observed materialization failure and recovery action. Use only the actual materialization failure for this visit. If missing recover that observation only. Do not claim a report or trigger delivery. Respect changed or withdrawn follow-ups and preserve unrelated requests before ending.",
       "completionCondition": "Workspace failure is explicit",
       "inputSchema": {
         "type": "object",
@@ -3153,8 +3207,8 @@
     {
       "id": "revise-process",
       "type": "teleport",
-      "hint": "Use only when the content method, interpretation or criterion itself is invalid, not for an ordinary review finding.",
-      "directive": "Return one active revision_request preserving the original goal and authority; identify still-valid work. Do not bypass an ordinary gate.",
+      "hint": "Only for an invalid method, interpretation or criterion after the workspace and original contract exist and before external actions begin. Never bypass a finding, refusal, unresolved operation or pending wait.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. If the workspace or contract is unavailable, hold this transition. Return one active revision_request preserving the original goal and authority; identify still-valid work. Do not bypass an ordinary gate. Use this only after the workspace and original contract exist and before external actions start. Keep a pending refusal, outstanding wait or unresolved operation with its owner. Read content-contract.md, applicable corrected-contract.md and delivery-rules.md before proposing a change.",
       "completionCondition": "The legitimate process correction is explicit",
       "inputSchema": {
         "type": "object",
@@ -3198,7 +3252,7 @@
     {
       "id": "finalize-intake-blocked",
       "type": "agent-directive",
-      "directive": "Report the pre-workspace intake blocker and recovery action without creating or claiming a local artifact path.",
+      "directive": "Report the pre-workspace intake blocker {{terminal_reason}} and recovery action without creating or claiming a local artifact path. Before ending respect changed and withdrawn follow-ups, preserve unrelated requests and trigger no delivery.",
       "completionCondition": "The intake blocker is truthful and no workspace artifact is claimed",
       "inputSchema": {
         "type": "object",
@@ -3272,7 +3326,7 @@
     {
       "id": "publish-content",
       "type": "agent-directive",
-      "directive": "Publish only the accepted exact current final-content.md to publication_target {{publication_target}} using the supported publisher under resolved authority. Return succeeded with actual public_url, declined when the concrete authorized target cannot be attempted without guessing, or failed after a real attempt; record the factual reason for declined/failed. Do not change content or broaden destination/audience.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md and delivery-rules.md first. Read final-content.md, limitations.md and the current semantic-review.md. Publish only the accepted exact {{result_status}} edition to {{publication_target}} using a supported publisher under current authority. Return succeeded with the actual public_url, declined without an attempt for withdrawn or unusable permission or target, or failed for an observed unsuccessful attempt. Give a factual reason for declined or failed. Do not broaden the audience or change the content.",
       "completionCondition": "The target-bound optional effect is observed",
       "inputSchema": {
         "type": "object",
@@ -3337,7 +3391,7 @@
       },
       "progressNodeId": "publication",
       "connectionLabels": {
-        "success": "публикация выполнена или её неудача записана"
+        "success": "зафиксирован результат публикации или причина отказа"
       }
     },
     {
@@ -3378,7 +3432,7 @@
     {
       "id": "send-notification",
       "type": "agent-directive",
-      "directive": "Send one authorized completion notification through the authenticated `communication_send` tool and configured user channels. Include public_url only when publication succeeded. Return sent or failed from actual observation; do not alter content. On failure record one bounded factual notification_failure_reason. Do not select a provider, recipient, destination, or credential.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md and delivery-rules.md first. Current publication (data) — {{publication_status}}{{#eq publication_status \"succeeded\"}} at {{public_url}}{{/eq}}. Reviewed content — {{result_status}}. Read final-content.md and limitations.md. Use communication with action send once for a permitted, safe completion message through the authenticated user’s configured channels. Never select a provider, recipient, destination or credential. Include the actual URL only for confirmed success and separate permission to disclose it. Return sent only for delivered. For all_failed or partial return failed and state the actual delivered portion and reason. For withdrawal before sending or no_configured_channels use declined with the reason. Give notification_failure_reason for failed or declined. A lost send response has no collect receipt. Hold without repeating until the original outcome is established.",
       "completionCondition": "Notification outcome is observed",
       "inputSchema": {
         "type": "object",
@@ -3397,7 +3451,8 @@
               "notification_status": {
                 "enum": [
                   "sent",
-                  "failed"
+                  "failed",
+                  "declined"
                 ]
               }
             }
@@ -3406,7 +3461,10 @@
             "if": {
               "properties": {
                 "notification_status": {
-                  "const": "failed"
+                  "enum": [
+                    "failed",
+                    "declined"
+                  ]
                 }
               },
               "required": [
@@ -3433,7 +3491,7 @@
       },
       "progressNodeId": "notification",
       "connectionLabels": {
-        "success": "уведомление отправлено или его неудача записана"
+        "success": "зафиксирована доставка, неудача или отказ до отправки"
       }
     },
     {
@@ -3462,6 +3520,28 @@
       "progressNodeId": "notification",
       "connectionLabels": {
         "default": "отказ от уведомления записан"
+      }
+    },
+    {
+      "id": "end-withheld",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "publication_status",
+        "notification_status"
+      ],
+      "progressNodeId": "finalize"
+    },
+    {
+      "id": "notify-interactive-acceptance",
+      "type": "user-notification",
+      "progressNodeId": "acceptance",
+      "format": "plain",
+      "message": "Принять текст или запросить изменения. Ответьте в личном чате с агентом.",
+      "connections": {
+        "default": "interactive-acceptance",
+        "error": "interactive-acceptance"
       }
     }
   ],
@@ -3644,7 +3724,22 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 3000,
-      "description": "Factual reason for a failed notification effect."
+      "description": "Factual reason for a failed or declined notification after initial authorization, including any actual partial delivery."
+    },
+    "content_rules": {
+      "type": "string",
+      "description": "Shared assignment and recovery guidance.",
+      "default": "# Current assignment\n\nVerify process-id.txt against this execution before using the workspace. Keep all local work inside this workspace. Use authorized originals only. Read current decisions in final-report.md when present and consult corrected-contract-findings.md for the accepted scope of any corrected-contract.md. Never apply an unapproved draft. Keep the original agreement unchanged. Apply approved corrections, current decisions and restrictions to every affected part. In the brief or relevant live document give the source, reach and exceptions of any cross-cutting requirement once. State the consequence for each affected outcome and assignment. Separate explicit decisions, binding policy and inference. Check the latter against real use and counterexamples. Verify the actual material at each address.\n\nOn changed authority or a withdrawn request record the current decision, scope, reason and source in final-report.md before a pause or answer. Preserve earlier effects and unrelated requests. Apply changed or withdrawn follow-ups with current revision guards. Revisit affected decisions including completed work. Resolve a disputed premise with its authorized owner. Without one, or for a choice reserved to the user, hold dependent work and ask privately, even in autonomous mode. Explain consequences and a reasoned recommendation. Reuse a current answer or wait. Only for a new question outside a gate use await-user once on the responsible run with permission for the channel, recipient, neutral title and link. Send no details or options.\n\nPass applicable instructions, actual decisions and authorized originals to each delegate. Compare the actual work with the goal, limitations and plausible omissions. Allow for sufficient work or unnecessary additions. Never demand a defect. If discovery is at issue, use first observations made with only the goal and product before hints, separately assessed by an informed reviewer.\n\nOn return read the applicable repair-account.md entry and current findings if present. Distinguish resolved issues from live ones. Keep valid work and observations. Revisit a failure only with a changed basis, even after a pause. Otherwise hold and explain the cause, remainder and condition to continue. When a decision changes, update the live assignment before handing it on. Recover only a missing decision, visit or operation. Never poll routinely or transfer an earlier answer to a changed step. Follow Moira recovery instructions to collect the original step result with the identical request when permitted, including ATTEMPT_PROCESSING. This never permits repeating an external action. After a guidance update preserve working files and install and read the current guides before acknowledge-guidance with this execution and guidanceVersion."
+    },
+    "delivery_rules": {
+      "type": "string",
+      "description": "Authority and reporting guidance.",
+      "default": "# Publication and notification\n\nRead content-contract.md, applicable accepted corrections in corrected-contract.md, final-report.md if started, and current owner decisions. Preserve the record in place, including withdrawals and outcomes. Intake authority is a ceiling. Immediately before each action check the exact accepted edition, limitations, current consent, scope, recipient, destination and permitted disclosure. No retargeting or wider grant. If withdrawn or no longer covered before the attempt, decline that action with a safe reason. Keep other authorized actions independent. Hold if the facts are uncertain.\n\nBefore calling, record the action as started in final-report.md with the edition, authorized target and basis, excluding sensitive data. Then record the actual outcome, including any part delivered and remaining limitation. A started action without an outcome is uncertain, even if interrupted before the call. A missing entry alone cannot rule out an earlier attempt. On recovery reconcile the original operation against primary evidence before proceeding. Never retry an uncertain effect. Keep a confirmed outcome even if permission changes later. Do not undo a delivery, reuse it for another edition or infer further permission. Never use a process revision to repeat delivery.\n\nBefore reporting or ending, reconcile changes and withdrawals, retain other requests and report only authorized facts to the permitted audience. Do not change accepted content or its quality class."
+    },
+    "question_notice": {
+      "type": "boolean",
+      "default": false,
+      "description": "Current authorization for one automatic question notice on the next interactive transition. Replace on every assessment."
     }
   },
   "progress": {
@@ -3711,7 +3806,7 @@
         "id": "repair",
         "label": "Адресный ремонт",
         "content": {
-          "summary": "Назначенный владелец — текст, материалы или бриф — воспроизводит замечания своей проверки и чинит весь подтверждённый класс дефектов в своих файлах; стадия кончается возвратом работы к той стадии, чей результат изменился, передачей на пересмотр контракта или остановкой."
+          "summary": "Исполнитель устраняет причину в брифе, материалах или тексте. После исправления брифа работа продолжается со сбора материалов, после правки материалов — с текста, после изменения текста — с проверки полноты."
         }
       },
       {
@@ -3732,14 +3827,14 @@
         "id": "publication",
         "label": "Публикация",
         "content": {
-          "summary": "При выданном полномочии принятый текст публикуется в названную цель и возвращается настоящий адрес, отказ от публикации фиксируется отдельным статусом; неудача публикации не меняет качество самого текста."
+          "summary": "Исполнитель сверяет разрешение на публикацию и назначение. Итог различает успех, отказ до попытки и неудачу. Ссылку можно передать только при действующем разрешении."
         }
       },
       {
         "id": "notification",
         "label": "Уведомление",
         "content": {
-          "summary": "При выданном полномочии пользователю уходит одно сообщение о завершении через настроенные каналы, отказ фиксируется отдельным статусом; неудача отправки не меняет класс результата."
+          "summary": "Исполнитель учитывает отдельное разрешение на сообщение и его отзыв. При неполной доставке указывает, что уже отправлено. Итог отправки сохраняется отдельно от качества текста."
         }
       },
       {

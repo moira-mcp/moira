@@ -99,11 +99,18 @@ describe("execution-retrospective", () => {
       ),
       scenario("repair a diagnosis of a failed check under unchanged evidence", "sufficient", {
         "review-analysis": [rejected, reviewed],
-        "repair-analysis": { repair_reach: "contained" },
+        "repair-analysis": {
+          repair_reach: "contained",
+          revision_reason:
+            "The check failed before replanning. Corrected its order against the same log.",
+        },
       }),
       scenario("the evidence behind a reported retry can no longer be verified", "partial", {
         "review-analysis": [rejected, reviewed],
-        "repair-analysis": { repair_reach: "spreading" },
+        "repair-analysis": {
+          repair_reach: "spreading",
+          revision_reason: "Review found that the retry record belongs to a different execution.",
+        },
         "acquire-and-reconstruct-evidence": [
           { evidence_state: "sufficient" },
           { evidence_state: "partial" },
@@ -111,7 +118,10 @@ describe("execution-retrospective", () => {
       }),
       scenario("correct wording under a verified unchanged privacy decision", "partial", {
         "review-final-report": [rejected, limited],
-        "repair-final-report": { repair_reach: "contained" },
+        "repair-final-report": {
+          repair_reach: "contained",
+          revision_reason: "Corrected the access label to match the unchanged source manifest.",
+        },
       }),
       scenario(
         "a wording edit with uncertain disclosure scope needs reclassification",
@@ -122,7 +132,10 @@ describe("execution-retrospective", () => {
             { evidence_state: "unavailable" },
           ],
           "review-final-report": [rejected, unavailable],
-          "repair-final-report": { repair_reach: "spreading" },
+          "repair-final-report": {
+            repair_reach: "spreading",
+            revision_reason: "Report review disputed permission to cite the sole source.",
+          },
         },
       ),
       {
@@ -248,15 +261,17 @@ describe("execution-retrospective", () => {
 
   test("a later finding withdraws the earlier diagnosis before the report can be presented", async () => {
     const seen: string[] = [];
+    const withdrawal = "The analysis reviewer confirmed withdrawal of the only source.";
     const result = await run(
       scenario(
         "a source is withdrawn while reviewing the analysis",
         "sufficient",
         {
-          "acquire-and-reconstruct-evidence": [
-            { evidence_state: "sufficient" },
-            { evidence_state: "unavailable" },
-          ],
+          "acquire-and-reconstruct-evidence": ({ directive, visitCount }) => {
+            if (!visitCount) return { evidence_state: "sufficient" };
+            expect(directive).toContain(withdrawal);
+            return { evidence_state: "unavailable" };
+          },
           "review-analysis": ({ directive }) => {
             expect(directive).toContain("source-manifest.md");
             expect(directive).toContain("evidence.md");
@@ -268,7 +283,7 @@ describe("execution-retrospective", () => {
           "repair-analysis": ({ directive, variables }) => {
             expect(directive).toContain("review.md");
             expect(variables.issues_count).toBe(1);
-            return { repair_reach: "spreading" };
+            return { repair_reach: "spreading", revision_reason: withdrawal };
           },
           "write-no-data-report": ({ directive }) => {
             expect(directive).toContain("source-manifest.md");
@@ -276,7 +291,8 @@ describe("execution-retrospective", () => {
             seen.push("no-data");
             return {};
           },
-          "review-final-report": ({ variables }) => {
+          "review-final-report": ({ variables, directive }) => {
+            expect(directive).not.toContain(withdrawal);
             seen.push(String(variables.evidence_state));
             return unavailable;
           },
@@ -296,21 +312,30 @@ describe("execution-retrospective", () => {
   });
 
   test("reassessment replaces a clean review after a user correction", async () => {
+    const correction =
+      "Restored the missing date in the caption and verified it against the same record.";
+    const amended = "The earlier reply referred to a different edition.";
     const result = await run({
       ...scenario("a correction before presentation", "sufficient", {
         "acquire-and-reconstruct-evidence": [
           { evidence_state: "sufficient" },
           { evidence_state: "partial" },
         ],
-        "review-final-report": [accepted, rejected, limited],
+        "review-final-report": ({ directive, visitCount }) => {
+          if (visitCount === 0) return accepted;
+          if (visitCount === 1) return rejected;
+          expect(directive).toContain(correction);
+          expect(directive).not.toContain(amended);
+          return limited;
+        },
         "repair-final-report": ({ directive, variables }) => {
           expect(variables.issues_count).toBe(1);
           expect(variables.evidence_state).toBe("partial");
           expect(directive).toContain("review.md");
-          return { repair_reach: "contained" };
+          return { repair_reach: "contained", revision_reason: correction };
         },
         "revise-evidence": {
-          revision_reason: "The earlier reply referred to a different edition.",
+          revision_reason: amended,
         },
         "present-retrospective": ({ directive }) => {
           expect(directive).toContain(limited.evidence_limits);

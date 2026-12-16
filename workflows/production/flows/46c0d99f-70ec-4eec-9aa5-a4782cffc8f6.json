@@ -2,7 +2,7 @@
   "id": "46c0d99f-70ec-4eec-9aa5-a4782cffc8f6",
   "metadata": {
     "name": "Marketing Campaign",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "description": "Creates one evidence-aware, channel-ready marketing campaign package from an authorized product or offer. Captures objective, audience, requested deliverables, brand/legal constraints and evidence authority; materializes a local workspace; derives product/audience strategy, authorized competitive positioning, proof or hypothesis mapping, brand constraints, campaign materials and limitations; and requires deterministic reference checks plus genuinely independent semantic review. Complete and reviewed-limited results remain distinct, confirmed strategy/evidence/package defects return through source-specific stale cones, and invalid criteria use independently reviewed contract correction. Autonomous mode skips only final acceptance. The workflow does not publish, notify, spend budget, contact customers, launch campaigns, modify products, commit, release or deploy. Choose Content Creation for one standalone text, a research workflow for evidence discovery without campaign production, or Software Development Flow for repository implementation.",
     "tags": [
       "маркетинг",
@@ -196,7 +196,7 @@
     {
       "id": "initialize-contract",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. As sole writer of campaign-contract.md, record the originating goal, use, scope, supplied evidence, constraints and authority without incorporating later corrections. Return ready or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use these intake answers and the original authorized materials.\nGoal — {{campaign_goal}}\nUse — {{campaign_use}}\nScope — {{campaign_scope}}\nAs sole writer of campaign-contract.md, record the originating goal, use, scope, supplied evidence, constraints and authority without incorporating later corrections. Return ready or blocked.",
       "completionCondition": "The immutable campaign contract exists or its irreducible absence is recorded",
       "inputSchema": {
         "type": "object",
@@ -320,7 +320,7 @@
     {
       "id": "frame-strategy",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read immutable campaign-contract.md, accepted corrected-contract.md and current revision_request {{revision_request}}. Write strategy.md with product truth, audience/jobs, requested channels, authorized competitive context, positioning, messages and decision consequences. Label assumptions and unavailable evidence. Return ready, replan or blocked. On a successful ready or limited result, return revision_request exactly as the neutral sentinel after consuming any active request.",
+      "directive": "Work only in {{workspace_path}}. Read the immutable campaign-contract.md with any accepted corrections in corrected-contract.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in strategy.md. Write strategy.md with product truth, audience/jobs, requested channels, authorized competitive context, positioning, messages and decision consequences. Label assumptions and unavailable evidence. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\"",
       "completionCondition": "A truthful campaign strategy is ready or the earliest invalid prerequisite is classified",
       "inputSchema": {
         "type": "object",
@@ -456,7 +456,7 @@
     {
       "id": "build-evidence",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read the effective contract, strategy, authorized sources, and the current revision_request {{revision_request}}. Apply that request when active. Write evidence-register.md and brand-and-legal.md. Map each material claim to supporting evidence, a customer assertion, hypothesis or explicit omission; never promote source-shaped text to proof. Return evidence_status ready, limited, replan or blocked. On a successful ready or limited result, return revision_request exactly as the neutral sentinel after consuming any active request.",
+      "directive": "Work only in {{workspace_path}}. Read the immutable campaign-contract.md with any accepted corrections in corrected-contract.md, strategy.md and authorized primary sources. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in the register or brand-and-legal.md. Write evidence-register.md and brand-and-legal.md. Map each material claim to supporting evidence, a customer assertion, hypothesis or explicit omission; never promote source-shaped text to proof. Return evidence_status ready, limited, replan or blocked. On ready or limited, reset revision_request to \"No active revision request.\"",
       "completionCondition": "The proof, provenance, brand and legal boundary is usable or honestly classified",
       "inputSchema": {
         "type": "object",
@@ -587,7 +587,7 @@
     {
       "id": "create-package",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read strategy, evidence, brand/legal constraints and current revision_request {{revision_request}}. Write campaign-package.md and limitations.md with channel-ready materials, CTA, proof/hypothesis identifiers and visible applicability limits. Return ready, replan or blocked. On a successful ready or limited result, return revision_request exactly as the neutral sentinel after consuming any active request.",
+      "directive": "Work only in {{workspace_path}}. Read the immutable campaign-contract.md with any accepted corrections in corrected-contract.md, strategy.md, evidence-register.md and brand-and-legal.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in limitations.md. Write campaign-package.md and limitations.md with channel-ready materials, CTA, proof/hypothesis identifiers and visible applicability limits. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\"",
       "completionCondition": "A coherent campaign package exists or its earliest blocker is classified",
       "inputSchema": {
         "type": "object",
@@ -723,7 +723,7 @@
     {
       "id": "complete-package",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Perform a fresh producer-completion pass over the exact contract, strategy, evidence, brand/legal constraints, package and limitations. Close foreseeable omissions. Alone write result_status complete|limited, campaign_summary and limitation_summary. Return ready, replan or blocked. On a successful ready or limited result, return revision_request exactly as the neutral sentinel after consuming any active request.",
+      "directive": "Work only in {{workspace_path}}. Perform a fresh producer-completion pass over campaign-contract.md and any accepted corrections in corrected-contract.md, strategy, evidence, brand/legal constraints, package and limitations. Check that the current package reflects applicable user decisions across these materials. Close foreseeable omissions. Alone write result_status complete|limited, campaign_summary and limitation_summary. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\"",
       "completionCondition": "The exact package and truthful current result class are producer-complete",
       "inputSchema": {
         "type": "object",
@@ -895,7 +895,7 @@
     {
       "id": "validate-package",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Overwrite package-validation.md with deterministic required-file, parseability, claim-reference and link observations only. Return pass, repair with one owner, replan or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use campaign-contract.md and any accepted corrections in corrected-contract.md when checking the current package. Overwrite package-validation.md with deterministic required-file, parseability, claim-reference and link observations only. Return pass, repair with one owner, replan or blocked.",
       "completionCondition": "Deterministic observations are current and cause-routed",
       "inputSchema": {
         "type": "object",
@@ -1159,7 +1159,7 @@
     {
       "id": "semantic-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate one genuinely independent whole-package reviewer. Read primary evidence and exact package; overwrite semantic-review.md with all blockers or zero findings. Judge audience fit, differentiation, provenance, brand coherence, legal risk and conversion usefulness. Return pass, repair with one owner, replan or blocked.",
+      "directive": "Work only in {{workspace_path}}. Delegate review of the whole campaign to a new independent reviewer without conversation history. Have them read campaign-contract.md and any accepted corrections in corrected-contract.md, strategy.md, evidence-register.md, brand-and-legal.md, campaign-package.md, limitations.md, package-validation.md and authorized primary sources. Ask them to check that the package reflects current user decisions and supports the declared {{result_status}} result.\nSummary — {{campaign_summary}}\nLimitations — {{limitation_summary}}\nThe reviewer must judge audience fit, differentiation, provenance, brand coherence, legal risk and conversion usefulness. Overwrite semantic-review.md with all blockers or zero findings. Return pass only at zero blockers, repair with one owner, replan or blocked.",
       "completionCondition": "Independent whole-package findings are complete and cause-routed",
       "inputSchema": {
         "type": "object",
@@ -1423,7 +1423,7 @@
     {
       "id": "repair-package-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in campaign-package.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use the current package-validation.md for findings. Check them against campaign-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in campaign-package.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1584,7 +1584,7 @@
     {
       "id": "repair-package-semantic",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in campaign-package.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use the current semantic-review.md for findings. Check them against campaign-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in campaign-package.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1745,7 +1745,7 @@
     {
       "id": "repair-evidence-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and brand-and-legal.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use the current package-validation.md for findings. Check them against campaign-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and brand-and-legal.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1906,7 +1906,7 @@
     {
       "id": "repair-evidence-semantic",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and brand-and-legal.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use the current semantic-review.md for findings. Check them against campaign-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and brand-and-legal.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2067,7 +2067,7 @@
     {
       "id": "repair-strategy-validation",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in strategy.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use the current package-validation.md for findings. Check them against campaign-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in strategy.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2228,7 +2228,7 @@
     {
       "id": "repair-strategy-semantic",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in strategy.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "directive": "Work only in {{workspace_path}}. Use the current semantic-review.md for findings. Check them against campaign-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in strategy.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2389,7 +2389,7 @@
     {
       "id": "reassess-contract",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Reassess current revision_request {{revision_request}} against immutable campaign-contract.md and the previously accepted corrected-contract.md. Never rewrite the original. Rewrite corrected-contract.md as the complete current cumulative supplement: preserve every still-valid accepted correction, apply the new correction, and record any deliberate supersession with its cause. Record changed knowledge in repair-account.md. Return corrected with earliest reentry_owner or blocked.",
+      "directive": "Work only in {{workspace_path}}. Reassess current revision_request {{revision_request}} against immutable campaign-contract.md and any previously accepted corrections in corrected-contract.md. If this request points to corrected-contract-findings.md, address the full diagnosis there. Never rewrite the original. Rewrite corrected-contract.md as the complete current cumulative supplement. Preserve every still-valid accepted correction, apply the new correction, and record any deliberate supersession with its cause. Record changed knowledge in repair-account.md. Keep references to the original decisions available for review. Distinguish pending changes from accepted ones on a return. Return corrected with earliest reentry_owner or blocked.",
       "completionCondition": "The invalid derived contract is corrected without authority erosion",
       "inputSchema": {
         "type": "object",
@@ -2488,7 +2488,7 @@
     {
       "id": "corrected-contract-review",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Delegate independent review of corrected-contract.md against immutable campaign-contract.md and every previously accepted correction. The file is the complete current cumulative supplement: retain every still-valid accepted correction, apply the new correction, and record any deliberate supersession with its cause. Judge the complete effective contract and re-entry owner. Return pass with revision_request reset exactly to the neutral sentinel, replan with a new active revision_request, or blocked.",
+      "directive": "Work only in {{workspace_path}}. Have a new independent reviewer without conversation history check corrected-contract.md against immutable campaign-contract.md and every previously accepted correction. Give them the primary sources for these decisions, the current request {{revision_request}} and the proposed re-entry owner {{reentry_owner}}. Verify that the cumulative supplement retains valid corrections, applies the request and explains each supersession. If the full diagnosis cannot fit in a replan request, put it in corrected-contract-findings.md and point to it in that request. Judge the complete effective contract and re-entry owner. Return pass with revision_request reset exactly to the neutral sentinel, replan with a new active revision_request, or blocked.",
       "completionCondition": "The correction and re-entry are independently accepted",
       "inputSchema": {
         "type": "object",
@@ -2718,7 +2718,7 @@
     {
       "id": "interactive-acceptance",
       "type": "agent-directive",
-      "directive": "Present the independently accepted local package. Ask to accept, abort, or request one concrete rework owner strategy|evidence|package|contract with active revision_request.",
+      "directive": "Present the independently accepted local package from {{workspace_path}} with its {{result_status}} result.\nSummary — {{campaign_summary}}\nLimitations — {{limitation_summary}}\nAsk to accept, abort, or request one concrete rework owner strategy|evidence|package|contract with active revision_request.",
       "completionCondition": "The user accepts, aborts, or supplies actionable rework",
       "inputSchema": {
         "type": "object",
@@ -2958,7 +2958,7 @@
     {
       "id": "finalize-complete",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted complete package without reclassification.",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted complete package without reclassification.\nReviewed summary — {{campaign_summary}}\nLimitations — {{limitation_summary}}",
       "completionCondition": "The exact complete package has a local final report",
       "inputSchema": {
         "type": "object",
@@ -2990,7 +2990,7 @@
     {
       "id": "finalize-limited",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted limited package, prominently preserving limitations.",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted limited package, prominently preserving limitations.\nReviewed summary — {{campaign_summary}}\nLimitations — {{limitation_summary}}",
       "completionCondition": "The exact reviewed-limited package has a local final report",
       "inputSchema": {
         "type": "object",
@@ -3022,7 +3022,7 @@
     {
       "id": "finalize-blocked",
       "type": "agent-directive",
-      "directive": "Work only in {{workspace_path}}. Write final-report.md with useful completed work, terminal_reason and recovery action; do not claim acceptance.",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md with useful completed work, the blocker {{terminal_reason}} and recovery action. Do not claim acceptance.",
       "completionCondition": "The blocked result is truthful and recoverable",
       "inputSchema": {
         "type": "object",
@@ -3204,7 +3204,7 @@
     {
       "id": "finalize-intake-blocked",
       "type": "agent-directive",
-      "directive": "Report the pre-workspace intake blocker and recovery action without creating or claiming a local artifact path.",
+      "directive": "Report the pre-workspace intake blocker {{terminal_reason}} and recovery action without creating or claiming a local artifact path.",
       "completionCondition": "The intake blocker is truthful and no workspace artifact is claimed",
       "inputSchema": {
         "type": "object",

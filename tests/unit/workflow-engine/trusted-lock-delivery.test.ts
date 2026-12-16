@@ -260,6 +260,7 @@ describe("trusted agent-path lock delivery", () => {
       repositoryWithSettings({
         "telegram.bot_token": "123:valid-shape",
         "telegram.chat_id": "42",
+        "telegram.webhook_secret": "test-secret",
       }),
       { ...options(), reason: "Review [stage]_* without Telegram markup parsing" },
       dependencies,
@@ -274,6 +275,7 @@ describe("trusted agent-path lock delivery", () => {
         replyMarkup: expect.any(Object),
       }),
     );
+    expect(JSON.stringify(delivered?.replyMarkup)).not.toContain(PIN);
     expect(delivered).not.toHaveProperty("parseMode");
     expect(delivered?.text).toContain("Review [stage]_*");
     // The PIN message opens with the heading every notification carries — the flow, the run's

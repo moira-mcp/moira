@@ -6,14 +6,39 @@ description: Common workflow design mistakes to avoid
 ## Overview
 
 Anti-patterns are recurring design mistakes that make workflows unreliable, inefficient, or hard to
-maintain. For edits, Workflow Management Flow (WMF) skips the full audit at the `simple` level.
-At `standard`, the audit is optional. At `complex`, WMF must audit the entire workflow before
-planning the edit, even if you declined the audit at a lower level.
+maintain. When editing a workflow, Workflow Management Flow (WMF) traces the consequences
+of the change. Even a complex workflow can have a local defect.
 
 :::tip
 Check the definition available to you. Design guidance does not change a running workflow's
 required steps or approvals.
 :::
+
+## Step design mistakes
+
+Read a later step and a return for correction as a new worker would. Could they act on the
+current decision, explain why the work returned and show when it is complete?
+
+- **Routine status checks.** Requiring `execution_context`, `reminders`, `progress` or
+  `current_step` on every visit, polling a child or checking reminders just to finish adds
+  work. Moira returns active reminders at completion. Request the smallest useful view for
+  a real gap, conflict, diagnosis, recovery, management action or explicit request.
+- **Instructions that depend on the chat.** “Fix it as discussed” loses the cause. Supply
+  the current finding or its accessible source, the affected result and the applicable limits.
+  The incoming route identifies a path. It carries no previous answer. A value left by
+  another visit may be stale.
+- **Copying a document into an answer.** Return a concise observation or decision for this
+  attempt. Keep substantial analysis, primary evidence and material for revision, recovery
+  or independent reading at one accessible address. Update the reference after a correction.
+- **Reports with no use.** A file saying “verified” tells the next reader little. Ask what
+  the worker actually observed. Keep a required record or one that prompts a necessary
+  check, even if no later node reads it.
+- **Review without a stopping point.** Challenge a plausible failure in proportion to its
+  risk. A review can identify missing work, flag unnecessary work or accept the result as
+  sufficient. Resolve the relevant uncertainty and stop.
+- **Simplifying away a guarantee.** Before removing a step, trace what would happen on
+  refusal, repair and resume. Preserve the order from cheap to expensive checks, mandatory
+  repeats after material changes and fresh independent acceptance of the whole.
 
 ## State and Outputs
 
@@ -469,10 +494,21 @@ An edit can work on one route and still fail on another. For example, a new appr
 main route offers little protection if a retry still goes straight to publication. Trace the
 requested change and its dependencies even when you skip the full audit.
 
-A full audit checks the entire current workflow for anti-patterns at the chosen level and all
-lower levels. At `standard`, WMF honors your latest audit decision if it still applies. Otherwise,
-the agent asks you in interactive mode or decides in autonomous mode based on the change and
-what it knows about the source.
+Use the current graph to locate inputs, consumers and indirect effects. Confirm them in the
+definition. A change to a question can affect both the notification before it and runs
+already waiting there. Check a known refusal and a genuinely open question. Expand the
+analysis if you find a common cause or the boundary is unclear.
+
+At `simple` there is no separate audit. A full audit request or an impact you cannot bound
+requires at least `standard`. At `standard`, WMF honors the latest applicable choice for the
+current source. If undecided, you choose in interactive mode and the agent decides by impact
+in autonomous mode. At `complex`, impact assessment is required. A justified local scope
+retains the level and its independent reviews.
+
+Run a full audit if requested, required by the applicable rules or necessary because the
+impact remains unclear. Resolve conflicting limits with the owner first. Cover the entire
+current workflow at the chosen level and all lower levels. Reassess coverage after a
+revision or level change.
 
 Which findings to fix is a separate decision. In interactive mode, you choose. In autonomous mode,
 the agent includes confirmed defects that block the requested outcome or that it can safely fix
@@ -532,9 +568,9 @@ checks when requested, including required repeats and independent reviews.
 A rule demands that every plan item repeat every nuance and duplicate every cross-cutting action,
 unconditionally, because an executor may receive one item alone.
 
-The problem is real; the unconditional answer is not. The item grows until it carries the
-deliverable — the entry above — and the repeated text becomes a duplicate source of truth that
-drifts. State what the executor needs when it is alone, and let duplication be judged item by item.
+Copies drift when the decision changes. State the
+[local consequence of a shared requirement](/docs/patterns/process-revision/#cross-cutting-requirements)
+and give each worker access to the current terms.
 
 ## Instructions and Context
 

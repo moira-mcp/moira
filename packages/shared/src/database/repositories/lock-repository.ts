@@ -4,8 +4,9 @@
  */
 
 import { withDrizzleWrite } from "../drizzle-write.js";
-import { eq, and, like } from "drizzle-orm";
+import { eq, and, ne } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import { ConflictError } from "../../errors/index.js";
 import { executionLock, workflowExecution } from "../schema.js";
 import { recordExecutionChange } from "../execution-change.js";
 import type * as schema from "../schema.js";
@@ -36,13 +37,35 @@ export interface CreateLockInput {
   createdAt: Date;
 }
 
+function activeFor(executionId: string) {
+  return and(eq(executionLock.executionId, executionId), eq(executionLock.status, "active"));
+}
+
 export class LockRepository {
   constructor(private db: BetterSQLite3Database<typeof schema>) {}
+
+  private assertNoOtherActiveLock(
+    tx: BetterSQLite3Database<typeof schema>,
+    request: { id: string; executionId: string },
+  ): void {
+    const other = tx
+      .select({ id: executionLock.id })
+      .from(executionLock)
+      .where(and(activeFor(request.executionId), ne(executionLock.id, request.id)))
+      .get();
+    if (other) {
+      throw new ConflictError("Execution already has an active lock", {
+        executionId: request.executionId,
+        existingLockId: other.id,
+      });
+    }
+  }
 
   async create(input: CreateLockInput): Promise<void> {
     await withDrizzleWrite(this.db, () =>
       this.db.transaction(
         (tx) => {
+          this.assertNoOtherActiveLock(tx, input);
           tx.insert(executionLock)
             .values({
               id: input.id,
@@ -88,63 +111,38 @@ export class LockRepository {
 
   async getActiveByExecution(
     executionId: string,
+    gateLockId?: string,
   ): Promise<(LockRecord & { status: "active" }) | null> {
-    const rows = await this.db
-      .select()
-      .from(executionLock)
-      .where(and(eq(executionLock.executionId, executionId), eq(executionLock.status, "active")))
-      .limit(1);
-
-    return rows.length > 0 ? (rows[0] as LockRecord & { status: "active" }) : null;
+    const query = this.db.select().from(executionLock).where(activeFor(executionId)).limit(1);
+    // Legacy runs can have overlapping locks. Sort the gate last so it cannot hide a hold.
+    const lock = (gateLockId ? query.orderBy(eq(executionLock.id, gateLockId)) : query).get();
+    return lock ? { ...lock, status: "active" } : null;
   }
 
+  /** Each delivery or decision can complete only once, even after a competing read. */
   async updateStatus(
     lockId: string,
-    status: LockStatus,
-    extra?: { unlockedAt?: Date },
-  ): Promise<void> {
-    const updates: Record<string, unknown> = { status };
-    if (extra?.unlockedAt !== undefined) {
-      updates.unlockedAt = extra.unlockedAt;
-    }
-    await withDrizzleWrite(this.db, () =>
+    status: "active" | "delivery_failed" | "unlocked",
+  ): Promise<LockRecord | null> {
+    const expected = status === "unlocked" ? "active" : "pending_delivery";
+    return withDrizzleWrite(this.db, () =>
       this.db.transaction(
         (tx) => {
-          const lock = tx
-            .select({ executionId: executionLock.executionId })
-            .from(executionLock)
-            .where(eq(executionLock.id, lockId))
-            .get();
-          const result = tx
+          const changed = tx
             .update(executionLock)
-            .set(updates)
-            .where(eq(executionLock.id, lockId))
-            .run();
-          if (lock && result.changes > 0) this.recordLockChange(tx, lock.executionId);
+            .set({ status, unlockedAt: status === "unlocked" ? new Date() : null })
+            .where(and(eq(executionLock.id, lockId), eq(executionLock.status, expected)))
+            .returning()
+            .get();
+          if (!changed) return null;
+          // Delivery releases the writer. Roll back activation if a hold won in the meantime.
+          if (status === "active") this.assertNoOtherActiveLock(tx, changed);
+          this.recordLockChange(tx, changed.executionId);
+          return changed as LockRecord;
         },
         { behavior: "immediate" },
       ),
     );
-  }
-
-  async getActiveByExecutionPrefix(
-    executionIdPrefix: string,
-  ): Promise<(LockRecord & { status: "active" }) | null> {
-    // Sanitize LIKE special characters to prevent wildcard injection
-    const sanitized = executionIdPrefix.replace(/[%_]/g, "");
-    if (sanitized.length < 8) {
-      return null;
-    }
-
-    const rows = await this.db
-      .select()
-      .from(executionLock)
-      .where(
-        and(like(executionLock.executionId, `${sanitized}%`), eq(executionLock.status, "active")),
-      )
-      .limit(1);
-
-    return rows.length > 0 ? (rows[0] as LockRecord & { status: "active" }) : null;
   }
 
   async listByExecution(executionId: string): Promise<LockRecord[]> {

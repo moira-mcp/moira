@@ -667,13 +667,38 @@ const scenarios = [
     },
   ),
   scenario(
-    "one additional repair can pass after retry exhaustion",
+    "a granted retry can pass without authorizing a repair on the next step",
     {
-      "review-step": [...exhausted, stepVerdict(1, 3, "pass")],
-      "repair-step": [changedStep(2), changedStep(3)],
+      "create-plan": { ...ordinary["create-plan"], plan_steps: extended.plan_steps },
+      "review-step": [
+        ...exhausted,
+        stepVerdict(1, 3, "pass"),
+        stepVerdict(1, 1, "repair", "result", 2),
+        stepVerdict(1, 2, "pass", undefined, 2),
+      ],
+      "repair-step": ({ directive, visitCount }) => {
+        const [step, attempt] = [
+          [1, 1],
+          [1, 2],
+          [2, 1],
+        ][visitCount];
+        const finding = stepVerdict(1, attempt, "repair", "result", step);
+        expect(directive).toContain(finding.verdict_file);
+        expect(directive).toContain(stepEvidence(1, attempt, step).evidence_file);
+        expect(directive?.includes(authorizeStepRepair.decision_file)).toBe(visitCount === 1);
+        return { ...changedStep(attempt + 1), ...stepEvidence(1, attempt + 1, step) };
+      },
       "ask-retry-decision": authorizeStepRepair,
     },
-    ["repair-step", "notify-escalation", "ask-retry-decision", "repair-step", "close-step"],
+    [
+      "repair-step",
+      "notify-escalation",
+      "ask-retry-decision",
+      "repair-step",
+      "close-step",
+      "repair-step",
+      "close-step",
+    ],
     { initialVariables: { max_retries: 1 } },
   ),
   scenario(
@@ -752,9 +777,14 @@ const scenarios = [
     },
   ),
   scenario(
-    "one additional final repair can pass",
+    "after a final correction the reviewer receives the exact report that prompted it",
     {
-      "final-review": [finalReview(1, "repair", "deliverable"), finalReview(2, "pass")],
+      "final-review": ({ directive, visitCount }) => {
+        // The review number need not match the automatic round.
+        const finding = finalReview(7, "repair", "deliverable");
+        expect(directive?.includes(finding.review_file)).toBe(visitCount === 1);
+        return visitCount === 0 ? finding : finalReview(8, "pass");
+      },
       "ask-final-review-limit": authorizeFinalRepair,
     },
     [
@@ -1180,7 +1210,7 @@ describe("Robust Task cause-aware contract", () => {
         ["ask-plan-review-limit", "ask-retry-decision", "ask-final-review-limit"],
         ["assignment", "retry"],
       ],
-      [["teleport-replan"], ["decisions", "retry"]],
+      [["teleport-replan"], ["assignment", "decisions", "retry"]],
       [
         ["deliver-result", "deliver-incomplete"],
         ["assignment", "delivery"],

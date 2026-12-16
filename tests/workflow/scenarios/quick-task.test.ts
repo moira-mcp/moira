@@ -138,6 +138,7 @@ function changedCriterion(): TestScenario {
       }),
       "revise-plan": ({ directive, visitCount, variables }) => {
         expect(directive).toContain(files.planFile(1));
+        expect(directive).toContain(files.resultReviewFile(2));
         expect(variables).toMatchObject({
           "present-to-user": { decision: "rework", decision_file: files.resultDecisionFile(2) },
           current_plan_file: files.planFile(1),
@@ -201,9 +202,14 @@ function changedCriterion(): TestScenario {
           progress_plan_outcome: ["Monthly totals approved", "Weekly totals approved"][visitCount],
         };
       },
-      "execute-step": ({ variables, visitCount }) => {
+      "execute-step": ({ variables, visitCount, directive }) => {
         expect(variables.current_step).toBe(visitCount);
         expect(variables.current_plan_file).toBe(files.planFile([1, 3][visitCount]));
+        expect(directive).toContain(files.planFile([1, 3][visitCount]));
+        expect(directive).toContain(
+          ["zero-based position 0", "Recheck remaining work against the revised plan"][visitCount],
+        );
+        expect(directive).not.toContain("Monthly totals reconciled");
         return {
           progress_execution_outcome:
             visitCount === 0 ? "Monthly totals reconciled" : "All weeks reconciled",
@@ -213,6 +219,14 @@ function changedCriterion(): TestScenario {
         expect(directive).toContain(files.taskFile);
         expect(directive).toContain(files.planFile(visitCount < 2 ? 1 : 3));
         expect(directive).toContain(files.executionFile);
+        // A correction carries the exact preceding review. A different plan starts fresh
+        // even though the engine retains the earlier decision and review in history.
+        const linkedReviews = [1, 2, 3]
+          .map(files.resultReviewFile)
+          .filter((path) => directive?.includes(path));
+        expect(linkedReviews).toEqual(
+          [[], [files.resultReviewFile(1)], [], [files.resultReviewFile(3)]][visitCount],
+        );
         expect(variables["present-to-user"]).toEqual(
           visitCount === 0
             ? undefined

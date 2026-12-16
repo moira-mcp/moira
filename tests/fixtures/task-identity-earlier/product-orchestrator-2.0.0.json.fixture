@@ -1,0 +1,3517 @@
+{
+  "id": "workflow-1797235977884",
+  "metadata": {
+    "name": "Product Orchestrator",
+    "version": "2.0.0",
+    "description": "Start with a product need or a known defect. Recover the full goal, choose the smallest useful part and verify the delivered result independently. A small fix can use one development run. For a larger program, accept finished parts before dependent work and assess the whole, including how the parts work together. Separate engineering completion, product acceptance and the caller’s authority to deliver. This workflow does not publish or deploy.",
+    "schemaVersion": 1,
+    "tags": [
+      "product",
+      "discovery",
+      "design",
+      "development",
+      "acceptance",
+      "complexity:complex"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "progressNodeId": "intake",
+      "initialData": {
+        "variables": {}
+      },
+      "connections": {
+        "default": "intake"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "progressNodeId": "delivery",
+      "finalOutput": [
+        "requirements_ref",
+        "decision_ref",
+        "technical_status",
+        "product_status",
+        "release_state",
+        "reason",
+        "next_owner"
+      ]
+    },
+    {
+      "id": "intake",
+      "type": "agent-directive",
+      "progressNodeId": "intake",
+      "directive": "Before answering, including on a blocked intake or clarification, establish the actual task name. Read execution({ action: \"execution_context\", executionId }) for {{executionId}}. Persist the actual task with execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using revision and metadataRevisions.taskIdentity. Use a concise safe title, trimmed plain text up to 500 characters without control characters. On conflict reread and reconcile before retrying. Do not take a title from notes.\n\nStart from the owner's actual request, the whole authorized discussion and applicable project instructions. Identify the product decision, intended recipient, essential authority and reserved choices. Resolve an explicit mode, or infer an unambiguous one including an autonomous parent. If unclear, return clarify with one focused question explaining that interactive asks before applying accepted results while autonomous omits routine approvals. Both retain independent checks and reserved choices. Resolve accessible facts yourself. On return use the actual preceding clarify-intake response from execution progress and execution_context. Do not ask again without changed information.\n\nCheck that ./moira-ws/product-orchestrator-{{executionId}} is an authorized, private and unused destination. Reconcile any earlier operation before initial delivery. Never extract over existing work. Record real follow-up requests on the appropriate active execution and condition delivery on a fresh authority check. Hold with the obstacle, owner and required next action if a safe start is impossible. On ready return the mode. Do not implement, publish or release here.",
+      "completionCondition": "The actual task has a title and a safe workspace and mode, or a necessary choice is identified.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "intake_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "clarify"
+            ]
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1600,
+            "pattern": "\\S"
+          }
+        },
+        "globalInputs": [
+          "operating_mode"
+        ],
+        "required": [
+          "intake_outcome"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "intake_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "intake_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "operating_mode"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "question"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "question"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "operating_mode"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "materialize-workspace",
+        "clarify": "clarify-intake"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "intake.intake_outcome"
+            },
+            "right": "clarify"
+          },
+          "output": "clarify"
+        }
+      ],
+      "connectionLabels": {
+        "success": "вход определён"
+      }
+    },
+    {
+      "id": "clarify-intake",
+      "type": "agent-directive",
+      "progressNodeId": "intake",
+      "directive": "Ask in the current conversation and wait for an actual answer to this question: {{intake.question}}\nExplain material options, consequences and a grounded recommendation where there is a choice. Do not manufacture options for a missing fact. Return a safe answer or an authorized reference. Without an answer hold this step. No separate notification.",
+      "completionCondition": "The owner supplied the required decision.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string",
+            "maxLength": 1500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "answer"
+        ]
+      },
+      "connections": {
+        "success": "intake"
+      },
+      "humanGate": {
+        "label": "Уточните условие продуктовой работы",
+        "notify": "off"
+      },
+      "connectionLabels": {
+        "success": {
+          "label": "условие уточнено",
+          "cycle": {
+            "cause": "Постановке не хватало существенного условия.",
+            "exit": "Агент устанавливает постановку или приостанавливает работу до получения необходимых условий."
+          }
+        }
+      }
+    },
+    {
+      "id": "materialize-workspace",
+      "type": "materialize",
+      "basePath": "./moira-ws/product-orchestrator-{{executionId}}",
+      "files": [
+        {
+          "path": "process-id.txt",
+          "from": "run_identity"
+        },
+        {
+          "path": "decisions.md",
+          "from": "guide_decisions"
+        },
+        {
+          "path": "handoff.md",
+          "from": "guide_handoff"
+        },
+        {
+          "path": "assessment.md",
+          "from": "guide_assessment"
+        },
+        {
+          "path": "discovery.md",
+          "from": "guide_discovery"
+        },
+        {
+          "path": "visual.md",
+          "from": "guide_visual"
+        },
+        {
+          "path": "experience.md",
+          "from": "guide_experience"
+        },
+        {
+          "path": "play.md",
+          "from": "guide_play"
+        },
+        {
+          "path": "changes.md",
+          "from": "guide_changes"
+        },
+        {
+          "path": "authority.md",
+          "from": "guide_authority"
+        },
+        {
+          "path": "link.md",
+          "from": "guide_link"
+        },
+        {
+          "path": "development.md",
+          "from": "guide_development"
+        },
+        {
+          "path": "trial.md",
+          "from": "guide_trial"
+        },
+        {
+          "path": "late.md",
+          "from": "guide_late"
+        }
+      ],
+      "connections": {
+        "success": "frame-product"
+      },
+      "progressNodeId": "workspace",
+      "connectionLabels": {
+        "success": "материалы выданы"
+      }
+    },
+    {
+      "id": "frame-product",
+      "type": "agent-directive",
+      "progressNodeId": "goal",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Verify process-id.txt and access. Hold here if the workspace cannot be verified. Read decisions.md, authority.md, the full primary request, amendments, project rules and actual incoming decision. On a return read changes.md, review the prior edition, outstanding work and affected permissions. Resolve the impact before any dependent effect. Keep the same live assignment through a decision on its premise.\n\nSave the current program and supply requirements_ref and a safe goal_summary. Use development if the whole scope requires code, otherwise none. Use requested only for a current explicit delivery request with exact boundaries. Reconcile titles and reminders. Retain any outstanding owner choice for selection. Use continue when ready, or stop with obstacle if there is no authorized path.",
+      "completionCondition": "The verified edition accounts for the current goal, constraints, dependencies and next decision.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "stop"
+            ]
+          },
+          "obstacle": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          }
+        },
+        "globalInputs": [
+          "requirements_ref",
+          "goal_summary",
+          "code_scope",
+          "delivery_request"
+        ],
+        "required": [
+          "direction",
+          "requirements_ref",
+          "goal_summary",
+          "code_scope",
+          "delivery_request"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "direction": {
+                  "const": "stop"
+                }
+              },
+              "required": [
+                "direction"
+              ]
+            },
+            "then": {
+              "required": [
+                "obstacle"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "obstacle"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "choose-work",
+        "stop": "hold-work"
+      },
+      "expressions": [
+        "release_state = 'held'"
+      ],
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "frame-product.direction"
+            },
+            "right": "stop"
+          },
+          "output": "stop"
+        }
+      ],
+      "connectionLabels": {
+        "success": "объём определён",
+        "stop": "нет основания для продолжения"
+      }
+    },
+    {
+      "id": "revise-product",
+      "type": "teleport",
+      "progressNodeId": "goal",
+      "hint": "Revisit a changed assignment, premise or authority after workspace setup. Handle withdrawal of delivery alone or a late external limitation at final verification. Never bypass a defect, required choice or uncertain effect.",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read changes.md, authority.md, the actual request, current program, decisions and open assignments. Hold if entered before workspace setup. Suspend affected actions, reconcile uncertain effects and keep live bindings. Identify the first invalid premise, changed fact, dependencies and remainder in revision_reason. Do not restart development.",
+      "completionCondition": "A material change is established and affected work is held for revision.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision_reason": {
+            "type": "string",
+            "maxLength": 1800,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "revision_reason"
+        ]
+      },
+      "connections": {
+        "success": "frame-product"
+      }
+    },
+    {
+      "id": "choose-work",
+      "type": "agent-directive",
+      "progressNodeId": "choice",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, the actual incoming decision and the history of each open obligation. Read handoff.md and changes.md before selection. Goal: {{goal_summary}}\nApply any confirmed part decision to the program and preserve the remaining scope. Check for prior work and changed evidence before assigning anything. Define the smallest useful outcome and its limits. Choose and read relevant topics only: discovery.md for need, visual.md for scenes or motion, experience.md for use and accessibility, play.md for play. Give necessary guidance to the responsible executor.\n\nUse propose with question for a recommended prototype lacking the owner's specific consent, including in autonomous mode. Use ask for an unresolved split or other required choice. Do not prepare or commission work here. After consent or refusal follow the recorded decision. Use child with the actual public workflow and standalone assignment_ref for a specialist or one development outcome. Read development.md for code ({{code_scope}}). Only moira/software-development-flow implements code. Recover a live assignment or reuse a completed one for whole assessment without a new start. Use direct with an assessment assignment_ref only for a complete non-code result. Use change with cause for an invalid premise, stop with cause on an unresolved barrier or repeat without progress.",
+      "completionCondition": "The next assignment or choice is justified by the current scope and full prior history.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "route": {
+            "type": "string",
+            "enum": [
+              "child",
+              "direct",
+              "ask",
+              "change",
+              "stop",
+              "propose"
+            ]
+          },
+          "workflow": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1500,
+            "pattern": "\\S"
+          },
+          "cause": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          }
+        },
+        "globalInputs": [
+          "assignment_ref"
+        ],
+        "required": [
+          "route"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "route": {
+                  "const": "child"
+                }
+              },
+              "required": [
+                "route"
+              ]
+            },
+            "then": {
+              "required": [
+                "assignment_ref",
+                "workflow"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "question"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "cause"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "route": {
+                    "const": "direct"
+                  }
+                },
+                "required": [
+                  "route"
+                ]
+              },
+              "then": {
+                "required": [
+                  "assignment_ref"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "question"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "cause"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "workflow"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "if": {
+                  "properties": {
+                    "route": {
+                      "enum": [
+                        "ask",
+                        "propose"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "route"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "question"
+                  ],
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "assignment_ref"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "workflow"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "cause"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "else": {
+                  "required": [
+                    "cause"
+                  ],
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "assignment_ref"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "workflow"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "question"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "link-work",
+        "direct": "collect-result",
+        "ask": "ask-owner",
+        "change": "frame-product",
+        "stop": "hold-work",
+        "propose": "ask-owner"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "choose-work.route"
+                },
+                "right": "stop"
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "choose-work.route"
+                    },
+                    "right": "direct"
+                  },
+                  {
+                    "operator": "neq",
+                    "left": {
+                      "contextPath": "code_scope"
+                    },
+                    "right": "none"
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "choose-work.route"
+                    },
+                    "right": "child"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "choose-work.workflow"
+                    },
+                    "right": "moira/software-development-flow"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "code_scope"
+                    },
+                    "right": "none"
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "choose-work.route"
+                    },
+                    "right": "child"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "choose-work.workflow"
+                    },
+                    "right": "moira/product-orchestrator"
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "stop"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "choose-work.route"
+            },
+            "right": "ask"
+          },
+          "output": "ask"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "choose-work.route"
+            },
+            "right": "change"
+          },
+          "output": "change"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "choose-work.route"
+            },
+            "right": "direct"
+          },
+          "output": "direct"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "choose-work.route"
+            },
+            "right": "propose"
+          },
+          "output": "propose"
+        }
+      ],
+      "connectionLabels": {
+        "success": "выбран исполнитель",
+        "direct": "целое без разработки",
+        "ask": "нужен выбор владельца",
+        "change": {
+          "label": "требуется пересмотр цели",
+          "cycle": {
+            "cause": "Выяснилось, что действующая постановка больше не определяет нужный результат.",
+            "exit": "Появилось новое проверенное основание либо ведущий остановил повторы и зафиксировал остаток."
+          }
+        },
+        "stop": "нет допустимого продолжения",
+        "propose": "предложен прототип"
+      }
+    },
+    {
+      "id": "link-work",
+      "type": "agent-directive",
+      "progressNodeId": "link",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read link.md, changes.md, authority.md, {{requirements_ref}} and {{assignment_ref}}. Inspect the contract of {{choose-work.workflow}}. For implementation read development.md. Verify the current decision including any required consent, history and real effect permissions before prepare. Recover existing assignments, even if already complete. Resolve lost operations first. If a new start is warranted, bind the reservation to the assignment and parent {{executionId}} before execute. Verify actual intake or existing receipt. With linked give the original expected_id, observed child_id and actual_workflow. Never change the expected identity to match the response. Stop with obstacle on a barrier or no progress.",
+      "completionCondition": "The assignment is bound to the verified process or held before a duplicate or unauthorized start.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "binding": {
+            "type": "string",
+            "enum": [
+              "linked",
+              "stop"
+            ]
+          },
+          "expected_id": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "child_id": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "actual_workflow": {
+            "type": "string",
+            "maxLength": 240,
+            "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+          },
+          "obstacle": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "binding"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "binding": {
+                  "const": "linked"
+                }
+              },
+              "required": [
+                "binding"
+              ]
+            },
+            "then": {
+              "required": [
+                "expected_id",
+                "child_id",
+                "actual_workflow"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "obstacle"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "obstacle"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "expected_id"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "child_id"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "actual_workflow"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "collect-result",
+        "stop": "hold-work"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "link-work.binding"
+                },
+                "right": "linked"
+              },
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "link-work.expected_id"
+                },
+                "right": {
+                  "contextPath": "link-work.child_id"
+                }
+              },
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "link-work.actual_workflow"
+                },
+                "right": {
+                  "contextPath": "choose-work.workflow"
+                }
+              }
+            ]
+          },
+          "output": "stop"
+        }
+      ],
+      "connectionLabels": {
+        "success": "исполнитель связан с заданием",
+        "stop": "связь не подтверждена"
+      }
+    },
+    {
+      "id": "collect-result",
+      "type": "agent-directive",
+      "progressNodeId": "result",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, the actual assignment {{assignment_ref}} and its original result. For a child read link.md and authority.md. For code read development.md. Keep this step open while leading active work there. Reconcile missing replies. Do not request acceptance of work in progress. Only a fact contradicting the assignment warrants change with cause while it is active. Preserve the live binding and pause dependent work. For an irreconcilable barrier use stop with cause.\n\nVerify actual terminal status and the whole chain of custody. Return the observed_id from the actual child for a finished specialist (support) or developer (development). For development report engineering and local_closure from primary evidence, including stopped with aborted. A stopped result needs a stable record of what remains. Do not infer success from an end node. Use direct only for the actual whole non-code result. Give the verified candidate_ref, for_assignment and for_requirements. In finding identify the source, scope and limits. For a later whole assessment reuse the applicable completed binding and assess the integrated result.",
+      "completionCondition": "A finished result is traceable to its assignment and requirements, or a dispute, stop or barrier has a responsible owner.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "support",
+              "development",
+              "direct",
+              "change",
+              "stop"
+            ]
+          },
+          "candidate_ref": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "for_requirements": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "for_assignment": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "observed_id": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "engineering": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "stopped"
+            ]
+          },
+          "local_closure": {
+            "type": "string",
+            "enum": [
+              "settled",
+              "incomplete",
+              "aborted"
+            ]
+          },
+          "finding": {
+            "type": "string",
+            "maxLength": 1600,
+            "pattern": "\\S"
+          },
+          "cause": {
+            "type": "string",
+            "maxLength": 1200,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "enum": [
+                    "change",
+                    "stop"
+                  ]
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "required": [
+                "cause"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "candidate_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "for_requirements"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "for_assignment"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "finding"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "candidate_ref",
+                "for_requirements",
+                "for_assignment",
+                "finding"
+              ],
+              "not": {
+                "required": [
+                  "cause"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "enum": [
+                    "support",
+                    "development"
+                  ]
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "required": [
+                "observed_id"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "observed_id"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "stage": {
+                  "const": "development"
+                }
+              },
+              "required": [
+                "stage"
+              ]
+            },
+            "then": {
+              "required": [
+                "engineering",
+                "local_closure"
+              ],
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "engineering": {
+                        "const": "passed"
+                      }
+                    },
+                    "required": [
+                      "engineering"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "local_closure": {
+                        "type": "string",
+                        "enum": [
+                          "settled",
+                          "incomplete"
+                        ]
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "local_closure": {
+                        "const": "aborted"
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "engineering"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "local_closure"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "review-product",
+        "change": "frame-product",
+        "stop": "hold-work",
+        "stopped": "report-stopped",
+        "incomplete": "verify-outcome"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "collect-result.stage"
+            },
+            "right": "change"
+          },
+          "output": "change"
+        },
+        {
+          "when": {
+            "operator": "not",
+            "condition": {
+              "operator": "and",
+              "conditions": [
+                {
+                  "operator": "and",
+                  "conditions": [
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "collect-result.for_requirements"
+                      },
+                      "right": {
+                        "contextPath": "requirements_ref"
+                      }
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "collect-result.for_assignment"
+                      },
+                      "right": {
+                        "contextPath": "assignment_ref"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "operator": "or",
+                  "conditions": [
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "collect-result.stage"
+                          },
+                          "right": "direct"
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "choose-work.route"
+                          },
+                          "right": "direct"
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "code_scope"
+                          },
+                          "right": "none"
+                        }
+                      ]
+                    },
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "collect-result.stage"
+                          },
+                          "right": "support"
+                        },
+                        {
+                          "operator": "and",
+                          "conditions": [
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "choose-work.route"
+                              },
+                              "right": "child"
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "link-work.expected_id"
+                              },
+                              "right": {
+                                "contextPath": "link-work.child_id"
+                              }
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "collect-result.observed_id"
+                              },
+                              "right": {
+                                "contextPath": "link-work.child_id"
+                              }
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "link-work.actual_workflow"
+                              },
+                              "right": {
+                                "contextPath": "choose-work.workflow"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "operator": "not",
+                          "condition": {
+                            "operator": "eq",
+                            "left": {
+                              "contextPath": "choose-work.workflow"
+                            },
+                            "right": "moira/software-development-flow"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "collect-result.stage"
+                          },
+                          "right": "development"
+                        },
+                        {
+                          "operator": "and",
+                          "conditions": [
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "choose-work.route"
+                              },
+                              "right": "child"
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "link-work.expected_id"
+                              },
+                              "right": {
+                                "contextPath": "link-work.child_id"
+                              }
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "collect-result.observed_id"
+                              },
+                              "right": {
+                                "contextPath": "link-work.child_id"
+                              }
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "link-work.actual_workflow"
+                              },
+                              "right": {
+                                "contextPath": "choose-work.workflow"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "choose-work.workflow"
+                          },
+                          "right": "moira/software-development-flow"
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "code_scope"
+                          },
+                          "right": "development"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "output": "stop"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "collect-result.stage"
+                },
+                "right": "development"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "collect-result.engineering"
+                },
+                "right": "stopped"
+              }
+            ]
+          },
+          "output": "stopped"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "collect-result.stage"
+                },
+                "right": "development"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "collect-result.local_closure"
+                },
+                "right": "incomplete"
+              }
+            ]
+          },
+          "output": "incomplete"
+        }
+      ],
+      "connectionLabels": {
+        "success": "материал готов к оценке",
+        "change": {
+          "label": "нужно новое основание",
+          "cycle": {
+            "cause": "Во время работы обнаружена ошибочная предпосылка, из-за которой продолжать нельзя.",
+            "exit": "Появилось новое проверенное основание либо ведущий остановил повторы и зафиксировал остаток."
+          }
+        },
+        "stop": "нельзя подтвердить получение",
+        "stopped": "разработка остановлена",
+        "incomplete": "локальное закрытие неполное"
+      }
+    },
+    {
+      "id": "review-product",
+      "type": "agent-directive",
+      "progressNodeId": "assessment",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, {{assignment_ref}}, the {{collect-result.stage}} result {{collect-result.candidate_ref}}, its binding, primary evidence and any actual incoming objection. For discovery or comprehension read trial.md and arrange a fresh first use before disclosure. Give that participant only the goal and product. Read assessment.md and the applicable domain guides. Obtain independent judgment of the actual result and affected obligations. Reuse relevant observations. For a confirmed repair verify the cause with its reviewer. For a whole review use a fresh independent reviewer and include the actual joins. Show any commissioned prototype.\n\nRecord the lead's judgment with review_ref, reviewed_ref, reviewed_assignment, reviewed_requirements and a safe basis stating scope, reasons and limits. Use accept_part for a finished part or supporting decision only. Keep its open remainder in the program. Use accept only for a reviewed whole including all required work. Use limited only for a complete engineering result with a genuine external product limitation. For each of these state whether a choice about this use remains reserved. Use repair for a concrete defect, evidence for missing observations and replan for a false premise. Use blocked with owner and next condition for remaining barriers. No release or answer to a developer.",
+      "completionCondition": "The exact work has an independent disposition, or a specific gap prevents reliance on it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "accept_part",
+              "accept",
+              "limited",
+              "repair",
+              "evidence",
+              "replan",
+              "blocked"
+            ]
+          },
+          "review_ref": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "reviewed_ref": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "reviewed_requirements": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "choice": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "routine"
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "maxLength": 1600,
+            "pattern": "\\S"
+          },
+          "reviewed_assignment": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "verdict",
+          "review_ref",
+          "reviewed_ref",
+          "reviewed_requirements",
+          "basis",
+          "reviewed_assignment"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "verdict": {
+                  "enum": [
+                    "accept_part",
+                    "accept",
+                    "limited"
+                  ]
+                }
+              },
+              "required": [
+                "verdict"
+              ]
+            },
+            "then": {
+              "required": [
+                "choice"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "choice"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "review-mode",
+        "stop": "hold-work",
+        "return": "return-work"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "not",
+                "condition": {
+                  "operator": "and",
+                  "conditions": [
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "review-product.reviewed_ref"
+                      },
+                      "right": {
+                        "contextPath": "collect-result.candidate_ref"
+                      }
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "review-product.reviewed_requirements"
+                      },
+                      "right": {
+                        "contextPath": "requirements_ref"
+                      }
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "review-product.reviewed_assignment"
+                      },
+                      "right": {
+                        "contextPath": "assignment_ref"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "blocked"
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.verdict"
+                    },
+                    "right": "limited"
+                  },
+                  {
+                    "operator": "not",
+                    "condition": {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "collect-result.stage"
+                      },
+                      "right": "development"
+                    }
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.verdict"
+                    },
+                    "right": "accept"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.stage"
+                    },
+                    "right": "support"
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.verdict"
+                    },
+                    "right": "accept_part"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.stage"
+                    },
+                    "right": "direct"
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "stop"
+        },
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "evidence"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "replan"
+              }
+            ]
+          },
+          "output": "return"
+        }
+      ],
+      "connectionLabels": {
+        "success": "получено решение об использовании",
+        "stop": "нет подтверждённого основания для принятия",
+        "return": "нужна доработка или новая проверка"
+      }
+    },
+    {
+      "id": "review-mode",
+      "type": "condition",
+      "progressNodeId": "owner",
+      "connections": {
+        "ask": "confirm-use",
+        "default": "route-use"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.choice"
+                },
+                "right": "reserved"
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "operating_mode"
+                    },
+                    "right": "interactive"
+                  },
+                  {
+                    "operator": "or",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.verdict"
+                        },
+                        "right": "accept"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.verdict"
+                        },
+                        "right": "accept_part"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "ask"
+        }
+      ],
+      "connectionLabels": {
+        "default": "отдельное подтверждение не требуется"
+      }
+    },
+    {
+      "id": "confirm-use",
+      "type": "agent-directive",
+      "progressNodeId": "owner",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read the actual binding and {{review-product.review_ref}} for {{collect-result.candidate_ref}} under {{requirements_ref}}. Present the result and scope of {{review-product.verdict}}. Explain options, consequences and your recommendation using the evidence.\n{{review-product.basis}}\nAsk once here and wait. For limited ask only about the reserved choice with delivery held. Approval cannot remove a limitation. For a part or whole ask only about the examined use. Preserve the decision and its authority. Use approve with confirmed_ref and the safe source in response only for this exact result. Use revise for an objection or stop for cancellation or an unverifiable response. No publication or separate notice.",
+      "completionCondition": "The actual owner's decision is tied to the exact candidate and permitted use.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "revise",
+              "stop"
+            ]
+          },
+          "response": {
+            "type": "string",
+            "maxLength": 1800,
+            "pattern": "\\S"
+          },
+          "confirmed_ref": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "answer",
+          "response"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "answer": {
+                  "const": "approve"
+                }
+              },
+              "required": [
+                "answer"
+              ]
+            },
+            "then": {
+              "required": [
+                "confirmed_ref"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "confirmed_ref"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "route-use",
+        "return": "return-work",
+        "stop": "hold-work"
+      },
+      "humanGate": {
+        "label": "Решите, можно ли использовать проверенный результат в указанных пределах",
+        "notify": "off"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "confirm-use.answer"
+            },
+            "right": "revise"
+          },
+          "output": "return"
+        },
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "confirm-use.answer"
+                },
+                "right": "approve"
+              },
+              {
+                "operator": "neq",
+                "left": {
+                  "contextPath": "confirm-use.confirmed_ref"
+                },
+                "right": {
+                  "contextPath": "collect-result.candidate_ref"
+                }
+              }
+            ]
+          },
+          "output": "stop"
+        }
+      ],
+      "connectionLabels": {
+        "success": "использование согласовано",
+        "return": "результат требует пересмотра",
+        "stop": "работа отменена или ответ устарел"
+      }
+    },
+    {
+      "id": "ask-owner",
+      "type": "agent-directive",
+      "progressNodeId": "clarification",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read the current choice in {{requirements_ref}} and handoff.md. Ask in this conversation and wait for the actual answer, including in autonomous mode. Explain the options, consequences and recommendation. For a prototype specify the exact demonstration, cost, stopping point, reuse and alternative before any work.\n{{choose-work.question}}\nPreserve the reply, its authority and limits. Use decided with the safe response even on refusal of a prototype. Only explicit cancellation of the task means stop. No separate notification. Silence grants nothing.",
+      "completionCondition": "A material choice is established or the owner cancels.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "decided",
+              "stop"
+            ]
+          },
+          "response": {
+            "type": "string",
+            "maxLength": 1800,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "answer",
+          "response"
+        ]
+      },
+      "connections": {
+        "success": "frame-product",
+        "stop": "hold-work"
+      },
+      "humanGate": {
+        "label": "Уточните условие продолжения продуктовой работы",
+        "notify": "off"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "ask-owner.answer"
+            },
+            "right": "stop"
+          },
+          "output": "stop"
+        }
+      ],
+      "connectionLabels": {
+        "success": {
+          "label": "условие определено",
+          "cycle": {
+            "cause": "Владелец разрешил неопределённость, которая мешала выбрать дальнейшую работу.",
+            "exit": "Появилось новое проверенное основание либо ведущий остановил повторы и зафиксировал остаток."
+          }
+        },
+        "stop": "владелец отменил работу"
+      }
+    },
+    {
+      "id": "route-use",
+      "type": "condition",
+      "progressNodeId": "response",
+      "connections": {
+        "part": "choose-work",
+        "whole": "verify-outcome",
+        "limited": "verify-outcome",
+        "default": "hold-work"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_ref"
+                    },
+                    "right": {
+                      "contextPath": "collect-result.candidate_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_requirements"
+                    },
+                    "right": {
+                      "contextPath": "requirements_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_assignment"
+                    },
+                    "right": {
+                      "contextPath": "assignment_ref"
+                    }
+                  }
+                ]
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "accept_part"
+              },
+              {
+                "operator": "or",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.stage"
+                    },
+                    "right": "development"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.stage"
+                    },
+                    "right": "support"
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "part"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_ref"
+                    },
+                    "right": {
+                      "contextPath": "collect-result.candidate_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_requirements"
+                    },
+                    "right": {
+                      "contextPath": "requirements_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_assignment"
+                    },
+                    "right": {
+                      "contextPath": "assignment_ref"
+                    }
+                  }
+                ]
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "accept"
+              },
+              {
+                "operator": "or",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.stage"
+                    },
+                    "right": "development"
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.stage"
+                    },
+                    "right": "direct"
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "whole"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_ref"
+                    },
+                    "right": {
+                      "contextPath": "collect-result.candidate_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_requirements"
+                    },
+                    "right": {
+                      "contextPath": "requirements_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "review-product.reviewed_assignment"
+                    },
+                    "right": {
+                      "contextPath": "assignment_ref"
+                    }
+                  }
+                ]
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "review-product.verdict"
+                },
+                "right": "limited"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "collect-result.stage"
+                },
+                "right": "development"
+              }
+            ]
+          },
+          "output": "limited"
+        }
+      ],
+      "connectionLabels": {
+        "part": {
+          "label": "часть принята",
+          "cycle": {
+            "cause": "Принят результат для следующего решения, осталась часть программы или оценка целого.",
+            "exit": "Целое проверено либо дальнейшая работа удержана."
+          }
+        },
+        "whole": "целое рассмотрено",
+        "limited": "есть ограничение",
+        "default": "решение не подтверждено"
+      }
+    },
+    {
+      "id": "return-work",
+      "type": "agent-directive",
+      "progressNodeId": "response",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read changes.md, authority.md, {{requirements_ref}}, {{assignment_ref}} and the actual incoming finding, including the owner's response or final verification if that was the source. Identify the first failure, affected work, observation, owner and what has changed in disposition. Preserve accepted work outside the impact. Hold delivery.\n\nUse evidence for a missing observation on this result. Before obtaining new observations read assessment.md and relevant domain guides. If first use, discovery or comprehension matters, the organizer must read trial.md before contacting a fresh participant. Give that participant only the goal and product. Reuse sound evidence. Obtain the new observation through its checker before reconsidering. Use assign for a confirmed defect, including a broken join under valid requirements. Send only the necessary correction and affected interactions for selection. Verify the repair and reassess the whole before acceptance. Use change for an invalid assignment and stop if no progress is possible. Never reopen finished work or duplicate an active assignment.",
+      "completionCondition": "The finding reaches its responsible owner with a changed basis or further action is held.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "route": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "assign",
+              "change",
+              "stop"
+            ]
+          },
+          "disposition": {
+            "type": "string",
+            "maxLength": 1800,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "route",
+          "disposition"
+        ]
+      },
+      "connections": {
+        "success": "hold-work",
+        "assign": "choose-work",
+        "evidence": "review-product",
+        "change": "frame-product"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "return-work.route"
+            },
+            "right": "assign"
+          },
+          "output": "assign"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "return-work.route"
+            },
+            "right": "change"
+          },
+          "output": "change"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "return-work.route"
+            },
+            "right": "evidence"
+          },
+          "output": "evidence"
+        }
+      ],
+      "connectionLabels": {
+        "success": "нет основания повторять",
+        "assign": {
+          "label": "повторить затронутую работу",
+          "cycle": {
+            "cause": "У исполнителя или проверяющего появилось основание исправить конкретную часть.",
+            "exit": "Появилось новое проверенное основание либо ведущий остановил повторы и зафиксировал остаток."
+          }
+        },
+        "change": {
+          "label": "неверно основание",
+          "cycle": {
+            "cause": "Потребовалось изменить продуктовый выбор или критерий.",
+            "exit": "Появилось новое проверенное основание либо ведущий остановил повторы и зафиксировал остаток."
+          }
+        },
+        "evidence": {
+          "label": "нужны наблюдения",
+          "cycle": {
+            "cause": "Суждение требует нового наблюдения на том же результате.",
+            "exit": "Получено различающее свидетельство либо выявлено препятствие."
+          }
+        }
+      }
+    },
+    {
+      "id": "verify-outcome",
+      "type": "agent-directive",
+      "progressNodeId": "verification",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, {{assignment_ref}}, authority.md and late.md. Verify the whole program, actual obligations, decisions, omissions and joins against primary sources and {{collect-result.candidate_ref}}. For code read development.md and verify every required closure. For incomplete closure ignore any earlier review and allow only a limitation or barrier. Otherwise check the actual independent whole judgment and necessary owner answers. Reuse a still applicable judgment. Never rely on references alone.\n\nFor a confirmed defect under valid requirements return repair with finding (observation, affected joins and scope), verified_ref and verified_requirements. For a changed premise use revise-product. Keep the step open for pending operations, missing observations or required decisions. Apply late.md for any new observation, loss of evidence or delivery withdrawal. Read assessment.md and relevant domain guides for reassessment and trial.md before arranging any new first use. Do not repeat development for external evidence.\n\nBefore every automatic finish reconcile actual effects, notices and reminders on all affected runs. Record technical_status, decision_ref, reason and next_owner. Give verified_ref and verified_requirements for verified results. Use current only for accepted, unchanged whole work with all necessary approvals and delivery instructions still current (original request: {{delivery_request}}). Use delivery_withdrawn only for the same accepted whole after withdrawal alone. Neither can lift an earlier limitation. Use restored only after fresh independent reassessment on new observations for fully settled engineering with all necessary decisions. Give a distinct new_review_ref and delivery_current. Withdrawn delivery stays false.\n\nUse hold with passed only for verified complete engineering with incomplete local closure or a remaining external limitation. Keep delivery held. Otherwise use hold with the supported status or blocked, omitting unverified references. Never count a partial success as the whole. For a terminal decision only (never on repair or handoff to hold-work): Tell the user the outcome and limits here once under Decision for the user in authority.md. Only the caller can check delivery authority after the terminal decision.",
+      "completionCondition": "The current whole decision reflects verified evidence, actual engineering closure, late limitations, owner choices and remaining obligations.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "delivery_withdrawn",
+              "hold",
+              "restored",
+              "repair"
+            ]
+          },
+          "verified_ref": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "verified_requirements": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "new_review_ref": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "\\S",
+            "description": "New independent assessment of the affected claim and the whole candidate on fresh evidence."
+          },
+          "delivery_current": {
+            "type": "boolean",
+            "description": "Whether the original delivery request still applies to this exact accepted candidate."
+          },
+          "finding": {
+            "type": "string",
+            "maxLength": 1600,
+            "pattern": "\\S"
+          }
+        },
+        "globalInputs": [
+          "technical_status",
+          "decision_ref",
+          "reason",
+          "next_owner"
+        ],
+        "required": [
+          "state"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "const": "repair"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "then": {
+              "required": [
+                "finding",
+                "verified_ref",
+                "verified_requirements"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "technical_status"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "decision_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "reason"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "next_owner"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "technical_status",
+                "decision_ref",
+                "reason",
+                "next_owner"
+              ],
+              "not": {
+                "required": [
+                  "finding"
+                ]
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "state": {
+                            "enum": [
+                              "current",
+                              "delivery_withdrawn"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "state"
+                        ]
+                      },
+                      {
+                        "properties": {
+                          "technical_status": {
+                            "const": "passed"
+                          }
+                        },
+                        "required": [
+                          "technical_status"
+                        ]
+                      }
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "verified_ref",
+                      "verified_requirements"
+                    ],
+                    "properties": {
+                      "technical_status": {
+                        "enum": [
+                          "passed",
+                          "not_applicable"
+                        ],
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "const": "restored"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "then": {
+              "required": [
+                "new_review_ref",
+                "delivery_current"
+              ],
+              "properties": {
+                "technical_status": {
+                  "const": "passed"
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "new_review_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "delivery_current"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "verified": "release-check",
+        "success": "hold-work",
+        "unconfirmed": "hold-work",
+        "limited": "mark-limited",
+        "repair": "return-work"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "verify-outcome.state"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "collect-result.for_requirements"
+                        },
+                        "right": {
+                          "contextPath": "requirements_ref"
+                        }
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "collect-result.for_assignment"
+                        },
+                        "right": {
+                          "contextPath": "assignment_ref"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "verify-outcome.verified_ref"
+                    },
+                    "right": {
+                      "contextPath": "collect-result.candidate_ref"
+                    }
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "verify-outcome.verified_requirements"
+                    },
+                    "right": {
+                      "contextPath": "requirements_ref"
+                    }
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.reviewed_ref"
+                        },
+                        "right": {
+                          "contextPath": "collect-result.candidate_ref"
+                        }
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.reviewed_requirements"
+                        },
+                        "right": {
+                          "contextPath": "requirements_ref"
+                        }
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.reviewed_assignment"
+                        },
+                        "right": {
+                          "contextPath": "assignment_ref"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "operator": "or",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.verdict"
+                        },
+                        "right": "accept"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "review-product.verdict"
+                        },
+                        "right": "limited"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "operator": "or",
+                "conditions": [
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "collect-result.stage"
+                        },
+                        "right": "direct"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "choose-work.route"
+                        },
+                        "right": "direct"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "code_scope"
+                        },
+                        "right": "none"
+                      }
+                    ]
+                  },
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "and",
+                        "conditions": [
+                          {
+                            "operator": "and",
+                            "conditions": [
+                              {
+                                "operator": "eq",
+                                "left": {
+                                  "contextPath": "collect-result.stage"
+                                },
+                                "right": "development"
+                              },
+                              {
+                                "operator": "and",
+                                "conditions": [
+                                  {
+                                    "operator": "eq",
+                                    "left": {
+                                      "contextPath": "choose-work.route"
+                                    },
+                                    "right": "child"
+                                  },
+                                  {
+                                    "operator": "eq",
+                                    "left": {
+                                      "contextPath": "link-work.expected_id"
+                                    },
+                                    "right": {
+                                      "contextPath": "link-work.child_id"
+                                    }
+                                  },
+                                  {
+                                    "operator": "eq",
+                                    "left": {
+                                      "contextPath": "collect-result.observed_id"
+                                    },
+                                    "right": {
+                                      "contextPath": "link-work.child_id"
+                                    }
+                                  },
+                                  {
+                                    "operator": "eq",
+                                    "left": {
+                                      "contextPath": "link-work.actual_workflow"
+                                    },
+                                    "right": {
+                                      "contextPath": "choose-work.workflow"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "operator": "eq",
+                                "left": {
+                                  "contextPath": "choose-work.workflow"
+                                },
+                                "right": "moira/software-development-flow"
+                              },
+                              {
+                                "operator": "eq",
+                                "left": {
+                                  "contextPath": "code_scope"
+                                },
+                                "right": "development"
+                              }
+                            ]
+                          },
+                          {
+                            "operator": "eq",
+                            "left": {
+                              "contextPath": "collect-result.engineering"
+                            },
+                            "right": "passed"
+                          }
+                        ]
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "collect-result.local_closure"
+                        },
+                        "right": "settled"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "repair"
+        },
+        {
+          "when": {
+            "operator": "not",
+            "condition": {
+              "operator": "and",
+              "conditions": [
+                {
+                  "operator": "and",
+                  "conditions": [
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "collect-result.for_requirements"
+                          },
+                          "right": {
+                            "contextPath": "requirements_ref"
+                          }
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "collect-result.for_assignment"
+                          },
+                          "right": {
+                            "contextPath": "assignment_ref"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "verify-outcome.verified_ref"
+                      },
+                      "right": {
+                        "contextPath": "collect-result.candidate_ref"
+                      }
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "verify-outcome.verified_requirements"
+                      },
+                      "right": {
+                        "contextPath": "requirements_ref"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "operator": "or",
+                  "conditions": [
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "and",
+                          "conditions": [
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "collect-result.stage"
+                              },
+                              "right": "direct"
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "choose-work.route"
+                              },
+                              "right": "direct"
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "code_scope"
+                              },
+                              "right": "none"
+                            }
+                          ]
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "technical_status"
+                          },
+                          "right": "not_applicable"
+                        },
+                        {
+                          "operator": "and",
+                          "conditions": [
+                            {
+                              "operator": "and",
+                              "conditions": [
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "review-product.reviewed_ref"
+                                  },
+                                  "right": {
+                                    "contextPath": "collect-result.candidate_ref"
+                                  }
+                                },
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "review-product.reviewed_requirements"
+                                  },
+                                  "right": {
+                                    "contextPath": "requirements_ref"
+                                  }
+                                },
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "review-product.reviewed_assignment"
+                                  },
+                                  "right": {
+                                    "contextPath": "assignment_ref"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "review-product.verdict"
+                              },
+                              "right": "accept"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "and",
+                          "conditions": [
+                            {
+                              "operator": "and",
+                              "conditions": [
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "collect-result.stage"
+                                  },
+                                  "right": "development"
+                                },
+                                {
+                                  "operator": "and",
+                                  "conditions": [
+                                    {
+                                      "operator": "eq",
+                                      "left": {
+                                        "contextPath": "choose-work.route"
+                                      },
+                                      "right": "child"
+                                    },
+                                    {
+                                      "operator": "eq",
+                                      "left": {
+                                        "contextPath": "link-work.expected_id"
+                                      },
+                                      "right": {
+                                        "contextPath": "link-work.child_id"
+                                      }
+                                    },
+                                    {
+                                      "operator": "eq",
+                                      "left": {
+                                        "contextPath": "collect-result.observed_id"
+                                      },
+                                      "right": {
+                                        "contextPath": "link-work.child_id"
+                                      }
+                                    },
+                                    {
+                                      "operator": "eq",
+                                      "left": {
+                                        "contextPath": "link-work.actual_workflow"
+                                      },
+                                      "right": {
+                                        "contextPath": "choose-work.workflow"
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "choose-work.workflow"
+                                  },
+                                  "right": "moira/software-development-flow"
+                                },
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "code_scope"
+                                  },
+                                  "right": "development"
+                                }
+                              ]
+                            },
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "collect-result.engineering"
+                              },
+                              "right": "passed"
+                            }
+                          ]
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "technical_status"
+                          },
+                          "right": "passed"
+                        },
+                        {
+                          "operator": "or",
+                          "conditions": [
+                            {
+                              "operator": "eq",
+                              "left": {
+                                "contextPath": "collect-result.local_closure"
+                              },
+                              "right": "incomplete"
+                            },
+                            {
+                              "operator": "and",
+                              "conditions": [
+                                {
+                                  "operator": "eq",
+                                  "left": {
+                                    "contextPath": "collect-result.local_closure"
+                                  },
+                                  "right": "settled"
+                                },
+                                {
+                                  "operator": "and",
+                                  "conditions": [
+                                    {
+                                      "operator": "and",
+                                      "conditions": [
+                                        {
+                                          "operator": "eq",
+                                          "left": {
+                                            "contextPath": "review-product.reviewed_ref"
+                                          },
+                                          "right": {
+                                            "contextPath": "collect-result.candidate_ref"
+                                          }
+                                        },
+                                        {
+                                          "operator": "eq",
+                                          "left": {
+                                            "contextPath": "review-product.reviewed_requirements"
+                                          },
+                                          "right": {
+                                            "contextPath": "requirements_ref"
+                                          }
+                                        },
+                                        {
+                                          "operator": "eq",
+                                          "left": {
+                                            "contextPath": "review-product.reviewed_assignment"
+                                          },
+                                          "right": {
+                                            "contextPath": "assignment_ref"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "operator": "or",
+                                      "conditions": [
+                                        {
+                                          "operator": "eq",
+                                          "left": {
+                                            "contextPath": "review-product.verdict"
+                                          },
+                                          "right": "accept"
+                                        },
+                                        {
+                                          "operator": "eq",
+                                          "left": {
+                                            "contextPath": "review-product.verdict"
+                                          },
+                                          "right": "limited"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "output": "unconfirmed"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "verify-outcome.state"
+                },
+                "right": "hold"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "technical_status"
+                },
+                "right": "passed"
+              }
+            ]
+          },
+          "output": "limited"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "or",
+                "conditions": [
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "collect-result.stage"
+                        },
+                        "right": "direct"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "choose-work.route"
+                        },
+                        "right": "direct"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "code_scope"
+                        },
+                        "right": "none"
+                      }
+                    ]
+                  },
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "collect-result.local_closure"
+                    },
+                    "right": "settled"
+                  }
+                ]
+              },
+              {
+                "operator": "or",
+                "conditions": [
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "and",
+                        "conditions": [
+                          {
+                            "operator": "and",
+                            "conditions": [
+                              {
+                                "operator": "eq",
+                                "left": {
+                                  "contextPath": "review-product.reviewed_ref"
+                                },
+                                "right": {
+                                  "contextPath": "collect-result.candidate_ref"
+                                }
+                              },
+                              {
+                                "operator": "eq",
+                                "left": {
+                                  "contextPath": "review-product.reviewed_requirements"
+                                },
+                                "right": {
+                                  "contextPath": "requirements_ref"
+                                }
+                              },
+                              {
+                                "operator": "eq",
+                                "left": {
+                                  "contextPath": "review-product.reviewed_assignment"
+                                },
+                                "right": {
+                                  "contextPath": "assignment_ref"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "operator": "eq",
+                            "left": {
+                              "contextPath": "review-product.verdict"
+                            },
+                            "right": "accept"
+                          }
+                        ]
+                      },
+                      {
+                        "operator": "or",
+                        "conditions": [
+                          {
+                            "operator": "eq",
+                            "left": {
+                              "contextPath": "verify-outcome.state"
+                            },
+                            "right": "current"
+                          },
+                          {
+                            "operator": "eq",
+                            "left": {
+                              "contextPath": "verify-outcome.state"
+                            },
+                            "right": "delivery_withdrawn"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "technical_status"
+                        },
+                        "right": "passed"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "verify-outcome.state"
+                        },
+                        "right": "restored"
+                      },
+                      {
+                        "operator": "not",
+                        "condition": {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "verify-outcome.new_review_ref"
+                          },
+                          "right": {
+                            "contextPath": "review-product.review_ref"
+                          }
+                        }
+                      },
+                      {
+                        "operator": "not",
+                        "condition": {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "decision_ref"
+                          },
+                          "right": {
+                            "contextPath": "review-product.review_ref"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "verified"
+        }
+      ],
+      "connectionLabels": {
+        "success": "основание не подтверждено",
+        "unconfirmed": "не подтверждены результат или связь",
+        "limited": "подтверждена только разработка",
+        "repair": {
+          "label": "найден дефект целого",
+          "cycle": {
+            "cause": "При действующем требовании обнаружен дефект результата или взаимодействия частей.",
+            "exit": "Исправленный результат и целое проверены либо дальнейшие попытки удержаны."
+          }
+        }
+      }
+    },
+    {
+      "id": "release-check",
+      "type": "condition",
+      "progressNodeId": "verification",
+      "connections": {
+        "eligible": "allow-check",
+        "default": "end"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "delivery_request"
+                },
+                "right": "requested"
+              },
+              {
+                "operator": "or",
+                "conditions": [
+                  {
+                    "operator": "eq",
+                    "left": {
+                      "contextPath": "verify-outcome.state"
+                    },
+                    "right": "current"
+                  },
+                  {
+                    "operator": "and",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "verify-outcome.state"
+                        },
+                        "right": "restored"
+                      },
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "verify-outcome.delivery_current"
+                        },
+                        "right": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "output": "eligible"
+        }
+      ],
+      "connectionLabels": {
+        "eligible": "осталась проверка полномочий",
+        "default": "доставка удерживается"
+      },
+      "expressions": [
+        "product_status = 'accepted'"
+      ]
+    },
+    {
+      "id": "hold-work",
+      "type": "agent-directive",
+      "progressNodeId": "hold",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, authority.md, the actual incoming decision and the history of affected runs. Reconcile notices, reminders and outstanding effects before the automatic end. Keep independent decisions, objections and requests. Hold this step while an operation, required answer or live responsibility is unresolved. Finish only after safe reconciliation or authorized handoff. Write and verify the decision. Report scope, evidence, exact remainder, responsible owner and condition for continuing in decision_ref, reason and next_owner. No release, retry or external notification. Report the actual technical_status independently of product refusal. For a completed implementation read development.md. Preserve passed only after verifying every required technical outcome for the full current scope against its original assignment, binding, terminal result, local closure and actual evidence. Cite that evidence and scope in the decision. A single part of a larger obligation, a stopped, mismatched or unverified execution cannot establish passed. Use blocked when success is unverified. Distinguish missing decisions, limitations, rejection and inability to verify. Never claim acceptance or stop unrelated work.\n\nTell the user the outcome and limits here once under Decision for the user in authority.md.",
+      "completionCondition": "The caller knows what remains, who owns it and why delivery must stay held.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "globalInputs": [
+          "technical_status",
+          "product_status",
+          "decision_ref",
+          "reason",
+          "next_owner"
+        ],
+        "required": [
+          "technical_status",
+          "product_status",
+          "decision_ref",
+          "reason",
+          "next_owner"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "product_status": {
+                "type": "string",
+                "enum": [
+                  "limited",
+                  "rejected",
+                  "blocked",
+                  "needs_decision"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "expressions": [
+        "release_state = 'held'"
+      ],
+      "connectionLabels": {
+        "success": "ограничения переданы"
+      }
+    },
+    {
+      "id": "mark-limited",
+      "type": "expression",
+      "progressNodeId": "limited",
+      "expressions": [
+        "product_status = 'limited'",
+        "release_state = 'held'"
+      ],
+      "connections": {
+        "default": "end"
+      },
+      "connectionLabels": {
+        "default": "ограничение передано"
+      }
+    },
+    {
+      "id": "allow-check",
+      "type": "expression",
+      "progressNodeId": "delivery",
+      "expressions": [
+        "release_state = 'eligible_for_caller_check'"
+      ],
+      "connections": {
+        "default": "end"
+      }
+    },
+    {
+      "id": "report-stopped",
+      "type": "agent-directive",
+      "progressNodeId": "hold",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, authority.md, the actual incoming decision and the history of affected runs. Reconcile notices, reminders and outstanding effects before the automatic end. Keep independent decisions, objections and requests. Hold this step while an operation, required answer or live responsibility is unresolved. Finish only after safe reconciliation or authorized handoff. Write and verify the decision. Report scope, evidence, exact remainder, responsible owner and condition for continuing in decision_ref, reason and next_owner. No release, retry or external notification. Check the developer's actual stop reason against this finding.\n{{collect-result.finding}}\nReport technical_status blocked. Preserve the observed remainder. A stopped developer cannot authorize delivery.\n\nTell the user the outcome and limits here once under Decision for the user in authority.md.",
+      "completionCondition": "The caller knows what remains, who owns it and why delivery must stay held.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "globalInputs": [
+          "technical_status",
+          "product_status",
+          "decision_ref",
+          "reason",
+          "next_owner"
+        ],
+        "required": [
+          "technical_status",
+          "product_status",
+          "decision_ref",
+          "reason",
+          "next_owner"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "product_status": {
+                "type": "string",
+                "enum": [
+                  "limited",
+                  "rejected",
+                  "blocked",
+                  "needs_decision"
+                ]
+              },
+              "technical_status": {
+                "const": "blocked"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "expressions": [
+        "release_state = 'held'"
+      ],
+      "connectionLabels": {
+        "success": "сообщена остановка разработки"
+      }
+    }
+  ],
+  "variableRegistry": {
+    "operating_mode": {
+      "type": "string",
+      "enum": [
+        "autonomous",
+        "interactive"
+      ],
+      "description": "Use the selected mode. Reserved human decisions always remain with the owner."
+    },
+    "run_identity": {
+      "type": "string",
+      "default": "{{executionId}}",
+      "description": "Execution identity for workspace correlation."
+    },
+    "requirements_ref": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "\\S",
+      "description": "Verified address of the active requirements edition within this execution."
+    },
+    "goal_summary": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "\\S",
+      "description": "Current product objective in one safe sentence, without private inputs or internal identifiers."
+    },
+    "code_scope": {
+      "type": "string",
+      "enum": [
+        "none",
+        "development"
+      ],
+      "description": "Whether the whole program requires implementation, regardless of the current assignment."
+    },
+    "delivery_request": {
+      "type": "string",
+      "enum": [
+        "requested",
+        "none"
+      ],
+      "description": "Delivery requested at product framing for an exact target. Historical after withdrawal. Only the terminal decision governs eligibility for a separate authority check."
+    },
+    "assignment_ref": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "\\S",
+      "description": "Authorized address of the exact standalone assignment for this decision."
+    },
+    "decision_ref": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "\\S",
+      "description": "Authorized address of the final decision for the current edition."
+    },
+    "technical_status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "passed",
+        "failed",
+        "blocked",
+        "not_applicable"
+      ],
+      "description": "Technical outcome for the agreed scope. Use not_applicable only for a non-code result."
+    },
+    "product_status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "accepted",
+        "limited",
+        "rejected",
+        "blocked",
+        "needs_decision"
+      ],
+      "description": "Disposition of the whole product obligation, separate from engineering closure."
+    },
+    "release_state": {
+      "type": "string",
+      "enum": [
+        "held",
+        "eligible_for_caller_check"
+      ],
+      "default": "held",
+      "description": "Held unless the terminal result allows a fresh authority check by the caller."
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 1500,
+      "pattern": "\\S",
+      "description": "Outcome, decisive evidence or obstacle, limitations and remaining work in language safe for the caller."
+    },
+    "next_owner": {
+      "type": "string",
+      "maxLength": 800,
+      "pattern": "\\S",
+      "description": "Responsible role and exact condition for proceeding, or explicitly no further work."
+    },
+    "guide_decisions": {
+      "type": "string",
+      "description": "Product decisions",
+      "default": "# Product decisions\n\nThese are outcomes and reasons. Choose the simplest method that preserves the user's goal and safeguards. An inapplicable concern is satisfied without substitute work.\n\n## Current edition\n\nRead the entire authorized request, applicable project instructions, amendments, promises accepted together, rejected options and withdrawals. Preserve the originals or authorized immutable references with access boundaries. A summary can lose half of an agreement. Distinguish user decisions from suggestions, hypotheses and constraints. Never expose private evidence through a title, notification, brief, public report or unauthorized reviewer.\n\nKeep one coherent current edition under requirements/NNN.md. Preserve earlier editions. Each material obligation needs a stable identity, the source of authority, the intended consumer and outcome, the binding constraints, a plausible wrong result and an observation that distinguishes it. Write each goal, requirement and assignment so a new agent understands it without the conversation, other items or opening references to discover its meaning. State the outcome, necessary inputs and material constraints. Leave implementation, representation and test design open unless the owner or a real dependency requires a method. Never replace a plan with an inventory of files. Record why a stronger alternative was accepted, excluded or remains uncertain where the choice matters.\n\nUse the same record for unresolved obligations, their real dependencies and what remains valid. A small job can use one decision record with references to its existing evidence. For complex work link supporting inputs, results, findings and responses under work/<obligation>/<attempt>/ as useful. Keep a required procedure or checklist when it prompts an actual check, supports review, preserves a decision or protects recovery. Avoid duplicate records. Keep past decisions recoverable within permission. Save and verify the edition before submitting the transition that names it. Never infer the active edition from directory order.\n\nFor a program, identify the independently usable parts, their consumers, dependencies, acceptance and open remainder here. Keep each decision with its source and reuse existing results directly. Carry the whole obligation through every assignment. code_scope is development if the program requires any implementation, including already completed parts. A change of specialist does not erase engineering."
+    },
+    "guide_handoff": {
+      "type": "string",
+      "description": "Select and brief one part",
+      "default": "# Select and brief one part\n\nFor a known, reproducible product defect a single Software Development Flow and focused independent verification of the full requested behavior may suffice. Standalone engineering can use that flow directly. Do not force discovery, a concept study or another plan for a known answer. When the need is uncertain, investigate the problem before implementation. Consider the existing behavior, alternatives and making no change. Record which finding changes or confirms which decision. A report's existence does not establish its use.\n\nInspect the accessible catalog and current definition, versions, obligations and actual effects before assigning work. Use moira/robust-task for complex discovery or a designer producing comparable actual mockups, moira/quick-task for bounded work and moira/verified-research for external facts where appropriate. Commission moira/prd-creation, moira/ux-design or moira/architecture-design-flow when a distinct consumer needs that decision. An interaction specification cannot replace a rendered prototype. For approved comparisons use actual scenes and a real transition where behavior matters. Only engineering implements code. Never require a private workflow. For an optional unavailable specialist, name and verify a genuinely equivalent authorized substitution. If a mandatory capability, workflow or permission is unavailable, hold the obligation. No recursive orchestration of the same job.\n\nGive the executor a standalone brief with outcome, inputs, current requirements, applicable guide, retained and rejected decisions, checks, authority, limitations and a usable return address. The executor verifies its own inputs and can improve the approach within scope. When an interface changes, first test what an agent can infer from the available description, inputs, permissions and replies. Remove unnecessary choices. Keep complexity only where a concrete capability, compatibility or protection depends on it. Check how a later agent changes the rule and how a caller recovers from a credible failure. Do not add branches to handle states only a mock creates.\n\n## Bound the work before assignment\n\nSeek owner consent before splitting a substantial job into independent deliveries unless that exact split is already authorized. Use one development run per independent implementation result, never one per file or technical stage. Keep a coherent small change together. Define a concrete consumer, the useful behavior, required guarantees, observable stopping point, dependencies and neighboring features left out. Stop the first part as soon as it answers the open question with the necessary quality. Do not implement the rest on speculation. Reuse the result and decisions in later parts. For a later defect, commission only the demonstrated remainder.\n\nConsider a prototype at each consequential uncertainty, especially visuals or interaction. Prefer existing evidence when sufficient. If recommending one, propose the question, minimum demonstration, cost, stopping point, reuse or disposal and the alternative without it. Wait for the owner's explicit consent to this particular demonstration even in autonomous mode. Approval of a program, design or implementation is insufficient. Do not commission, prepare or build it under another name. Respect a refusal and pursue a viable alternative. Revisit only on a material change. After consent commission actual design work or a bounded implementation if needed. Show the result. Consent to create it does not accept the result."
+    },
+    "guide_assessment": {
+      "type": "string",
+      "description": "Assess the product",
+      "default": "# Assess the product\n\nChoose evidence for the actual claim. Irrelevant properties need no substitute tests. Keep the primary evidence and reference it at the decision that uses it. Counts, passing checks, reports and hashes cannot establish usefulness.\n\nFor a significant visual choice inspect real comparable material at the intended sizes and data. A separate visual specialist examines the scenes, states and transitions. Observe working interaction when deciding behavior. If a new prototype is necessary, return the proposal for explicit owner consent before creation. Show any commissioned prototype to the owner.\n\n## Independent judgment\n\nKeep the reviewed result unchanged throughout inspection. Identify the actual edition and work. If either changes, revisit affected conclusions. For a finished part or the whole product obtain a fresh independent reviewer outside the author, repairer and first-use contexts. For supporting work use applicable independent evidence if it covers this exact decision, otherwise commission it directly or through an appropriate public task. Keep real assignments and permissions for any additional task. Never claim independence by changing roles in one conversation.\n\nRequire the informed reviewer to read assessment.md and each applicable domain guide directly before deciding: visual.md for scenes or motion, discovery.md for need or promise, experience.md for application use and play.md for game decisions. Give those guides only to informed reviewers, never to the first-use participant. Give the reviewer the authorized primary request, corrections, rejected options, actual versions, constraints, original observations and accessible sources directly. First check whether each significant requirement or assignment is usable alone, then check completeness against the originals. Review the actual result and the joins across its parts. Look for an omitted obligation even if the derived plan and all its tests agree. Identify which guidance was applied and what it affected. State the scope of each conclusion and what it cannot establish. A valid result may have no findings.\n\nA finding identifies the reviewer and context, edition, location, action, observed discrepancy, impact, severity, reproduction, evidence and owner. Preserve disagreements. Compare the same action on the same version and resolve with evidence. Otherwise withhold the disputed claim. The reviewer diagnoses. The responsible executor fixes the cause. Return a specific repair to its reviewer. A new review of the entire result requires fresh independence. Keep the record at a stable authorized address with the actual candidate, requirements and decision references. A new review of a revised result cannot reuse the old approval.\n\nThe lead decides only after independent judgment. Return inadequate observations to the checker, implementation defects to engineering, flawed assumptions to the first decision that used them. Keep valid unaffected evidence. If a necessary participant or tool is unavailable, state the limitation and what would allow work to continue. Only an external product limitation can leave engineering complete with product acceptance withheld. Never turn silence, a technical pass, a stopped process or a vote into product approval.\n\nAccept a part only for its intended use. Preserve its actual scope and decision, the source and the remainder. When the last part and the whole can be assessed together, review the whole once. Examine how accepted parts interact and what the user actually experiences. A specialist's conclusion alone never accepts the whole implementation."
+    },
+    "guide_discovery": {
+      "type": "string",
+      "default": "# Need and promise\n\nUse when the user's problem, the proposed value or a public promise is uncertain. Start with the choice the intended user or agent must make and the cost of a wrong choice. Inspect the present task and alternatives, including no change. Separate observed needs from hypotheses and owner decisions. Identify a distinguishing action or outcome before committing to broad work. Show which finding affected which choice and why a plausible alternative was declined. Change the plan if an existing capability suffices.\n\nFor a public promise compare what the recipient reasonably expects before entry with the experience they actually get, including access, price, eligibility, first success and return. Distinguish exposure, understanding, use and a decision to come back. Do not invent demand or recommend distribution on the basis of technical readiness. A test of a promise needs its own authority and real observations before claiming a result.",
+      "description": "Need and promise"
+    },
+    "guide_visual": {
+      "type": "string",
+      "default": "# Visual choice and motion\n\nUse when visual hierarchy, a design direction or motion changes the decision. Use existing evidence or an explicitly authorized prototype. When comparing alternatives, examine actual examples with the same content, state, density, sizes, constraints and task. Include the current experience when available. Choose genuinely different alternatives where the direction is uncertain. A palette swap cannot test a change of hierarchy. Inspect complete scenes at their intended sizes, including relevant narrow, dense, empty, loaded, error and return states. Look at legibility, visual focus, illustration, typography, target access, coherence and what a person can do before committing.\n\nObserve a transition in normal time and examine its critical interval frame by frame when needed. Start at the actual action, observe press through release, include waits, interruption or a credible delayed response and continue to the confirmed outcome. A fast first response can hide a reversal or an unexplained gap. Separate the static design, working sample and live performance. Verify changed behavior in the complete product after integration.",
+      "description": "Visual choice and motion"
+    },
+    "guide_experience": {
+      "type": "string",
+      "default": "# Application use and accessibility\n\nUse for an existing experience, interaction change or performance risk. Follow a representative task from entry through its consequence and recovery. Check what is visible when the decision is made, what changes, who owns the state and what stale information might survive a switch. Include a realistic competing update, declined action or interrupted reply when material. A correct server result cannot establish an understandable interface.\n\nUse the actual devices, input methods, data and supported constraints that matter to the decision. Check navigation, focus, assistive names, contrast, zoom, touch targets, reduced motion and error recovery where relevant. Measure a stated performance property over the relevant interval and conditions. Report what cannot be inferred from a simulation. A local change may need only direct inspection of the affected state, its consequence and one credible regression.",
+      "description": "Application use and accessibility"
+    },
+    "guide_play": {
+      "type": "string",
+      "default": "# Game decisions\n\nUse for play, progression or economies. Follow what a player can perceive, choose, risk and learn, including the cost of a choice, its immediate feedback and later consequences. Compare a first encounter with repeat use, skipped explanations and return where relevant. Show whether progress or an item changes a reachable choice and whether the player can discover that change without a hint. Separate a correct calculation, its visible effect, understanding and actual enjoyment. Check continuity between related activities and distinguish personal, shared and other players' state. Verify meaningful tradeoffs and reachable limits rather than adding mechanics for their own sake. Claims about player motivation require appropriate human evidence.",
+      "description": "Game decisions"
+    },
+    "guide_changes": {
+      "type": "string",
+      "description": "Change and recovery",
+      "default": "# Change and recovery\n\nOn return or interruption compare the actual incoming visit in execution progress, execution_context, primary decisions, workspace, open work, child state and effects. Verify process-id.txt, active paths and the identity and access of each source before using it. Recover any interrupted write and reconcile the edition on both sides. A saved field can belong to a prior visit. Do not initialize over work, use a stale answer or submit a guessed response. Hold on uncertainty. A later objection immediately suspends affected decisions even before a new edition is written.\n\nClassify a correction by its first invalid premise. Revisit every direct and indirect dependent, including completed work, evidence, acceptance, actual instances, permissions, goals, promised actions, communications and automated effects. Preserve each conclusion still justified and why. Record replacements and open obligations alongside their previous basis. Unknown dependencies stay open. Reopen only affected work, then judge the whole result again before allowing delivery. A new review of unchanged evidence needs a genuinely different discriminating method.\n\nBefore ANY return, repeat, assignment or prepare, recover the history of this original obligation across parents, runs, names and attempts, including work before the last attempt. Locate the actual outcomes and reconcile uncertain operations first. Compare the cause, proposed solution, criterion, method and observations by substance. What previous obstacle has changed and how can the next observation distinguish success? A substantive correction, new evidence, owner decision or materially better test may justify a repeat. A new ID, reviewer, title or revision cannot. Returning to A after B under the original conditions stops before another prepare, even after a pause. The same applies to B itself. Respect cost limits. If no progress is possible or history cannot be recovered, stop automatic work on that cause. Keep valid results, cause, exact remainder, responsible owner and condition for continuing. Delivery stays held. Continue independent work where possible.\n\nA broken implementation stays with its executor. Only a fact invalidating the assignment calls for a decision on the premise. Suspend dependent work and preserve the live binding. Resolve within actual delegated authority or ask the owner. Communicate the decision to the same executor and reconcile both records before resuming. If a previous contract is incompatible, establish the real outstanding work and authority for recovery first. Never submit the old response, invent a terminal result or replace a live child."
+    },
+    "guide_authority": {
+      "type": "string",
+      "description": "Authority and follow-ups",
+      "default": "# Authority and follow-ups\n\nUse current, actual execution metadata. On a real scope change, frame-product coordinates an accurate name on this and every affected active run before moving on. Use execution_context, then update-task-title with executionId, taskTitle, expectedRevision from revision and expectedTaskIdentityRevision from metadataRevisions.taskIdentity. Use short safe plain text, at most 500 characters. Reordering alone does not rename a task. On conflict reread and reconcile. Verify the name and the separately maintained message goal and plan before enabling any chain of approval or automatic activation messages. A broken sequence between a title write and a step must be reconciled before another effect.\n\nCheck current reminders and the original instructions on each affected active run at intake, on revision or recovery, before authorizing a child transition with follow-up effects, and before any terminal chain, including stops. Record real completion requests on the run being awaited via add-reminder. Make delivery conditional from the start on fresh acceptance of the exact edition and separate authority. Preserve the history and ID before changing a reminder. Use update-reminder for changed instructions and remove-reminder for withdrawn ones. For each write read fresh revision and metadataRevisions.reminders for expectedRevision and expectedRemindersRevision, use the actual reminder ID and verify the result. Reconcile on conflict. Keep independent and temporarily held requests. A receipt, prior message or old NEXT REQUESTED ACTIONS is historical, never renewed permission. Correct superseded statements through the next authorized channel. Check actual delivery rather than inferring it from a transition.\n\nKeep release held until the actual terminal result. Even eligibility only lets the caller check authority. Before each push, pull request, merge, publication, release or deployment, the caller must recheck the current decision against the exact artifact, project rules, target, request and live permissions. Check before the earliest action that could trigger delivery, including a local commit. Do not queue an effect if the required checks cannot be enforced. Reconcile outstanding operations, cancel only with authority and preserve irreversible history. Never retry an uncertain effect to repair a report.\n\n## Decision for the user\n\nBefore the terminal chain, tell the user once in this conversation what was verified, the separate technical and product outcomes, decisive reason, limitations, delivery hold or caller check and who can proceed under what condition. Keep it brief and safe. Do not send an additional notification."
+    },
+    "guide_link": {
+      "type": "string",
+      "description": "Bind and recover an assignment",
+      "default": "# Bind and recover an assignment\n\nRead changes.md and authority.md before any assignment or repeat. Keep the actual assignment and its source edition, expected workflow, identity and return point with the record of this obligation. Check existing work and the full history first. Verify access, version and supported inputs and outputs, required notifications, report uploads and other effects before reserving work. Do not start a child whose mandatory effects cannot be performed safely. A note does not transfer a contract or authority.\n\nUse execution prepare with the actual current parentExecutionId, then save the reserved Process ID and Start attempt ID privately before execute. Execute that reservation only. On a lost reply use the same operation and identity under the recovery contract. For a lost step preserve the attempt and identical input. On conflict reread current_step and reconcile. On unknown outcome, inspect the reserved process, actual effects and execution_context before acting. Never prepare a replacement without establishing non-execution and a valid new basis.\n\nCheck the actual child ID, owner, parent, workflow, start and current version, stage, scope and workspace correlation. Verify that the recipient actually read the agreement and applied the necessary guide at intake. Record meaningful differences and the effect on the decision. Lead the child while this parent waits for its result. Do not interrupt execution for routine reviews. Only a disputed premise returns for a decision on the assignment while work is open. Do not leave an active child without a responsible owner.\n\nOn recovery, find the previous binding and outcome even if the child finished before the parent recorded it. Read execution_context, status, stopReason, progress, actual visited route, context variables and the primary artifact. Verify the source edition, actual scope, open findings and limitations. A successful engine message does not mean product acceptance. If a documented contract permits reading the primary result directly, verify it and disclose the limits. Never invent missing fields, reopen a finished run or start a duplicate. Missing, unsupported or contradictory evidence holds the affected decision."
+    },
+    "guide_development": {
+      "type": "string",
+      "description": "Engineering results",
+      "default": "# Engineering results\n\nAssign one moira/software-development-flow per independent implementation outcome. Keep code, tests, documentation, repairs, reviews and authorized local closure in that run. Supply the agreed boundary, current requirements, relevant evidence and permissions. Require actual technical completion before product judgment. Never request intermediate acceptance, inspect internal plan numbers to decide readiness or prescribe how to route inside development. A developer may work without a product lead. If the assignment itself proves wrong, use changes.md for the decision and resume the same run. Do not accept or reassign live work.\n\nVerify the original binding, parent, actual terminal status, delivered result_ref, checked_scope, technical_status, local_closure, handoff_summary, next_owner and limitations against the assignment and actual work. Inspect the finished version. A normal end marker alone proves nothing. Preserve a stopped or failed outcome. Incomplete closure never supports acceptance. Missing or contradictory evidence cannot support passed. Record the actual technical scope, including any engineering left open. Never present a partial pass as a complete program.\n\nUse a closed result again directly for a later assessment of the whole. Recover its original binding and assignment, verify that the result still applies to the current requirements and check all other required closures and joins. No new start. Only a confirmed defect or new scope warrants additional implementation after closure. Delivery belongs to the caller."
+    },
+    "guide_trial": {
+      "type": "string",
+      "description": "First use",
+      "default": "# First use\n\nWhen discovery, first use or comprehension matters, give a fresh participant only a goal and the isolated working product. Exclude prior conversations, source material, file names revealing hints, evaluation criteria, routes, known issues and answer keys. Capture what they initially did, saw, understood, attempted and could not finish before disclosure. If exposure occurred, use another participant or record the gap. A correct number cannot show that someone discovered the benefit. The final state cannot show how it was reached. An agent trial can disprove a claim about a path but cannot establish audience interest. Require relevant human observations for human claims. Keep missing mandatory evidence open.\n\nObserve the entire path from action to consequence, including motion, delayed response or interruption when material. Preserve those observations before an informed review. A later informed inspection cannot recreate first use."
+    },
+    "guide_late": {
+      "type": "string",
+      "description": "Late changes",
+      "default": "# Late changes\n\n## Delivery withdrawal\n\nFreeze delivery immediately when only delivery is withdrawn. Keep the product edition. Record the amendment, source, cancellations and remaining requests with the current decision. Read authority.md and reconcile affected reminders, notices and outstanding effects before continuing, including after an unrecorded completion. Never reopen development for a withdrawal. Withdrawal cannot remove a limitation or reverse a stop.\n\nFor an unchanged acceptance use delivery_withdrawn only after verifying all current decisions, obligations, actual closures and the exact reviewed result again. For restored acceptance use delivery_current false. A withdrawn instruction remains historical even if framing originally requested delivery.\n\n## Late product evidence\n\nReconcile the actual outcome, including on recovery. If only evidence outside the engineering obligation loses validity, suspend the disputed claim and delivery immediately. Keep unaffected work. Reassess the dependencies and the whole product here. For example, people who were told the answer cannot demonstrate unaided discovery. Earlier acceptance remains historical.\n\nBefore obtaining new observations read assessment.md and relevant domain guides. If first use, discovery or comprehension matters, the organizer must read trial.md before contacting a fresh participant. Give that participant only the goal and product. Reuse sound evidence. If further verification is possible, stay on the open step while obtaining genuinely new observations and independent judgment under assessment.md. Preserve the original finding. Verify the same assignment, approved scope, candidate, content and actual closure. Recheck all current decisions. If a new approval is needed in interactive mode or a reserved choice needs a fresh answer in any mode, mark the actual question with execution action await-user on the one execution responsible for the question, without duplicating an existing wait. Ask the owner in terms of the affected decision. Explain the feasible choices, their consequences and which choice you recommend based on the current evidence and why. Do not invent choices for a missing fact. Wait for the owner's answer. Record and apply that answer to its actual subject. Do not ask again for a still-applicable decision. Unknown operations alone are not a human wait.\n\nAt final verification apply this rule equally to a limitation known before closure and one discovered afterwards. Keep the step open while an outstanding check, operation or required answer is pending. Reconcile all affected decisions and evidence up to the actual answer, including after a pause. Do not start engineering again to establish an external fact.\n\nTo restore acceptance, require genuinely new observations, an independent reassessment of the affected claim and the entire unchanged candidate, fully settled matching engineering and every necessary current approval for this use. Engineering closure does not accept the product. If the owner reserved acceptance, obtain their actual approval of the reassessed result even in autonomous mode. Preserve the previous finding. In the new durable decision record the evidence, approvals, delivery status and their sources. Give the new independent assessment its own new_review_ref, distinct from the original review. A new reference alone proves nothing. Set delivery_current true only if the original request is still in effect for the same target. This permits only the caller's separate authority check. If a genuinely external limitation remains and separate engineering closure is valid and authorized, record it at final verification with delivery held. Incomplete local closure also keeps the result limited. Reconcile reminders and preserve any delivery withdrawal. Return a confirmed defect under valid requirements for targeted repair. A change to the assignment or acceptance criteria requires revision. Missing or contradictory engineering evidence cannot support passed."
+    }
+  },
+  "progress": {
+    "title": "Продуктовая работа",
+    "goal": "Получить и независимо проверить результат по действующей цели, сохранив ограничения и права владельца.",
+    "nodes": [
+      {
+        "id": "intake",
+        "label": "Постановка",
+        "content": {
+          "summary": "Агент уточняет, какой результат нужен и какие решения оставлены владельцу."
+        }
+      },
+      {
+        "id": "workspace",
+        "label": "Рабочая область",
+        "content": {
+          "summary": "Агент получает правила работы и создаёт отдельное место для решений и доказательств."
+        }
+      },
+      {
+        "id": "goal",
+        "label": "Действующая цель",
+        "content": {
+          "summary": "Ведущий сверяет исходное поручение и поправки, сохраняет принятые решения и пересматривает зависимые."
+        }
+      },
+      {
+        "id": "choice",
+        "label": "Следующее решение",
+        "content": {
+          "summary": "Ведущий сверяет историю, определяет границы полезной части и решает, нужно ли предложить прототип."
+        }
+      },
+      {
+        "id": "clarification",
+        "label": "Уточнение",
+        "content": {
+          "summary": "Владелец решает, нужен ли предложенный прототип, или отвечает на другой существенный вопрос до начала работы."
+        }
+      },
+      {
+        "id": "link",
+        "label": "Передача работы",
+        "content": {
+          "summary": "Агент проверяет доступ и поручение, находит действующего исполнителя или назначает нового."
+        }
+      },
+      {
+        "id": "result",
+        "label": "Получение результата",
+        "content": {
+          "summary": "Ведущий проверяет происхождение и объём завершённой работы. При споре о цели исполнитель ждёт решения по тому же поручению."
+        }
+      },
+      {
+        "id": "assessment",
+        "label": "Независимая оценка",
+        "content": {
+          "summary": "Независимые участники проверяют экземпляр, а ведущий сверяет выводы с целью и первичными сведениями."
+        }
+      },
+      {
+        "id": "owner",
+        "label": "Выбор владельца",
+        "content": {
+          "summary": "Ведущий учитывает режим и получает требуемое решение о конкретной работе."
+        }
+      },
+      {
+        "id": "response",
+        "label": "Применение решения",
+        "content": {
+          "summary": "Ведущий принимает часть, передаёт целое на сверку или возвращает замечание ответственному за причину."
+        }
+      },
+      {
+        "id": "verification",
+        "label": "Итоговая сверка",
+        "content": {
+          "summary": "Ведущий оценивает целое по актуальным свидетельствам и сверяет поручения. Если ограничение осталось, доставка удерживается без повторного вопроса."
+        }
+      },
+      {
+        "id": "limited",
+        "label": "Ограничение продукта",
+        "content": {
+          "summary": "Подтверждённая разработка сохраняется, но продукт не принят и доставка удерживается."
+        }
+      },
+      {
+        "id": "hold",
+        "label": "Остановка или отказ",
+        "content": {
+          "summary": "Ведущий сохраняет результат, указывает причину остановки и объясняет, кто и при каком условии может продолжить работу."
+        }
+      },
+      {
+        "id": "delivery",
+        "label": "Выдача",
+        "content": {
+          "summary": "Вызывающий получает решение и узнаёт, допустимо ли отдельно проверить право на доставку."
+        }
+      }
+    ]
+  },
+  "slug": "product-orchestrator",
+  "owner": "system-moira",
+  "visibility": "public"
+}

@@ -22,7 +22,9 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 For a child run use the running parent's Process ID in place of `"none"`. If the start reply is lost, repeat `execute` with the same `startAttemptId`.
 
-Use a short task name safe to show in notifications. The agent records it before asking for a decision. It uses the stated or unambiguous operating mode, including an autonomous parent. If the choice is unclear, it asks once. In `autonomous` a missing prerequisite blocks the work. In `interactive` you can answer one essential clarification, decide on further repairs at a limit, and accept the reviewed result, request a specific revision or abort.
+Use a short task name safe to show in notifications. The agent records it before asking for a decision. It uses the stated or unambiguous operating mode, including an autonomous parent. In `autonomous` a missing prerequisite blocks the work. In `interactive` you can answer one essential clarification, decide on further repairs at a limit, and accept the reviewed result, request a specific revision or abort.
+
+Keep the research question and choices private. Reuse an applicable answer or open question. If the mode is still unclear, ask once in chat. Use `await-user` for a new mode question only with permission to send the notice. In interactive mode, clarification, acceptance and the repair limit have their own automatic waits and reminders. Before triggering one, check the recipient, channel, task name, label, run link and reminder permission. Hold if authorization is uncertain or withdrawn. Never add a second wait or poll for a reply.
 
 ## Where to keep the research
 
@@ -49,13 +51,15 @@ On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/
 
 Read `current_step` again and check compatibility separately with `diagnose`. If the pause is compatible, continue there. For a confirmed blocker, use authorized `recover` at a safe position in the same run.
 
-For example, attempts from 4.1.0 at `intake` or `materialize-workspace` are incompatible with 6.0.0. Recover the affected step and use its new attempt ID. At intake report any blocker with `terminal_reason`. At delivery verify the identifier and current guides before confirming.
+If an older pause lacks the reason for a return, check the specific visit and its original records. Check which finding or request actually triggered this return. Hold affected work until you can establish which decision applies. Use the current attempt ID after recovery. At intake report a blocker with `terminal_reason`.
 
 ## Process
 
 When delegation is permitted, read the exact assignment on its own. Can a new researcher identify the decision, recipient, language, known inputs, open question, permitted data and access, required procedures and limits of inference? Share only authorized information. The researcher can improve the analysis within those bounds and reuse applicable evidence. A new source or access method needs independent confirmation before use.
 
-Choose an independent reviewer who neither produced nor repaired the work. Keep the edition fixed. The reviewer reads the assignment in isolation, then checks the conclusions and both summaries against the original decisions, amendments and primary evidence. If independent access to that evidence is prohibited, report `blocked` even after package validation.
+Record a condition shared across questions once in the framing, with its source, scope and exceptions. Show its effect in each affected assignment, claim and summary. For a separately authorized first-use trial, give a fresh participant only the goal and product. Record their observations before offering hints.
+
+For review of the whole answer, choose a fresh independent reviewer without the working conversation, separate from the participant and anyone who produced or repaired the work. Keep the edition fixed. The reviewer reads the assignment in isolation, then checks the conclusions and both summaries against the original decisions, amendments and primary evidence. If independent access to that evidence is prohibited, report `blocked` even after package validation.
 
 For example, a venue may accept groups of six without booking. If a later correction requires explicit admission for a minor, update the assignment and reconsider the recommendation. Keep the finding about group size. Silence about age leaves admission unknown.
 
@@ -78,6 +82,8 @@ flowchart TD
 ```
 
 For a user revision, record the actual `rework_request` and its `rework_owner` together. The owner revisits the framing, evidence, answer or contract and repeats the affected checks. If the agreed method or criterion proves invalid, obtain independent review of the revised contract. If a summary drops a booking requirement from an otherwise correct answer, preserve the original answer and correct the summary before review.
+
+On `rework` or a `corrected` reassessment, include `output_language` or `target_audience` only for an explicit change to that field. For example, if the user requests British English and later asks for a table, keep British English and the same audience. The table is the current request. If the audience changes, recheck whether the evidence supports the intended use. Obtain separate permission before disclosing the answer to another recipient.
 
 ## Evidence and outcome semantics
 
@@ -107,7 +113,7 @@ Before acquiring any source, obtain independent confirmation of the planned sour
 
 `max_review_rounds` allows three repairs requested by independent review by default. Direct package corrections use a separate route. At each limit the user can authorize a fresh budget or finish with a draft. Autonomous work stops with a draft at the limit.
 
-The workflow attempts a status notice only on routes to `end` and `end-limited`. It omits the question and both summaries. Check `notification_status` separately. `delivered` means at least one successful delivery, `failed` records an error and `unsent` means no message went out. The workflow does not publish, commit or deploy.
+Before finalizing a complete or limited result, including a draft, recheck authority and withdrawals. Hold if the automatic status notice is unauthorized or unresolved. This notice runs only on routes to `end` and `end-limited`. It omits the question and both summaries. Check `notification_status` separately. `delivered` means at least one successful delivery, `failed` records an error and `unsent` means no message went out. The workflow does not publish, commit or deploy.
 
 ## Choosing a research workflow
 

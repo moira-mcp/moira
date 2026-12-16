@@ -202,8 +202,18 @@ its routing are unchanged: the agent still presents the question and submits the
 {
   "id": "approve-plan",
   "type": "agent-directive",
-  "directive": "Present the plan and ask the person to approve it",
-  "completionCondition": "The person's decision is recorded",
+  "directive": "In {{operating_mode}} mode use the current plan. If interactive, present it, explain how approval starts work and refusal returns it for revision, give a recommendation and ask once in chat. If autonomous, decide within delegated authority without asking. For revision, include the reason.",
+  "completionCondition": "The authorized decision and any required revision are recorded.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "decision": { "type": "string", "enum": ["approve", "revise"] },
+      "reason": { "type": "string", "minLength": 1 }
+    },
+    "required": ["decision"],
+    "if": { "properties": { "decision": { "const": "revise" } } },
+    "then": { "required": ["reason"] }
+  },
   "humanGate": {
     "label": "Approve the plan",
     "when": {
@@ -212,7 +222,17 @@ its routing are unchanged: the agent still presents the question and submits the
       "right": "autonomous"
     }
   },
-  "connections": { "success": "execute" }
+  "cases": [
+    {
+      "when": {
+        "operator": "eq",
+        "left": { "contextPath": "approve-plan.decision" },
+        "right": "revise"
+      },
+      "output": "revise"
+    }
+  ],
+  "connections": { "success": "execute", "revise": "revise-plan" }
 }
 ```
 
@@ -223,17 +243,28 @@ its routing are unchanged: the agent still presents the question and submits the
 | `humanGate.notify`      | No       | `auto` (default): the engine notifies the person when the run starts waiting; `off`: the flow sends the first message itself                  |
 | `humanGate.remindAfter` | No       | How long an unanswered wait lasts before one reminder from the engine, with either `notify`: a number and `m`, `h` or `d` (`30m`, `4h`, `1d`) |
 
+This example assumes the decision can be delegated, notifications are authorized and the
+workflow supplies the current plan, `operating_mode` and both destinations. The revision step
+uses `approve-plan.reason` on a refusal.
+
 The condition uses the same syntax as a routing case's `when` and is evaluated once, when the run
 arrives at the step; without it the step always waits for a person. Use it for a step that a run in
 autonomous mode also enters and decides by itself, so an unattended run is not shown as waiting for
 someone. A step that waits for the person in either mode — an external blocker only the person can
-clear, say — needs no condition. A step where the agent does long work first and asks only at the end
-is better left unmarked, since the mark would show the run as waiting for you during that work; its
-directive has the agent raise the question with `execution` (`await-user`) when it asks.
+clear, say — needs no condition.
+
+Leave a long investigation unmarked. If a question arises, use an applicable answer or
+existing wait first. For a new decision, ask once in chat. Only when external contact and
+the message are authorized, call `execution` (`await-user`) once on the
+[responsible run](/docs/integration/agent-guide/#waiting-for-the-user). Otherwise keep
+the question in chat. Check permissions before triggering any automatic notice or reminder.
+
 Marking, unmarking or changing the gate of a step in a new version of the workflow re-decides it for
 runs already paused on that step. A gate edit preserves a compatible step attempt. If the workflow
 version changes, acknowledge the guidance update before using that attempt. A version change
-that leaves the gate alone does not re-evaluate the condition.
+that leaves the gate alone does not re-evaluate the condition. Check both the incoming
+notification route and the gate itself. A known answer should bypass the question and
+avoid a new reminder, including at an existing pause. Keep a genuine wait open.
 
 When a run starts waiting at a marked step, the person is notified through their notification
 channels (the same ones `user-notification` uses): the flow and task, what they are asked, and a link
@@ -584,7 +615,11 @@ unreachable node warnings during validation.
 
 ### Using Teleport at Runtime
 
-When a workflow contains teleport nodes, their hints are automatically appended to each step response under "Available Teleport Jumps". To jump to a teleport node, call `execution` with `action: "step"`, `processId`, `attemptId` and `teleportTo`, omitting `input`:
+Look for **Available Teleport Jumps** in the step response. At a `lock` node, Moira shows
+these hints only after it confirms approval for the current question. A delivery failure
+also blocks an explicit jump. Resolve the delivery problem and retry the step without
+`teleportTo` to request approval. Once approval arrives, call
+`execution` with `action: "step"`, `processId`, `attemptId` and `teleportTo`. Omit `input`.
 
 ```
 execution({ action: "step", processId: "abc123", attemptId: "attempt-current", teleportTo: "teleport-replan" })
@@ -593,12 +628,14 @@ execution({ action: "step", processId: "abc123", attemptId: "attempt-current", t
 - Only teleport-type nodes can be targets
 - Use the Step attempt ID from the current presentation
 - Do NOT provide `input` when teleporting — the teleport node will present its own directive
-- Execution context (all variables) is preserved across the teleport
+- A teleport preserves workflow data but cannot bypass an active lock or carry approval to another visit
 - After providing input to the teleport node, execution continues via its `connections.success`
 
 ## Lock Node
 
-PIN-based execution gate. It delivers the PIN to the current user's configured Telegram chat with an Approve inline keyboard and pauses only after that delivery succeeds.
+The `lock` node asks for approval in the user's configured Telegram chat. Use `reason` to
+identify the action and its target, such as the application and deployment environment.
+Moira checks the exact text after substituting values.
 
 ```json
 {
@@ -619,11 +656,21 @@ PIN-based execution gate. It delivers the PIN to the current user's configured T
 **Behavior:**
 
 1. Starting any workflow that contains a lock node requires a valid Telegram bot token and chat ID for the current user. Neither `skipNotificationCheck` nor its deprecated `skipTelegramCheck` alias can bypass this requirement.
-2. On the first visit, Moira stores only a hashed pending PIN, sends the plaintext PIN to that configured chat, activates the lock, stores `_lockId`, and pauses the execution.
-3. Missing or invalid settings and delivery failures create no usable active lock or context reference. Revisiting the node retries with a fresh delivery attempt.
-4. Subsequent visits check the active lock or validate a user-supplied PIN, then route through `connections.unlocked` after resolution.
+2. Each new visit requires fresh approval, even for the same question. Moira stores a hash of the PIN and sends the question and PIN to the configured chat. It activates the lock only after a successful send. Missing or invalid settings and failed delivery leave no usable lock for that attempt.
+3. Moira manages `_lockId` for this visit. You cannot edit it through the variable API. For the same pending or approved request, `current_step` shows the original question and its current status without sending another message. If the rendered question changes, the earlier decision and PIN cannot authorize it.
+4. Submit the user's PIN with `step`, or send `input: {}` once the user has approved the request separately. The run then follows `connections.unlocked`.
 
-MCP and workflow responses never contain the generated PIN. The user can enter a PIN supplied out of band or approve the lock from Telegram.
+Use named inputs in `reason` to limit what goes to the chat. With `{{context.variables}}`,
+Moira omits the internal request reference `_lockId` from the question. Inputs under the
+gate's own name still count, including values supplied during recovery.
+
+Use `current_step` for the question and `lock_status` for the active lock. The gate writes
+its result after approval. While waiting, a value under its name may be an input or a
+previous visit's result.
+
+Moira omits the generated PIN from MCP and workflow responses. When available, the signed
+**Approve** button applies only to its own active request. See [Telegram setup](/docs/integration/telegram-setup/)
+for chat permissions and how to use a PIN from an older message.
 
 ## Materialize Node
 

@@ -206,6 +206,17 @@ describe("Execution management summaries", () => {
         updatedAt: new Date(1),
       })
       .run();
+    lock("foreign");
+    const headers = await repository.getManyManagementHeaders(["owner-run", "foreign", "busy"]);
+    expect(
+      Object.fromEntries(
+        headers.map((row) => [row.executionId, [row.hasActiveLock, row.hasExecutingAttempt]]),
+      ),
+    ).toEqual({
+      "owner-run": [false, false],
+      foreign: [true, false],
+      busy: [false, true],
+    });
     const result = await repository.listSummaries({ actorId: "owner" });
     const rows = Object.fromEntries(result.executions.map((row) => [row.executionId, row]));
     expect(rows["owner-run"]).toMatchObject({

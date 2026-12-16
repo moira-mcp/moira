@@ -140,7 +140,7 @@ export async function executeStep(params: ExecuteStepParams): Promise<ToolResult
     // Format error message with agent instructions based on error type
     let enhancedError: string;
 
-    if (appError.context?.guidanceUpdateRequired === true) {
+    if (appError.context?.guidanceUpdateRequired === true || appError.context?.lockId) {
       enhancedError = appError.message;
     } else if (appError.message.includes("ATTEMPT_")) {
       enhancedError = formatErrorWithAgentInstructions(appError.message);

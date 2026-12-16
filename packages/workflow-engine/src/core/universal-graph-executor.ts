@@ -14,6 +14,7 @@ import {
   getNextNodeId,
   getNodeOutputScope,
 } from "../types/index.js";
+import { LockHandler } from "../handlers/lock-handler.js";
 import { AgentDirectiveHandler } from "../handlers/agent-directive-handler.js";
 import {
   EVIDENCE_BOUNDARY_KEYWORD,
@@ -282,10 +283,11 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       }
     }
 
-    const graph = await this.repository.getWorkflowGraph(execution.workflowId, execution.userId);
-    if (!graph) {
+    const definition = await this.repository.getWorkflow(execution.workflowId, execution.userId);
+    if (!definition) {
       throw new Error(`Workflow ${execution.workflowId} not found or access denied`);
     }
+    const graph = definition.workflow;
     // A receipt is still collectible above. A new step, including a run-page answer or
     // teleport, must stop before claiming or replacing the agent's presentation.
     const notice = guidanceUpdateNotice(execution, graph);
@@ -317,11 +319,30 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     }
     const attemptInput = userInput;
 
+    const currentNode = graph.nodes.find((node) => node.id === execution.currentNodeId);
+    if (currentNode?.type === "lock" && execution.waitingForInputNodeId === currentNode.id) {
+      const request = await LockHandler.getExistingLock(
+        {
+          ...execution.globalContext,
+          _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(graph.variableRegistry),
+        },
+        currentNode,
+      );
+      if (request?.status === "changed") {
+        throw new ValidationError(LockHandler.changedRequest, { lockId: request.lockId });
+      }
+      // A failed delivery leaves no active lock. A jump would skip the handler entirely.
+      if (teleportTo && request?.status !== "unlocked") {
+        throw new ConflictError(
+          "Approval is required before leaving this step. If delivery failed, resolve the delivery issue and retry the step without teleportTo to request approval.",
+          { executionId },
+        );
+      }
+    }
     // Materialize uses undefined as its first-entry signal, while MCP step() without a payload
     // also arrives as undefined. The persisted waiting marker disambiguates the latter: normalize
     // an omitted completion to JSON null. A later traversal reaches the node without that marker
     // and therefore issues a fresh grant as intended.
-    const currentNode = graph.nodes.find((node) => node.id === execution.currentNodeId);
     if (
       !teleportTo &&
       currentNode?.type === "materialize" &&
@@ -378,6 +399,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         execution.userId,
         undefined,
         internalAttempt,
+        definition.revision,
       );
       if (outcome.kind === "replay") return withAgentLanguageReminder(outcome.response);
       claimed = { attemptId: internalAttempt.attemptId, ...outcome, operation: "step" };
@@ -391,6 +413,8 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         teleportTo,
         mutation.userId,
         () => this.canRetryInterruptedStep(loadedExecution, graph, attemptInput, teleportTo),
+        undefined,
+        definition.revision,
       );
       if (outcome.kind === "replay") {
         mutation.onAttemptOutcome?.("safe_replay");
@@ -498,8 +522,9 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       let response: string;
       let nextAttempt: ReturnType<ExecutionMutationCoordinator["newPresentedAttempt"]> | undefined;
       switch (executionResult.action) {
-        case "pause":
-          response = await this.formatQueueResponse(execution, messageQueue, graph);
+        case "pause": {
+          const arrived = executionResult.visits?.some((visit) => visit.exitKey !== null);
+          response = await this.formatQueueResponse(execution, messageQueue, graph, arrived);
           if (claimed) {
             const attemptId = randomUUID();
             response = presentedAttemptResponse(attemptId, response);
@@ -511,6 +536,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
             );
           }
           break;
+        }
         case "complete": {
           response = `Process ID: ${execution.executionId}\n\nWorkflow completed successfully`;
           const activeReminders = (execution.reminders ?? []).filter(
@@ -523,7 +549,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
           }
           // Add parent execution continuation reminder
           if (execution.parentExecutionId) {
-            response += `\n\n---\n**CONTINUATION REMINDER**: This was a child workflow. Parent execution awaits continuation.\nParent execution ID: ${execution.parentExecutionId}\nRead execution({ action: "current_step", executionId: "${execution.parentExecutionId}" }) and continue with the returned step attempt.`;
+            response += `\n\n---\n**CONTINUATION REMINDER**: This was a child workflow.\nParent execution ID: ${execution.parentExecutionId}\nLeave a completed or stopped parent closed. If its status is unknown, check execution({ action: "execution_context", executionId: "${execution.parentExecutionId}", metadataOnly: true }). Resume an active parent using its current instruction and attempt. Only if those are missing or uncertain, read execution({ action: "current_step", executionId: "${execution.parentExecutionId}" }) and continue with the returned step attempt.`;
           }
           break;
         }
@@ -753,9 +779,23 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         },
       );
     }
+    // The saved response can predate a separate lock on this same node.
+    if (
+      currentNode?.type === "lock" &&
+      (await LockHandler.hasConflictingLock(execution.globalContext, currentNode.id))
+    ) {
+      const waiting = presentedAttemptResponse(
+        currentAttempt.attemptId,
+        `Process ID: ${executionId}\n\nExecution is locked by a separate request. Wait for approval or use the unlock action with the user's PIN, then read current_step again.`,
+      );
+      return withWorkflowGuidance(withAgentLanguageReminder(waiting), notice);
+    }
     const missingPresentation =
       currentAttempt.response === null && currentNode && PAUSING_NODE_TYPES.has(currentNode.type);
-    if (currentNode?.type !== "materialize" && !missingPresentation) {
+    // Refresh the live decision even when a failed delivery left no request.
+    // The stored response may advertise a jump that the gate cannot allow.
+    const refreshLock = currentNode?.type === "lock";
+    if (currentNode?.type !== "materialize" && !refreshLock && !missingPresentation) {
       return withWorkflowGuidance(currentAttemptGuidance(currentAttempt), notice);
     }
 
@@ -769,6 +809,9 @@ export class UniversalGraphExecutor implements IGraphExecutor {
 
     const rawRendered = await this.formatQueueResponse(execution, messageQueue, graph);
     const rendered = presentedAttemptResponse(currentAttempt.attemptId, rawRendered);
+    if (refreshLock && currentAttempt.response !== null) {
+      return withWorkflowGuidance(withAgentLanguageReminder(rendered), notice);
+    }
     const refreshed = await this.repository.updatePresentedExecutionAttemptResponse(
       currentAttempt.attemptId,
       execution.userId,
@@ -796,6 +839,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     execution: WorkflowExecution,
     messageQueue: AgentMessageQueue,
     graph: WorkflowGraph,
+    arrived = false,
   ): Promise<string> {
     const { executionId } = execution;
     const queueResponse = messageQueue.flush(executionId);
@@ -811,6 +855,9 @@ export class UniversalGraphExecutor implements IGraphExecutor {
 
     let finalText = `Process ID: ${executionId}\n\n`;
 
+    const route = incomingRoute(execution, graph, arrived);
+    if (route) finalText += `Incoming route: ${route}\n\n`;
+
     if (queueResponse.totalMessages === 1) {
       finalText += formattedMessages[0];
     } else {
@@ -823,8 +870,19 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       finalText += "\n\n" + activeChildInfo;
     }
 
-    // Append teleport node hints so agents know about available escape routes
-    const teleportHints = this.formatTeleportHints(graph);
+    // A jump skips the gate. Use the result just presented, without reading the lock again.
+    const atGate = graph.nodes.some(
+      (node) => node.id === execution.currentNodeId && node.type === "lock",
+    );
+    const canJump =
+      !atGate ||
+      queueResponse.messages.some(
+        (message) =>
+          message.nodeId === execution.currentNodeId &&
+          message.type === AgentMessageType.NOTIFICATION &&
+          message.status === "lock_unlocked",
+      );
+    const teleportHints = canJump ? this.formatTeleportHints(graph) : null;
     if (teleportHints) {
       finalText += "\n\n" + teleportHints;
     }
@@ -851,7 +909,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
 
       const childList = activeChildren.map((childId) => `  - ${childId}`).join("\n");
 
-      return `**Active Child Workflows when this step was presented** (${activeChildren.length}):\n${childList}\n\nThis list is a snapshot. Check each relevant child with execution({ action: "execution_context", executionId }) before waiting, resuming work or assigning it again.`;
+      return `**Active Child Workflows when this step was presented** (${activeChildren.length}):\n${childList}\n\nThis list is a snapshot. Reuse a verified result. For missing status or parent alone, use execution({ action: "execution_context", executionId, metadataOnly: true }) on that child. If the outcome is unknown, recover the actual result before reassigning work. Do not poll.`;
     } catch (error) {
       this.logger.debug("Failed to get active child workflows", {
         executionId,
@@ -1000,6 +1058,78 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       workflowExecutionsTotal.inc({ status: "cancelled", workflow_id: workflowId });
     }
   }
+}
+
+/**
+ * The answered wait and the routing decisions leading to this instruction. A visit records
+ * the selected exit even if the answer was identical to the previous one. Variable diffs
+ * cannot establish that, and the merged node scope may still contain older answers.
+ */
+function incomingRoute(
+  execution: WorkflowExecution,
+  graph: WorkflowGraph,
+  arrived: boolean,
+): string | undefined {
+  const visits = execution.visits;
+  if (!visits?.length) return;
+  let index = visits.length - 1;
+  while (index >= 0 && visits[index].adjusted) index--;
+  const current = visits[index];
+  if (!current?.waited || current.exitKey !== null || current.nodeId !== execution.currentNodeId)
+    return;
+
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
+  // Embedded children share the queue, but their route is not in the parent visit log.
+  if (nodes.get(current.nodeId)?.type === "subgraph") return;
+  const incoming = new Map<string, number>();
+  for (const node of graph.nodes) {
+    for (const to of Object.values(node.connections ?? {})) {
+      incoming.set(to, (incoming.get(to) ?? 0) + 1);
+    }
+  }
+  let destination = current.nodeId;
+  let joined = false;
+  const parts: Array<{ key: string; detail: string }> = [];
+  for (index--; index >= 0; index--) {
+    const visit = visits[index];
+    if (visit.adjusted) continue;
+    const key = visit.exitKey;
+    // Recovery onto a different node leaves the previous wait open. It is not a decision.
+    if (!key) return;
+    if (key === "teleport" && nodes.get(destination)?.type === "teleport") {
+      return `${visit.nodeId}.teleport`;
+    }
+    const source = nodes.get(visit.nodeId);
+    if (!source || getNextNodeId(source, key) !== destination) return;
+    joined ||= (incoming.get(destination) ?? 0) > 1;
+    const decision = Object.keys(source.connections ?? {}).length > 1;
+    if (visit.waited || decision) {
+      // The journal retains the key, not the wording at the time of the decision.
+      const edge = arrived ? source.connectionLabels?.[key] : undefined;
+      const text = typeof edge === "string" ? edge : edge?.label;
+      const label = typeof text === "string" ? text.replace(/\s+/gu, " ").trim() : "";
+      // Ordinary linear steps need no extra heading. A join must identify its source.
+      if (
+        arrived &&
+        !decision &&
+        !label &&
+        !parts.length &&
+        !joined &&
+        source.id !== current.nodeId
+      )
+        return;
+      parts.push({ key: `${source.id}.${key}`, detail: label ? ` (${label})` : "" });
+    }
+    if (visit.waited || isStartNode(source)) break;
+    destination = source.id;
+  }
+  if (!parts.length) return;
+  parts.reverse();
+  // Drop explanations before dropping evidence. Never present a partial route as complete.
+  const route = parts.map(({ key, detail }) => key + detail).join(" → ");
+  if (route.length <= 500) return route;
+  const keys = parts.map(({ key }) => key).join(" → ");
+  return keys.length <= 500 ? keys : undefined;
 }
 
 function withWorkflowGuidance(response: string, notice: string | null): string {

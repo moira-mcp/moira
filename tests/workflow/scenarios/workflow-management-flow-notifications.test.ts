@@ -23,6 +23,8 @@ import {
 const workflow = catalogGraph("workflow-management-flow");
 const taskTitle = "Build the release checklist";
 const note = "Keep publication authorization separate from the task";
+const requestBasis =
+  "Collect and check each release item. Keep the original sign-off decisions in the release brief.";
 const runScenario = (scenario: NotificationScenario) =>
   runNotificationScenario(workflow, {
     ...scenario,
@@ -35,6 +37,7 @@ const raiseToStandard = {
   light_repair_pending: "",
   light_review_outcome: "escalate",
   complexity_tier: "standard",
+  audit_predecided: true,
   escalation_reason: "A new approval route needs review",
 };
 const reviseCurrent = {
@@ -107,6 +110,7 @@ function answers(
   return prepared({
     "get-action-type": {
       action_type: action,
+      request_basis: requestBasis,
       operating_mode: mode,
       workspace_path: workspace,
       execution_note: note,
@@ -121,6 +125,7 @@ function answers(
     "gather-edit-requirements": {
       recorded_tier: tier,
       complexity_tier: tier,
+      audit_predecided: false,
       planned_changes: stages,
     },
     "ask-full-antipattern-audit": {
@@ -180,6 +185,7 @@ function expectClean(
   expect(run.note).toBe(note);
   for (const { text } of run.notifications) {
     expect(text.startsWith(heading(run))).toBe(true);
+    expect(text).not.toContain(requestBasis);
     expect(internalValues(text, workflow)).toEqual([]);
   }
   // Exactly the questions ask: none in an autonomous run, each question in an interactive one.
@@ -279,8 +285,7 @@ describe("Workflow Management Flow notifications", () => {
       "autonomous",
       ["notify-edit-started", "notify-upload-not-saving", "notify-finished"],
     ],
-    // The complex level: a new workflow takes the design path; an edit is audited in full
-    // without the audit question, then its plan is approved.
+    // A complex edit requires an impact assessment before plan approval, without an audit question.
     [
       "create",
       "complex",
@@ -382,7 +387,83 @@ describe("Workflow Management Flow notifications", () => {
     },
   );
 
-  test("raising a simple edit honors the audit decision and still asks about delivery", async () => {
+  test.each([true, false])(
+    "raising the level honors a new audit request (previously declined: %s)",
+    async (previouslyDeclined) => {
+      const run = await runScenario({
+        mockInputs: answers("edit", "interactive", "simple", {
+          "gather-edit-requirements": {
+            recorded_tier: "simple",
+            complexity_tier: "simple",
+            planned_changes: stages,
+            audit_predecided: previouslyDeclined,
+          },
+          "review-workflow-minimum": raiseToStandard,
+          "ask-full-antipattern-audit": {
+            full_antipattern_audit: "yes",
+            decision_summary: "The person requested a full audit",
+          },
+        }),
+      });
+      expect(ids(run)).toEqual([
+        "notify-edit-started",
+        "notify-edit-plan-approval",
+        "notify-final-review",
+        "notify-upload-question",
+        "notify-finished",
+      ]);
+      expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false]);
+      expect(run.route).toContain("audit-complete-workflow");
+      expect(gateMarks(run, "ask-upload")).toEqual([true]);
+      expectClean(run, "interactive", { "ask-full-antipattern-audit": 1 });
+    },
+  );
+
+  test("a full audit requested at final review needs no second question before plan approval", async () => {
+    const run = await runScenario({
+      mockInputs: answers("edit", "interactive", "simple", {
+        "user-final-review": [
+          { work_approved: "no", final_feedback: "Audit the entire workflow before rebuilding" },
+          approved,
+        ],
+        "teleport-revise-process": {
+          ...reviseCurrent,
+          revision_base: "audit",
+          audit_predecided: true,
+          planned_changes: stages,
+        },
+        "gather-edit-requirements": [
+          {
+            recorded_tier: "simple",
+            complexity_tier: "simple",
+            planned_changes: stages,
+            audit_predecided: false,
+          },
+          { recorded_tier: "simple", complexity_tier: "standard", audit_predecided: true },
+        ],
+        "ask-full-antipattern-audit": {
+          full_antipattern_audit: "yes",
+          decision_summary: "The person requested a full audit at final review",
+        },
+      }),
+      teleportAt: { node: "revise-edit-requirements", teleportTo: "teleport-revise-process" },
+    });
+    expect(ids(run)).toEqual([
+      "notify-edit-started",
+      "notify-final-review",
+      "notify-edit-plan-approval",
+      "notify-final-review",
+      "notify-upload-question",
+      "notify-finished",
+    ]);
+    expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false]);
+    expect(run.route).toContain("audit-complete-workflow");
+    expect(text(run, "notify-edit-plan-approval")).toContain(LIST_PENDING);
+    expect(text(run, "notify-finished")).toContain(LIST_DONE);
+    expectClean(run, "interactive", { "ask-full-antipattern-audit": 1 });
+  });
+
+  test("a repair raising the level asks once when the original audit choice expired", async () => {
     const run = await runScenario({
       mockInputs: answers("edit", "interactive", "simple", {
         "gather-edit-requirements": {
@@ -391,24 +472,27 @@ describe("Workflow Management Flow notifications", () => {
           planned_changes: stages,
           audit_predecided: true,
         },
-        "review-workflow-minimum": raiseToStandard,
-        "ask-full-antipattern-audit": {
-          full_antipattern_audit: "yes",
-          decision_summary: "The person requested a full audit",
+        "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "repair" },
+        "fix-light-review-findings": {
+          repair_outcome: "escalate",
+          light_repair_pending: "",
+          complexity_tier: "standard",
+          escalation_reason: "The approval loop lies outside the original audit decision",
+          audit_predecided: false,
         },
       }),
     });
     expect(ids(run)).toEqual([
       "notify-edit-started",
+      "notify-audit-question",
       "notify-edit-plan-approval",
       "notify-final-review",
       "notify-upload-question",
       "notify-finished",
     ]);
-    expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false]);
-    expect(run.route).toContain("audit-complete-workflow");
-    expect(gateMarks(run, "ask-upload")).toEqual([true]);
-    expectClean(run, "interactive", { "ask-full-antipattern-audit": 1 });
+    expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([true]);
+    expect(run.route).not.toContain("audit-complete-workflow");
+    expectClean(run, "interactive");
   });
 
   test("returning to standard reuses the person's earlier refusal of the audit", async () => {
@@ -440,6 +524,53 @@ describe("Workflow Management Flow notifications", () => {
     expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([true, false]);
     expect(run.route).not.toContain("audit-complete-workflow");
     expectClean(run, "interactive", { "ask-full-antipattern-audit": 2 });
+  });
+
+  test("reassessment reopens an expired audit choice before planning again", async () => {
+    const run = await runScenario({
+      mockInputs: answers("edit", "interactive", "standard", {
+        "gather-edit-requirements": {
+          recorded_tier: "standard",
+          complexity_tier: "standard",
+          audit_predecided: true,
+        },
+        "ask-full-antipattern-audit": [
+          { full_antipattern_audit: "no", decision_summary: "Only check the label change" },
+          { full_antipattern_audit: "yes", decision_summary: "Review the wider approval change" },
+        ],
+        "review-workflow-design": [
+          { design_review_outcome: "replan" },
+          { design_review_outcome: "pass" },
+        ],
+        "reassess-design-contract": {
+          planned_changes: stages,
+          additional_edit_scope: "none",
+          revision_base: "audit",
+          audit_predecided: false,
+        },
+      }),
+    });
+    expect(
+      run.route.filter((id) =>
+        [
+          "ask-full-antipattern-audit",
+          "create-edit-plan",
+          "reassess-design-contract",
+          "notify-audit-question",
+          "audit-complete-workflow",
+        ].includes(id),
+      ),
+    ).toEqual([
+      "ask-full-antipattern-audit",
+      "create-edit-plan",
+      "reassess-design-contract",
+      "notify-audit-question",
+      "ask-full-antipattern-audit",
+      "audit-complete-workflow",
+      "create-edit-plan",
+    ]);
+    expect(gateMarks(run, "ask-full-antipattern-audit")).toEqual([false, true]);
+    expectClean(run, "interactive", { "ask-full-antipattern-audit": 1 });
   });
 
   test("a plan revised after the person rejects the result is announced again with nothing done", async () => {
@@ -633,6 +764,42 @@ describe("Workflow Management Flow notifications", () => {
     upload_error: "HTTP 503 from /api/workflows/5727de67",
     failure_summary: "The server was unavailable.",
   };
+
+  test.each([
+    ["withheld", "server permission was withdrawn before the save."],
+    [
+      "retry_withheld",
+      "the earlier save failed and the next attempt was withdrawn before it started.",
+    ],
+  ] as const)(
+    "the finish distinguishes %s from refusal and preserves independent project consent",
+    async (outcome, summary) => {
+      const withdrawal = { upload_success: outcome, upload_confirmed: false };
+      const retry = outcome === "retry_withheld";
+      const run = await runScenario({
+        mockInputs: answers("edit", "autonomous", "simple", {
+          "prepare-edit-workflow": projectTarget,
+          "ask-upload": { ...authorizedUpload, ...projectUpdate },
+          "save-workflow-to-target": retry ? [failedUpload, withdrawal] : withdrawal,
+          "handle-upload-error": {
+            error_action: "retry",
+            decision_summary: "A single retry was authorized",
+          },
+          "sync-local-file": { repository_result: "synced" },
+        }),
+      });
+      expect(ids(run)).toEqual([
+        "notify-edit-started",
+        "notify-upload-saving",
+        ...(retry ? ["notify-upload-retrying"] : []),
+        "notify-finished",
+      ]);
+      expect(text(run, "notify-finished")).toContain(
+        `“Release checklist” version 1.2.0, ${summary}\n\nProject copy updated.`,
+      );
+      expectClean(run, "autonomous");
+    },
+  );
 
   test.each([
     ["copy_new", "saving a separate copy", "a separate copy was saved. The original is unchanged."],
@@ -844,6 +1011,8 @@ describe("Workflow Management Flow notifications", () => {
 
   // The decision needs both a reader-facing explanation and its delivery record.
   test.each([
+    ["get-action-type", "request_basis", "create", "simple"],
+    ["gather-edit-requirements", "audit_predecided", "edit", "standard"],
     ["gather-workflow-requirements", "planned_changes", "create", "simple"],
     ["design-workflow-structure", "planned_changes", "create", "standard"],
     ["create-edit-plan", "planned_changes", "edit", "standard"],

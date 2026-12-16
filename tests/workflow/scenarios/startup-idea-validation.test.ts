@@ -18,27 +18,23 @@ const entry = findCatalogEntryBySlug("startup-idea-validation")!;
 const workflow = (): WorkflowGraph => structuredClone(entry.graph) as unknown as WorkflowGraph;
 const workspace = (executionId: string) => `./moira-ws/startup-idea-validation-${executionId}`;
 
-function node(graph: WorkflowGraph, id: string): any {
-  const found = graph.nodes.find((candidate) => candidate.id === id);
-  expect(found).toBeDefined();
-  return found;
-}
+const decision_basis =
+  "Founder brief: assess clinic scheduling software using public data only. No wait signals.";
+const authorized = {
+  decision_basis,
+  intake_outcome: "actionable",
+  operating_mode: "autonomous",
+  publication_authority: "authorized",
+  notification_authority: "authorized",
+};
+const public_url = "https://example.static.moira-mcp.com/";
 
-function terminal(
-  status: "complete" | "blocked" | "aborted",
-  publication = "declined",
-  notification = "declined",
-): MockInput {
+function terminal(status: "complete" | "blocked" | "aborted", disclose_url = false): MockInput {
   return ({ executionId }) => ({
     delivery_status: status,
+    ...(status === "complete" && { disclose_url }),
     artifact_path: `${workspace(executionId)}/final-report.md`,
     summary: `Truthful ${status} startup validation result.`,
-    ...(status === "complete"
-      ? {
-          publication_status: publication,
-          notification_status: notification,
-        }
-      : {}),
   });
 }
 
@@ -51,6 +47,7 @@ const readyCompletion = {
 function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockInput> {
   return {
     intake: {
+      decision_basis,
       intake_outcome: "actionable",
       operating_mode: "autonomous",
       publication_authority: "declined",
@@ -84,7 +81,7 @@ function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockI
     "ask-publication": { decision: "local" },
     "publish-artifact": {
       publication_status: "succeeded",
-      public_url: "https://example.static.moira-mcp.com/",
+      public_url,
     },
     "ask-notification": { decision: "skip" },
     "send-notification": { notification_status: "sent" },
@@ -144,6 +141,7 @@ describe("startup-idea-validation", () => {
       "clarify without reason",
       "intake",
       {
+        decision_basis,
         intake_outcome: "clarify",
         operating_mode: "interactive",
         publication_authority: "declined",
@@ -186,6 +184,16 @@ describe("startup-idea-validation", () => {
     ],
     ["publication success without URL", "publish-artifact", { publication_status: "succeeded" }],
     [
+      "declined upload with URL",
+      "publish-artifact",
+      {
+        publication_status: "declined",
+        failure_reason: "Publication permission withdrawn.",
+        public_url,
+      },
+    ],
+    ["unexplained notification failure", "send-notification", { notification_status: "failed" }],
+    [
       "publication failure with URL",
       "publish-artifact",
       {
@@ -196,7 +204,7 @@ describe("startup-idea-validation", () => {
     ],
   ])("rejects a contradictory strict response: %s", async (_name, target, invalid) => {
     const interactive = target === "clarify-idea";
-    const published = target === "publish-artifact";
+    const published = target === "publish-artifact" || target === "send-notification";
     const packageRepair = target === "repair-package";
     const evidenceRepair = target === "repair-evidence";
     const reassessment = target === "reassess-contract";
@@ -206,6 +214,7 @@ describe("startup-idea-validation", () => {
         ...(interactive
           ? {
               intake: {
+                decision_basis,
                 intake_outcome: "clarify",
                 outcome_reason: "Geography changes the analysis.",
                 operating_mode: "interactive",
@@ -214,16 +223,7 @@ describe("startup-idea-validation", () => {
               },
             }
           : {}),
-        ...(published
-          ? {
-              intake: {
-                intake_outcome: "actionable",
-                operating_mode: "autonomous",
-                publication_authority: "authorized",
-                notification_authority: "declined",
-              },
-            }
-          : {}),
+        ...(published ? { intake: authorized } : {}),
         ...(packageRepair
           ? {
               "validate-package": {
@@ -263,11 +263,17 @@ describe("startup-idea-validation", () => {
       avoids?: string[];
       contextContains?: Record<string, unknown>;
     }> = [
-      { name: "autonomous local complete", reaches: ["end"], avoids: ["present-result"] },
+      {
+        name: "autonomous local complete",
+        reaches: ["end"],
+        avoids: ["present-result", "publish-artifact", "send-notification"],
+        contextContains: { publication_status: "declined", notification_status: "declined" },
+      },
       {
         name: "interactive clarification and local choices",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "clarify",
             outcome_reason: "Regulatory geography is material.",
             operating_mode: "interactive",
@@ -288,6 +294,7 @@ describe("startup-idea-validation", () => {
         name: "interactive clarification abort",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "clarify",
             outcome_reason: "Target user is missing.",
             operating_mode: "interactive",
@@ -302,6 +309,7 @@ describe("startup-idea-validation", () => {
         name: "autonomous clarification blocks",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "clarify",
             outcome_reason: "Target jurisdiction is required.",
             operating_mode: "autonomous",
@@ -315,6 +323,7 @@ describe("startup-idea-validation", () => {
         name: "intake blocked",
         overrides: {
           intake: {
+            decision_basis: "The founder brief contains no idea or delivery request.",
             intake_outcome: "blocked",
             outcome_reason: "No startup idea was supplied.",
             operating_mode: "autonomous",
@@ -460,6 +469,14 @@ describe("startup-idea-validation", () => {
       {
         name: "semantic evidence repair",
         overrides: {
+          "repair-evidence": ({ directive }) => {
+            expect(directive).toContain("semantic-review.md");
+            expect(directive).toContain("repair-account.md");
+            return {
+              repair_outcome: "changed",
+              changed_knowledge: "Demand claims now cite primary sources.",
+            };
+          },
           "research-evidence": [{ research_outcome: "ready" }, { research_outcome: "ready" }],
           "validate-package": [{ validation_outcome: "pass" }, { validation_outcome: "pass" }],
           "semantic-review": [
@@ -563,6 +580,7 @@ describe("startup-idea-validation", () => {
           name: `interactive rework to ${owner}`,
           overrides: {
             intake: {
+              decision_basis,
               intake_outcome: "actionable",
               operating_mode: "interactive",
               publication_authority: "declined",
@@ -586,6 +604,7 @@ describe("startup-idea-validation", () => {
         name: "interactive result abort",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "actionable",
             operating_mode: "interactive",
             publication_authority: "declined",
@@ -598,21 +617,105 @@ describe("startup-idea-validation", () => {
       {
         name: "authorized publication and notification",
         overrides: {
-          intake: {
-            intake_outcome: "actionable",
-            operating_mode: "autonomous",
-            publication_authority: "authorized",
-            notification_authority: "authorized",
+          intake: authorized,
+          "finalize-result": terminal("complete", true),
+          "send-notification": ({ directive }) => {
+            expect(directive).toContain(decision_basis);
+            expect(directive).toContain(public_url);
+            return { notification_status: "sent" };
           },
-          "finalize-result": terminal("complete", "succeeded", "sent"),
         },
         reaches: ["publish-artifact", "send-notification", "end"],
-        contextContains: { publication_status: "succeeded", notification_status: "sent" },
+        contextContains: {
+          publication_status: "succeeded",
+          notification_status: "sent",
+          public_url,
+        },
+      },
+      {
+        name: "withdrawal at acceptance cancels publication but keeps the separate notification",
+        overrides: {
+          intake: { ...authorized, operating_mode: "interactive" },
+          "present-result": { decision: "accept", publication_authority: "declined" },
+          "send-notification": ({ directive }) => {
+            expect(directive).not.toContain(public_url);
+            expect(directive).toContain("without implying access to a local path");
+            return { notification_status: "sent" };
+          },
+        },
+        reaches: ["send-notification", "end"],
+        avoids: ["publish-artifact", "ask-publication", "ask-notification"],
+        contextContains: { publication_status: "declined", notification_status: "sent" },
+      },
+      {
+        name: "withdrawn upload yields no link and notification permission is checked separately",
+        overrides: {
+          intake: authorized,
+          "semantic-review": { review_outcome: "pass", notification_authority: "declined" },
+          "publish-artifact": {
+            publication_status: "declined",
+            failure_reason: "Founder withdrew consent before upload.",
+          },
+        },
+        reaches: ["publish-artifact", "end"],
+        avoids: ["send-notification"],
+        contextContains: {
+          publication_status: "declined",
+          notification_status: "declined",
+          public_url: undefined,
+        },
+      },
+      {
+        name: "withdrawal of notification after upload preserves the publication",
+        overrides: {
+          intake: authorized,
+          "finalize-result": terminal("complete", true),
+          "publish-artifact": {
+            publication_status: "succeeded",
+            public_url,
+            notification_authority: "declined",
+          },
+        },
+        reaches: ["publish-artifact", "end"],
+        avoids: ["send-notification"],
+        contextContains: {
+          publication_status: "succeeded",
+          notification_status: "declined",
+          public_url,
+        },
+      },
+      {
+        name: "withdrawal of disclosure after upload preserves the receipt and partial delivery",
+        overrides: {
+          intake: authorized,
+          "send-notification": {
+            notification_status: "failed",
+            failure_reason: "Only the first channel accepted the message.",
+          },
+          "finalize-result": ({ directive, executionId }) => {
+            expect(directive).toContain("Only the first channel accepted the message.");
+            expect(directive).toContain("disclose_url");
+            return {
+              delivery_status: "complete",
+              artifact_path: `${workspace(executionId)}/final-report.md`,
+              summary: "The upload succeeded. Only the first channel accepted the message.",
+              disclose_url: false,
+            };
+          },
+        },
+        reaches: ["publish-artifact", "send-notification", "end-withheld"],
+        avoids: ["end"],
+        contextContains: {
+          public_url,
+          publication_status: "succeeded",
+          notification_status: "failed",
+        },
       },
       {
         name: "publication failure preserves local completion",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "actionable",
             operating_mode: "autonomous",
             publication_authority: "authorized",
@@ -622,7 +725,6 @@ describe("startup-idea-validation", () => {
             publication_status: "failed",
             failure_reason: "Artifact service unavailable.",
           },
-          "finalize-result": terminal("complete", "failed", "declined"),
         },
         reaches: ["publish-artifact", "end"],
         contextContains: { publication_status: "failed", notification_status: "declined" },
@@ -631,6 +733,7 @@ describe("startup-idea-validation", () => {
         name: "interactive publication and notification approval",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "actionable",
             operating_mode: "interactive",
             publication_authority: "undecided",
@@ -638,7 +741,7 @@ describe("startup-idea-validation", () => {
           },
           "ask-publication": { decision: "publish" },
           "ask-notification": { decision: "send" },
-          "finalize-result": terminal("complete", "succeeded", "sent"),
+          "finalize-result": terminal("complete", true),
         },
         reaches: [
           "ask-publication",
@@ -653,13 +756,16 @@ describe("startup-idea-validation", () => {
         name: "notification failure preserves local completion",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "actionable",
             operating_mode: "autonomous",
             publication_authority: "declined",
             notification_authority: "authorized",
           },
-          "send-notification": { notification_status: "failed" },
-          "finalize-result": terminal("complete", "declined", "failed"),
+          "send-notification": {
+            notification_status: "failed",
+            failure_reason: "Delivery failed on all channels.",
+          },
         },
         reaches: ["send-notification", "end"],
         contextContains: { publication_status: "declined", notification_status: "failed" },
@@ -668,12 +774,12 @@ describe("startup-idea-validation", () => {
         name: "autonomous undecided effects are not requested",
         overrides: {
           intake: {
+            decision_basis,
             intake_outcome: "actionable",
             operating_mode: "autonomous",
             publication_authority: "undecided",
             notification_authority: "undecided",
           },
-          "finalize-result": terminal("complete", "not_requested", "not_requested"),
         },
         reaches: ["end"],
         avoids: ["ask-publication", "publish-artifact", "ask-notification", "send-notification"],
@@ -717,6 +823,18 @@ describe("startup-idea-validation", () => {
       );
     }
     expect(results.filter((result) => !result.passed)).toEqual([]);
+    const withheld = results.find((result) => result.visitedNodes.includes("end-withheld"))!;
+    expect(withheld.finalContext["end-withheld"]).toMatchObject({
+      delivery_status: "complete",
+      publication_status: "succeeded",
+      notification_status: "failed",
+      recommendation_summary: readyCompletion.recommendation_summary,
+      limitations_summary: readyCompletion.limitations_summary,
+    });
+    expect(withheld.finalContext["end-withheld"]).not.toHaveProperty("public_url");
+    expect(results.map(({ finalContext }) => finalContext.end)).toContainEqual(
+      expect.objectContaining({ public_url, notification_status: "declined" }),
+    );
     const coverage = calculateCoverage(workflow(), results, { includeGapAnalysis: true });
     expect(coverage.nodeCoverage).toBe(100);
     expect(coverage.branchCoverage).toBe(100);

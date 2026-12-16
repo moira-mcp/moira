@@ -1,67 +1,70 @@
 ---
 title: Startup Idea Validation
-description: Evidence-led startup decision package with traceable sources, offline HTML, independent review, and separately authorized delivery
+description: Assess a startup idea with traceable sources, an independently reviewed offline HTML report and separate publication and notification choices.
 ---
 
-Startup Idea Validation turns a free-form startup idea into a durable decision package. It frames the decision, researches current evidence, evaluates feasibility and options, produces a self-contained offline HTML report, validates observable package properties, and requires genuinely independent semantic review.
-
-Use it when the requested result is a decision about an idea—not implementation or a generic research report. The recommendation may be to proceed, proceed conditionally, run an experiment, reframe or pivot, pause, or stop.
+Describe the idea and the decision you face. The recommendation may be to proceed, proceed conditionally, run an experiment, reframe the idea, pivot, pause or stop. This workflow assesses options and leaves implementation to a separate assignment.
 
 ## Start
 
-```bash
+```js
 mcp__moira__execution({ action: "prepare", workflowId: "moira/startup-idea-validation", parentExecutionId: "none" })
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-The input is the idea in free form. The first step reuses supplied scope, constraints, operating mode, and any publication or notification authority. It asks only when a missing fact materially changes the analysis and cannot be discovered safely.
+For a child run, replace `"none"` with the running parent’s ID. The agent checks the original idea, scope, constraints, mode and permissions. It uses a clear autonomous assignment or the mode you specified. Otherwise it asks once.
+
+- In `interactive` the agent can ask about a decisive fact it cannot establish safely. You can accept the reviewed report, request specific changes or stop. After acceptance the agent asks separately about publication and notification only where a decision is still open.
+- In `autonomous` a missing prerequisite blocks responsible analysis. The agent skips acceptance and leaves undecided external actions at `not_requested`. Decisions you reserve still require your answer.
+
+For each of these questions, the agent reuses a valid answer or open wait. It asks once in private chat without adding `await-user`. A neutral external reminder requires a separate request and permission for the recipient and channel. The private question remains open even when external contact is prohibited.
 
 ## Process
 
 ```mermaid
 flowchart LR
-    A[Frame idea and decision] --> B[Traceable evidence research]
-    B --> C[Feasibility, economics, risks, and options]
+    A[Frame idea and decision] --> B[Check primary sources]
+    B --> C[Feasibility, economics, risks and options]
     C --> D[Decision and offline HTML]
-    D --> E[Deterministic package checks]
-    E --> F[Independent semantic review]
-    F -->|confirmed repair| D
-    F -->|invalid contract| G[Reassess and independently review contract]
-    F --> H[Optional publication and notification]
+    D --> E[Check the package]
+    E --> F[Independent review]
+    F -->|Report defect| D
+    F -->|Evidence defect| B
+    F -->|Invalid criteria| G[Revise and independently review the criteria]
+    G -->|Accepted| A
+    F -->|Accepted| H[Check mode and delivery decisions]
 ```
 
-Research covers problem and demand, market, alternatives and competitors, technical feasibility, delivery and operating economics, required capabilities, material regulation and risk, business-model alternatives, and practical experiments. Scope follows the idea and available evidence; the workflow does not force competitor counts, market thresholds, universal rates, budgets, timelines, or confidence scores.
+The agent examines demand, market, competitors, technical feasibility, development and operating costs, skills, regulatory risks, alternative business models and practical experiments. The idea determines the scope. There are no prescribed competitor counts, market thresholds, rates, budgets, timelines or confidence scores.
 
-Current claims are linked and dated. Calculations and estimates show inputs, method, range, relevant geography/currency/date, and uncertainty. Missing or contradictory evidence remains a limitation or blocker rather than invented precision. High-stakes questions are risk discovery that may require qualified review, not professional clearance.
+Current claims have sources and dates. Estimates show inputs, method, range, region, currency, date and uncertainty. Shared constraints and gaps follow each affected option through to the recommendation. A narrower decision is possible when the evidence supports it. High-stakes issues may require qualified review.
 
 ## Workspace and output
 
-Each execution materializes `./moira-ws/startup-idea-validation-<executionId>/` with canonical framing, source register, research, feasibility/options, decision, validation, independent-review, repair, HTML, and final-report files. Detailed bodies stay on disk instead of being duplicated through workflow context.
+The agent keeps the decision basis, sources, research, options, validation, reviews, corrections and report in `./moira-ws/startup-idea-validation-<executionId>/`. The self-contained `report.html` works offline without network requests, forms or a local service. It distinguishes sourced facts, calculations, estimates, hypotheses, assumptions, uncertainties, contradictions, limits, risks, blockers and next experiments.
 
-`report.html` embeds its assets and requires no CDN, network request, form submission, or hidden local runtime. It separates sourced facts, calculations, estimates, hypotheses, assumptions, uncertainty, contradictions, limitations, risks, blockers, and next experiments.
+## Review and corrections
 
-## Review and repair
+Mechanical checks verify files, source records, HTML syntax and offline dependencies. A fresh independent reviewer without the working conversation checks the original request, later decisions, primary sources, complete package and summaries. The reviewer opens the rendered report offline and assesses its usefulness for this decision.
 
-Deterministic checks cover properties they can observe, such as required files, source-register shape, parsable HTML, and forbidden external runtime dependencies. They do not prove business provenance, feasibility, completeness, or recommendation fitness.
+The agent records the current reason and source in `repair-account.md`. It traces feedback to the earliest affected decision. A report correction refreshes the summaries and affected checks. Changed evidence requires repeating dependent analysis. Mixed causes, invalid criteria or an inadequate method require independent review of the corrected assessment criteria. A previous reviewer may verify a specific fix. Each whole review starts with a fresh reviewer.
 
-An independent reviewer reads the complete package and primary evidence. Findings are classified before mutation. Package repair returns through completion and all stale gates; evidence repair repeats every evidence-dependent analysis. Invalid criteria or mixed causes go through contract reassessment and an independent corrected-contract review. Unavailable genuine independence ends blocked without claiming review occurred.
+## Publication and notification
 
-## Modes and authority
+Accepting the report grants no external permissions. The agent checks separate permission for each action, the exact edition, recipient and channel immediately before acting. Anyone with the published link can open the report.
 
-- `autonomous` skips clarification and final acceptance waits only.
-- `interactive` can request material clarification and route accepted-result feedback to the earliest stale owner.
-- Publication and user notification are separate optional effects. Tool availability is not authority.
-- An undecided autonomous run stays local and sends no notification.
-- Upload or notification failure preserves the accepted local package and is reported separately.
+- `publication_status` records `succeeded` or `failed` after an observed attempt. Refusing or withdrawing permission before upload gives `declined` and no link. An authorized notification can still go out.
+- `notification_status` records `sent` only for full channel delivery. Partial or total failure gives `failed` with the delivered portion recorded. A refusal, withdrawal before sending or absence of configured channels gives `declined` with the reason.
+- Cancelling a pending notification leaves a confirmed publication intact. If permission to disclose the link is withdrawn, the agent omits `public_url` from the result and leaves the address out of subsequent messages and summaries.
 
-## Outcomes
+## Outcomes and resumption
 
-- `complete`: the local package passed applicable checks and independent review; optional-effect states are reported truthfully.
-- `blocked`: input, evidence, validation, review, or another prerequisite prevents responsible completion.
-- `aborted`: the interactive user explicitly stops the run.
+`delivery_status` describes local work. A reviewed decision gives `complete` even with stated limitations or a failed external action. A missing prerequisite, including unavailable independent review, gives `blocked`. An explicit user stop gives `aborted`. Where a workspace exists, `artifact_path` points to `final-report.md`.
+
+Check `current_step` on the same run. A lost reply leaves the action unresolved. Establish the original outcome without repeating an upload or message. On `GUIDANCE_UPDATE_REQUIRED`, [refresh and acknowledge the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) while preserving work. Read the current step again and check the edition, decisions and withdrawals against primary sources and `final-report.md`. Diagnose an incompatible pause before recovery. Never submit a superseded answer.
 
 ## Related
 
-- [Verified Research](/docs/reference/workflows/verified-research/) — a bounded source-verified research report without startup decision synthesis.
-- [PRD Creation](/docs/reference/workflows/prd-creation/) — requirements for a product after the decision to define it.
+- [Verified Research](/docs/reference/workflows/verified-research/) — a bounded source-verified research report.
+- [PRD Creation](/docs/reference/workflows/prd-creation/) — product requirements once you decide to define the product.
 - [Robust Task](/docs/reference/workflows/robust-task/) — general complex work requiring durable recovery.
