@@ -17,6 +17,9 @@ export interface ExecutionContext {
   workflowId: string;
   userId: string; // User who owns this execution
 
+  /** Version whose guidance the agent last confirmed for this run. The start version stays fixed. */
+  _guidanceVersion?: string;
+
   // Names of registry variables whose author-authored `default` contains template syntax
   // (legitimate template fragments that may carry live {{...}} meant to expand, e.g.
   // a *_prompt/*_directive default referencing {{topic}}). Used by the template processor

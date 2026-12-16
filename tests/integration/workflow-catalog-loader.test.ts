@@ -1610,7 +1610,13 @@ describe("Workflow Catalog Loader Integration", () => {
         encoding: "utf8",
       });
       expect(cli.status).not.toBe(0);
-      expect(`${cli.stdout}\n${cli.stderr}`).toContain("Bundled workflow reconciliation");
+      const diagnostic = `${cli.stdout}\n${cli.stderr}`;
+      expect(diagnostic).toContain("Bundled workflow reconciliation");
+      expect(diagnostic).toContain(`${OWNER_A}/${slug}`);
+      expect(diagnostic).toContain("reviewed revision");
+      expect(diagnostic).toContain("rationale");
+      expect(diagnostic).not.toContain("migrate-workflows-in-docker.ts --resolve");
+      expect(diagnostic).not.toContain("operable but degraded");
       expect(getWorkflowReconciliationStatus(getSqliteInstance()).status).toBe("ok");
       const copy = new Database(copyPath, { readonly: true });
       try {
@@ -1764,10 +1770,31 @@ describe("Workflow Catalog Loader Integration", () => {
     });
     await installCatalogEntries([entry(OWNER_A, slug, "2.0.0", "public", "incoming")], deps);
     const sqlite = getSqliteInstance();
+    const newRevision = inspectedResolution(OWNER_A, slug).revision;
+    // Historical guidance participates in the revision. A status read must
+    // update the advice without altering the evidence or accepting another revision.
+    const legacy = `or run migrate-workflows-in-docker.ts --resolve ${OWNER_A}/${slug}:current.`;
+    sqlite
+      .prepare(
+        "UPDATE workflowReconciliationConflict SET instruction = ? WHERE ownerId = ? AND slug = ?",
+      )
+      .run(legacy, OWNER_A, slug);
+    const stored = inspectedResolution(OWNER_A, slug);
+    const [presented] = getWorkflowReconciliationStatus(sqlite).conflicts;
+    expect(presented.revision).toBe(stored.revision);
+    expect(presented.instruction).toContain("reviewed revision");
+    expect(presented.instruction).not.toContain("migrate-workflows-in-docker.ts");
+    expect(getWorkflowReconciliationStatusSummary(sqlite).conflicts[0].instruction).toBe(
+      presented.instruction,
+    );
+    expect(new WorkflowReconciliationRepository(sqlite).findConflict(OWNER_A, slug)).toMatchObject({
+      instruction: legacy,
+      revision: stored.revision,
+    });
     const before = sqlite
       .prepare("SELECT graph FROM workflow WHERE userId = ? AND slug = ?")
       .get(OWNER_A, slug);
-    for (const expectedRevision of ["", "0".repeat(64)]) {
+    for (const expectedRevision of ["", "0".repeat(64), newRevision]) {
       await expect(
         resolveWorkflowReconciliation(
           `${OWNER_A}/${slug}`,
@@ -1788,13 +1815,12 @@ describe("Workflow Catalog Loader Integration", () => {
         )
         .get(OWNER_A, slug),
     ).toEqual({ count: 0 });
-    const inspected = inspectedResolution(OWNER_A, slug);
     await resolveWorkflowReconciliation(
       `${OWNER_A}/${slug}`,
       "incoming",
       { sqlite, mutationService: deps.mutationService },
       undefined,
-      { expectedRevision: inspected.revision, rationale: inspected.rationale },
+      { expectedRevision: presented.revision, rationale: stored.rationale },
     );
     expect(getWorkflowReconciliationStatusSummary(sqlite).status).toBe("ok");
   });

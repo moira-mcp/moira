@@ -257,6 +257,7 @@ export const getSessionInfoHandlerSchema = z.object({
       "executions",
       "execution_context",
       "current_step",
+      "acknowledge-guidance",
       "diagnose",
       "recover",
       "cancel-execution",
@@ -280,8 +281,13 @@ export const getSessionInfoHandlerSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Execution ID for execution_context, current_step, diagnose, recover, update-note, or materialize actions",
+      "Execution ID for execution_context, current_step, acknowledge-guidance, diagnose, recover, update-note, or materialize actions",
     ),
+  guidanceVersion: z
+    .string()
+    .regex(/\S/)
+    .describe("Current workflow version from the notice, after successfully refreshing guidance")
+    .optional(),
   nodeId: z.string().optional().describe("Node the run must resume from (required for recover)"),
   variableValues: z
     .record(z.string(), z.unknown())

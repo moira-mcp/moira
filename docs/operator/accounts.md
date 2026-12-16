@@ -21,7 +21,7 @@ Use the installed application's recovery script with access to its database. Fro
 ```bash
 read -s ADMIN_PASSWORD
 export ADMIN_PASSWORD
-docker compose exec -e ADMIN_PASSWORD moira npx tsx scripts/create-admin-user.ts
+docker compose exec -e ADMIN_PASSWORD moira node scripts/create-admin-user.js
 unset ADMIN_PASSWORD
 ```
 

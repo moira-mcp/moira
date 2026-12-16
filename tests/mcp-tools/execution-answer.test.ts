@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
 import { withoutMoment } from "../utils/progress-moment.js";
 import { randomUUID } from "node:crypto";
 import {
+  advanceWorkflowExecution,
   callMCPTool,
   callMCPToolRaw,
   createAuthenticatedMCPClient,
@@ -21,14 +22,16 @@ import {
 import { getAdminCredentials, getTestBaseUrl, getTestFetchUrl } from "../utils/test-config.js";
 
 const BASE_URL = getTestBaseUrl();
-const workspace = "./moira-ws/quick-task-0000aaaa-0000-4000-8000-000000000000";
-const getTaskInput = {
-  task_file: `${workspace}/task.md`,
-  execution_file: `${workspace}/execution.md`,
-  operating_mode: "autonomous",
-  progress_scope_outcome: "Task contract captured from the run page",
-  execution_note: "Task named on the run page",
-};
+function getTaskInput({ processId }: RunningWorkflowExecution) {
+  const workspace = `./moira-ws/quick-task-${processId}`;
+  return {
+    task_file: `${workspace}/task.md`,
+    execution_file: `${workspace}/execution.md`,
+    operating_mode: "autonomous",
+    progress_scope_outcome: "Task contract captured from the run page",
+    execution_note: "Task named on the run page",
+  };
+}
 
 async function answer(
   cookie: string,
@@ -70,6 +73,8 @@ describe("answering a waiting step from the run page", () => {
       skipTelegramCheck: true,
     });
 
+    await advanceWorkflowExecution(client, run, {});
+
     const foreignEmail = `run-answer-foreign-${randomUUID()}@example.com`;
     const foreignPassword = "TestPass123!";
     const foreignUser = await createTestUserViaApi(
@@ -108,13 +113,13 @@ describe("answering a waiting step from the run page", () => {
     const revision = await revisionOf(cookie, run.processId);
 
     const foreign = await answer(foreignCookie, run.processId, {
-      input: getTaskInput,
+      input: getTaskInput(run),
       expectedRevision: revision,
     });
     expect(foreign.status).toBe(403);
 
     const stale = await answer(cookie, run.processId, {
-      input: getTaskInput,
+      input: getTaskInput(run),
       expectedRevision: revision + 1,
     });
     expect(stale.status).toBe(409);
@@ -132,20 +137,24 @@ describe("answering a waiting step from the run page", () => {
     expect(invalid.status).toBe(400);
     expect(String(invalid.json.error?.message ?? invalid.json.error)).toMatch(/validation/i);
 
-    // Nothing moved: the run still waits on the first step with no adjustment in its route.
+    // Nothing moved: the run still waits on task intake with no adjustment in its route.
     const progress = await callMCPTool<any>(client, "execution", {
       action: "progress",
       executionId: run.processId,
     });
     expect(progress.nodes[0]).toMatchObject({ id: "scope", status: "waiting" });
-    expect(progress.route.map((v: any) => v.nodeId)).toEqual(["start", "get-task"]);
+    expect(progress.route.map((v: any) => v.nodeId)).toEqual([
+      "start",
+      "materialize-workspace",
+      "get-task",
+    ]);
     expect(progress.route.some((v: any) => v.adjusted)).toBe(false);
   });
 
   test("the owner's answer continues the route, is recorded as an adjustment by the user, and stales the agent's attempt", async () => {
     const revision = await revisionOf(cookie, run.processId);
     const accepted = await answer(cookie, run.processId, {
-      input: getTaskInput,
+      input: getTaskInput(run),
       expectedRevision: revision,
     });
     expect(accepted.status).toBe(200);
@@ -168,11 +177,12 @@ describe("answering a waiting step from the run page", () => {
     ]);
     expect(projected.route.map((v: any) => [v.nodeId, v.exitKey, v.adjusted ?? false])).toEqual([
       ["start", "default", false],
+      ["materialize-workspace", "success", false],
       ["get-task", "success", false],
       ["get-task", null, true],
       ["create-plan", null, false],
     ]);
-    expect(projected.route[2].actor).toMatchObject({ role: "user" });
+    expect(projected.route[3].actor).toMatchObject({ role: "user" });
     expect(projected.variables.find((v: any) => v.name === "operating_mode")).toMatchObject({
       current: "autonomous",
       adjusted: true,
@@ -183,7 +193,7 @@ describe("answering a waiting step from the run page", () => {
       action: "step",
       processId: run.processId,
       attemptId: run.attemptId,
-      input: getTaskInput,
+      input: getTaskInput(run),
     });
     expect(staleStep).toContain("ATTEMPT_STALE");
     expect(staleStep).toContain("current_step");
@@ -200,7 +210,7 @@ describe("answering a waiting step from the run page", () => {
       processId: run.processId,
       attemptId: nextAttempt,
       input: {
-        current_plan_file: `${workspace}/plans/001/plan.md`,
+        current_plan_file: `./moira-ws/quick-task-${run.processId}/plans/001/plan.md`,
         plan_steps: [{ title: "Draft" }, { title: "Check" }],
         progress_plan_outcome: "Two-unit plan ready for review",
       },
@@ -219,10 +229,10 @@ describe("answering a waiting step from the run page", () => {
     const atAnswer = await callMCPTool<any>(client, "execution", {
       action: "progress",
       executionId: run.processId,
-      at: 1,
+      at: 2,
     });
-    expect(atAnswer.cursor).toBe(1);
-    expect(atAnswer.route.map((v: any) => v.seq)).toEqual([0, 1]);
+    expect(atAnswer.cursor).toBe(2);
+    expect(atAnswer.route.map((v: any) => v.seq)).toEqual([0, 1, 2]);
     expect(atAnswer.nodes.map((n: any) => n.status)).toEqual([
       "active",
       "pending",
@@ -232,7 +242,7 @@ describe("answering a waiting step from the run page", () => {
       "pending",
       "pending",
     ]);
-    const httpAt = await fetch(`${BASE_URL}/api/executions/${run.processId}/progress?at=1`, {
+    const httpAt = await fetch(`${BASE_URL}/api/executions/${run.processId}/progress?at=2`, {
       headers: { Cookie: `better-auth.session_token=${cookie}` },
     });
     expect(httpAt.status).toBe(200);
@@ -249,9 +259,10 @@ describe("answering a waiting step from the run page", () => {
     const foreignRun = await startWorkflowExecutionState(foreignClient, "moira/quick-task", {
       skipTelegramCheck: true,
     });
+    await advanceWorkflowExecution(foreignClient, foreignRun, {});
     const revision = await revisionOf(foreignCookie, foreignRun.processId);
     const byAdmin = await answer(cookie, foreignRun.processId, {
-      input: getTaskInput,
+      input: getTaskInput(foreignRun),
       expectedRevision: revision,
     });
     expect(byAdmin.status).toBe(200);
@@ -260,13 +271,13 @@ describe("answering a waiting step from the run page", () => {
       action: "progress",
       executionId: foreignRun.processId,
     });
-    expect(progress.route[2]).toMatchObject({ adjusted: true, actor: { role: "user" } });
+    expect(progress.route[3]).toMatchObject({ adjusted: true, actor: { role: "user" } });
     // The foreign owner's agent recovers the same way: its attempt is stale, current_step is not.
     const stale = await callMCPToolRaw(foreignClient, "execution", {
       action: "step",
       processId: foreignRun.processId,
       attemptId: foreignRun.attemptId,
-      input: getTaskInput,
+      input: getTaskInput(foreignRun),
     });
     expect(stale).toContain("ATTEMPT_STALE");
     const current = await callMCPToolRaw(foreignClient, "execution", {

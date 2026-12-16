@@ -85,10 +85,13 @@ describe("recorded route of real runs", () => {
     const workflow = bundled("quick-task");
     const run = await runner(workflow);
     await run.step();
+    expect((await run.execution()).waitingForInputNodeId).toBe("materialize-workspace");
+    await run.step();
     // Invalid input pauses on the same node again: the open visit stays as it is.
     await run.step({ task_file: "nope" });
     expect((await run.execution()).visits!.map((visit) => [visit.nodeId, visit.exitKey])).toEqual([
       ["start", "default"],
+      ["materialize-workspace", "success"],
       ["get-task", null],
     ]);
     await run.step(quickTaskInputs["get-task"]("interactive"));
@@ -104,6 +107,7 @@ describe("recorded route of real runs", () => {
     expect(execution.currentNodeId).toBe("execute-step");
     expect(execution.visits!.map((visit) => `${visit.nodeId}:${visit.exitKey}`)).toEqual([
       "start:default",
+      "materialize-workspace:success",
       "get-task:success",
       "create-plan:success",
       "plan-review:success",
@@ -122,18 +126,19 @@ describe("recorded route of real runs", () => {
       "execute-step:null",
     ]);
     expect(execution.visits!.at(-1)).toMatchObject({ waited: true, changes: {} });
-    expect(execution.visits![10].changes).toEqual({
+    expect(execution.visits!.find((visit) => visit.nodeId === "execute-step")!.changes).toEqual({
       "execute-step.progress_execution_outcome": "Unit 1 done",
       progress_execution_outcome: "Unit 1 done",
     });
     // An expression writes its global by name and into its node-local scope.
-    expect(execution.visits![11].changes).toEqual({
+    const closed = execution.visits!.find((visit) => visit.nodeId === "close-completed-step")!;
+    expect(closed.changes).toEqual({
       current_step: 1,
       "close-completed-step.current_step": 1,
     });
     // The route log is revisioned state: every step (the rejected input included) bumped the
     // revision and the log grew only with real transitions.
-    expect(execution.revision).toBe(10);
+    expect(execution.revision).toBe(11);
 
     const projected = await run.project();
     expect(projected.routeRecorded).toBe(true);
@@ -155,7 +160,7 @@ describe("recorded route of real runs", () => {
     // Loops: the second plan review after the repair, and every pass of the execution cycle after
     // the first.
     expect(projected.route.filter((entry) => entry.loop).map((entry) => entry.seq)).toEqual([
-      5, 12, 13, 14, 15, 16,
+      6, 13, 14, 15, 16, 17,
     ]);
     const currentStep = projected.variables.find((variable) => variable.name === "current_step")!;
     expect(currentStep.current).toBe(2);
@@ -171,8 +176,58 @@ describe("recorded route of real runs", () => {
     expect(image?.executionRevision).toBe(execution.revision);
   });
 
+  test("a scope change updates progress and keeps the decisions on both plan editions", async () => {
+    const run = await runner(bundled("quick-task"));
+    const root = `./moira-ws/quick-task-${run.executionId}`;
+    const original = "Interactive draft for January only, no publication";
+    const revised = "Interactive draft for the first quarter, no publication";
+    const january = { title: "Draft January figures" };
+    const first = `${root}/plans/001`;
+    const second = `${root}/plans/002`;
+    await run.step();
+    await run.step();
+    await run.step({
+      task_file: `${root}/task.md`,
+      execution_file: `${root}/execution.md`,
+      operating_mode: "interactive",
+      progress_scope_outcome: original,
+    });
+    await run.step({
+      current_plan_file: `${first}/plan.md`,
+      plan_steps: [january],
+      progress_plan_outcome: "One monthly draft",
+    });
+    await run.step({ ...quickTaskInputs.review(0, 1), review_file: `${first}/review.md` });
+    await run.step({
+      approval: "no",
+      decision_file: `${first}/decision.md`,
+      progress_plan_outcome: "The owner requested all three months",
+    });
+    await run.step({
+      current_plan_file: `${second}/plan.md`,
+      plan_steps: [january, { title: "Draft February figures" }, { title: "Draft March figures" }],
+      progress_scope_outcome: revised,
+      progress_plan_outcome: "Three monthly drafts",
+    });
+    await run.step({ ...quickTaskInputs.review(0, 2), review_file: `${second}/review.md` });
+    const waiting = await run.project();
+    expect(waiting.nodes.find((node) => node.id === "scope")?.content.outcome).toBe(revised);
+    expect(waiting.nodes.find((node) => node.id === "plan-approval")).toMatchObject({
+      currentNodeId: "present-plan",
+      status: "waiting",
+    });
+    await run.step({ ...quickTaskInputs["present-plan"], decision_file: `${second}/decision.md` });
+    const approved = await run.project();
+    expect(approved.activeNodeId).toBe("execute");
+    expect(approved.variables.find((v) => v.name === "present-plan.decision_file")).toMatchObject({
+      current: `${second}/decision.md`,
+      history: [{ value: `${first}/decision.md` }, { value: `${second}/decision.md` }],
+    });
+  });
+
   test("a wait answered from outside the flow continues the route and is recorded with its actor", async () => {
     const run = await runner(bundled("quick-task"));
+    await run.step();
     await run.step();
     const person = { role: "user" as const, userId: "person" };
     // A rejected answer changes nothing: the run still waits on the same node with no adjustment.
@@ -182,7 +237,11 @@ describe("recorded route of real runs", () => {
     });
     let execution = await run.execution();
     expect(execution.waitingForInputNodeId).toBe("get-task");
-    expect(execution.visits!.map((visit) => visit.nodeId)).toEqual(["start", "get-task"]);
+    expect(execution.visits!.map((visit) => visit.nodeId)).toEqual([
+      "start",
+      "materialize-workspace",
+      "get-task",
+    ]);
 
     await run.executor.executeStep(
       run.executionId,
@@ -201,11 +260,12 @@ describe("recorded route of real runs", () => {
       ]),
     ).toEqual([
       ["start", "default", false, null],
+      ["materialize-workspace", "success", false, null],
       ["get-task", "success", false, null],
       ["get-task", null, true, person],
       ["create-plan", null, false, null],
     ]);
-    expect(execution.visits![2].changes).toMatchObject({ operating_mode: "autonomous" });
+    expect(execution.visits![3].changes).toMatchObject({ operating_mode: "autonomous" });
 
     const projected = await run.project();
     expect(projected.nodes.map((node) => [node.id, node.status])).toEqual([
@@ -217,7 +277,7 @@ describe("recorded route of real runs", () => {
       ["verify", "pending"],
       ["deliver", "pending"],
     ]);
-    expect(projected.route[2]).toMatchObject({ adjusted: true, actor: person });
+    expect(projected.route[3]).toMatchObject({ adjusted: true, actor: person });
     const mode = projected.variables.find((variable) => variable.name === "operating_mode")!;
     expect(mode.adjusted).toBe(true);
     expect(mode.history.map((change) => [change.nodeId, change.adjusted ?? false])).toEqual([
@@ -228,6 +288,7 @@ describe("recorded route of real runs", () => {
 
   test("an autonomous Quick Task run skips plan approval instead of reporting it done", async () => {
     const run = await runner(bundled("quick-task"));
+    await run.step();
     await run.step();
     await run.step(quickTaskInputs["get-task"]("autonomous"));
     await run.step(quickTaskInputs["create-plan"]);
@@ -383,6 +444,7 @@ describe("recorded route of real runs", () => {
     const { step, execution, project } = await runner(workflow);
     const before = Date.now();
     await step();
+    await step();
     await step(quickTaskInputs["get-task"]("autonomous"));
     const paused = await execution();
     expect(paused.workflowVersion).toBe(workflow.metadata.version);
@@ -398,8 +460,10 @@ describe("recorded route of real runs", () => {
     const projected = await project();
     const scope = projected.nodes.find((node) => node.id === "scope")!;
     expect(scope.timing.recorded).toBe(true);
-    expect(scope.timing.passes[0]).toMatchObject({ nodeId: "get-task", open: false });
-    expect(scope.timing.passes[0].durationMs).toBe(first.leftAt! - first.enteredAt!);
+    expect(scope.timing.passes).toMatchObject([
+      { nodeId: "materialize-workspace", open: false },
+      { nodeId: "get-task", open: false, durationMs: first.leftAt! - first.enteredAt! },
+    ]);
     const open = projected.nodes.find((node) => node.status === "waiting")!;
     expect(open.timing.currentMs).toBeGreaterThanOrEqual(0);
     expect(projected.executionWorkflowVersion).toBe(workflow.metadata.version);

@@ -339,7 +339,7 @@ export interface PausedRunWarning {
 /**
  * The visible runs that actually wait on a node the draft renames or removes. A run reads the stored
  * definition at its next step, so such a run would look for a node that no longer exists; the
- * warning names it before the save, together with `session recover`.
+ * warning identifies affected runs before saving so the owner can check each pause.
  */
 export function pausedRunWarnings(
   runs: readonly RunOnNode[],

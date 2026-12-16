@@ -34,19 +34,25 @@ readability and communication/lock-delivery requirements. Failure before run cre
 `START_PRECONDITION_CHANGED` receipt without creating an execution; replay returns that receipt.
 Fix the precondition and prepare a new start rather than expecting the refused attempt to change.
 
-For `step`, Moira fingerprints the parsed input and teleport target before node-specific handling.
-Keep the original request so it can be submitted again with the same attempt ID.
+For `step`, Moira fingerprints the parsed input and teleport target before node-specific
+handling. Keep the complete request for retries. The separate guidance acknowledgement
+does not change step identity.
 
-| Observed attempt state                       | Caller action                                                                                        |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `presented`                                  | Submit the intended input with this attempt ID                                                       |
-| `executing` / `ATTEMPT_PROCESSING`           | Retain the same ID and input; collect/retry that attempt                                             |
-| `completed`                                  | Identical input replays the stored response without executing handlers again                         |
-| Different fingerprint / `ATTEMPT_CONFLICT`   | Do not alter input under the old ID; inspect current state                                           |
-| Superseded or incompatible / `ATTEMPT_STALE` | Read the current presentation or diagnose the changed continuation                                   |
-| `outcome_unknown`                            | Read `current_step`; an unknown step may permit one exact original-request retry; stop after refusal |
+| Observed attempt state                     | Caller action                                                                                        |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `presented`                                | Submit the intended input with this attempt ID                                                       |
+| `executing` / `ATTEMPT_PROCESSING`         | Collect the attempt using the exact original request                                                 |
+| `completed`                                | An identical request replays the stored response without executing handlers again                    |
+| Different fingerprint / `ATTEMPT_CONFLICT` | Discard the rejected request and follow `current_step`                                               |
+| `ATTEMPT_STALE`                            | Read `current_step` and reconcile the current instruction and intent before submitting               |
+| `outcome_unknown`                          | Read `current_step`; an unknown step may permit one exact original-request retry; stop after refusal |
 
-Completed same-input step replay is checked before rejecting a now-completed execution. The saved
+After `ATTEMPT_STALE`, use only the attempt ID returned by the current presentation after
+any required guidance update. It can match the original ID. If a person answered in the meantime,
+follow the new step without carrying the old answer forward. On `CURRENT_PRESENTATION_STALE`,
+diagnose the incompatibility before proceeding.
+
+Completed step replay is checked before rejecting a now-completed execution. The saved
 receipt is the answer, even if the workflow has since advanced. Claims use an owner ID, lease and
 monotonic fence; heartbeat renewal is not permission for a second caller to execute. Expired
 executing claims are reconciled to unknown; expiry alone does not establish safe repetition. A caller losing ownership
@@ -56,7 +62,8 @@ cannot commit the result under the old fence.
 
 When `current_step` reports an unknown step and offers conditional retry, a caller retaining the
 original request may submit that exact `step` request once with the same execution, attempt ID,
-input and teleport target. Do not reconstruct a missing answer or perform the directive's work
+input and teleport target. Leave omitted fields absent.
+Do not reconstruct a missing answer or perform the directive's work
 again. If eligibility is refused,
 stop retrying that request; the execution and attempt remain preserved. Unknown starts are not
 eligible: inspect the reserved execution and external effects without repeating `execute` or
@@ -116,6 +123,36 @@ old attempt. The latter requires diagnosis and a deliberate recovery decision. C
 the same [continuation implementation](../../packages/workflow-engine/src/services/continuation-surface.ts)
 when identifying affected paused runs; do not recreate its comparison in a loader.
 
+### Keeping downloaded guidance current
+
+The engine compares the active definition version with the last version acknowledged for
+this run, falling back to its original `workflowVersion`. A missing baseline or an edit that
+keeps the same version produces no change signal. Keep the start version for history and
+version statistics.
+
+On a mismatch, `current_step` shows both versions. `GUIDANCE_UPDATE_REQUIRED` blocks new
+steps, including teleports and run-page answers, before any handler runs. Recovery also
+requires current guidance. A compatible diagnosis alone cannot lift this block. Resolve
+outstanding operations first. A completed request still replays its original receipt.
+
+1. Refresh the guides for this run. Use a fresh [materialize archive](../../packages/mcp-server/src/help/content/reference/materialize.md)
+   from `current_step` when available. Otherwise use `workflow` with `list-nodes` filtered by
+   `typeFilter: "materialize"`, then `get-node` for file mappings and `get-variable` with
+   the guide's `from` as `variableName`. Preserve local work. Extract overlapping archives
+   separately and never replace working files with starter templates.
+2. Read the guidance needed now. Only after a successful refresh, call
+   `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` with the
+   active version from the notice. Reconnect the MCP client if the action is missing.
+   The server records the client's statement and cannot inspect or install local files.
+3. Read `current_step` again. Follow the current presentation or diagnose an incompatible
+   pause. If the definition changed again, refresh for the newly requested version.
+
+The caller must own an active run and have access to its definition. The write checks the
+live version and preserves the current attempt and step revision. Repeating the confirmation
+for the same active version returns `changed: false`. Neither downloading a guide nor answering
+a step acknowledges an update. Confirmation cannot resolve an unknown operation or make an
+incompatible presentation valid.
+
 ## Diagnosis and recovery
 
 `execution` with `action: "diagnose"` is read-only and separates blocking causes from explanatory facts. A recorded
@@ -133,7 +170,10 @@ The guarded write merges supplied values, installs a fresh current-definition-bo
 places the run at the target. The run does not advance beyond that target. Its ordinary presentation
 still executes: lock presentation can dispatch approval and subgraph presentation can enter a child.
 Choose those effects explicitly. Re-presenting materialize issues delivery again; it does not
-rewrite files already present on the caller's computer.
+rewrite files already present on the caller's computer. If recovery persisted the new position
+before the presentation was available, read `current_step` before attempting another recovery.
+That read can show a missing directive or teleport on the same attempt. For a lock or subgraph
+it warns about possible effects without triggering them.
 
 Do not use recovery to resurrect a completed/stopped execution, bypass a valid gate, or assert that
 an unknown provider operation failed. Use its original operation receipt and the

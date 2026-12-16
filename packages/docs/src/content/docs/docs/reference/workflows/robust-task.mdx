@@ -1,138 +1,161 @@
 ---
 title: Robust Task
-description: Durable execution of complex tasks with cause-aware independent reviews, bounded repair, recovery, and truthful delivery
+description: Plan independently useful outcomes, review each result and the whole, and resume interrupted work.
 ---
 
-import { Steps } from '@astrojs/starlight/components';
-
-Start Robust Task before analyzing a long or critical non-development assignment. The agent recovers the original decisions inside the workflow. Independent reviewers identify the earliest cause of a problem so the executor can correct the right result, evidence or plan. Saved versions, attempts and decisions support recovery after context loss.
-
-The agent needs filesystem access. For smaller tasks, use [Quick Task](/docs/reference/workflows/quick-task/). For repository implementation or refactoring, use [Software Development Flow](/docs/reference/workflows/software-development-flow/).
+Start Robust Task before analyzing a long, critical or interruption-prone assignment. The agent needs filesystem access. Use [Quick Task](/docs/reference/workflows/quick-task/) for smaller bounded work or [Todo List](/docs/reference/workflows/todo-list/) for a known checklist. Robust Task can coordinate development. [Software Development Flow](/docs/reference/workflows/software-development-flow/) handles repository implementation.
 
 ## Start
 
-```bash
-mcp__moira__execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" })
-mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
+Check for an existing run first. For a new child, replace `none` with the running parent’s Process ID. Keep the Start attempt ID from `prepare`. If the reply to `execute` is lost, collect the same attempt.
+
+```js
+mcp__moira__execution({
+  action: "prepare",
+  workflowId: "moira/robust-task",
+  parentExecutionId: "none",
+});
+mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" });
 ```
 
-## Process
+### Workspace and decisions
 
-Intake → planning → independent plan review → approval (interactive) → step execution and independent review → independent final review → delivery. An unresolved blocker can lead to an earlier handoff of the remaining work.
+At intake, create or resume `./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/`. Match `process-id.txt` to this execution. Check earlier work and effects before writing. In `task-requirements.md`, preserve the original request or a precise authorized reference. Give a fresh agent the recipient, inputs, outcome, constraints, checks, authority and links to earlier attempts. Separate proposals from commitments. Check amendments, refusals and withdrawals against the originals. Hold affected work if a required source is missing.
 
-## Durable workspace
+Resolve `operating_mode` from the explicit choice or clear context, including an autonomous parent. Ask once if unclear. In `interactive` the user approves reviewed plans and decides at repair limits. In `autonomous` the agent skips routine approval and records its own decisions within existing authority. Both modes keep independent review and choices reserved for the user.
 
-The agent creates or resumes `./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/`. Use the execution ID in `process-id.txt` with `execution({ action: "current_step", executionId })`. Keep the original request, current requirements, guide, plan versions, reviews, decisions, attempts and delivery on disk.
+Check existing decisions and waits across related runs. Route an unresolved shared choice to its authorized owner. For a new user question outside a built-in decision step, call `await-user` once on the responsible run and ask once in chat. Explain options, consequences, cost and recommendation. Record the actual answer, source, issuer, scope and limits. Recheck them before acting. Hold dependent work and release while waiting.
 
-Before receiving the guide, give a fresh agent the assignment in `task-requirements.md`. Include the recipient, inputs, outcome, constraints and required checks. Keep the original words or an exact authorized reference there. Distinguish commitments, proposals, amendments and withdrawals. Link continued work to the original requirement and earlier attempts. Keep protected details out of summaries and notifications.
+Before completing intake, save the [task name](/docs/concepts/workflows/#execution-task-name) using `update-task-title` with current revision guards. The optional `execution_note` takes 1–120 characters. Return `workspace_path` with its trailing slash, the mode, the original goal in `goal_summary` and a short `progress_intake_outcome`. Keep private details out of headings and messages.
 
-Use the saved paths to verify the source for the current visit. Independent reviewers read `workflow-guide.md` themselves. If the record needed to verify a decision is temporarily unavailable, hold the step until you can check it.
+### Guides by role
+
+At `materialize-workflow-guide`, follow the [download instructions](/docs/reference/materialize/#run-the-generated-command) and verify that all the guides below reached this workspace before completing the step and starting the plan. Extract overlaps separately to preserve local work. Each participant reads the topics named by the current step, including on return.
+
+| Guide | When to read it |
+| --- | --- |
+| `assignment.md` | Check original commitments, authority and wording before an action or message. |
+| `decisions.md` | Resolve a disputed premise, divide development or consider a prototype. |
+| `planning.md` | Write or assess a complete plan. |
+| `revision.md` | Replace a plan or check what survives the change. |
+| `work.md` | Execute, verify or correct a result. |
+| `review.md` | Judge independently or reproduce findings before repair. |
+| `retry.md` | Assign, return or retry work, including review, or decide at a limit. |
+| `delivery.md` | Hand off verified results and open obligations. |
 
 ## Planning and approval
 
-Each step states what is given, what to establish or change, which constraints matter and what would demonstrate success. Leave the method to the executor unless required. On each plan edition the author and reviewer independently question material premises. Weigh the value of a stronger approach against its cost. No separate comparison report is required.
+Separate results that can be accepted or returned independently unless splitting breaks a necessary guarantee. Start with one useful path and its safety, compatibility, failure handling and checks. Keep adjacent work and dependencies in the plan. Each item must explain its outcome, recipient, inputs, constraints, exclusions and acceptance observation without the chat or neighboring items. Leave the method open unless required.
 
-First judge the clarity of each assignment from its own words. Return a finding if two plausible readings would lead to different inputs or outcomes. Then recover the obligations from the primary request and amendments and check the whole assignment and plan against them. An existing date may suffice. If the owner requires confirmation from the carrier, another reading of the same document cannot provide it.
+For example, a support team can accept a guide to exporting data while returning the migration instructions for correction. When checking the export guide, follow its instructions and open the exported file. A valid file path alone cannot show that the reader can follow the instructions.
 
-An independent reviewer checks the whole plan against the requirements, primary sources and project. Return `pass` for a sound plan, `repair` when every blocker lies in the plan itself, or `replan` when the criteria, evidence method or another premise must change. Reviewers and repair owners can use `blocked` when no useful correction, decision or revision remains.
-
-Each `plan.md` has 1–30 steps. Return their ordered titles as `plan_steps`. Moira derives `total_steps` and shows the titles on the run page and in messages. Keep the completed positions, exact titles and original evidence. Record any invalidated conclusion and its impact on the remaining work.
-
-Reproduce the issue first. Return `changed` with the next `plans/NNN/plan.md` or `reassess` with the cause in `plans/NNN/repair.md`. Keep every reviewed version. Replanning uses the current review or reassessment that triggered it. A new basis starts round one only if the replacement has open work. A repaired plan with open work advances the round.
-
-The plan review limit is `max_review_rounds` (default `5`). At the limit authorize one justified repair and review or finish incomplete. Another failed correction requires another decision. Interactive execution requires unconditional approval of the exact reviewed plan. Rejection sends a new version through review.
-
-## Operating mode
-
-Intake uses the stated `operating_mode` or infers it from a clear instruction or autonomous parent. It asks once if the choice is unclear. The agent saves the [task name](/docs/concepts/workflows/#execution-task-name) with revision guards before completing intake. The optional `execution_note` is separate and holds up to 120 characters. The next step delivers `workflow-guide.md`.
-
-`interactive` leaves approval and decisions at limits to the user. In `autonomous` the agent skips the approval wait and records its own decisions on evidence. Both modes retain the same independent reviews, limits and permissions. Intake preserves the original `goal_summary`. Plan announcements use the current goal returned by `review-plan` on `pass`. Update the task name only for an authorized scope change, retaining its reason and the prior requirements.
-
-## Execution progress
-
-The run page and progress image show current roles, confirmed outcomes and plan items. A replacement plan updates obsolete current/future projections while retaining only its still-valid completed prefix. Progress does not change routes, counters, approval or effect authority. See [Process view](/docs/concepts/process-view/).
-
-## Step execution and review
-
-Before any assignment, including review, recover earlier attempts at the same unresolved requirement across related runs. Keep the purpose, child execution ID, edition and source of the outcome in existing records. After a lost reply establish the original outcome before any new preparation.
-
-Compare the proposed action with all relevant attempts. If a second source has already been checked and someone suggests returning to the first one without new data or a stronger check, stop automatic repeats. A new name, agent or local budget supplies no new evidence. If history is unavailable, hold work and delivery, including a pull request. State what holds, what remains, who can remove the obstacle and how. A new basis permits focused work within current authority.
-
-`current_step` starts at one. Each step follows the same sequence.
-
-<Steps>
-1. Check the actual assignment against the original request, plan, requirements and current decisions. Inspect existing evidence.
-2. Under a sound plan execute the current step. Write a new `evidence.md` for this plan and attempt.
-3. An independent reviewer checks the primary result and supporting evidence against the original request, amendments, plan and requirements. They write `verdict.md` beside the evidence. A `repair` verdict identifies the owner as `result` or `evidence_projection`.
-4. Reproduce the cause before editing. A correction needs new knowledge or a testable change in method. For an evidence problem, keep the correct result. Record the changed attempt and its evidence for the same reviewer.
-5. If a premise or criterion fails, use `replan` during review or `reassess` during repair. Record the cause. If no useful path remains, use `blocked` where available. Otherwise hold the step.
-6. A `pass` advances the cursor.
-</Steps>
-
-`step_retry` counts changed result repairs and `evidence_retry` counts corrections to their support. Each has the same `max_retries` limit (default `3`). When either reaches it, any further local correction requires a decision, even if the owner changes. One `retry` covers one correction and its review. The workflow offers three choices.
-
-| Decision | Effect |
-|----------|--------|
-| `retry` | Retry only with changed input, a new hypothesis, changed external state, or concrete new work/evidence |
-| `replan` | Preserve completed steps and reshape the open step and unfinished tail |
-| `finish_incomplete` | Stop further execution and automatic repair, then deliver the exact unresolved scope as incomplete |
-
-The decision is stored under `steps/<step>/decisions/NNN.md`. A replan may change frozen requirements only when that same user decision explicitly names and authorizes the change and reason.
-
-The executor may improve the method within the assignment. If a mistaken premise, redundant unit or missing condition invalidates the plan, initiate revision before acting. Call `execution` with `action: "step"`, the current attempt and `teleportTo: "teleport-replan"` without `input`. Never bypass a pending decision or required correction. Then `teleport-replan` records `replan_reason` and `progress_plan_outcome`. The workflow checks for a binding stop and available space before `replan-from-reality` can replace the plan. A replacement with no open position preserves the round and spent attempts. After step 30, final review and local fixes remain available. A required extra step leads to incomplete delivery.
-
-If no useful plan fits or there is no new basis for a revision, preserve the current version. On planning steps that support `blocked_reason`, record the cause and open work under `final/open/` and return only `blocked_reason` with the record location and `progress_plan_outcome`. At `fix-plan` use `repair_outcome: "blocked"` with the reassessment reference and planning outcome.
-
-## Final review
-
-After all steps close, the independent `final-review` recovers the obligations from the original decisions and amendments. Check the whole result, accepted steps, evidence and plan against them. A condition missed in the frozen requirements still applies. If the basis changes before review submission, preserve the previous review under a distinct historical name and link the fresh independent assessment to it, explaining what changed.
-
-A reviewer can pass the result, request `repair` of the `deliverable` or `evidence_projection`, trigger `replan` or report `blocked`. Reproduce the finding first. Send a `changed` correction to the same reviewer. Use `reassess` if the plan, criterion, method or owner must change, or `blocked` if there is no useful way forward.
-
-Final review has its own `max_review_rounds` budget. At the limit authorize one justified repair and review or choose `accept_incomplete` for the exact outstanding obligations. A failed correction requires a fresh decision.
-
-## Result
-
-Verify the active requirements, decisions, reviews, work and evidence before writing `final/delivery.md`. Use `complete` only when every obligation is verified. For each gap give the source, reason, owner, required change, next action and acceptance evidence. A binding stop fixes `delivery_status` at `incomplete` even after a jump. Delivery grants no release permission.
-
-After completion read `context.variables.end` through `execution_context`. Open `delivery_file` relative to `workspace_path` and check its contents. The terminal record has four fields.
+Write the next unused `plans/NNN/plan.md`. Return its relative path as `current_plan_file`, a concise `progress_plan_outcome` and 1–30 ordered title objects in `plan_steps`. Moira derives `total_steps`. For the support team, the first answer could look like this.
 
 ```json
 {
-  "workspace_path": "./moira-ws/.../",
-  "delivery_file": "final/delivery.md",
-  "delivery_status": "complete | incomplete",
-  "summary": "Concise truthful terminal summary"
+  "current_plan_file": "plans/001/plan.md",
+  "plan_steps": [
+    { "title": "Verified export guide for support" },
+    { "title": "Migration instructions for support" }
+  ],
+  "progress_plan_outcome": "The plan covers export and migration, including checks for each guide."
 }
 ```
 
-### Recovery
+The author and independent reviewer each question material assumptions and consider simpler or stronger approaches. The reviewer first reads each open assignment on its own, then checks the whole plan against the originals, decisions and actual context. Record the verdict in `review.md` beside the plan, separate from the workspace guide. Only on `pass` return the verified current `goal_summary` for the announcement.
 
-For an authorized continuation, check the current step and the actual guide on disk. Preserve an obsolete copy and compare with `workflow({ action: "get-variable", workflowId: "moira/robust-task", variableName: "workflow_guide" })`. A compatible pause can still have old instructions. Verify the edition and the `Assignment and history` section. Restore the current guide in the workspace if needed. Hold if you cannot establish the source. Use recovery only for a diagnosed broken execution. For an incompatible delivery pause after a recorded `finish_incomplete` or `accept_incomplete`, the matching target is `deliver-incomplete` with `variableValues` setting `delivery_status` to `incomplete`. Verify the original decision and guide before continuing. For a final review paused before the cursor update was introduced, reconcile `step_index` with the actual number of accepted steps before any replan.
+In interactive mode present the complete reviewed edition. Reconcile any existing answer for this decision and visit. Save the exact response in the adjacent `decision.md`. Only unconditional approval gives `yes`. Rejection sends the revision through independent review and approval again.
+
+### Coordinating development
+
+When parts need separate development and acceptance cycles, propose the first useful part, boundaries, dependencies and coordination. Obtain the user’s agreement to the split and organization even in autonomous mode. On refusal keep the full scope in one development run. On approval keep the active developer on the agreed part, preserve its parent link and track every remaining obligation.
+
+Give each child a self-contained assignment with the current decision, limits and owner of open questions. A child needs no knowledge of the parent’s internal steps. If evidence challenges the goal, feasibility or constraints, preserve work and the resume point. Send only the disputed question with evidence, impact, options and recommendation to the decision owner. Bring the clarification back to the same run and recheck affected decisions and evidence.
+
+Consider a prototype for each part and material change. If the direction is clear, proceed directly. Otherwise explain what the demonstration would settle, what the user would see, cost, stopping point and reuse or disposal. Obtain **explicit user consent for this prototype** before building it or starting dependent implementation. Approval of a split or plan is insufficient. Refusal leaves the main task in place. Show the completed demonstration to the user before relying on a reserved decision.
+
+Collect the completed child’s actual revision, checks, local closure and limits. Inspect the result in use. Active, stopped or failed development cannot pass. Obtain missing evidence on the same revision. Reuse accepted results and assign only differences and necessary integration. For a new code defect after completion, give a separate Software Development Flow the violated property, reproduction and affected paths. Leave the finished run closed.
+
+## Step execution and review
+
+Before any assignment, return or new preparation, recover the history of the same obligation across related runs. Match the purpose, child execution ID, edition, causes, methods and actual outcomes. Collect uncertain operations first. A return to an earlier method after trying another needs a new fact, decision, testable hypothesis or stronger check. Without a new basis, stop automatic retries and record who can resolve the issue and how. A new agent or budget alone changes nothing. If history or effects are uncertain, hold work and delivery, including pull requests.
+
+Work only on the current item, starting at `current_step` 1. Identify a plausible wrong outcome and a check that distinguishes it from success. Keep each observation once at its source. Record the result, evidence references, limits and open work in the next attempt, for example `steps/1/plans/001/attempts/1/evidence.md`. Return its relative path as `evidence_file` and the observed `progress_execution_outcome`. If incomplete, explain the obstacle and hold the step.
+
+An independent reviewer who neither produced nor repaired the work reads the assigned guides and primary sources personally. Keep the edition fixed. Hold if the reviewer or an essential record is unavailable. Inspect the actual result and dependencies. Moira checks the answer’s structure. The reviewer checks whether the result meets the request. Write `verdict.md` beside the evidence and return `verdict_file` and the verdict in `progress_step_review_outcome`.
+
+### Returns and limits
+
+The plan, each attempt and the whole result use the same `review_outcome` choices. For any outcome other than `pass`, include a safe one-sentence `failure_summary`. Record each blocker’s location, consequence, observation, earliest cause and required correction in the review.
+
+| Outcome | Next action |
+| --- | --- |
+| `pass` | Advance only with no open blocker in scope. Passing a step closes it and advances the position. |
+| `repair` | Correct a local problem with a single owner. For a step choose `repair_owner` of `result` or `evidence_projection`. Preserve a correct result when fixing its evidence. |
+| `replan` | Revisit an invalid premise, criterion, inadequate proof method or mixed cause. |
+| `blocked` | Hand off incomplete work when no useful correction, decision or revision remains. |
+
+Reproduce the findings and verify ownership before editing. Correct all affected cases in scope. For `repair_outcome` of `changed`, submit a new plan edition or a new attempt with fresh evidence, even for an evidence repair. Obtain independent review again, retaining the reviewer where possible. For `reassess` or `blocked`, leave the subject unchanged and return `reassessment_file`. For a plan or step, write `repair.md` beside the reviewed file. Use the current reassessment as the cause of revision.
+
+Plan and final reviews each have a `max_review_rounds` limit (default `5`). At the plan limit choose `repair` or `finish_incomplete`. For a step, `step_retry` counts changed result repairs and `evidence_retry` counts evidence repairs. Once either reaches `max_retries` (default `3`), every further local correction requires a decision, even if the owner changes. Record `retry`, `replan` or `finish_incomplete` with the reason, issuer, edition and open scope in `steps/<step>/decisions/NNN.md`. One authorization covers one justified correction and independent review. Further repair needs another decision.
+
+## Revising the plan
+
+If a discovery invalidates an established plan during execution, request revision before acting. Use the current Process ID and Step attempt ID and omit `input`. Never bypass review, a pending decision, required repair or binding stop.
+
+```js
+mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-replan" });
+```
+
+At `teleport-replan` verify the source visit through `progress` and return `replan_reason` and `progress_plan_outcome`. Change nothing yet. If permitted, `replan-from-reality` handles the replacement. For other returns use the exact incoming verdict, reassessment or decision. Only explicit authority changes commitments. Preserve the earlier requirements and reason, update `task-requirements.md` and save the revised task name before submitting a scope change.
+
+Preserve each closed position, exact title, result and original evidence. Address invalidated conclusions through new work from the open position. Keep useful partial work open. For example, if the user adds a rollback requirement after accepting the export guide, keep that guide and its verdict. Revise the remaining migration work and withhold any earlier conclusion about the whole.
+
+With each replacement return the new plan path, titles and `progress_plan_outcome`. In the same answer update `progress_execution_outcome`, `progress_step_review_outcome` and `progress_final_review_outcome` to show only still-valid results or pending checks. Without replacement leave those three untouched. [Process view](/docs/concepts/process-view/) displays progress without granting authority.
+
+A revised plan with open work starts review at round one. A local plan correction advances the round. A replacement with no open position leads to incomplete delivery. After position 30, final review and local corrections remain possible. If no useful plan fits or no new basis exists, keep the plan. Where supported, record the obstacle and obligations under `final/open/` and return only `blocked_reason` with its location and `progress_plan_outcome`.
+
+## Final review
+
+A fresh independent reviewer reconstructs obligations from the original discussion, including conditions missed in the requirements. Check the whole result, interactions between parts, decisions, evidence and verdicts. Preserve any superseded review, linking its replacement and explaining the change. Return `review_file` for `final/reviews/NNN-review.md` and summarize the verdict in `progress_final_review_outcome`.
+
+For local repair choose `deliverable` or `evidence_projection`. Record the correction in `final/reviews/NNN-fix.md` and review the whole again. For reassessment or blockage use `final/reviews/NNN-reassess.md`. At the limit choose `repair` or `accept_incomplete` for the exact outstanding obligations.
+
+## Result
+
+Verify the route and latest applicable decisions. Hold delivery if the basis is uncertain. Write `final/delivery.md` once and reuse it on a matching retry. Include verified results, limits and primary evidence. For each gap give the reason, owner, required change, next action and acceptance evidence. A binding stop requires `deliver-incomplete` even after a jump. Only verified fulfillment of every obligation permits `complete`. Delivery grants no release permission.
+
+After completion use `execution` with `action: "execution_context"` and the run’s `executionId`. Read `context.variables.end` and open `delivery_file` relative to `workspace_path`. For example, a run can finish with work still open.
+
+```json
+{
+  "workspace_path": "./moira-ws/robust-task-support-20261003-1420/",
+  "delivery_file": "final/delivery.md",
+  "delivery_status": "incomplete",
+  "summary": "The export guide passed. Rollback instructions still need verification."
+}
+```
+
+## Recovery
+
+For authorized continuation use `current_step` on the original execution. Resolve uncertain operations first. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) from the current file mappings and defaults, including new topics. Saved variables may still hold old text. Preserve working files, plans and evidence. Read the topics needed now. Only after a successful refresh confirm the active version from the notice separately.
+
+```js
+mcp__moira__execution({ action: "acknowledge-guidance", executionId, guidanceVersion });
+```
+
+Read `current_step` again. Confirmation leaves the step unanswered. Check compatibility separately with `diagnose`. Follow a compatible step’s current instructions. For a diagnosed blocking incompatibility use `recover` only at an authorized safe position on this run. Never submit the old answer to a changed step.
+
+- For incompatible guide delivery, recover at `materialize-workflow-guide` and verify the files before continuing.
+- For an incompatible delivery pause after a verified `finish_incomplete` or `accept_incomplete`, use `deliver-incomplete` with `delivery_status` set to `incomplete` in `variableValues`.
+- Before revising from an older final review, reconcile `step_index` with the actual count of accepted steps. Hold if the safe position is unclear.
 
 ## Notifications
 
-Configured channels receive notifications with a link to the run. Fixed text is in English. Step titles retain the author's language. Message limits can fold the list. Read the current plan for complete assignments. Interactive messages explain the choice ahead. Autonomous messages state the decision taken and why. Revised plans preserve completed positions. Final messages distinguish complete delivery from open items.
+Configured channels receive a run link and English messages with titles in the author’s language. Long lists may collapse. Read the plan for full assignments. Check current commitments, reminders and disclosure limits before automatic messages. Interactive decisions explain the choices. Autonomous messages give the decision and reason. The finish message uses the public `result_summary`.
 
-When a channel is missing, a new preparation with `skipNotificationCheck: true` skips only the initial check. Sending notifications remains possible. An ordinary delivery failure does not stop the workflow.
+If a channel is missing, a new preparation with `skipNotificationCheck: true` skips only the initial check. A notification failure does not stop the run.
 
 ### Waiting for you
 
-The plan approval and the three decisions above — a step that exhausts its repairs, and the plan and
-final review bounds — are marked as steps that wait for you. While an interactive run stands on one,
-the run page and the run's progress say **waiting for you** with what you are asked, and the message
-that asks ends with `🙋 waiting for you`. The flow's own message is the first notification about the
-wait; if nobody answers for a day, Moira sends one reminder with a link to the run. An autonomous run
-takes the three decisions itself, so on those steps it is not shown as waiting for you.
-
-## Use cases
-
-- complex analysis, research or other general work with dependent stages;
-- work that must survive agent-context loss;
-- tasks requiring durable per-attempt evidence and independent gates;
-- critical work where unresolved obligations must not be silently treated as complete.
-
-## Related
-
-- [Quick Task](/docs/reference/workflows/quick-task/) — smaller bounded tasks
-- [Workflow Templates Overview](/docs/reference/workflow-templates/) — all bundled workflows
+Interactive plan approval and decisions at plan, step and final review limits show **waiting for you**. The workflow sends the initial message and Moira sends one reminder after a day if still waiting. Autonomous runs handle these limits themselves.

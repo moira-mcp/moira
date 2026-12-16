@@ -1,9 +1,9 @@
 ---
 title: Todo List
-description: Minimal autonomous checklist with one task at a time and concise local evidence
+description: How to verify checklist items, revise open assignments and check the combined result
 ---
 
-Todo List turns one goal into an ordered checklist and presents one task at a time. It is intentionally not a result ledger: it does not classify task outcomes, aggregate evidence, or produce a completion report.
+Start Todo List when you know the required outcomes, before dividing the work into tasks. Verify each item in order and obtain an independent check of the whole result before finishing.
 
 ## Start the workflow
 
@@ -12,92 +12,20 @@ mcp__moira__execution({ action: "prepare", workflowId: "moira/todo-list", parent
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-Start before breaking known outcomes into tasks. After guide delivery the agent builds or checks a list of 1–100 tasks. It compares even a valid list with the original discussion and later decisions. It preserves complete, current items and explains any correction justified by the owner's instructions. When the scope is uncertain, it holds the step.
+For a child run, replace `"none"` with the running parent's Process ID. Use the archive command in the first instruction or call `execution({ action: "materialize", executionId })` and save the returned files in the indicated workspace. Verify delivery before answering with `input: {}`. If delivery fails, keep the step open.
 
-The agent orders tasks by dependency and explains changes before work starts. Give each receiving agent the result and relevant shared constraints without requiring chat history. Leave the method open unless required. Check disclosure permission before submitting a visible list. Each task has two fields.
+At intake, read `workflow-guide.md` and `authority.md`. Keep the original request or an authorized reference. Check amendments and withdrawals. Preserve complete, current items verbatim. Restore omitted conditions, explain corrections and resolve conflicts with the decision owner.
 
-- `action`: the self-contained work to perform;
-- `expected_result`: the observable condition that proves completion.
+Order the 1–100 tasks by dependency, respecting required sequences. Explain any reordering before work starts. Report a dependency cycle to the author and wait for resolution. Each task has two nonempty strings of up to 1,000 characters each.
 
-Both strings are non-empty and limited to 1,000 characters. Array position is the task identity; the agent does not supply IDs, cursors, totals, statuses, or result codes.
+- `action` gives a new executor the goal, relevant dependencies and constraints. Leave the method open where possible.
+- `expected_result` describes what the executor can observe to distinguish completion from a plausible mistake.
 
-Before completing checklist intake, the agent persists the actual [task name](/docs/concepts/workflows/#execution-task-name)
-through the guarded naming contract in the already materialized `workflow-guide.md`. Optional
-`execution_note` is arbitrary nonempty text of at most 120 characters and never a heading source.
-An authorized checklist revision updates the name only when actual scope changes; ordering alone
-retains it. Naming does not change completed positional identity or grant new authority.
-
-## Execution
-
-Todo List owns a one-based cursor. It projects the current task, tells the agent its action and expected result, and waits. The agent performs the real work and verifies the expected result before calling `execution` with `action: "step"`, passing the local evidence and the bounded display outcome as `input`:
-
-```json
-{
-  "evidence": "The export test produced a CSV with the requested column names and order.",
-  "progress_execution_outcome": "The CSV export passed the column check"
-}
-```
-
-Both strings accept 1–500 characters. Give a concrete observation in `evidence`. It belongs to this task and is not accumulated into a report. `progress_execution_outcome` replaces the latest display summary. The executor checks whether the evidence is meaningful. Schema validation alone can accept whitespace.
-
-If the task is incomplete or blocked, the agent must not call `execution` with `action: "step"`. It reports the verified blocker to the user, so the cursor stays on the current task. A schema-valid acknowledgement advances the cursor exactly once. Exhausting the ordered array completes the workflow.
-
-### Checking a child result
-
-Before delegating, check for existing work. Keep the confirmed child execution ID, purpose and target edition with the assignment. If a reply is lost, inspect the linked run and its last confirmed step before taking further action. Collect the existing result or continue the matching active child. If you cannot identify the original operation, keep the item open.
-
-Read the primary evidence for the actual edition. An assessment of a draft can satisfy “get a review” even if the reviewer rejects it. It cannot satisfy “obtain approval for the final edition”. Record the actual conclusion and pass its limits to dependent work. Keep private details out of the visible checklist and summaries.
-
-Compare the proposed work with earlier attempts across related runs before preparing another one. Returning to a previous approach under a different name does not justify a retry. Hold affected work and delivery if the history is missing, the outcome is uncertain or the proposed repeat has no new basis. Resume only the affected work after a fix, a decision or a check that can now distinguish the fault from a correct result. Explain what remains, who can resolve it and what new observation would justify continuing.
-
-### Checking the whole result
-
-Before submitting the final task response or a revision that removes all remaining tasks, obtain a positive independent judgment of the whole assignment. Have the reviewer compare the result and checklist with the original decisions and corrections. Reuse an existing judgment only for the same scope, edition and evidence. Keep its basis with the existing evidence. A negative or inconclusive verdict about fulfillment holds the step until the issue is resolved and independently checked again. The engine advances on a valid response and cannot verify this judgment itself.
-
-### Checking authority for an action
-
-Before an external action, check the current decision, destination and permission for every effect, including automatic publication. This applies to direct and delegated work. If only the owner can decide, keep the task open and use `execution` with `action: "await-user"` to explain the options and recommendation.
-
-## Execution progress
-
-The run page and progress image show the ordered checklist, completed tasks, current action and time per pass. The full expected result remains in the directive. Checklist revision has its own current role and preserves only still-valid completed-prefix outcomes; removing the entire unfinished tail completes normally. Display summaries do not change task data, cursor, evidence, terminal output or authority. See [Process view](/docs/concepts/process-view/).
-
-## Revising the checklist mid-run
-
-When the checklist itself turns out wrong — remaining tasks are obsolete, missing, or in the wrong order — the agent jumps to the revision node instead of finishing a list it knows is wrong:
-
-```js
-mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-revise-tasks" })
-```
-
-Use the current attempt ID and omit `input` on the jump. If the task is simply hard or blocked, keep it current. At the revision step, send `{}` to leave the checklist unchanged. If you jumped before intake, that response returns to guide delivery and intake.
-
-For a change, verify the authority for removing or replacing work. Check open child assignments, reminders and earlier effects. Editing a list does not cancel them. Submit the full revised list and both summaries together. In this example the first item is copied exactly from the accepted list.
-
-```json
-{
-  "tasks": [
-    { "action": "In the test environment compare the orders service port with its client's configured port", "expected_result": "It is clear whether the orders service and client ports match" },
-    { "action": "Align the test orders service with the port its existing client uses, keeping the client's settings intact", "expected_result": "The test client retrieves the order list without any changes to its settings" }
-  ],
-  "progress_checklist_outcome": "The owner requested a repair after the configuration check",
-  "progress_execution_outcome": "The initial check identified an invalid port"
-}
-```
-
-The engine protects completed actions and their expected results in their original positions. Add any recheck to the unfinished work. The engine recalculates the total and retains the current position. Omit `resume_from_task`. Older callers may supply it until the next breaking change to this contract. Its value has no effect on the cursor.
-
-After the first of three tasks, a revision keeping all three resumes on task two. Once the owner has withdrawn both remaining tasks and the retained result has passed independent review, submit only the unchanged first task. The run finishes with one completed item. If the whole assignment is cancelled before any completion, record the reason in the execution note, use `stop-execution` with the current revision and reason, and verify the stop. Never submit an empty list.
-
-### Resuming after a definition change
-
-Check the current step and guide before continuing. A compatible task can keep its attempt while the previously downloaded guide remains unchanged. Compare it with the current `workflow_guide` using `workflow({ action: "get-variable", workflowId: "moira/todo-list", variableName: "workflow_guide" })`. Preserve the earlier guide and use the applicable text. For a blocked revision, diagnose the change before any authorized recovery on the same execution. Recheck the list and use the newly presented attempt ID.
+Position identifies the task. Moira maintains the position and total. Check that the title, tasks, summaries and notifications are safe to display. Before submitting the list, save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title`. Update it before a revision that changes scope. Reordering alone keeps the name. The optional `execution_note` takes 1–120 characters and never supplies a heading.
 
 ## Supplying an existing checklist
 
-A caller starts Todo as a child workflow and includes its schema-valid ready task array in the
-child's task context. Todo intake then submits that array through the ordinary `execution`
-call with `action: "step"`, as part of `input`:
+A caller can give the child a ready array in its assignment. Submit the checked list at ordinary intake as `input` for `execution` with `action: "step"`.
 
 ```json
 {
@@ -105,19 +33,102 @@ call with `action: "step"`, as part of `input`:
     {
       "action": "Check that the CSV export excludes cancelled orders using test data",
       "expected_result": "An export from one active and one cancelled order contains only the active order"
+    },
+    {
+      "action": "Import the test orders CSV into an empty test database",
+      "expected_result": "The database contains only the active order with its original identifier"
     }
   ],
-  "progress_checklist_outcome": "One ordered task is ready",
-  "execution_note": "Check that the CSV export excludes cancelled orders using test data"
+  "progress_checklist_outcome": "Check the export before the import trial",
+  "execution_note": "Use test data only"
 }
 ```
 
-There is no separate supplied-task branch and no pre-start input mapping. The intake step preserves
-the content of a complete and current array, orders it by dependency, and starts at the
-first item. Where two supplied items each need the other's result, no order satisfies both, and that
-pair is named to the author rather than chosen silently. Keep domain results in the
-caller. For example, a requirements-coverage workflow should write its own report and own
-`COVERED`/`GAP` classifications instead of asking Todo List to transport them.
+There is no pre-start mapping. The caller keeps domain results, such as a requirements report with `COVERED` and `GAP` classifications.
+
+## Execution
+
+Read `execution.md` and `authority.md`. Start with item one. Report blockers and keep incomplete items open. Even while waiting, work only within the current item and your authority.
+
+After verifying the export above, call `execution` with `action: "step"`, the current `processId` and `attemptId`, and this `input` for the first item.
+
+```json
+{
+  "evidence": "Of test orders A (active) and B (cancelled), only A appeared in the CSV.",
+  "progress_execution_outcome": "The export excluded the cancelled order"
+}
+```
+
+Both strings take 1–500 characters. A valid response advances one position. Even whitespace can pass the schema. The executor must check the facts. “The file exists” would miss an export containing both orders. Keep primary evidence at its source. `evidence` belongs to this item and `progress_execution_outcome` replaces the latest display summary.
+
+### Checking a child result
+
+Read `coordination.md` whenever another run contributes, including at intake and revision. Before preparing a child, check existing assignments, links and results. Record the execution ID, purpose and target revision. If the start reply is lost, repeat `execute` with the same `startAttemptId`. Check `execution_context` and the last confirmed transition. Never start a replacement while the original outcome is uncertain.
+
+Give one executor one independently useful result, its limits, safeguards, stopping point and acceptance criteria. Development completes the part locally, including engineering checks, without requiring the caller's internal plan or mid-run approval.
+
+- **Active work.** Keep local fixes and technical replanning with that child. If facts undermine the assignment, pause dependent work and revise the open item. Once the corrected item is current and its prerequisites hold, send the same child the correction, source and limits.
+- **Completed work.** Verify the assignment, executor, revision, terminal outcome, stop reason if any, required local completion and primary evidence. Active, stopped or failed development cannot establish readiness. Seek any required product decision after completion. A negative review can fulfill “obtain a review” while leaving approval outstanding. Record the actual outcome and limits in the evidence and pass them on to dependent work.
+- **Overlapping work.** Reuse accepted results while their basis holds. Assign only the difference and necessary connections. Obtain a missing observation on the same revision. For a confirmed defect after completion, assign a targeted correction without reopening the finished run.
+
+Before a retry, compare the cause, method and observation across related attempts, including before a pause. Returning to A after B or changing the task number gives no new basis. If history is missing or the same failure would recur, hold affected work and delivery. Name the gap, its owner and what fix, decision or new observation would allow progress.
+
+### Checking the whole result
+
+Before answering the last item or submitting a revision that leaves only completed items, reconcile open obligations and reminders. Read `acceptance.md`. Both answers can trigger the finish notification immediately.
+
+Give a reviewer who neither produced nor repaired the work the original decisions, amendments, proposed scope, fixed revision and evidence. The reviewer reads `acceptance.md`, `authority.md` and, for delegated work, `coordination.md`. They derive the obligations from the originals, check the list for omissions and unjustified withdrawals, and judge the combined result, including interactions and limits.
+
+Keep the verdict and reasons with the evidence. Finish only with a positive independent verdict covering the same obligations, decisions, revision and evidence. If review is unavailable, negative or inconclusive, hold both completion and delivery. Resolve the cause and obtain a fresh decision. The engine cannot verify the verdict.
+
+### Checking authority for an action
+
+Use an existing decision within its scope. Refer only the disputed point to its authorized owner. If the user must decide, check the related runs for an existing question. One responsible agent uses `await-user` on one run and asks once in chat, explaining options, consequences and a recommendation. Leave the other run on its step.
+
+- **Splitting development.** Even in autonomous mode, get the user's decision on the split and coordination. On refusal keep the assignment together. On agreement keep the active run on the agreed part, preserve completed work and retain the rest in the list. Preserve existing links. For an authorized attachment, call `set-parent` with the unlinked child's current `expectedRevision` and `expectedParentRevision` and verify the link.
+- **Prototypes.** When choosing or materially changing a part, consider whether a demonstration would resolve uncertainty, especially for interaction or appearance. Use existing work first. If useful, propose the question, demonstration, stopping point, cost and reusable result. Wait for explicit user consent before creating it or starting dependent work. Show the agreed result. Declining keeps the main task intact. Consent leaves direction, expansion and release undecided.
+- **External actions.** Check instructions, reminders, destination, prior operations and permission for every direct or delegated effect, including automatic publication. Hold even a pull request if a required product decision is missing, disputed or limited. Approval alone grants no release authority.
+
+## Execution progress
+
+The [run page and progress image](/docs/concepts/process-view/) show the ordered checklist, completed items, current action and time per pass. Read the directive for the full expected result. Revision appears as a separate activity. Display summaries do not change tasks, position, evidence, terminal output or authority.
+
+## Revising the checklist mid-run
+
+Correct initial mistakes at intake. After intake, use the revision jump if work is missing, obsolete, out of order or based on a mistaken assignment. A difficult or blocked item stays current.
+
+```js
+mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-revise-tasks" })
+```
+
+Use the current attempt ID and omit `input`. Check that Moira presents the revision step. Inspect the list and position through `execution_context`. On an unexpected reply establish the original operation's outcome first. At revision, send `{}` to abandon the change. An accidental jump before intake returns to guide delivery and intake this way.
+
+Read `workflow-guide.md`, `revision.md`, `authority.md` and, for assigned work, `coordination.md`. Check authority for each withdrawal or replacement. An edit cannot stop a child or undo an earlier action. Reconcile reminders and effects. If a prerequisite must come first, keep the paused assignment and its link in the open work.
+
+Submit the full list and both summaries together. Explain the change in `progress_checklist_outcome`. In `progress_execution_outcome` give the latest completed result still true or `Pending`. Each summary takes 1–500 characters. Here the first item repeats the completed task exactly.
+
+```json
+{
+  "tasks": [
+    { "action": "Check that the CSV export excludes cancelled orders using test data", "expected_result": "An export from one active and one cancelled order contains only the active order" },
+    { "action": "Check the header in the test orders CSV against the importer specification", "expected_result": "The column names and order match the importer specification" }
+  ],
+  "progress_checklist_outcome": "The owner replaced the import trial with a header check",
+  "progress_execution_outcome": "The export excluded the cancelled order"
+}
+```
+
+Moira protects completed actions and expected results in their original positions. Add any recheck to the open work. Moira recalculates the total and resumes at item two here. Omit the legacy `resume_from_task` field. Its value cannot change the position.
+
+If the owner withdraws item two instead, obtain independent approval of the remaining assignment and submit only the unchanged first item. The run finishes normally. If the user cancels the whole run, record the reason in its note, call `stop-execution` with the current revision and reason, and verify the stop. An empty list is invalid.
+
+### Resuming after a definition change
+
+On `GUIDANCE_UPDATE_REQUIRED`, Moira blocks new steps and jumps. Resolve uncertain operations first.
+
+1. [Refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) for this run, including newly listed files. Preserve working documents and local edits. Read the guidance for the current task.
+2. Only after successful refresh, call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` separately with the active version from the notice. Reconnect the MCP client if the action is missing.
+3. Read `current_step` again. Confirmation leaves the step unanswered and compatibility checks in place. For an incompatible pause, use `diagnose` before any authorized `recover` on the same run. Recheck the list and position. Answer the current instruction with its own attempt ID. Never carry an old answer into a new attempt.
 
 ## Notifications
 

@@ -5,7 +5,8 @@ description: Organize workflow files in a dedicated workspace directory
 
 ## Purpose
 
-Create a dedicated workspace directory for workflow execution. All working files (plans, results, reports, backups) are stored in one location, keeping the project clean.
+Use a dedicated directory for the plans, results, reports and backups a run needs.
+Keep protected sources with their owners and give authorized readers a reference.
 
 ## Structure
 
@@ -33,7 +34,8 @@ Follow project and caller ownership rules. Do not create an arbitrary directory 
 
 ## Naming Convention
 
-Format: `{short-name}-{YYYYMMDD}-{HHMM}`
+Follow the workflow's naming convention when it supplies one. Otherwise, one option is
+`{short-name}-{YYYYMMDD}-{HHMM}`.
 
 - `short-name`: Brief task description (max 20 chars, kebab-case)
 - Date and time of creation
@@ -56,8 +58,8 @@ When stable files come from workflow registry defaults, place a `materialize` no
 that owner. The node supplies a download command for a server-built archive. The agent executes the supported extraction command or the declared context fallback; returning from the node does not prove files were created.
 
 This generic declaration fragment is independent of the bundled Workflow Management Flow. It
-assumes string registry entries `workspace_process_id_file` and `workflow_reference` with stable
-default bodies, an established `workspace_path`, and a `create-plan` successor:
+assumes a string registry default for each `from` entry, an established `workspace_path`
+and a `create-plan` successor.
 
 ```json
 {
@@ -66,17 +68,34 @@ default bodies, an established `workspace_path`, and a `create-plan` successor:
   "basePath": "{{workspace_path}}",
   "files": [
     { "path": "process-id.txt", "from": "workspace_process_id_file" },
-    { "path": "workflow-reference.md", "from": "workflow_reference" },
-    { "path": "plans/.keep", "content": "" }
+    { "path": "guides/planning.md", "from": "planning_rules" },
+    { "path": "guides/repair.md", "from": "repair_rules" },
+    { "path": "guides/review.md", "from": "review_rules" }
   ],
   "connections": { "success": "create-plan" }
 }
 ```
 
-The referenced registry entries are the source of truth for stable workflow-authored content. The
-substantive owner still writes dynamic task contracts, analyses, plans, and reports in the same turn
-that determines their content. A returned path proves nothing by itself: the completion condition of
-the first consumer must require any files it depends on to exist and be complete.
+### Choose materials by reader
+
+One archive can serve several steps. Group questions that arise together in one guide. Split a
+large manual where readers need different decisions, and give a shared rule one source. Keep a
+one-time instruction in its directive. Each step names the materials it needs, so no one has to
+read the whole directory to find a single rule.
+
+| Reader                       | Give them                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Planner or plan reviewer     | The request, later decisions, constraints and `guides/planning.md`                                          |
+| Developer fixing a finding   | The finding, a way to reproduce it, behavior to preserve, `guides/repair.md` and applicable project rules   |
+| Independent reviewer         | The original requirements and decisions, the actual candidate, relevant observations and `guides/review.md` |
+| Participant in a blind trial | Only the goal and the product. Keep expected findings and review notes outside their materials.             |
+
+Write the assignment, analysis, plan and findings when the responsible step has content for them.
+Keep each document at one address. If the author must identify a file, require its path in the
+answer on the outcomes that produce it. A known address usually needs no field. In either case,
+the reader must open the file and check the contents against the current task and edition.
+Hold dependent decisions if the file is missing, empty, stale or inaccessible. On a supported
+file-free route, provide the applicable instructions directly and omit directory setup.
 
 See [Materialize Files](/docs/reference/materialize/) for the complete declaration, archive, path,
 security, and failure contract.
@@ -87,13 +106,13 @@ Reference `{{workspace_path}}` in subsequent directives. If a path uses `current
 
 ```json
 {
-  "directive": "Save development plan to {{workspace_path}}/development-plan.md"
+  "directive": "Use {{workspace_path}}/guides/planning.md and the agreed requirements to plan independently verifiable outcomes. Save the plan to {{workspace_path}}/development-plan.md."
 }
 ```
 
 ```json
 {
-  "directive": "Create step results in {{workspace_path}}/step-{{current_step}}/step-results.md"
+  "directive": "Record the observed result, evidence and remaining limits for the reviewer in {{workspace_path}}/step-{{current_step}}/step-results.md."
 }
 ```
 
@@ -131,33 +150,23 @@ When workflow is interrupted, agent can:
 
 1. Read the owned workspace handoff and `process-id.txt`.
 2. Confirm that execution belongs to this task and has not been cancelled or replaced.
-3. Inspect its current status and step with `execution`; continue from the engine's current state under the caller's recovery authority.
+3. Read `execution({ action: "current_step", executionId })` and resolve outstanding operations first.
+   Use the current assignment and the materials this step needs. A pause alone requires no download.
 
-```json
-{
-  "directive": "Inspect the task-owned workspace handoff and execution status. Resume only the matching active execution when authorized; a found process ID alone is not permission to resume."
-}
-```
+On `GUIDANCE_UPDATE_REQUIRED`, [refresh the run's guides and confirm the active version](/docs/reference/materialize/#refresh-guidance-after-a-version-change).
+Protect completed work from starter templates. If a guide moves, update every directive that
+names it and make the new path available to earlier runs. Revisit the original decisions when
+planning, revising, reviewing independently or resolving a gap.
 
 ## Workflow Management Flow Example
 
-Workflow Management Flow resolves `workspace_path`, materializes the process ID, thematic references
-and starting templates shared by both branches, and then routes to create or edit work:
-
-```text
-get-action-type
-  -> materialize-workspace-bootstrap
-  -> route-action-type
-       | create -> gather-workflow-requirements
-       | edit   -> prepare-edit-workflow
-```
-
-The archive writes `process-id.txt`, thematic Markdown files under `reference/`, and starting JSON
-workflows under `reference/templates/`. String defaults named `workflow_reference_*` and
-`workflow_template_*` supply those bodies. Each consumer reads the files its directive names; the
-create and edit owners then write their branch-specific requirements and provenance without
-duplicating stable references. The [Materialize Files example](/docs/reference/materialize/#apply-it-in-workflow-management-flow)
-shows the actual bootstrap paths and registry sources.
+Workflow Management Flow chooses an unused, private `workspace_path` at intake. Its
+[shared archive](/docs/reference/materialize/#apply-it-in-workflow-management-flow)
+supplies `process-id.txt`, guides and starting templates for both creation and editing.
+When preparing an edit, the agent reads the applicable guides, records the sources and
+their differences in `source-provenance.md` and places the chosen definition in
+`workspace/workflow.json`. An independent reviewer can inspect both the source record
+and the actual definition without relying on a summary in the step answer.
 
 ## Converting a Manual Bootstrap
 

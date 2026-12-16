@@ -6,7 +6,8 @@
 
 import { test, expect, type Page } from "./fixtures.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
-import { createAuthenticatedMCPClient, startWorkflowExecutionState } from "../utils/mcp-auth.js";
+import { createAuthenticatedMCPClient } from "../utils/mcp-auth.js";
+import { quickTaskAtIntake } from "./helpers/quick-task.js";
 import { loginAsAdmin } from "./helpers/auth-helper.js";
 
 const BASE_URL = getTestBaseUrl();
@@ -48,9 +49,7 @@ test.describe("Run page toolbar and panel", () => {
     // A run known to wait on a step, so the current-node focus is exercised unconditionally.
     const authenticated = await createAuthenticatedMCPClient();
     cleanupRunning = authenticated.cleanup;
-    const run = await startWorkflowExecutionState(authenticated.client, "moira/quick-task", {
-      skipTelegramCheck: true,
-    });
+    const run = await quickTaskAtIntake(authenticated.client);
     runningExecutionId = run.processId;
   });
 
@@ -213,9 +212,7 @@ test.describe("Admin run page", () => {
     multiUserAdmin = features.data.features.multiUserAdmin;
     const authenticated = await createAuthenticatedMCPClient();
     cleanup = authenticated.cleanup;
-    const run = await startWorkflowExecutionState(authenticated.client, "moira/quick-task", {
-      skipTelegramCheck: true,
-    });
+    const run = await quickTaskAtIntake(authenticated.client);
     executionId = run.processId;
   });
 

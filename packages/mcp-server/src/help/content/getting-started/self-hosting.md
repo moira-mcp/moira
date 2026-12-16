@@ -132,7 +132,7 @@ in shell history:
 ```bash
 read -s ADMIN_PASSWORD
 export ADMIN_PASSWORD
-docker compose exec -e ADMIN_PASSWORD moira npx tsx scripts/create-admin-user.ts
+docker compose exec -e ADMIN_PASSWORD moira node scripts/create-admin-user.js
 unset ADMIN_PASSWORD
 ```
 
@@ -899,14 +899,15 @@ database has not been migrated. Temporarily set `MOIRA_IMAGE` to a previous vers
 [GitHub Releases](https://github.com/moira-mcp/moira/releases), run `docker compose up -d`, and return
 to `latest` after a corrected release.
 
-An upgrade that changes a bundled workflow can leave a run that was paused inside it unable to
-continue. Startup names those runs before applying the update — the workflow, the execution and the
-node each is paused on — so they appear in `docker compose logs moira` while the old definitions are
-still in place. The warning never stops an upgrade. A run invalidated because its workflow changed
-can be repaired afterwards with `execution({ action: 'diagnose', ... })` followed by
-`execution({ action: 'recover', ... })`; a run whose workflow the upgrade removes cannot, since no
-definition remains to resume against, and the line says which case it is. No warning means no paused
-run would be affected only when the affected-run analysis actually ran. An unevaluated check or missing logs is not proof that continuation is safe; inspect the selected update's diagnostics.
+Before a bundled workflow changes, startup lists incompatible pauses in `docker compose logs moira`.
+The warning identifies the workflow, execution and step. It does not stop the upgrade.
+Removing a workflow leaves no definition to resume against. Missing logs or a skipped analysis
+cannot establish compatibility.
+
+Even an unlisted, compatible pause can require updated guidance. Use the `execution` tool to read
+`current_step`. On `GUIDANCE_UPDATE_REQUIRED`, preserve the work, refresh the guides and confirm
+the installed version with `acknowledge-guidance`. Read `current_step` again and use `diagnose`.
+Use `recover` only for a confirmed blocker on an active run with a safe resumption point.
 
 When conflict detection has produced a local bundle under `data/.moira-reconciliation/pending`,
 follow its `AGENT INSTRUCTIONS` with one-off Compose CLI containers. The CLI itself does not stop or
@@ -1007,6 +1008,10 @@ docker compose --profile extensions up -d --build
 
 The profile builds the runner, mounts `./extensions` read-only into that container, waits for runner
 health, and then starts Moira. The runner is absent from an ordinary `docker compose up -d`.
+
+Node.js starts the compiled runner and its child processes. You can install TypeScript
+extensions directly. The child process loads the installed module using the `tsx` library.
+For binary channels the runner uses `esbuild` to package the installed code for the file owner.
 
 Runner and Moira load the extension catalogue at startup. After changing installed bundles:
 

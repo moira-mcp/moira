@@ -218,7 +218,7 @@ describe("replay-safe workflow step attempts", () => {
     expect((await repository.getExecution(executionId))?.revision).toBe(execution.revision + 1);
   });
 
-  test("a revision-stale presentation survives a metadata-only redeploy and still continues", async () => {
+  test("a revision-stale presentation survives a metadata-only redeploy after confirming guidance", async () => {
     // The refresh path that rebinds a revision-only stale presentation compares the binding itself,
     // and its verdict is observable only when the revisions differ. This is therefore the case that
     // distinguishes a narrowed refresh path from one still comparing the whole definition: a
@@ -244,6 +244,8 @@ describe("replay-safe workflow step attempts", () => {
 
     const represented = await executor.presentCurrentStep(executionId);
     expect(attemptId(represented!)).toBe(staleAttemptId);
+    expect(represented).toMatch(/^GUIDANCE_UPDATE_REQUIRED:/m);
+    await repository.acknowledgeGuidance(executionId, USER_ID, "9.4.0");
     expect((await repository.getExecutionAttempt(staleAttemptId))?.executionRevision).toBe(
       execution.revision,
     );
@@ -544,7 +546,7 @@ describe("replay-safe workflow step attempts", () => {
     expect(invocations).toBe(0);
   });
 
-  test("a metadata-only redeploy leaves the presented attempt usable", async () => {
+  test("a version change blocks a run-page answer before it supersedes the presented attempt", async () => {
     const { repository, executor, graph, executionId, first } = await setup(
       "replay-workflow-metadata-only",
     );
@@ -562,6 +564,17 @@ describe("replay-safe workflow step attempts", () => {
       USER_ID,
     );
 
+    await expect(
+      executor.executeStep(executionId, {}, undefined, {
+        userId: USER_ID,
+        answeredBy: { role: "user", userId: USER_ID },
+        createPresentation: true,
+      }),
+    ).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
+    expect((await repository.getCurrentExecutionAttempt(executionId, USER_ID))?.attemptId).toBe(
+      attemptId(first),
+    );
+    await repository.acknowledgeGuidance(executionId, USER_ID, "9.4.0");
     const advanced = await executor.executeStep(executionId, {}, undefined, {
       userId: USER_ID,
       attemptId: attemptId(first),
@@ -835,6 +848,17 @@ describe("replay-safe workflow step attempts", () => {
       ),
     );
     const firstAttempt = attemptId(presentations[0]);
+    await repository.saveWorkflow(
+      { ...graph, metadata: { ...graph.metadata, version: "2.0.0" } },
+      USER_ID,
+    );
+    await expect(
+      executor.executeStep(executionIds[0], undefined, "replan", {
+        userId: USER_ID,
+        attemptId: firstAttempt,
+      }),
+    ).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
+    await repository.acknowledgeGuidance(executionIds[0], USER_ID, "2.0.0");
     const teleported = await executor.executeStep(executionIds[0], undefined, "replan", {
       userId: USER_ID,
       attemptId: firstAttempt,
@@ -1027,8 +1051,8 @@ describe("replay-safe workflow step attempts", () => {
     expect(await completedExecutionMetric(graph.id!)).toBe(completedBefore + 1);
   });
 
-  test("a finalization exception becomes outcome unknown immediately", async () => {
-    const { repository, executor, executionId, first } = await setup("replay-final-throw");
+  test("a finalization exception stays outcome unknown even across a version change", async () => {
+    const { repository, executor, graph, executionId, first } = await setup("replay-final-throw");
     repository.completeExecutionAttempt = async () => {
       throw new Error("injected completion failure");
     };
@@ -1040,6 +1064,16 @@ describe("replay-safe workflow step attempts", () => {
       }),
     ).rejects.toThrow("injected completion failure");
     expect((await repository.getExecutionAttempt(attemptId(first)))?.state).toBe("outcome_unknown");
+    await repository.saveWorkflow(
+      { ...graph, metadata: { ...graph.metadata, version: "2.0.0" } },
+      USER_ID,
+    );
+    await expect(
+      executor.executeStep(executionId, {}, undefined, {
+        userId: USER_ID,
+        attemptId: attemptId(first),
+      }),
+    ).rejects.toThrow("ATTEMPT_OUTCOME_UNKNOWN");
   });
 
   test("an immediate lease heartbeat exception fails a claimed Step closed before effects", async () => {

@@ -15,9 +15,26 @@ import {
 import {
   InMemoryRepository,
   type WorkflowExecution,
+  type WorkflowGraph,
   type PresentedExecutionAttempt,
 } from "@mcp-moira/workflow-engine";
 import * as schema from "../../packages/shared/src/database/schema.js";
+
+const definition: WorkflowGraph & { id: string } = {
+  id: "flow",
+  metadata: { name: "Task identity", version: "1.0.0", description: "Task identity" },
+  nodes: [
+    { id: "start", type: "start", connections: { default: "task" } },
+    {
+      id: "task",
+      type: "agent-directive",
+      directive: "Task",
+      completionCondition: "Done",
+      connections: { success: "next" },
+    },
+    { id: "next", type: "end" },
+  ],
+};
 
 function execution(): WorkflowExecution {
   return {
@@ -51,7 +68,7 @@ function presented(id = "attempt"): PresentedExecutionAttempt {
     executionRevision: 0,
     nodeId: "task",
     workflowId: "flow",
-    workflowVersion: "1.0.0",
+    workflowVersion: definition.metadata.version,
     workflowDigest: "digest",
     continuationDigest: "continuation",
     continuationFacts: "{}",
@@ -79,6 +96,18 @@ describe("independent task identity persistence", () => {
     second.pragma("foreign_keys = OFF");
     repository = new ExecutionRepository(drizzle(first, { schema }));
     other = new ExecutionRepository(drizzle(second, { schema }));
+    drizzle(first)
+      .insert(schema.workflow)
+      .values({
+        id: definition.id,
+        userId: "owner",
+        slug: definition.id,
+        ...definition.metadata,
+        graph: JSON.stringify(definition),
+        createdAt: new Date(1),
+        updatedAt: new Date(1),
+      })
+      .run();
     await repository.save(execution());
     await repository.setAwaitingUser("named-run", "owner", {
       id: "question",
@@ -349,6 +378,7 @@ describe("in-memory independent task identity parity", () => {
     "%s replacement preserves current identity and activity",
     async (writer) => {
       const repository = new InMemoryRepository();
+      await repository.saveWorkflow(definition, "owner");
       await repository.saveExecution(execution());
       const old = (await repository.getExecution("named-run"))!;
       if (writer !== "save") await repository.createPresentedExecutionAttempt(presented());

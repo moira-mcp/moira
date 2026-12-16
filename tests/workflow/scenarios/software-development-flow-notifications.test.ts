@@ -31,13 +31,12 @@ const UNITS = [{ title: "Add the export endpoint" }, { title: "Add the export bu
 const GOAL = "Users can download their data as a spreadsheet";
 const reviewedPlan = (goal: string) => ({
   review_outcome: "pass",
-  product_review: "standalone",
   goal_summary: goal,
 });
 const checkedExport = {
   technical_status: "passed",
   checked_scope: "Spreadsheet export from settings",
-  result_ref: "export-build-2",
+  result_ref: "./moira-ws/sdf-notifications/final-reviews/001/review.md#export-build-2",
 };
 const settledExport = {
   ...checkedExport,
@@ -96,7 +95,6 @@ function answers(
     "update-unit-documentation": { documentation_outcome: "ready" },
     "review-unit-completeness": {
       review_outcome: "pass",
-      candidate_ref: "export-unit-snapshot",
       unit_result_summary: "The endpoint returns the data as a spreadsheet",
     },
     "create-and-upload-step-report": { report_url: REPORT },
@@ -105,7 +103,6 @@ function answers(
     "validate-feature-wide": { validation_outcome: "not_applicable" },
     "review-final-semantics": {
       review_outcome: "pass",
-      candidate_ref: checkedExport.result_ref,
       gaps_count: 0,
       review_file: "./moira-ws/sdf-notifications/final-reviews/001/review.md",
     },
@@ -220,7 +217,7 @@ describe("Software Development Flow notifications", () => {
     expect(finalApproval).toContain(`Final report: ${FINAL}`);
     expect(finalApproval).toContain("📝 2/2");
     expect(finalApproval).not.toContain("✓ 1. Add the export endpoint");
-    expect(finished).toMatch(/^\[[^\n]+\]\([^\n]+\)\n+🏁 \*Finished\*/u);
+    expect(finished).toMatch(/^\[[^\n]+\]\([^\n]+\)\n+🏁 \*Development finished\*/u);
     expect(finished).toContain(settledExport.handoff_summary);
     expect(finished).toContain(`Final report: ${FINAL}`);
     expect(finished).toContain(ALL_DONE);
@@ -639,7 +636,7 @@ describe("Software Development Flow notifications", () => {
     const run = await runScenario({
       mockInputs: answers("interactive", {
         "confirm-requirements": [
-          { requirements_approval: "no", user_feedback: "Only a user's own projects" },
+          { requirements_approval: "no", user_feedback: "requirements-feedback.md#visit-1" },
           { requirements_approval: "yes" },
         ],
         "revise-requirements": { goal_summary: "Users can export only their own projects" },

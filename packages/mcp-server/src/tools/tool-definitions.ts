@@ -261,7 +261,14 @@ export const INTERNAL_TOOL_DEFINITIONS = [
     name: "session",
     schema: getSessionInfoSchema,
     responsePolicy: "json-or-text",
-    examples: [{ action: "executions", limit: 20, offset: 0 }],
+    examples: [
+      { action: "executions", limit: 20, offset: 0 },
+      {
+        action: "acknowledge-guidance",
+        executionId: "00000000-0000-4000-8000-000000000000",
+        guidanceVersion: "2.0.0",
+      },
+    ],
     documentation: {
       en: {
         summary: "Inspect and update execution-scoped state.",

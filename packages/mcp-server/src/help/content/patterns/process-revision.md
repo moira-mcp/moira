@@ -82,8 +82,9 @@ submit `{}` there if you jumped by mistake or the checklist has yet to be accept
 ## 3. The re-entry is an existing node
 
 Reuse the workflow's ordinary checks. In Todo List, `check-revision-basis` checks whether
-`current_task` exists. Before intake has established that position, the workflow delivers the
-guide again and returns to checklist intake. With an accepted list, it recalculates the length
+`current_task` exists. Before intake has established that position, the workflow presents the
+guide bundle again and returns to checklist intake. Preserve any installed files and working records.
+With an accepted list, it recalculates the length
 and returns to `check-tasks-remaining`. An empty answer leaves the current task in place.
 
 In `moira/quick-task` the revised plan returns to `plan-review` and, in interactive mode,
@@ -122,6 +123,102 @@ The platform supports policy-controlled `execution` (`set-variable`): it require
 
 A workflow needs the pattern when it carries a contract for its own process that the agent can
 discover to be wrong while executing it. A workflow whose only state is the current step does not.
+
+## Splitting a program into independent parts
+
+A request to add invitations might grow to include importing an organization and managing
+roles. Could the owner accept one outcome and send another back? If so, consider separate
+parts. Keep changes together if separating them would expose another organization's data or
+restore revoked access. Use the same criterion when revising a plan. File counts and elapsed time
+tell you little about this boundary.
+
+### Starting with one development run
+
+A single fix, such as making a retried invitation safe, can stay in one Software Development
+Flow (SDF). If planning or replanning reveals several independent outcomes, the developer
+proposes the boundaries, the first result and what remains. The calling agent owns the split.
+For standalone work that is the agent who took the request.
+
+Unless already agreed, ask the user to approve the split and how to coordinate it, even in
+autonomous mode. On refusal, keep the full assignment in the same run. On approval, preserve
+the entire program, completed work and useful partial work. Revise the current assignment
+through its supported route. Keep the existing SDF for the first part.
+
+Use the existing parent if appropriate. The caller may also create one. Consider Todo List
+for known outcomes, Robust Task for investigation and revision, or the optional Product Orchestrator
+for product decisions. Check the available definitions and follow their actual gates. A parent
+link records a relationship. It cannot change an installed workflow's contract.
+
+When linking a standalone run, check that the intended parent is active, belongs to the same
+owner and would not create a cycle. Read the child's current `execution_context`. If it already
+has a parent, preserve that relationship and resolve any conflict before changing it.
+For an unlinked child, let `child` be the returned context and pass its current revisions.
+
+```js
+execution({
+  action: "set-parent",
+  executionId: childId,
+  parentExecutionId: parentId,
+  expectedRevision: child.revision,
+  expectedParentRevision: child.metadataRevisions.parent,
+});
+```
+
+Read the relationship back. After a conflict or lost response, establish what happened before
+acting again. If a required revision is unavailable, keep the affected work open.
+
+### Designing a handoff
+
+When designing a program with product acceptance between development cycles, give the developer one
+useful outcome at a time. A coordinator such as Product Orchestrator retains the full request.
+For each part, it waits for one SDF to finish, judges the result and decides what can proceed.
+The first assignment should make sense on its own.
+
+> An invited teammate can open one email link, join the intended organization as a reader
+> and see it in their account. Stop when this works on the existing sign-in path. Retrying
+> the link must not duplicate membership or restore a revoked role. Leave bulk invitations,
+> other roles and a new sign-in screen for separate decisions.
+
+The developer owns implementation, failure handling, engineering review and any authorized
+local closure for that part. Fix a broken link in the same run. If the organization forbids
+email links, pause dependent work and delivery. Describe the evidence, impact, options and
+recommendation. Resolve the disputed premise with its authorized owner or
+[ask the user once](/docs/integration/agent-guide/#waiting-for-the-user). Keep the run open,
+revise the affected assignment and resume it. A technical plan change can stay local.
+Resolve only the disputed decision here. Product acceptance follows the completed SDF in this design.
+
+Before each part or material revision, assess whether a prototype would settle a real choice.
+Retry handling may need none. To assess a swipe gesture, propose one working interaction,
+its stopping point, extra effort and what will carry forward. Wait for explicit user consent
+even in autonomous mode. Respect a decision already made for this demonstration. Refusal
+leaves the main task intact. Consent does not extend to another prototype or release.
+Show the agreed result. Reuse an accepted screen or interaction directly.
+
+### Continuing without duplicating work
+
+The coordinator checks the original assignment, actual run and latest decision before
+preparing another child, including after a pause.
+
+| Situation                                             | Next action                                                                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Work is active, a link is missing or a reply was lost | Locate the run and collect the original operation. Do not start a replacement.                                                                                |
+| Development ended                                     | Verify the assignment, actual outcome and limits. A stop or technical failure cannot establish readiness. Judge the finished result against its intended use. |
+| Evidence is missing                                   | Inspect the existing result. If the link opens, check whether the teammate can identify the organization.                                                     |
+| A part is accepted                                    | Carry it forward. Give the next cycle only the new outcome and affected connections.                                                                          |
+| A defect emerges after closure                        | Keep the closed run. Assign only the confirmed gap and its consequences to another SDF if code is needed.                                                     |
+| A premise changes                                     | Preserve the original decision. Revisit dependent work, evidence, approvals and notifications.                                                                |
+| A → B → A with no new grounds                         | Before another preparation, halt retries. State the cause, remaining work, decision owner and condition for resuming. Keep delivery on hold.                  |
+
+For example, after accepting invitations, add role management. If the role policy changes,
+reconsider the invitation's default role and any queued notices. Keep the accepted sign-in
+path where the evidence still holds. If the teammate cannot tell which organization they joined,
+the engineering checks may pass while the product result remains limited. Finally check the whole journey, including what happens
+when someone retries an invitation after access is revoked. Use existing observations where
+permitted. Honor required repeats and independent judgments.
+
+Even with a technical pass, an unresolved product limitation blocks dependent work and delivery.
+This includes opening a pull request in autonomous mode. Confirm acceptance of the whole and current permission for each
+external action before proceeding. An earlier receipt or reminder cannot authorize a release.
 
 ## Related
 

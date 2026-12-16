@@ -19,6 +19,10 @@ export const EXECUTION_ATTEMPT_HEARTBEAT_MS = 5_000;
 export const EXECUTION_ATTEMPT_WAIT_MS = 10_000;
 export const START_ATTEMPT_TTL_MS = 15 * 60_000;
 const WAIT_POLL_MS = 50;
+const ATTEMPT_CONFLICT =
+  "ATTEMPT_CONFLICT: this request differs from the original submission for this attempt.";
+const STEP_RETRY_GUIDANCE =
+  "Retry only with the complete original step request. Keep processId and attemptId unchanged. Preserve the original values of input and teleportTo, leaving omitted fields absent. If the request is incomplete, inspect the execution without guessing or resubmitting.";
 
 export type StepAttemptOutcome =
   | { kind: "claimed"; ownerId: string; fence: number; inputFingerprint: string }
@@ -48,6 +52,27 @@ export function stepMutationFingerprint(input: unknown, teleportTo?: string): st
   return createHash("sha256")
     .update(canonicalJson({ input, teleportTo: teleportTo ?? null }))
     .digest("hex");
+}
+
+/** An unstamped run has no baseline from which to infer a guidance change. */
+export function guidanceUpdateNotice(
+  execution: WorkflowExecution,
+  graph: WorkflowGraph,
+): string | null {
+  const previous = execution.globalContext._guidanceVersion ?? execution.workflowVersion;
+  const active = graph.metadata.version;
+  if (!previous || previous === active) return null;
+  return (
+    `GUIDANCE_UPDATE_REQUIRED: Workflow version changed from ${previous} to ${active}. ` +
+    "Continuation is blocked. Update all guidance downloaded for this run. " +
+    "Use a fresh materialize link from current_step if available. Otherwise locate the guides with " +
+    `workflow({ action: "list-nodes", workflowId: ${JSON.stringify(execution.workflowId)}, typeFilter: "materialize" }). ` +
+    "Use get-node for the file list and get-variable with each guide's from value as variableName. " +
+    "Preserve local edits and completed work. Never overwrite working files with starter templates. " +
+    "Read the parts needed for the current step. Only after a successful refresh, call " +
+    `execution({ action: "acknowledge-guidance", executionId: ${JSON.stringify(execution.executionId)}, guidanceVersion: ${JSON.stringify(active)} }). ` +
+    "Reconnect your MCP client if this action is missing. Then read current_step before continuing."
+  );
 }
 
 export class ExecutionMutationCoordinator {
@@ -225,7 +250,7 @@ export class ExecutionMutationCoordinator {
     const fingerprint = stepMutationFingerprint(input, teleportTo);
     if (attempt.inputFingerprint && attempt.inputFingerprint !== fingerprint) {
       executionMutationAttemptsTotal.inc({ operation: "step", outcome: "conflicting_replay" });
-      throw new ConflictError("ATTEMPT_CONFLICT: this attempt has different input.", {
+      throw new ConflictError(ATTEMPT_CONFLICT, {
         attemptOutcome: "conflicting_replay",
       });
     }
@@ -247,6 +272,7 @@ export class ExecutionMutationCoordinator {
     teleportTo?: string,
     authenticatedUserId = execution.userId,
     canRetryUnknown?: () => Promise<boolean>,
+    replacement?: PresentedExecutionAttempt,
   ): Promise<StepAttemptOutcome> {
     if (!execution.currentNodeId) throw new ValidationError("Execution has no current step");
     const inputFingerprint = stepMutationFingerprint(input, teleportTo);
@@ -257,6 +283,8 @@ export class ExecutionMutationCoordinator {
       executionRevision: execution.revision,
       nodeId: execution.currentNodeId,
       workflowId: execution.workflowId,
+      expectedWorkflowVersion: graph.metadata.version,
+      replacement,
       continuationDigest: continuationSurfaceDigest(graph, execution.currentNodeId),
       inputFingerprint,
       ownerId: this.ownerId,
@@ -298,14 +326,11 @@ export class ExecutionMutationCoordinator {
         );
       case "conflict":
         executionMutationAttemptsTotal.inc({ operation: "step", outcome: "conflicting_replay" });
-        throw new ConflictError(
-          "ATTEMPT_CONFLICT: this attempt was already submitted with different input. Use the current step attempt instead.",
-          { attemptOutcome: "conflicting_replay" },
-        );
+        throw new ConflictError(ATTEMPT_CONFLICT, { attemptOutcome: "conflicting_replay" });
       case "stale":
         executionMutationAttemptsTotal.inc({ operation: "step", outcome: "stale_rejection" });
         throw new ConflictError(
-          "ATTEMPT_STALE: this attempt no longer matches the current workflow step. Read execution action current_step and use its attempt.",
+          "ATTEMPT_STALE: the workflow or execution changed before the step could start. Read execution action current_step before submitting an answer.",
           { attemptOutcome: "stale_rejection" },
         );
       case "invalid":
@@ -375,7 +400,7 @@ export class ExecutionMutationCoordinator {
         });
       }
       if (attempt.inputFingerprint !== inputFingerprint) {
-        throw new ConflictError("ATTEMPT_CONFLICT: this attempt has different input.", {
+        throw new ConflictError(ATTEMPT_CONFLICT, {
           attemptOutcome: "conflicting_replay",
         });
       }
@@ -394,7 +419,7 @@ export class ExecutionMutationCoordinator {
     }
     executionMutationAttemptsTotal.inc({ operation, outcome: "processing" });
     throw new ConflictError(
-      "ATTEMPT_PROCESSING: this attempt is still processing. Retry the same attempt.",
+      "ATTEMPT_PROCESSING: this attempt is still processing. Retry only the complete original request unchanged.",
       {
         attemptOutcome: "processing",
         ...(operation === "start" && { attemptMetricRecorded: true }),
@@ -434,7 +459,7 @@ export function currentAttemptGuidance(attempt: ExecutionAttempt): string {
   if (attempt.state === "outcome_unknown") {
     if (attempt.operation === "step")
       return withAgentLanguageReminder(
-        `Process ID: ${attempt.executionId}\nStep attempt ID: ${attempt.attemptId}\n\nATTEMPT_OUTCOME_UNKNOWN: the previous step has no confirmed result. If you retain its original input, submit that exact input with this same attempt ID. The engine repeats it only when it can prove the transition safe; otherwise it preserves the execution and refuses. Do not reconstruct or guess the original answer.`,
+        `Process ID: ${attempt.executionId}\nStep attempt ID: ${attempt.attemptId}\n\nATTEMPT_OUTCOME_UNKNOWN: the previous step has no confirmed result. ${STEP_RETRY_GUIDANCE} Try at most once. If the engine cannot prove the transition safe, it preserves the execution and refuses. Do not retry after a refusal.`,
       );
     return withAgentLanguageReminder(
       `Process ID: ${attempt.executionId}\n\nATTEMPT_OUTCOME_UNKNOWN: a previous mutation may have produced effects. It will not be repeated automatically. Inspect the execution and cancel it if recovery is required.`,
@@ -442,7 +467,7 @@ export function currentAttemptGuidance(attempt: ExecutionAttempt): string {
   }
   if (attempt.state === "executing") {
     return withAgentLanguageReminder(
-      `Process ID: ${attempt.executionId}\nStep attempt ID: ${attempt.attemptId}\n\nATTEMPT_PROCESSING: this attempt is still processing. Retry the same attempt.`,
+      `Process ID: ${attempt.executionId}\nStep attempt ID: ${attempt.attemptId}\n\nATTEMPT_PROCESSING: this attempt is still processing. ${STEP_RETRY_GUIDANCE}`,
     );
   }
   return withAgentLanguageReminder(

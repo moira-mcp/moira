@@ -5,7 +5,9 @@ description: Verify results and retry on failure
 
 ## Purpose
 
-Ensure quality by verifying results and retrying if they don't meet criteria. Prevents low-quality outputs from proceeding.
+Check the result against the criteria and return confirmed defects for repair. A missing
+observation calls for checking the existing result. A changed goal calls for
+[revision](/docs/patterns/process-revision/). Neither alone warrants repeating the work.
 
 ## Structure
 
@@ -23,8 +25,8 @@ Ensure quality by verifying results and retrying if they don't meet criteria. Pr
 {
   "type": "agent-directive",
   "id": "do-work",
-  "directive": "Complete the task against its actual acceptance criteria. Report unresolved findings honestly.",
-  "completionCondition": "Task completed with quality standards met",
+  "directive": "Assess the current result against the agreed criteria. Report confirmed defects for repair. If you lack the evidence to decide, keep this step open.",
+  "completionCondition": "Current result assessed and any confirmed defects identified",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -66,8 +68,8 @@ Ensure quality by verifying results and retrying if they don't meet criteria. Pr
 {
   "type": "agent-directive",
   "id": "fix-issues",
-  "directive": "Repair the confirmed findings in {{do-work.result}} at their source; preserve valid work and return to verification.",
-  "completionCondition": "Confirmed defects repaired, with relevant checks performed or their blocker reported",
+  "directive": "Repair the confirmed defects in {{do-work.result}} at their source. Preserve valid work. If blocked, explain what must change and keep this step open.",
+  "completionCondition": "Confirmed defects repaired and checks required at this step completed",
   "connections": { "success": "increment-iteration" }
 }
 ```
@@ -86,7 +88,9 @@ Use a counter only for a real retry budget or evidence-directory consumer. This 
 ```
 
 :::caution
-A counter without an enforced policy only counts repetitions. Retry after a diagnosed cause or changed work; stop at a real blocker or an applicable retry budget.
+A remaining attempt does not justify a retry. Identify the fix, new fact, decision or different
+test that can resolve the issue. Check [earlier attempts across runs](/docs/patterns/anti-patterns/#unchanged-or-unbounded-repetition)
+even after a pause. Stop automatic retries at a blocker or the applicable limit.
 :::
 
 ## With Max Iterations

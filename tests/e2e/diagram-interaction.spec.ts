@@ -132,7 +132,7 @@ test("on the graph a port and the edge itself both travel to the step at the far
   ).toHaveCount(1);
   await expect
     .poll(() => arrivedCards(page, "data-graph-node"), { timeout: 5000 })
-    .toEqual(["get-task"]);
+    .toEqual(["materialize-workspace"]);
 });
 
 test("a row of a block card's steps tooltip opens that step on the graph and in the node panel", async ({
@@ -151,7 +151,7 @@ test("a row of a block card's steps tooltip opens that step on the graph and in 
     await expect(rows.first()).toBeVisible({ timeout: 5000 });
     expect(
       await rows.evaluateAll((items) => items.map((item) => item.getAttribute("data-step-row"))),
-    ).toEqual(["start", "get-task"]);
+    ).toEqual(["start", "materialize-workspace", "get-task"]);
     // The tooltip is drawn on the application's hint surface, not as a browser title.
     await expect(page.locator('[data-slot="hint"] [data-step-tip-list]')).toHaveCount(1);
 

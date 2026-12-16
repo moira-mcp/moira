@@ -11,82 +11,58 @@ At `standard`, the audit is optional. At `complex`, WMF must audit the entire wo
 planning the edit, even if you declined the audit at a lower level.
 
 :::tip
-Reference `moira/software-development-flow` as a canonical example of correct workflow patterns.
+Check the definition available to you. Design guidance does not change a running workflow's
+required steps or approvals.
 :::
 
 ## State and Outputs
 
 ### Data Roundtrip
 
-Directive tells agent to collect data, then `inputSchema` asks agent to return that same data as structured output. The agent acts as a data-entry clerk copying from tool output to schema fields.
+Copying a whole file or tool response into `inputSchema` makes the agent maintain a second
+copy. Keep each plan, requirement or review at one stable address. Ask for just the values
+needed to decide, check, present or resume the work.
 
-**Detection:** `inputSchema` mirrors the structure of data the agent was told to collect.
-
-```
-❌ Directive: "Get project info from package.json"
-   inputSchema: { project_name: string, version: string, description: string }
-   // Agent copies data from file to schema fields — pointless roundtrip
-
-✅ Read files with a filesystem tool; expressions transform existing context.
-   Capture substantive analysis or values with named downstream readers.
-   inputSchema: { architecture_assessment: string, risks_identified: string[] }
-```
+For example, keep the requirements in one readable document. If the author chooses its
+location, require the path on outcomes that produce the document. Return any decision or
+identifiers needed for handoff. A fixed, shared path usually needs no field. In either case
+the recipient must open the current document, check its scope and contents and hold dependent
+work if the evidence is missing. The schema can validate a path string even when the file
+is empty or stale.
 
 ### Decorative Outputs
 
-An `inputSchema` asks for `done`, `success`, `status`, `result_code`, pass numbers, or evidence that
-no downstream node reads. A successful transition records the agent's answer, not independent proof of the completion condition. JSON Schema does not make redundant confirmation useful.
+Before requiring or removing a field, ask what could go wrong without it. A required
+`checked: true` can accompany either a careful check or a guess. A successful transition
+records the answer. Its truth still needs evidence.
 
-**Detection:** An output has no reader, does not affect a condition, and is not part of the required
-user-facing result.
-
-```
-❌ inputSchema: { done: boolean, status: string, result_code: string }
-   // All routes continue on the node's success connection
-
-✅ inputSchema: {}
-   // The node verifies its completion condition before advancing
-
-✅ inputSchema: { issues_count: integer }
-   // A condition node uses the count to select review or repair
-```
+- If no value is needed after the work, the completion condition may suffice.
+- If a review routes on the number of findings, return `issues_count` and keep the findings
+  in the review itself.
+- If a rejected edit must preserve the old value, require the agent to reopen the record
+  and report the value it found. This makes a specific observation part of the task even
+  when every answer takes the same route and no later step reads the field.
+- If refusal ends the run, a required reason can still explain the decision to its recipient.
+  Require it only for refusal.
 
 ### State Without a Consumer
 
-Every output and global variable needs a writer, a named reader, and an observable effect on a
-route, rendered instruction, or required result. State nobody reads still has to be produced and kept
-true by everyone who touches it, and the first time it goes stale nothing catches it. Remove values
-that fail any part of that trace.
+Keep a value local to the step when its purpose ends there. Before making it global, identify
+who writes it, where it is used and who updates it when a decision changes. Remove redundant
+state only after checking what guarantee it provides.
 
 ### Duplicate Source of Truth
 
-The same detailed content lives in a file, in a node output, in a second field, and in a rendered
-directive at once. Each copy can drift from the others, and a reader has no way to tell which one is
-current.
-
-**Detection:** A value that a downstream node could obtain by reading a stable path is also carried
-through workflow context or repeated inside another artifact.
-
-```
-❌ review.md holds the findings, review_summary carries them again,
-   and the repair directive interpolates both
-
-✅ review.md holds the findings; the reviewer returns issues_count for routing;
-   the repair owner reads the file
-```
+A review report and a full list of the same findings in the workflow can disagree after a
+correction. Keep the review at one address. Give the repair owner the current reference and
+require them to inspect it. Retain a concise decision or observation where it serves a
+separate purpose.
 
 ### Context Duplication
 
-Copying information into workflow variables without a durable consumer or route. Conversation memory is not persisted execution state: save a value when a real later reader needs it.
-
-**Detection:** `inputSchema` that captures data the agent already has in conversation context (e.g., directory listings, project info from prior analysis).
-
-```
-❌ variable: project_structure = "<output of tree command>"
-   // Agent already has this in context; storing it again wastes tokens
-
-✅ Let agent re-read current data when needed. Store only stable references (paths, IDs).
-```
+An agent's conversation may be unavailable after a pause. Preserve decisions and the sources
+needed to resume. Avoid storing directory listings and other snapshots merely because they
+appeared in the discussion. Read current data at its source when the task needs it.
 
 ### Dynamic Data in Workflow Variables
 
@@ -302,7 +278,7 @@ route, a different request, a different artifact.
 ### Declaration/Route Mismatch
 
 The schema allows an answer the graph cannot act on: an enum value with no matching route, feedback
-that a rejection route reads but the schema leaves optional, or a failure field no node consumes.
+that a rejection route reads but the schema leaves optional, or an error detail required on successful outcomes.
 
 **Detection:** An `inputSchema` value or enum member whose outcome is missing, or a conditional field
 required by a route yet not required by the schema on that branch.
@@ -326,6 +302,25 @@ own artifacts.
 A subgraph, child workflow, adapter, or protocol is introduced to hide local complexity rather than
 to serve an independent reusable contract. The complexity stays, and now it is split across two
 definitions with a mapping between them.
+
+### A child workflow depends on the parent's internals
+
+“Read the parent's plan, run its approval step and copy its verdict” ties a reusable task to
+one caller. Remove the parent's files, step names and progress state from the assignment.
+Can the same developer still complete it independently?
+
+Give the developer the decision itself, its scope, constraints, source and observable outcome.
+For example, “The user chose to keep the existing file format. If the connection drops after
+import, retrying must leave one copy of each row. Report the result and limits.” The caller
+manages the relationship and
+[coordinates the parts](/docs/patterns/process-revision/#splitting-a-program-into-independent-parts).
+
+Fix duplicate rows within development. If the source cannot distinguish a retry from a second
+intended import, keep the step open and pause dependent work and delivery. Explain the evidence,
+consequences, options and recommendation. Ask the parent to decide only if it has that
+authority. A link alone grants none. If no parent can decide or the user reserved the choice,
+[ask the user once](/docs/integration/agent-guide/#waiting-for-the-user). Update the assignment
+and resume the same run when authorized. Clarification does not approve the product.
 
 ### Lost Conditionality
 
@@ -373,10 +368,15 @@ Do not add them mechanically to every review loop.
 
 ### Unchanged or Unbounded Repetition
 
-A loop repeats with nothing new: the same artifact, the same input, the same external state, and no
-new diagnostic hypothesis. If repair cannot change or reproduce the finding, the correct behaviour is
-to report that fact to its owner or the user. Counters added merely to make an ordinary review loop
-look bounded do not solve this — they only cap the number of identical attempts.
+A parent tries matching imported rows by name (A). A child tries row position (B). After a pause
+the parent plans to assign name matching to another child. That is A → B → A, even under a new task title.
+
+Before preparing another child or retrying, trace the unresolved requirement across related runs.
+Recover the original outcome and compare the proposed method and observation with earlier attempts.
+If the history is missing, the outcome is unknown or nothing new could settle the question,
+keep the step open and hold automatic retries and delivery.
+State what remains, who can resolve it and what would allow progress. A newly available stable row
+identifier, for example, gives a reason to test a different match. A counter alone does not.
 
 ### Mixed Validation and Repair
 
@@ -512,12 +512,20 @@ reorder it. A list written by a human records their thinking: the condition the 
 on is often realised while writing the third and written down there, and a remark that governs the
 whole job lands in the middle looking like another item.
 
-Content and completeness belong to whoever wrote the list — rewriting an item, dropping one or
-adding unrequested work stays forbidden. The order belongs to the executor, who is the one that can
-see item two cannot start until item three exists.
+Preserve the requested content and scope. When planning, follow dependencies where the user has
+left the order open. Once the user or workflow sets the order, use the agreed revision path to
+change it.
 
 **Detection:** one prohibition covering both, usually through the word `renumber`, which reads
 equally as "do not restate the items" and as "do not work out which runs first".
+
+### Starting the next item while waiting
+
+While an import fix is under review, an agent starts researching the planned export feature.
+Reading a shared parser to diagnose the import failure serves the current decision. Delegating
+the export research or starting its build early does not. Keep parallel work within the current
+stage where permitted. Overlap stages only if the workflow explicitly allows it. Run later
+checks when requested, including required repeats and independent reviews.
 
 ### Redundancy Required in Every Plan Item
 
@@ -532,23 +540,13 @@ drifts. State what the executor needs when it is alone, and let duplication be j
 
 ### Externalizing Critical Instructions to Files
 
-Referencing unavailable, unowned or incomplete instructions without ensuring the responsible reader can obtain them. A canonical project file or run-owned reference is valid; inline delivery does not prove understanding or compliance.
+A reference fails when the executor cannot identify or open the right file. Make the current
+edition available to each reader, including independent reviewers.
 
-**Detection:** A required reader has no access to the canonical instructions, or a directive substitutes an unowned/stale copy for the actual source.
-
-```
-❌ Directive: "Use the standards from an unspecified or unavailable file"
-   // Agent may skip reading, recall from training data, or read selectively
-   // Extra I/O operation on every step that needs these rules
-
-✅ Declare as a variableRegistry default: planning_standards = "1. Each step must... 2. Tests built-in..."
-   Directive: "Create plan following {{planning_standards}}"
-   // Engine delivers the text; the agent must still apply it
-```
-
-:::caution
-Keep stable workflow text in its canonical owner and choose delivery for the reader. Use a materialized run-owned reference when the text needs an address; read project instructions from their actual source.
-:::
+Keep a short rule for a single step in its directive. If the planner, executor and reviewer
+need different rules, [deliver separate topics](/docs/reference/materialize/) and name the
+relevant file for each role. Keep shared rules in one place. On a version change, refresh the
+guides and preserve working documents. Read project instructions from the project itself.
 
 ### A Reference With No Address
 

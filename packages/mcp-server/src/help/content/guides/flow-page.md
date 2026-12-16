@@ -181,9 +181,14 @@ to no block.
 
 A change to the structure re-derives the whole process, so a problem can appear on a transition you
 did not touch — for example a return created by leading a step back to an earlier block, which
-needs its cause and exit before the save. If you rename or delete a step that one of your paused
-runs is waiting on, the edit bar names the run before you save: after the save that run no longer
-finds its step. Inspect the saved definition, execution state and unfinished work before selecting an authorized `execution` (`recover`) target; moving forward must not skip unperformed responsibility or replay an uncertain effect.
+needs its cause and exit before the save. When you rename or delete a step, the edit bar warns you about
+runs waiting on that step in the loaded list. An empty warning area does not prove that every
+run can continue.
+
+After saving, check each affected run with `execution` actions `current_step` and `diagnose`.
+Resolve outstanding operations. On a version notice, [refresh and confirm the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change).
+Use `recover` only for a blocking incompatibility. Choose a safe, authorized step that preserves
+unfinished work and avoids repeating an effect with an unknown outcome.
 
 Every edit goes into the page's edit log. **Undo** takes back the last one — typing into one field
 counts as one edit — and **Discard edits** drops them all. The views re-derive as you type.
@@ -221,8 +226,8 @@ saved, the draft stays, and the refusal is shown on the definition the same way.
 of a definition — from this page, from `workflow`, from a bundled-catalog sync — advances its
 **revision**. If someone else changed the workflow since the page loaded, the save is refused with a
 conflict and your edits stay on the page: reload and apply them again. A run reads the stored
-definition at every step, so a run that is already in progress follows the saved edits from its next
-step on; edit a workflow with paused runs deliberately.
+definition at every step. Before saving, consider whether paused runs can continue under the
+new definition.
 
 Shared and bundled workflows are shown without edit mode; copy a bundled flow ("Use as template")
 to get an editable one.
@@ -252,9 +257,11 @@ After a successful restoration the page loads the restored definition.
 
 Save or discard unsaved edits before restoring. A draft does not prevent inspecting content or
 comparison, but disables restoration with an explanation; opening history does not discard it.
-Restoring content does not rewind a run or restore a deleted workflow. Already running processes
-use the saved definition under the usual continuation checks; inspect an incompatible paused step
-with `execution` (`diagnose`) before choosing an authorized `execution` (`recover`) target. See
+Restoring content does not rewind a run or restore a deleted workflow. If a save or restoration
+triggers `GUIDANCE_UPDATE_REQUIRED`, Moira blocks that run until its agent
+[refreshes and confirms the guidance](/docs/reference/materialize/#refresh-guidance-after-a-version-change).
+An incompatible paused step still requires inspection with `execution` (`diagnose`) before
+choosing an authorized `execution` (`recover`) target. See
 [stale presentation recovery](/docs/integration/troubleshooting/#current_presentation_stale).
 
 ## Explaining the page

@@ -167,6 +167,7 @@ type SessionInfoData =
   | NoteUpdateResult
   | AwaitUserResult
   | ParentUpdateResult
+  | { executionId: string; guidanceVersion: string; changed: boolean }
   | import("@mcp-moira/shared").ExecutionTaskTitleMutationResult
   | { executionId: string; cancelled: true; revision: number }
   | import("@mcp-moira/shared/execution-management").ExecutionStopResult
@@ -194,14 +195,14 @@ type SessionInfoData =
   | string;
 
 /**
- * Say why a recovery was refused, and what the caller still has to supply. The ordered next calls
- * come from the shared agent-instruction block appended to every one of these, so this text carries
- * only what is specific to the refusal.
+ * Say why recovery was refused. A guidance update carries its own instructions.
  */
 function describeRecoveryRefusal(
   refusal: import("@mcp-moira/workflow-engine").ContinuationRecoveryRefusal,
 ): string {
   switch (refusal.kind) {
+    case "guidance_update_required":
+      return refusal.message;
     case "execution_terminal":
       return `RECOVERY_REFUSED: this run is already over (status '${refusal.status}'), so there is nothing to repair. Nothing was changed. Recovery repairs a run that is trying to continue and cannot; a finished or cancelled run stays finished. Start a new run instead.`;
     case "run_not_broken":
@@ -591,6 +592,31 @@ export async function getSessionInfo(
         };
       }
 
+      case "acknowledge-guidance": {
+        const { guidanceVersion } = params;
+        if (!executionId || !guidanceVersion?.trim()) {
+          return {
+            success: false,
+            code: "VALIDATION_ERROR",
+            error: "executionId and guidanceVersion are required for acknowledge-guidance",
+          };
+        }
+        const repository = MCPEngine.getInstance().repository;
+        const execution = await repository.getExecution(executionId);
+        if (!execution || execution.userId !== userId) {
+          return { success: false, code: "FORBIDDEN", error: ERRORS.execution_access_denied };
+        }
+        if (!(await repository.getWorkflowGraph(execution.workflowId, userId))) {
+          return {
+            success: false,
+            code: "NOT_FOUND",
+            error: ERRORS.workflow_not_found_or_denied(execution.workflowId),
+          };
+        }
+        const changed = await repository.acknowledgeGuidance(executionId, userId, guidanceVersion);
+        return { success: true, data: { executionId, guidanceVersion, changed } };
+      }
+
       case "diagnose": {
         if (!executionId) {
           return { success: false, error: ERRORS.execution_id_required("diagnose") };
@@ -680,14 +706,11 @@ export async function getSessionInfo(
               nodeId: params.nodeId,
             },
           });
-          return {
-            success: false,
-            error: formatError(
-              describeRecoveryRefusal(recovery.refusal),
-              undefined,
-              "recovery_refused",
-            ),
-          };
+          const message = describeRecoveryRefusal(recovery.refusal);
+          if (recovery.refusal.kind === "guidance_update_required") {
+            return { success: false, code: "RECOVERY_REFUSED", error: message };
+          }
+          return { success: false, error: formatError(message, undefined, "recovery_refused") };
         }
 
         await logAuditEventDirect(repository as DatabaseRepository, {
@@ -1178,6 +1201,19 @@ export async function getSessionInfo(
       code: appError.code,
       isOperational: appError.isOperational,
     });
+
+    if (
+      appError.context?.guidanceUpdateRequired === true ||
+      params.action === "acknowledge-guidance"
+    ) {
+      return {
+        success: false,
+        code: appError.code,
+        error: isOperationalError(appError)
+          ? appError.message
+          : "Unable to confirm the guidance update",
+      };
+    }
 
     // Use domain error formatting which handles slug/handle errors with proper codes
     return {

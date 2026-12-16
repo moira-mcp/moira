@@ -11,17 +11,12 @@
 
 import { test, expect, type Page } from "./fixtures.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
-import {
-  advanceWorkflowExecution,
-  createAuthenticatedMCPClient,
-  startWorkflowExecutionState,
-} from "../utils/mcp-auth.js";
+import { advanceWorkflowExecution, createAuthenticatedMCPClient } from "../utils/mcp-auth.js";
 import { loginAsAdmin } from "./helpers/auth-helper.js";
 import { GRAPH, openPanelSection, restingCamera } from "./helpers/diagram.js";
-import { QUICK_TASK_WORKSPACE, quickTaskWithRepairLoop } from "./helpers/quick-task.js";
+import { quickTaskAtIntake, quickTaskWithRepairLoop } from "./helpers/quick-task.js";
 
 const BASE_URL = getTestBaseUrl();
-const workspace = QUICK_TASK_WORKSPACE;
 
 type ProgressMode = "live" | "none" | "error" | "slow";
 
@@ -282,9 +277,8 @@ test("answering the waiting step from the page continues the run and records the
 }) => {
   const authenticated = await createAuthenticatedMCPClient();
   try {
-    const run = await startWorkflowExecutionState(authenticated.client, "moira/quick-task", {
-      skipTelegramCheck: true,
-    });
+    const run = await quickTaskAtIntake(authenticated.client);
+    const { workspace } = run;
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/executions/${run.processId}`);
@@ -373,9 +367,8 @@ test("the graph follows the run to its next step after the reader travelled else
 }) => {
   const authenticated = await createAuthenticatedMCPClient();
   try {
-    const run = await startWorkflowExecutionState(authenticated.client, "moira/quick-task", {
-      skipTelegramCheck: true,
-    });
+    const run = await quickTaskAtIntake(authenticated.client);
+    const { workspace } = run;
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/executions/${run.processId}?view=graph`);

@@ -29,6 +29,24 @@ Without `inputSchema`, complete the step with an empty object; arbitrary fields 
 
 ## Writing Clear Directives
 
+Give a new executor the current task, necessary inputs and sources, authority limits, expected
+result and condition for moving on. A link gives access to detail. State the decision or
+constraint that makes it relevant, so the task stands on its own without the chat or a parent's
+internal plan. Point to the [guide this reader needs](/docs/patterns/workspace/#choose-materials-by-reader).
+
+### Keep work within the current step
+
+Let the executor investigate dependencies, challenge assumptions and choose a method within the
+agreed constraints. During implementation, run a check when its result can change a decision,
+diagnose a problem or unblock work now. For example, retry an invitation after role revocation
+to reproduce an access bug. Leave a broader release build for its assigned stage.
+
+While waiting, parallelize only independent work the current stage permits. Research, delegation
+or report writing for the next item must wait unless the workflow explicitly permits overlap.
+If the order no longer works, use the revision route. When a check falls due, perform its full
+required scope, including mandatory repeats and independent review. Reuse applicable observations
+only where the workflow permits it.
+
 ### Be Specific
 
 ❌ Bad:
@@ -48,7 +66,7 @@ Without `inputSchema`, complete the step with an empty object; arbitrary fields 
 Use template variables:
 
 ```
-"Implement step {{plan.current_step_index}} of {{plan.total_steps}}: {{plan.current_step_name}}\n\nExpected outcome: {{plan.expected_outcome}}"
+"Deliver {{plan.expected_outcome}}. Preserve {{plan.constraints}}. Use {{plan.source}} to check {{plan.acceptance_criteria}}."
 ```
 
 Here `plan` is an earlier node whose validated output contains those fields. Read local outputs as
@@ -58,7 +76,7 @@ values for missing context. Report the missing prerequisite or take an explicit 
 ### Specify Output Requirements
 
 ```
-"Run tests and report results.\n\nRequired output format:\n- Total tests\n- Passed count\n- Failed count\n- List of failed test names"
+"Run the required access checks. Record the selected cases, actual outcomes, failures and skips in the review report. Return the report location and any unresolved risk."
 ```
 
 ## Completion Conditions
@@ -80,13 +98,13 @@ values for missing context. Report the missing prerequisite or take an explicit 
 ✅ Specific:
 
 ```
-"All tests pass (npm test shows 0 failures)"
+"The required access tests ran and passed, including reuse of an invitation after role revocation."
 ```
 
 ✅ Multi-criteria:
 
 ```
-"Implementation complete:\n- Feature works as specified\n- Tests added and passing\n- No TypeScript errors"
+"A valid invitation grants the selected role once. Retrying it after the role is revoked leaves access denied. The required regression tests and type checks passed."
 ```
 
 :::caution
@@ -190,7 +208,7 @@ Then use this node fragment, with every connection target defined in the graph:
   ],
   "connections": {
     "success": "fix-issues",
-    "passed": "merge",
+    "passed": "check-delivery-authority",
     "blocked": "escalate",
     "exhausted": "escalate",
     "error": "handle-error"
@@ -200,7 +218,7 @@ Then use this node fragment, with every connection target defined in the graph:
 
 `review.verdict` and `review.findings` are node-local outputs. Only `review_round` is a declared
 global. The expressions run after the answer is validated and before the cases, so a case can read
-what they computed. Cases are tried in order: a passing review goes to `merge`, including on the
+what they computed. Cases are tried in order: a passing review goes to `check-delivery-authority`, including on the
 last allowed round; blocked work escalates; a repair verdict at the budget limit escalates. Otherwise
 the `success` fallback goes to `fix-issues`. A counter bounds attempts; it does not establish quality.
 `error` and `timeout` are reserved for control flow: no case may name them, and they need none.
@@ -266,7 +284,7 @@ which the rule holds or fails. See [Directive as a Drill Order](/docs/patterns/a
 
 ### Sequenced Work
 
-Give the order only where the order is a real dependency, and say what makes it one:
+Explain the dependency behind a required sequence. Keep the workflow's prescribed order.
 
 ```
 "Migrate the schema before switching the reader, because the reader rejects rows the old schema still produces.\n\nReport the state after each of the two, with the command you used."
@@ -281,7 +299,7 @@ Give the order only where the order is a real dependency, and say what makes it 
 ### Verification Requirements
 
 ```
-"Verify implementation:\n\n- [ ] Feature works as specified\n- [ ] Edge cases handled\n- [ ] Error messages clear\n\nProvide evidence for each checkbox."
+"After the administrator revokes the role, retry the original invitation. Check whether the account can still open a protected resource. Record the observed access and any limits of the check."
 ```
 
 ## Common Mistakes
@@ -345,7 +363,7 @@ no single node produced, or earns a named place in the route.
 ✅ Solution:
 
 ```
-"completionCondition": "npm test passes with 0 failures, npm run build completes without errors"
+"completionCondition": "The required suite ran with no skipped or failed cases and the project build succeeded."
 ```
 
 :::tip

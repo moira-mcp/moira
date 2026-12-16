@@ -340,7 +340,7 @@ describe("a new definition re-decides runs already paused on the step", () => {
     return { engine, stored, executionId, atApproval };
   }
 
-  test("saving a version that marks the step sets it, and the run still continues by an ordinary step", async () => {
+  test("a newly gated step retains its attempt after the guidance refresh", async () => {
     const { engine, stored, executionId, atApproval } =
       await runPausedOnUnmarkedApproval("gate-version-mark");
     const marked = graph("gate-version-mark");
@@ -351,7 +351,8 @@ describe("a new definition re-decides runs already paused on the step", () => {
     });
     expect(storedGateWaiting(executionId)).toBe(1);
 
-    // The mark is not part of what the paused attempt is bound to: the same attempt still steps.
+    await engine.repository.acknowledgeGuidance(executionId, USER_ID, "1.1.0");
+    expect(storedGateWaiting(executionId)).toBe(1);
     await agentStep(engine, executionId, atApproval);
     expect(storedGateWaiting(executionId)).toBe(0);
     const row = getSqliteInstance()

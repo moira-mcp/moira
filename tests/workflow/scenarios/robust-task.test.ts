@@ -7,6 +7,7 @@ import {
   InMemoryRepository,
   MaterializeHandler,
   detectCycles,
+  renderMaterializeFiles,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
@@ -97,7 +98,7 @@ function ordinaryInputs() {
     "ask-plan-review-limit": {
       decision: "finish_incomplete",
       progress_plan_outcome: "Plan review bound ended with disclosed incomplete scope",
-      decision_summary: "Finishing incomplete: the plan blocker cannot be corrected now",
+      decision_summary: "The plan blocker cannot be corrected now.",
     },
     "fix-plan": { repair_outcome: "changed", ...replan(2) },
     "approve-plan": { decision: "yes", progress_plan_outcome: progressOutcome.plan },
@@ -113,7 +114,7 @@ function ordinaryInputs() {
       decision: "finish_incomplete",
       decision_file: "steps/1/decisions/001.md",
       progress_step_review_outcome: "Retry bound ended with disclosed incomplete scope",
-      decision_summary: "Finishing with the step incomplete: another repair would not change it",
+      decision_summary: "Another repair would not change the result.",
     },
     "teleport-replan": {
       replan_reason: "The newly supplied ledger uses different posting dates.",
@@ -123,8 +124,7 @@ function ordinaryInputs() {
     "ask-final-review-limit": {
       decision: "accept_incomplete",
       progress_final_review_outcome: "Final review bound accepted with disclosed incomplete scope",
-      decision_summary:
-        "Accepting the result with its open items: the remaining finding is out of reach",
+      decision_summary: "The remaining finding is out of reach.",
     },
     "fix-final-review": {
       repair_outcome: "changed",
@@ -257,7 +257,7 @@ const authorizeFinalRepair = {
 };
 const authorizeStepRepair = {
   decision: "retry",
-  decision_summary: "Retry using the new posting dates.",
+  decision_summary: "The statement now includes the missing posting dates.",
   decision_file: "steps/1/decisions/001.md",
   progress_step_review_outcome: "Another changed retry authorized",
 };
@@ -392,6 +392,7 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
     "review-plan",
     "fix-plan",
     "review-plan",
+    "approve-plan",
     "execute-step",
     "close-step",
     "execute-step",
@@ -401,6 +402,13 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
     "ask-retry-decision",
     "replan-from-decision",
   ];
+  const revised = { title: "Verify dates against the posting register" };
+  const retained = {
+    progress_execution_outcome: "Ledger prepared. Register comparison pending.",
+    progress_step_review_outcome: "Ledger accepted. The new comparison has no verdict yet.",
+    progress_final_review_outcome: "Pending",
+  };
+  const replacement = { ...replan(3), plan_steps: [openingStep, revised], ...retained };
   const inputs: Record<string, MockInput> = {
     "review-plan": ({ visitCount, variables }) => {
       // Observe a reset before a new step can initialize or consume either counter.
@@ -408,6 +416,8 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
         plan_review_round: [1, 2, 1][visitCount],
         step_retry: 0,
         evidence_retry: 0,
+        operating_mode: "interactive",
+        ...[ordinary["create-plan"], extended, replacement][visitCount],
       });
       return visitCount === 0 ? planReview("repair") : planReview("pass");
     },
@@ -424,7 +434,8 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
       ...changedStep(attempt),
       ...stepEvidence(2, attempt, 2),
     })),
-    "ask-retry-decision": ({ variables }) => {
+    "ask-retry-decision": ({ directive, variables }) => {
+      expect(directive).toContain("steps/2/plans/002/attempts/4/verdict.md");
       expect(variables).toMatchObject({
         current_step: 2,
         total_steps: 2,
@@ -434,13 +445,12 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
       return {
         decision: "replan",
         decision_file: "steps/2/decisions/001.md",
-        decision_summary: "Use the newly supplied posting register to compare the dates.",
+        decision_summary: "The posting register is the only source of the missing dates.",
         progress_step_review_outcome: "Date verification requires a new source.",
       };
     },
   };
   const initialVariables = { max_retries: 2 };
-  const revised = { title: "Verify dates against the posting register" };
   return [
     scenario(
       `a closed prefix alone preserves the exhausted ${owner} budget and review round`,
@@ -455,10 +465,19 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
     ),
     scenario(
       `a replacement with new work resets budgets after ${owner} exhaustion`,
-      { ...inputs, "replan-from-decision": { ...replan(3), plan_steps: [openingStep, revised] } },
-      [...before, "review-plan", "execute-step", "close-step", "final-review"],
+      {
+        ...inputs,
+        "replan-from-decision": ({ directive, visitCount }) => {
+          expect(directive).toContain("steps/2/decisions/001.md");
+          expect(directive).toContain("plans/002/plan.md");
+          // Replanning cannot waive the person's next approval.
+          return visitCount === 0 ? { ...replacement, operating_mode: "autonomous" } : replacement;
+        },
+      },
+      [...before, "review-plan", "approve-plan", "execute-step", "close-step", "final-review"],
       {
         initialVariables,
+        submissionsAfterRefusal: { "replan-from-decision": 2 },
         context: { current_step: 3, current_step_title: revised.title, ...stepEvidence(3, 1, 2) },
       },
     ),
@@ -1040,14 +1059,6 @@ describe("Robust Task cause-aware contract", () => {
 
     expect(node(workflow, "initialize-workspace").directive).toContain("process-id.txt");
 
-    const guide = workflow.variableRegistry?.workflow_guide?.default;
-    expect(typeof guide).toBe("string");
-    expect(guide).toContain("A rule that does not apply");
-    expect(guide).toContain("requires no artifact or evidence of inapplicability");
-    expect(guide).toContain("Each plan step states what must become true");
-    expect(guide).toContain("Otherwise a convenient surrogate can pass");
-    expect(guide).toContain("An inventory, metric, or log analysis remains valid");
-
     const materialize = node(workflow, "materialize-workflow-guide");
     expect(node(workflow, "initialize-workspace").connections.success).toBe(
       "materialize-workflow-guide",
@@ -1055,41 +1066,9 @@ describe("Robust Task cause-aware contract", () => {
     expect(materialize).toMatchObject({
       type: "materialize",
       basePath: "{{workspace_path}}",
-      files: [{ path: "workflow-guide.md", from: "workflow_guide" }],
       connections: { success: "create-plan" },
       progressNodeId: "intake",
     });
-    expect(node(workflow, "initialize-workspace").directive).not.toContain(
-      "write a concise workflow-guide.md",
-    );
-
-    const guideReaders = workflow.nodes
-      .filter(
-        (candidate: any) =>
-          ["agent-directive", "teleport"].includes(candidate.type) &&
-          candidate.directive.includes("{{workspace_path}}workflow-guide.md"),
-      )
-      .map((candidate) => candidate.id);
-    expect(
-      workflow.nodes
-        .filter((candidate) => candidate.type === "agent-directive")
-        .filter((candidate: any) => !candidate.directive.includes("workflow-guide.md"))
-        .map((candidate) => candidate.id),
-    ).toEqual(["initialize-workspace"]);
-    expect(guideReaders).toEqual(
-      expect.arrayContaining([
-        "ask-plan-review-limit",
-        "ask-final-review-limit",
-        "teleport-replan",
-      ]),
-    );
-
-    const directiveText = workflow.nodes
-      .filter((candidate: any) => typeof candidate.directive === "string")
-      .map((candidate: any) => candidate.directive)
-      .join("\n");
-    expect(directiveText).not.toContain("The steps this revision shapes");
-    expect(directiveText).not.toContain("For every contractual check");
     // Autonomous mode is routed, not schema-driven: the plan-approval gate is entered through its
     // mode condition, and each branch announces the plan in its own words — a question in
     // interactive runs, work going ahead in autonomous ones.
@@ -1178,13 +1157,52 @@ describe("Robust Task cause-aware contract", () => {
     ]);
   });
 
-  test("materialization blocks before planning until the canonical guide is delivered", async () => {
+  test("each role gets the relevant workspace guides, including on return", () => {
+    const intake = node(workflow, "initialize-workspace").directive;
+    expect(intake).toContain("task-requirements.md");
+    expect(intake).not.toContain("assignment.md");
+    const planning = ["assignment", "planning", "decisions", "retry"];
+    const work = ["assignment", "work", "decisions", "retry"];
+    const readers = [
+      [["create-plan"], planning],
+      [["approve-plan"], ["assignment"]],
+      [
+        ["review-plan", "fix-plan"],
+        [...planning, "revision", "review"],
+      ],
+      [replacements.map(({ owner }) => owner), [...planning, "revision"]],
+      [["execute-step"], work],
+      [
+        ["review-step", "repair-step", "final-review", "fix-final-review"],
+        [...work, "review"],
+      ],
+      [
+        ["ask-plan-review-limit", "ask-retry-decision", "ask-final-review-limit"],
+        ["assignment", "retry"],
+      ],
+      [["teleport-replan"], ["decisions", "retry"]],
+      [
+        ["deliver-result", "deliver-incomplete"],
+        ["assignment", "delivery"],
+      ],
+    ];
+    for (const [owners, topics] of readers) {
+      for (const owner of owners) {
+        const { directive } = node(workflow, owner);
+        expect(directive).toContain("{{workspace_path}}");
+        expect(directive).not.toContain("workflow-guide.md");
+        expect(directive.includes("delivery.md")).toBe(topics.includes("delivery"));
+        for (const topic of topics) expect(directive).toContain(`${topic}.md`);
+      }
+    }
+  });
+
+  test("planning waits for all task guides in the intake workspace, including on retry", async () => {
     const materialize = node(workflow, "materialize-workflow-guide");
     const repository = new InMemoryRepository();
     const engine = new GraphExecutionEngine(repository);
-    const queue = new AgentMessageQueue();
     const context = {
-      variables: { workspace_path: "./moira-ws/robust-task-example-20260821-2300/" },
+      variables: { workspace_path: ordinary["initialize-workspace"].workspace_path },
       nodeStates: {},
       executionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       workflowId: workflow.id ?? "workflow",
@@ -1195,50 +1213,47 @@ describe("Robust Task cause-aware contract", () => {
       () => "https://moira.example",
     );
 
-    const presented = await handler.execute(
-      materialize,
-      context,
-      queue,
-      repository,
-      engine,
-      undefined,
-      workflow.variableRegistry,
-    );
-    expect(presented.action).toBe("pause");
-    expect(presented.outputPath).toBeUndefined();
-    expect(queue.peekNext()).toMatchObject({
-      nodeId: "materialize-workflow-guide",
-      completionCondition:
-        "Deliver the files by either route above, then complete this step with null or {}.",
-    });
-    expect((queue.peekNext() as { directive: string }).directive).toContain("workflow-guide.md");
+    const topics = [
+      "assignment",
+      "decisions",
+      "planning",
+      "revision",
+      "work",
+      "review",
+      "retry",
+      "delivery",
+    ];
+    const files = await renderMaterializeFiles(materialize, workflow.variableRegistry, context);
+    expect(files).toHaveLength(topics.length);
+    for (const topic of topics) {
+      const content = workflow.variableRegistry?.[`${topic}_guide`]?.default;
+      expect(content).toMatch(/\S/u);
+      expect(files).toContainEqual({ path: `${topic}.md`, content });
+    }
 
-    // A failed client download or extraction is represented by withholding the empty completion
-    // submission. Re-presenting that same current node must issue a fresh command and remain
-    // paused; it cannot advance to create-plan merely because a previous grant was issued.
-    const retryQueue = new AgentMessageQueue();
-    const rePresentedAfterClientFailure = await handler.execute(
-      materialize,
-      context,
-      retryQueue,
-      repository,
-      engine,
-      undefined,
-      workflow.variableRegistry,
-    );
-    expect(rePresentedAfterClientFailure.action).toBe("pause");
-    expect(rePresentedAfterClientFailure.outputPath).toBeUndefined();
-    expect(retryQueue.peekNext()).toMatchObject({
-      nodeId: "materialize-workflow-guide",
-      completionCondition:
-        "Deliver the files by either route above, then complete this step with null or {}.",
-    });
-    expect((retryQueue.peekNext() as { directive: string }).directive).toContain(
-      "workflow-guide.md",
-    );
-    expect(node(workflow, "create-plan").directive).toContain(
-      "Read {{workspace_path}}workflow-guide.md",
-    );
+    // A grant does not confirm extraction. Present the same step again without a completion.
+    for (let presentation = 0; presentation < 2; presentation++) {
+      const queue = new AgentMessageQueue();
+      const result = await handler.execute(
+        materialize,
+        context,
+        queue,
+        repository,
+        engine,
+        undefined,
+        workflow.variableRegistry,
+      );
+      expect(result.action).toBe("pause");
+      expect(result.outputPath).toBeUndefined();
+      const message = queue.peekNext();
+      expect(message).toMatchObject({
+        nodeId: "materialize-workflow-guide",
+        directive: expect.stringContaining(context.variables.workspace_path),
+      });
+      for (const { path } of files) {
+        expect(message).toMatchObject({ directive: expect.stringContaining(path) });
+      }
+    }
 
     const failingHandler = new MaterializeHandler({
       createMaterializeToken: () => {

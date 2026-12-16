@@ -137,8 +137,9 @@ describe("todo-list minimal sequential checklist", () => {
     expect(guide).toContain("Content and order are separate responsibilities");
     expect(guide).toContain("must expose that reordering before work starts");
     expect(guide).toContain("report a real dependency cycle");
-    expect(guide).toContain("An inventory, metric, test count, log analysis");
-    expect(guide).toContain("requested domain result");
+    const executionGuide = workflow.variableRegistry?.execution_guide?.default;
+    expect(executionGuide).toContain("An inventory, metric, test count, log analysis");
+    expect(executionGuide).toContain("requested domain result");
 
     const materialize = workflow.nodes.find((node) => node.id === "materialize-workflow-guide");
     expect(workflow.nodes.find((node) => node.id === "start")?.connections).toEqual({
@@ -146,19 +147,20 @@ describe("todo-list minimal sequential checklist", () => {
     });
     expect(materialize).toMatchObject({
       type: "materialize",
-      basePath: "./moira-ws/todo-list-{{executionId}}/",
-      files: [{ path: "workflow-guide.md", from: "workflow_guide" }],
+      basePath: "./moira-ws/todo-list-{{executionId}}",
+      files: [
+        { path: "workflow-guide.md", from: "workflow_guide" },
+        { path: "execution.md", from: "execution_guide" },
+        { path: "revision.md", from: "revision_guide" },
+        { path: "coordination.md", from: "coordination_guide" },
+        { path: "acceptance.md", from: "acceptance_guide" },
+        { path: "authority.md", from: "authority_guide" },
+      ],
       connections: { success: "obtain-tasks" },
       progressNodeId: "checklist",
     });
 
-    const guideReaders = workflow.nodes
-      .filter((candidate) => ["agent-directive", "teleport"].includes(candidate.type))
-      .filter((candidate: any) =>
-        candidate.directive.includes("./moira-ws/todo-list-{{executionId}}/workflow-guide.md"),
-      )
-      .map((candidate) => candidate.id);
-    expect(guideReaders).toEqual(["obtain-tasks", "execute-task", "teleport-revise-tasks"]);
+    expect(obtain.directive).toContain("workflow-guide.md");
     expect(obtain.directive).toContain("caller-supplied schema-valid task array");
     expect(obtain.directive).toContain("otherwise plan the checklist once");
     expect(obtain.directive).not.toContain("Content and order are separate responsibilities");
@@ -170,6 +172,8 @@ describe("todo-list minimal sequential checklist", () => {
     const execute = workflow.nodes.find((node) => node.id === "execute-task");
     expect(execute?.type).toBe("agent-directive");
     if (execute?.type !== "agent-directive") throw new Error("execute-task missing");
+    expect(execute.directive).toContain("execution.md");
+    expect(execute.directive).not.toContain("workflow-guide.md");
     expect(execute.inputSchema).toEqual({
       type: "object",
       additionalProperties: false,
@@ -209,6 +213,15 @@ describe("todo-list minimal sequential checklist", () => {
         ).includes("teleport-revise-tasks"),
       ),
     ).toBe(false);
+    for (const reader of [obtain, execute, revise]) {
+      expect(reader.directive).toContain("./moira-ws/todo-list-{{executionId}}");
+      expect(reader.directive).toContain("coordination.md");
+      expect(reader.directive).toContain("authority.md");
+    }
+    expect(revise.directive).toContain("revision.md");
+    expect(revise.directive).toContain("workflow-guide.md");
+    // The last item and a revision that removes the entire tail can both finish the run.
+    for (const terminal of [execute, revise]) expect(terminal.directive).toContain("acceptance.md");
     expect(revise.hint).toContain("Not for a task that is merely hard, blocked, or failing");
     // Older callers can still send a position. The execution scenarios below check who owns it.
     expect(revise.inputSchema).toMatchObject({

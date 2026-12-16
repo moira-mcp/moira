@@ -1518,7 +1518,7 @@
           "item": "Run {{id}} waits on {{node}}, which is {{change}}.",
           "renamed": "renamed to {{to}}",
           "removed": "removed",
-          "hint": "A run reads the saved definition at its next step and will not find that step; after saving, move it with `session recover`."
+          "hint": "After saving, check each run with execution (current_step and diagnose). If the version changed, refresh the guides, preserve your work and confirm with acknowledge-guidance. Use recover only for a blocked run, at a safe step."
         }
       },
       "panel": {

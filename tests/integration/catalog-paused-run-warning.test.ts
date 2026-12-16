@@ -151,7 +151,9 @@ describe("warning about paused runs a catalog update would invalidate", () => {
       { owner: OWNER, slug, workflowId, executionId: onFirst, nodeId: "first", reason: "replaced" },
     ]);
 
-    // The warning is checked against what actually happens, not only against itself.
+    // Both runs refresh their guides. Only the incompatible one still needs recovery.
+    await repository.acknowledgeGuidance(onFirst, OWNER, "2.0.0");
+    await repository.acknowledgeGuidance(onSecond, OWNER, "2.0.0");
     const namedAttempt = (await repository.getCurrentExecutionAttempt(onFirst, OWNER))!;
     await expect(
       executor.executeStep(onFirst, {}, undefined, {
@@ -233,6 +235,7 @@ describe("warning about paused runs a catalog update would invalidate", () => {
 
     expect(result.pausedRunImpact).toEqual({ evaluated: true, invalidated: [] });
 
+    await repository.acknowledgeGuidance(onFirst, OWNER, "2.0.0");
     const attempt = (await repository.getCurrentExecutionAttempt(onFirst, OWNER))!;
     const advanced = await executor.executeStep(onFirst, {}, undefined, {
       userId: OWNER,

@@ -231,7 +231,8 @@ clear, say — needs no condition. A step where the agent does long work first a
 is better left unmarked, since the mark would show the run as waiting for you during that work; its
 directive has the agent raise the question with `execution` (`await-user`) when it asks.
 Marking, unmarking or changing the gate of a step in a new version of the workflow re-decides it for
-runs already paused on that step, and they continue with their current step attempt; a new version
+runs already paused on that step. A gate edit preserves a compatible step attempt. If the workflow
+version changes, acknowledge the guidance update before using that attempt. A version change
 that leaves the gate alone does not re-evaluate the condition.
 
 When a run starts waiting at a marked step, the person is notified through their notification
@@ -626,11 +627,9 @@ MCP and workflow responses never contain the generated PIN. The user can enter a
 
 ## Materialize Node
 
-Delivers author-defined files to the agent filesystem, keeping their rendered contents out of the
-agent context. The server creates a five-minute, node-bound tar grant; the agent runs or retries the
-exact command in the generated directive and then completes the step with `null` or `{}`. A host that
-cannot run that command uses the directive's context-delivery fallback instead, which spends context
-and completes the step the same way.
+The server issues a five-minute download link for this node. The agent extracts the archive
+locally, keeping file contents out of its context. If the host cannot run the command, the agent
+can receive the files in context. After successful delivery, complete the step with `null` or `{}`.
 
 ```json
 {
@@ -669,19 +668,28 @@ A fresh presentation issues a separate grant that can pick up edited source text
 The generated POSIX command has this shape, with every argument already shell-quoted:
 
 ```bash
-mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -C '<basePath>'
+mkdir -p -- '<basePath>' && curl -sSf -- '<reusable-url>' | tar -x -k -C '<basePath>'
 ```
 
-Copy the emitted command exactly. Archive entries are relative to `basePath`; the tar never
+The `-k` option preserves existing files. If any listed path exists or extraction was partial,
+use a fresh directory in both places in the command. Install missing files and update only the
+guidance. Preserve local edits and completed work.
+
+If Moira reports `GUIDANCE_UPDATE_REQUIRED`, it blocks the next step. Refresh all guides downloaded
+for this run, then call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })`
+with the active version from the notice. Read `current_step` again before answering. Confirmation
+and the step answer are separate operations.
+
+Archive entries are relative to `basePath`; the tar never
 contains `basePath` itself. Paths must be normalized, relative, non-empty, unique after template
 rendering, and contain no empty, `.`, `..`, absolute, backslash-rooted, or NUL segments. Archive files have no generic count or byte ceiling; server storage, memory and current grant authority apply.
 
-The URL expires after five minutes and is bound to the current user, execution, and node. It can be
-downloaded repeatedly while the execution remains waiting on that node and is invalid immediately
-after the execution advances. The generated directive explains this retry window and reminds the
+The URL expires after five minutes and is bound to the user, execution, node and context revision.
+You can reuse it while those conditions hold. Advancing or recording a new guidance version
+invalidates it. The generated directive explains the retry window and reminds the
 agent that delivery does not prove reading; each later consumer must still explicitly require the
-files it uses to be read. Calling `execution({ action: "current_step" })` while paused issues a fresh
-URL without advancing the graph. Hosts unable to execute the command use `execution` (`materialize`)
+files it uses to be read. For a compatible pause on this node, `execution({ action: "current_step", executionId })`
+issues a fresh URL without advancing the graph. Hosts unable to execute the command use `execution` (`materialize`)
 for the existing bounded context-delivery fallback. Recovery to this node re-presents its delivery
 without advancing it; delivery resolves current registry defaults, while changing context alone
 does not rewrite the caller's files.

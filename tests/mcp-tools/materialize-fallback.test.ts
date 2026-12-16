@@ -57,19 +57,12 @@ describe("MCP materialize fallback E2E", () => {
     await cleanup();
   });
 
-  test("downloads the presented workflow guide without pairing a computer", async () => {
+  test("delivers each Todo guide intact through both the archive and the MCP fallback", async () => {
     const path = execution.response.match(/\/api\/public\/executions\/materialize\/[\w-]+/)?.[0];
     if (!path) throw new Error("The current step did not present an archive download");
     const response = await fetch(new URL(path, getTestFetchUrl()));
     expect(response.status).toBe(200);
-    const guide = execFileSync("tar", ["-xOf", "-", "workflow-guide.md"], {
-      input: Buffer.from(await response.arrayBuffer()),
-      encoding: "utf8",
-    });
-    expect(guide).toContain("# Todo List guide");
-  });
-
-  test("delivers the guide body in the response while the node is presented", async () => {
+    const archive = Buffer.from(await response.arrayBuffer());
     const { blocks, isError } = await callForBlocks(client, {
       action: "materialize",
       executionId: execution.processId,
@@ -77,14 +70,23 @@ describe("MCP materialize fallback E2E", () => {
 
     expect(isError).toBe(false);
     // One summary block plus one block per delivered file.
-    expect(blocks.length).toBe(2);
-    expect(blocks[0]!.text).toContain('- "workflow-guide.md"');
-
-    const fileBlock = blocks[1]!.text;
-    expect(fileBlock.startsWith("===== FILE: workflow-guide.md =====\n")).toBe(true);
-    // The actual guide content, not an acknowledgement that a file exists.
-    expect(fileBlock).toContain("# Todo List guide");
-    expect(fileBlock.length).toBeGreaterThan(1000);
+    const guides = {
+      "workflow-guide.md": "# Todo List guide",
+      "execution.md": "# The current item",
+      "revision.md": "# Revise the open checklist",
+      "coordination.md": "# Work across runs",
+      "acceptance.md": "# Check the whole result",
+      "authority.md": "# Decisions and authority",
+    };
+    expect(blocks).toHaveLength(1 + Object.keys(guides).length);
+    for (const [path, heading] of Object.entries(guides)) {
+      expect(blocks[0]!.text).toContain(`- "${path}"`);
+      const guide = execFileSync("tar", ["-xOf", "-", path], { input: archive, encoding: "utf8" });
+      expect(guide.startsWith(heading + "\n")).toBe(true);
+      expect(blocks.slice(1).map((block) => block.text)).toContain(
+        `===== FILE: ${path} =====\n${guide}`,
+      );
+    }
   });
 
   test("refuses once the execution has advanced past the materialize node", async () => {

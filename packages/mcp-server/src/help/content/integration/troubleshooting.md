@@ -9,73 +9,18 @@ This guide helps recover from common issues when working with MCP Moira workflow
 
 ## Context Recovery After Session Archive
 
-When a conversation is archived or compacted, the agent loses:
+If the conversation no longer shows your last step, Moira still holds the run. Resume it on
+the original server. A shorter chat history alone does not require a new run or a fresh download.
 
-- Current execution ID (processId)
-- Workflow step context
-- Progress information
-
-The workflow state persists on the MCP server - only the agent's memory is lost.
-
-### Recovery Steps
-
-1. **Find active executions:**
-
-```json
-execution({ action: "executions" })
-```
-
-Returns list of executions with status, workflow ID, and notes:
-
-```json
-[
-  {
-    "executionId": "abc-123",
-    "workflowId": "development-flow",
-    "status": "waiting",
-    "note": "Feature: auth system",
-    "currentNodeId": "implement-step"
-  }
-]
-```
-
-2. **Get current step without advancing:**
-
-```json
-execution({ action: "current_step", executionId: "abc-123" })
-```
-
-Returns the current directive and context:
-
-```json
-{
-  "attemptId": "attempt-current",
-  "directive": "Implement the feature...",
-  "completionCondition": "Feature working and tested",
-  "inputSchema": { ... }
-}
-```
-
-3. **Continue workflow:**
-
-```json
-execution({ action: "step", processId: "abc-123", attemptId: "attempt-current", input: { ... } })
-```
-
-### Process ID Preservation
-
-To help future recovery, save the process ID in your workspace:
-
-```bash
-# Create process-id.txt in feature directory
-echo "abc-123" > ./feature-name/process-id.txt
-```
-
-Include in session archives:
-
-- Feature name
-- Process ID
-- Current step description
+1. Use the saved Process ID, for example from `process-id.txt` if the workflow supplied it.
+   If it is missing, find the run with `execution({ action: "executions" })`. Confirm the task
+   and any parent link with `execution({ action: "execution_context", executionId })`.
+2. Read `execution({ action: "current_step", executionId })` without advancing. Resolve outstanding
+   operations and [update guidance if requested](/docs/integration/agent-guide/#workflow-version-changes).
+3. Check the current assignment and materials. If the user already answered a question,
+   apply the answer only to the decision it covers. For an outstanding decision,
+   [use the existing wait](/docs/integration/agent-guide/#waiting-for-the-user).
+   Continue from the current instruction when authorized.
 
 ## Navigation Tools Reference
 
@@ -135,6 +80,8 @@ Gets full execution state including context variables.
 - `status`: Execution status (running, waiting, completed, failed)
 - `currentNodeId`: Current node ID
 - `waitingForInputNodeId`: Node waiting for input (if any)
+- `parentExecutionId`: Linked parent, if any
+- `awaitingUser`: Open agent question or `null`. A workflow step may independently require user input.
 - `taskTitle`: Canonical task name, independent of the arbitrary note
 - `taskIdentity`: Persisted `{ title, changedAt, changeId }` or `null`
 - `revision`, `metadataRevisions.taskIdentity`: Step and independent task-name revision
@@ -177,30 +124,53 @@ Gets full execution state including context variables.
 3. Verify data types match (string vs number)
 4. Include all required fields
 
+### `GUIDANCE_UPDATE_REQUIRED`
+
+The workflow version changed. Even a compatible step must wait. The run owner needs access to
+the current definition to [refresh the guides](/docs/integration/agent-guide/#workflow-version-changes)
+and call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` separately
+with the current version from the notice. If the action is missing,
+[refresh the MCP catalog](/docs/integration/mcp-clients/#static-catalog-refresh).
+
+Resolve an outstanding operation first. Reading the notice or submitting a step cannot clear
+it. After acknowledgement, read `current_step` again. A `diagnose` result of `continuable: true`
+means no repair is needed. It does not confirm a guidance update. Use `recover` only for a
+diagnosed blocker after any required acknowledgement.
+
+If `recover` was interrupted or reported a version change, inspect `execution_context` and
+`current_step` before trying again. The new position may already be saved. If a `lock` or
+`subgraph` has no saved presentation, this read does not run it. Check the lock or child
+state before taking a step that could request approval, start a child or submit an answer.
+
 ### `ATTEMPT_PROCESSING`
 
 **Cause:** Another caller still has a live claim on this exact step mutation.
 
-**Solution:** Retry with the same Process ID, Step attempt ID, and input. Do not replace the attempt
-or alter the input.
+**Solution:** Repeat the complete original request unchanged. Keep `processId`, `attemptId`,
+`input` and `teleportTo` as sent, leaving omitted fields absent. If any part is unknown,
+inspect the execution without resubmitting.
 
 ### `ATTEMPT_STALE`
 
-**Cause:** The attempt no longer matches the current execution presentation and was rejected before
-handler work.
+**Cause:** Moira rejected the request before running the handler. The workflow version may
+have changed while Moira was accepting the step, or someone may have answered on the run page.
 
-**Solution:** Read `execution({ action: "current_step", executionId: "..." })`, then reconcile its node,
-directive, schema and current intent before submitting with that attempt. Do not reuse the stale ID,
-carry old input into another step, or overwrite a newer user answer.
+**Solution:** Automatically call `execution({ action: "current_step", executionId })`. If required,
+refresh and acknowledge the guidance, then read `current_step` again. On `CURRENT_PRESENTATION_STALE`,
+call `diagnose` without resubmitting. Otherwise check the current task, input schema and user intent.
+Use only the Step attempt ID from the latest successful presentation. A compatible step can keep
+the same ID. If a user has advanced the run, follow the new instruction. Never carry an old answer
+into a different step or overwrite a newer answer.
 
 ### `ATTEMPT_CONFLICT`
 
-**Cause:** The attempt is already bound to a different input and the new submission was rejected
-before handler work.
+**Cause:** The input or teleport target differs from the original request for this attempt.
+Moira rejected the submission before running the handler.
 
-**Solution:** Automatically call `execution({ action: "current_step", executionId: "..." })`, discard
-the conflicting attempt, and continue from the returned directive and input schema. Do not replay
-the rejected input against the current presentation.
+**Solution:** Discard the rejected request and automatically call
+`execution({ action: "current_step", executionId })`. For a new attempt, follow the returned
+directive and input schema. For the same attempt, retry only as directed and only with the
+complete original request.
 
 ### `ATTEMPT_INVALID_OR_EXPIRED` for a step
 
@@ -217,10 +187,9 @@ the unavailable attempt, and continue from the returned directive and input sche
 completed.
 
 **Solution:** Read `execution({ action: "current_step", executionId: "..." })`. For an unknown step,
-it returns the original Step attempt ID and conditional retry guidance. If you retain the original
-request, submit that exact `step` request once with the same Process ID, Step attempt ID, input and
-teleport target. Do not guess the answer
-or repeat the directive's work.
+if this read offers a retry and you retain the complete request, submit that exact `step`
+request at most once with the original IDs, input and teleport target. Keep omitted fields
+absent. Do not guess the answer or repeat the directive's work.
 
 Moira allows only a proven safe transition and returns the actual next directive on the same
 execution. Completed attempts return their stored result. If the exact request is refused because
@@ -233,17 +202,15 @@ external effects without repeating `execute` or preparing a replacement start.
 
 ### `CURRENT_PRESENTATION_STALE`
 
-**Cause:** The persisted live attempt belongs to a different node, or to a continuation surface the
-current definition no longer has: something the paused node declares about what it does changed, or
-a registry entry for a global variable it declares as an input did. It cannot be safely rebound to
-the current execution. A change that does not reach that surface does not produce this state — a
-version or tag bump, an edit to another node, or a cosmetic change to the paused node itself all
-leave the run usable.
+**Cause:** The saved attempt belongs to a different node or no longer matches the paused step.
+For example, the directive or a global input declaration changed. A version change alone does
+not invalidate the attempt. Acknowledging guidance cannot make an incompatible attempt usable.
 
 **Solution:** Do not retry the old attempt. Call
 `execution({ action: 'diagnose', executionId: '...' })`, which names which facts of the paused step
 changed, whether its node still exists, and anything else standing between the run and its next
-step. Then repair the run with
+step. If the response from `current_step` also includes `GUIDANCE_UPDATE_REQUIRED`, refresh
+and acknowledge the guidance first. For a confirmed blocker, repair the run with
 `execution({ action: 'recover', executionId: '...', nodeId: '<node to resume from>', variableValues: { ... } })`,
 which re-presents it at the node you name with the values that step needs and returns a fresh Step
 attempt ID to continue from. Name a node a run can wait on — an agent-directive, teleport,
@@ -285,15 +252,11 @@ missing. If the submitted answer fails an earlier expression for its own reason,
 answer first; `diagnose` may still name a later missing saved value that needs recovery. A node's
 authored error route remains in force.
 
-### Agent Forgets Workflow Context
+### The same question appears twice
 
-**Cause:** Session was archived/compacted
-
-**Solution:**
-
-1. Check for process-id.txt in workspace
-2. Use `execution({ action: "current_step", executionId })` with the retained identity to get context
-3. Remind agent: "Continue workflow \{processId\}"
+Check `awaitingUser` in each related run and whether a step is already waiting for this decision.
+If two runs asked for the same choice, keep both steps open until the user answers once.
+Clear only the questions that answer resolves. Identical wording can refer to independent decisions.
 
 ### Seeing `[[UNDEFINED_VARIABLE]]` in a directive at runtime
 
@@ -364,8 +327,9 @@ For `COMMUNICATION_OWNER_UNAVAILABLE`, restore the selected controller or guest 
 than choosing a different owner. Ordinary text remains independent. Materialize archives download from the server without a paired device.
 For a grant already assigned to a controller, HTTP 409 `COMMUNICATION_OUTCOME_UNCONFIRMED` is collected through the same grant URL; it cannot
 resubmit or change owners. HTTP 422 reports an owner error and HTTP 503 an unavailable controller.
-Do not complete a workflow step without its files. A fresh `current_step` presentation is an
-explicit separate attempt; the `execution` (`materialize`) text fallback requires no file owner.
+Do not complete a workflow step without its files. On a compatible `materialize` pause, `current_step`
+issues a new download link while keeping the Step attempt ID. If the host cannot run the
+command, the `execution` (`materialize`) text fallback requires no file owner.
 
 ## GitHub setup and remote readiness
 

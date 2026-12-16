@@ -1,73 +1,58 @@
 ---
 title: UX Design
-description: Reviewed, execution-bound UX specification with traceable decisions, accessibility intent, repair gates, and no implementation side effects
+description: How to prepare an independently reviewed interface specification and evaluation plan and check their limits before use
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside } from "@astrojs/starlight/components";
 
-Start UX Design before choosing interactions when you need a reviewed interface specification.
-Identify who will use it. For an agent, describe what it knows before selecting an action,
-which permissions it has, how it interprets the response and how it can recover.
-Bring the request and any authorized sources. The workflow clarifies missing decisions, describes
-the interaction and prepares a plan for testing it. The caller receives the scope and limits of
-the exact edition that passed review.
+Start UX Design before choosing interactions. Bring the request, the intended users and authorized sources. The agent prepares a local interface specification and a plan for future evaluation. The result tells you which parts you can use, with what restrictions, or why the agent withheld the package.
 
 <Aside type="caution">
-  Implementation, graphical prototypes, user studies, usability tests and accessibility
-  certification require separate work. UX Design has no authority to change version control,
-  publish, notify or deploy.
+  Implementation, prototypes, design tool edits, research, usability tests and accessibility
+  certification require separate work. UX Design grants no authority to change version control,
+  publish, notify, deploy or access production.
 </Aside>
+
+Use [PRD Creation](/docs/reference/workflows/prd-creation/) to define requirements, [Verified Research](/docs/reference/workflows/verified-research/) to investigate sources, [Content Creation](/docs/reference/workflows/content-creation/) for standalone content and [Test Planning](/docs/reference/workflows/test-planning/) for executable product tests. For implementation use [Software Development Flow](/docs/reference/workflows/software-development-flow/).
 
 ## Start
 
-```bash
-mcp__moira__execution({ action: "prepare", workflowId: "moira/ux-design", parentExecutionId: "none" })
-mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
+```js
+mcp__moira__execution({
+  action: "prepare",
+  workflowId: "moira/ux-design",
+  parentExecutionId: "none",
+});
+mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" });
 ```
 
-Use the calling execution ID instead of `none` when an orchestration workflow starts UX Design as a
-child.
+For a child run replace `"none"` with the parent's Process ID. If the start reply is lost, repeat `execute` with the same `startAttemptId`.
 
-## When to choose it
+Check `./moira-ws/ux-design-<executionId>/` before [delivering the guides](/docs/reference/materialize/). Stage the archive separately if files already exist. Preserve work and edits. If the host cannot run the command or reach the network, use `execution({ action: "materialize", executionId })` and save the files locally. Verify delivery before answering with `input: {}`. Check ownership, `process-id.txt`, the guides and write access before design. A grant alone cannot establish access.
 
-Use it to specify user journeys, screen states, information hierarchy, interactions, microcopy,
-responsive behavior, accessibility goals and the behavior of a future prototype.
+## Requirements and decisions
 
-Choose a neighboring workflow for a different primary outcome.
+Before the first answer at `inspect-inputs` or `prepare-workspace-blocker`, save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title`. Report missing workspace access or guides before proceeding. Read `brief.md` and `prototype.md`. Recover the original request, amendments, withdrawals, evidence and authority. Distinguish binding decisions from suggestions and assumptions.
 
-| Need | Workflow |
-| --- | --- |
-| Define product scope and requirements | [PRD Creation](/docs/reference/workflows/prd-creation/) |
-| Discover or verify external evidence | [Verified Research](/docs/reference/workflows/verified-research/) |
-| Produce standalone content | [Content Creation](/docs/reference/workflows/content-creation/) |
-| Plan executable product tests | [Test Planning](/docs/reference/workflows/test-planning/) |
-| Implement, test, document, review, or perform authorized local VCS closure | Software Development Flow |
+For an accepted product requirements document, open `prd_path` and check `readiness`, `handoff.eligible_ids` and `handoff.held_ids` against the current requirements, criteria, dependencies and decisions. Hold all active requirements for `not-ready`. If `document_status` is `blocked`, use `blocked_reason` and `return_owner` to resolve the obstacle.
 
-## Inputs and contract
+For example, with `ready-with-limitations` you can specify library branch selection if it stands alone. If holiday pickup depends on an unsettled policy, take that question to `handoff.return_owner`. Hold that requirement and everything depending on it.
 
-The agent checks that the files belong to this execution and are available locally. A transfer
-grant or content in a message alone cannot establish that. The agent reads the original request,
-decisions from the discussion and authorized project sources to establish the design contract.
+Use the stated mode or infer it when unambiguous, including from an autonomous parent. Resolve discoverable gaps first. Return `input_status: ready` to continue. Use `unavailable` for missing workspace access or `blocked` for an unobtainable decision, each with `blocker_summary`.
 
-- the design goal, scope, exclusions, deliverables, and observable success criteria
-- the primary users and usage context, jobs to be done, pain points, and relevant edge cases
-- technical, business, brand, content, privacy, platform, localization, and accessibility
-  constraints
-- supplied evidence and provenance, hypotheses, assumptions, unknowns, and limitations
-- known design-system components and patterns, plus the workflow's authority boundary
-- `autonomous` or `interactive` operating mode.
+For a missing decision you can obtain, return `input_status: clarify` with one `question`. At `clarify-inputs` return `decision: answer` with the short permitted `answer` or an accessible protected reference. Only one run asks. Outside an existing human gate that run uses `await-user` and asks the person in chat. Hold dependent work until the authorized decision is clear.
 
-A missing material decision, including an unresolved operating mode, goes to one clarification.
-An unambiguous autonomous parent can supply the mode. Keep work inside the authorized directory.
-When resuming, check the execution ID, prior decisions and current `design_standard` with
-`workflow` action `get-variable`. Preserve existing files. Restore verified guidance only when
-authorized. A saved default can be stale. After a mismatch reassess the work and obtain a fresh
-independent review before delivery. Withhold the package if you cannot verify the files, their
-ownership or a necessary source.
+### Prototype consent
 
-## Process and quality gates
+Consider a preview for each part and material change. Reuse a decision that still applies. If a preview would help and remains undecided, explain what it would show, the uncertainty, alternatives, cost, reuse and stopping point. Wait for explicit human consent even in autonomous mode. Only a separately authorized executor may create it. Show the agreed result to the owner. Consent to create it leaves the design choice open. “Skip the preview” keeps the specification assignment active.
 
-This diagram shows the main path and returns. A blocker at any stage ends without a package.
+### Capture the brief
+
+Keep the full brief in `design-contract.md`. Record the users, jobs, pain points, edge cases, goals, exclusions, deliverables, success criteria, evidence, unknowns and preview decision. Cover business and technical constraints, brand, content, privacy, platform, localization, accessibility and design patterns. Preserve the sources and effects of each material change. Update the task name if the authorized assignment changes.
+
+Return `operating_mode`, `intake_status` and the exact destinations from the step, `design_package_path` and `validation_plan_path`. Moira rejects another run's paths. These destinations can be set before the documents exist. Proceed on `ready`, report `blocked` with `blocker_summary` for an unresolved obstacle and use `abort` only for explicit cancellation.
+
+## Specification and evaluation
 
 ```mermaid
 flowchart TD
@@ -91,92 +76,60 @@ flowchart TD
     H -->|abort or stale| X
 ```
 
-Cover applicable states including entry, success, empty, loading, validation, error,
-recovery, permission, and responsive behavior. Explain any exclusions using evidence. Every material decision traces to a user need, constraint,
-evidence item, or explicit hypothesis and records meaningful alternatives.
+Read `interaction.md`. In `design-package.md` trace entry, navigation, success, exit and recovery. Explain layout, copy and feedback across screen sizes and applicable loading, empty, validation, error and permission states. Justify exclusions. For an agent describe what it knows before acting, its permissions and how it interprets responses. Link decisions to needs, constraints, evidence or explicit hypotheses. Compare alternatives. Prefer existing patterns and explain any gaps and integration costs before adding components. Record unresolved accessibility issues as limits or blockers.
 
-Existing design-system components and universal project primitives are preferred. Each proposed
-new component or pattern must document its demonstrated need, considered alternatives, integration
-consequences, and why existing primitives are insufficient.
+Read `evaluation.md`. In `validation-plan.md` link risks and hypotheses to methods, participants or data, tasks, observations, decision criteria and limits. Give each evaluator a self-contained assignment with the intended consumer, decision, starting state, target edition or missing prerequisite and constraints. Leave the method open within those bounds.
 
-One independent reviewer reads each assignment in isolation, then checks the entire edition
-against the original request, corrections, withdrawals and primary evidence. Distinguish binding
-decisions from proposed approaches. Reuse applicable evidence while keeping the correction record
-and checking the full revised package.
-An omission from the contract cannot cancel a requirement. Correct the earliest affected
-source. A change to the contract, evidence, scope, authority or criteria requires fresh synthesis.
-A contained change to the specification or validation plan goes directly to the same reviewer.
-Preserve the previous review and stop if that reviewer is no longer available.
+- **First use.** For a separately authorized trial, give a fresh participant only the product and a goal such as “Arrange to collect your book near work.”
+- **Evaluator.** Check whether a delayed availability update moves the target before a tap, where focus goes and whether the reader can recover if a branch closes. A correct final screen can hide a wrong selection. Keep the plan, route, expected answers, defects and hints private until the first attempt and actions are recorded. Prior exposure or coaching invalidates a first-use claim. Agent trials cannot establish human behavior.
 
-For a material change to the agreed process or contract, use `revise-design-process` only after
-the contract, mode and both output paths are established. Preserve superseded decisions and
-record which dependent work needs reconsideration. The workflow returns to synthesis and review.
+Return `design_status: reviewable` with `result_kind` set to `complete` or `limited`. A limitation must leave a useful scope compatible with the brief. Otherwise return `blocked` with a reason and no classification.
 
-## Durable artifacts
+## Independent review and corrections
 
-Check the following files in `./moira-ws/ux-design-<execution-id>`.
+Keep the edition fixed. Under `review.md` one independent reviewer reads each assignment in isolation and checks the entire brief, specification and plan against primary sources. The reviewer records their identity, run, edition, evidence, scope, limits and reproducible findings in `design-review.md`. The reviewer diagnoses and the author repairs. Return `review_status: completed` with the exact `issues_count`, including zero. Missing evidence, a lost reviewer or a missing prior review on return requires `blocked` with `blocker_summary` and no count.
 
-| File | Purpose |
-| --- | --- |
-| `process-id.txt` | Correlates the directory with the current Moira execution |
-| `design-standard.md` | Stable evidence, completeness, review, authority, and delivery rules |
-| `design-contract.md` | Original request, design decisions, constraints and their sources |
-| `design-package.md` | Current complete UX specification and downstream handoff |
-| `validation-plan.md` | Future evaluation methods, signals, decision criteria, and limits |
-| `design-review.md` | Reviewer identity, findings and file digests for a clean edition |
-| `repair-account.md` | Reproduced findings or feedback, actual changes, checks, and repair reach |
+For findings or a revision request read `corrections.md`. Verify the original feedback or findings and affected edition. Resolve uncertain writes, reproduce the problem and correct the earliest authorized source. In `repair-account.md` record the evidence, changes, invalidated decisions and checks. Preserve valid work. Return `repair_status` or `feedback_status` as `changed` only after a verified change.
 
-Read the actual terminal result. With a reviewed package, use `design_package_path` and
-`validation_plan_path` for this execution. The engine rejects paths for another execution.
-The legacy `workspace_path` can contain an unresolved template. Locate the report beside
-the two named files. The result also includes `operating_mode` and `reviewed_spec` with
-`kind: specification-only`, the reviewed scope and any limitations.
+- `repair_reach: contained` covers a local correction under the same brief. Include the resulting `result_kind`.
+- `repair_reach: contract` applies when scope, evidence, authority or criteria change or containment is uncertain. Revisit the brief and preview choice. Omit `result_kind` until fresh synthesis.
 
-Before presenting, applying feedback or delivering, check the latest review visit in `progress`
-and `execution_context`. It must have completed with zero findings on the current edition.
-Compare the SHA-256 of `design-review.md` with that decision's `review_sha256`, then compare
-the files with their digests in the report. Repeat these checks as the recipient before use.
-A matching older package and report can belong to a superseded decision. Withhold the package
-if the latest decision, current sources or file identity cannot be verified.
+Both routes return the whole edition to the same reviewer. If a change is unsafe, unauthorized, unproved or already satisfied, return `blocked` with `blocker_summary` only alongside the status.
 
-## Operating modes and outcomes
+For a material error in the agreed process or brief, after capturing the brief, mode and paths, use the current attempt without `input`. Keep ordinary feedback and findings on their usual routes.
 
-In `autonomous` mode the workflow skips the final human wait. Independent review remains
-mandatory. Automatic completion records no human consent.
+```js
+mcp__moira__execution({
+  action: "step",
+  processId,
+  attemptId,
+  teleportTo: "revise-design-process",
+});
+```
 
-In `interactive` mode the owner can accept the presented edition, request changes or abort.
-An acceptance applies only to the edition shown. After a change, the same reviewer checks
-the result again. Already satisfied, unsupported, unauthorized or unsafe feedback leads to
-`feedback-blocked`.
+Revise only `design-contract.md` and `repair-account.md`. Preserve mode, authority and prior decisions. Identify affected work and reconsider the preview. Answer with `input: {}`. Even before the first specification, this return leads to synthesis and independent review.
 
-A complete specification returns `accepted` with an empty limitations list. A usable specification
-with explicit, bounded restrictions compatible with the contract returns `reviewed-limited`
-with a nonempty list. Check each restriction before depending on the result.
+## Approval and use
 
-The other exits return only `outcome` and `result_summary`. Read the reason for
-`workspace-blocked`, `intake-blocked`, `design-blocked`, `review-blocked`, `repair-blocked`
-or `feedback-blocked`. A stale edition at presentation or delivery leads to `review-blocked`.
-Explicit cancellation returns `aborted`.
+Before presentation, acting on feedback, delivery and downstream use, apply `delivery.md`. Check the latest `review-design` visit in `progress` and `execution_context`. It must have completed with zero findings and exited to `route-operating-mode` on this edition. Match the run, reviewer, actual files, corrections, sources, scope and restrictions to that decision. A later change invalidates the review. Even a matching set of restored files can be obsolete. Moira checks the answer structure. The recipient must verify the evidence.
 
-## Validation-plan boundary
+In `autonomous` mode only final human approval is skipped. In `interactive` mode link both documents and ask the owner to `accept`, `revise` with `feedback`, or `abort`. Match the latest response to the actual presentation. Interactive delivery requires explicit acceptance of this edition.
 
-`validation-plan.md` maps actual package risks and hypotheses to future methods, participants or
-data, tasks, observable signals, decision criteria, and limitations. It never claims that a study,
-test, implementation, graphical prototype, accessibility verification, or certification already
-occurred.
+If verification fails, return `decision: stale` with `blocker_summary` at presentation or `delivery_status: stale` with `stale_reason` alone at delivery. Both lead to `review-blocked`. Otherwise use `delivery_status: verified` for the handoff.
 
-Write each evaluator assignment so another agent can run it without the discussion. Include the
-decision, starting conditions, target edition or missing prerequisite, constraints and the
-observation that distinguishes success from a plausible mistake. Leave the method open within
-those constraints.
+Read the actual terminal result. A verified handoff includes `outcome`, `result_summary`, both concrete paths, `operating_mode` and `reviewed_spec` with `kind: specification-only`, `scope` and `limitations`. Keep the goal, conclusion, review basis, remaining work and any preview decision brief in `result_summary`. Read the two documents at their returned paths before use.
 
-For a first encounter keep the participant's exact task separate. When the trial is authorized,
-give a fresh participant only the goal and product. For example, ask them to decide whether to
-expand access and explain their decision to a colleague. Keep the route, expected answers,
-known issues and hints with the evaluator until the first attempt is recorded. Prior exposure
-or coaching rules out a first-use claim. An agent's attempt cannot establish how people behave.
+- `accepted` has an empty limitations list. In autonomous mode it implies no human consent.
+- `reviewed-limited` requires a nonempty list of all restrictions. For example, branch selection may be usable while holiday hours remain unknown.
+- `workspace-blocked`, `intake-blocked`, `design-blocked`, `review-blocked`, `repair-blocked`, `feedback-blocked` and `aborted` return only `outcome` and `result_summary`. Read the reason and safe next action. Preserve the work and withhold the package.
+
+## Resuming after a version change
+
+On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change), including new files. Preserve work, read the applicable instructions and reassess affected decisions. Only after success call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` separately with the active version from the notice. Reconnect the MCP client if the action is missing.
+
+Read `current_step` again and check compatibility independently. Use `diagnose` for a stale pause. Only a confirmed blocker warrants authorized `recover` at a safe position in the same run. For example, when intake has changed, preserve the written brief and recheck inputs at `inspect-inputs` before answering the current contract step with its fresh attempt ID.
 
 ## Related
 
-- [Ready Workflows](/docs/reference/workflows/) — compare all public workflows
-- [Workflow Templates Overview](/docs/reference/workflow-templates/) — catalog reference
+- [Ready Workflows](/docs/reference/workflows/)
+- [Workflow Templates](/docs/reference/workflow-templates/)

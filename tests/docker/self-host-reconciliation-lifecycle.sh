@@ -105,6 +105,17 @@ data_command() {
 }
 
 write_flow "1.0.0" "baseline" "Baseline catalog"
+docker run --rm --network none --entrypoint sh "$IMAGE" -ec '
+  for tool in tsx tsc serve webpack esbuild eslint prettier drizzle-kit prebuild-install npx yarn; do
+    if PATH="/app/node_modules/.bin:$PATH" command -v "$tool"; then
+      echo "Unexpected application build tool: $tool" >&2
+      exit 1
+    fi
+  done
+  test -z "$(find scripts packages -name "*.ts" ! -path "*/node_modules/*" -print -quit)"
+  test -s packages/mcp-server/src/help/content/getting-started/self-hosting.md
+  test -s packages/workflow-engine/src/schemas/workflow-graph-schema.json
+'
 docker compose -p "$PROJECT" -f "$COMPOSE" up -d moira
 wait_for_file "$CONTAINER" /tmp/init-success
 docker exec "$CONTAINER" /app/scripts/health-check.sh

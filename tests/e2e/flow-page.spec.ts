@@ -17,7 +17,8 @@
 import { test, expect, type Page } from "./fixtures.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 import { loginAsAdmin } from "./helpers/auth-helper.js";
-import { createAuthenticatedMCPClient, startWorkflowExecutionState } from "../utils/mcp-auth.js";
+import { createAuthenticatedMCPClient } from "../utils/mcp-auth.js";
+import { quickTaskAtIntake } from "./helpers/quick-task.js";
 import {
   GRAPH,
   MAP,
@@ -802,7 +803,7 @@ test("a stale save with structural edits is refused and keeps the whole log; a p
   const authenticated = await createAuthenticatedMCPClient();
   try {
     // A real run of this copy, paused on its first agent step.
-    await startWorkflowExecutionState(authenticated.client, id, { skipTelegramCheck: true });
+    await quickTaskAtIntake(authenticated.client, id);
     await openEditing(page, id);
     await openBlock(page, "scope");
     await openSteps(page);
@@ -811,7 +812,9 @@ test("a stale save with structural edits is refused and keeps the whole log; a p
     await page.getByTestId("rename-confirm").click();
     const warning = page.getByTestId("flow-edit-run-warnings");
     await expect(warning).toContainText("get-task");
-    await expect(warning).toContainText("session recover");
+    await expect(warning).toContainText(
+      /execution.*current_step.*diagnose.*acknowledge-guidance.*recover/,
+    );
 
     // Another writer advances the workflow; the save is refused and the rename stays in the log.
     const current = await detailOf(page, id);

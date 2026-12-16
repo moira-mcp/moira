@@ -155,3 +155,8 @@ Moira's authenticated execution tools. The separate operator utility
 [`scripts/execution-query.ts`](../../scripts/execution-query.ts) reads stored execution variables
 from the configured database and explicitly loads the local `.env.local`; it does not query a remote
 Moira session. Inspect its configuration before using it against an installation.
+
+Run `npm run execution -- EXECUTION_ID variables NAME` in the checkout or
+`docker compose exec moira npm run execution -- EXECUTION_ID variables NAME` for the installed
+application. Supply an execution ID from the selected database and the variable name to inspect.
+Keep the output private because stored variables can contain sensitive data.

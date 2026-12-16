@@ -9,7 +9,10 @@ import {
   unresolvedReferences,
 } from "./continuation-diagnosis.js";
 import type { ContinuationDiagnosis } from "./continuation-diagnosis.js";
-import { ExecutionMutationCoordinator } from "./execution-mutation-coordinator.js";
+import {
+  ExecutionMutationCoordinator,
+  guidanceUpdateNotice,
+} from "./execution-mutation-coordinator.js";
 
 /**
  * Return a genuinely broken run to a step it can resume from.
@@ -74,6 +77,8 @@ export type ContinuationRecoveryRefusal =
   | { kind: "run_not_broken"; diagnosis: ContinuationDiagnosis }
   /** The workflow definition is gone, so there is no node to resume from. */
   | { kind: "workflow_unavailable"; workflowId: string }
+  /** The agent must update the run's guidance before recovery can replace its presentation. */
+  | { kind: "guidance_update_required"; message: string }
   /** The named node is not in the current definition. */
   | { kind: "unknown_node"; nodeId: string; availableNodeIds: string[] }
   /** The named node exists but is not one a run can wait on, so resuming there would run the graph. */
@@ -143,6 +148,11 @@ export async function recoverContinuation(
       outcome: "refused",
       refusal: { kind: "workflow_unavailable", workflowId: execution.workflowId },
     };
+  }
+
+  const notice = guidanceUpdateNotice(execution, graph);
+  if (notice) {
+    return { outcome: "refused", refusal: { kind: "guidance_update_required", message: notice } };
   }
 
   const resumableNodeIds = graph.nodes

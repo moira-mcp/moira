@@ -20,11 +20,21 @@ Moira controls workflow direction. You retain responsibility for implementation 
 
 ## Workflow boundaries
 
-The current step owns an outcome. Its scope limits which actions you may take and what you can claim. Keep the user's original request and later decisions in view. Reopen the authorized sources behind summaries when planning, continuing or reviewing. A missing requirement in a brief or checklist still matters. Distinguish an accepted decision from a suggestion, an assumption or an explicit withdrawal.
+Follow the workflow's order. Finish the current stage or plan item before starting the next, even while waiting. Parallelize independent work within the current stage if its rules allow it. Work across stages in parallel only when the workflow explicitly permits it. Do not research, implement, delegate or draft reports for a predicted next step. If the order no longer works, use the prescribed revision route.
 
-Use your judgment to understand the task. Inspect related evidence and dependencies, challenge assumptions, compare alternatives and add stronger checks. Preserve required methods, authority, independent review and acceptance criteria. If a method is only a suggestion, choose a better one when the evidence warrants it. The response schema constrains what you submit. It does not bound the investigation needed for this step.
+Choose how to achieve the current outcome. Follow dependencies, challenge assumptions and compare alternatives. The response schema governs submission. Investigate as far as the current decision requires. During implementation, run only checks needed to decide, diagnose or proceed now. Leave later checks until requested. Then perform the required scope, including mandatory repeats and independent reviews. Reuse current evidence only where permitted.
 
-If new evidence changes the plan or exposes a conflict, initiate the available revision or return to the earliest affected decision. Preserve valid work, record why dependent decisions need review and keep the affected action on hold if no valid route exists. Ask for decisions reserved to the user. Never skip a required step, claim unverified completion or take a later action early.
+Use the current instruction, agreed assignment and relevant materials for routine continuation. Return to the original request and later decisions at intake, planning, revision, independent review or when evidence is missing or contradictory. Keep obligations omitted from a summary. Distinguish decisions, proposals, assumptions and withdrawals.
+
+## Changes to the assignment and reserved decisions
+
+Fix defects or revise the technical approach within the same run while the goal holds. If new facts challenge the goal, a requirement or feasibility, pause dependent work and delivery. Record the contradiction, evidence, consequences, options and recommendation with the current decision. Preserve the position and useful work. Keep the step open. Request only the disputed decision. Leave scheduled reviews in their assigned place.
+
+Check the assignment and current decisions first. Keep child instructions independent of the parent's internal steps and files. A parent link grants no authority. If the choice belongs to the user, follow the waiting rules below. Otherwise refer an unresolved question to an available parent responsible for that decision. Without one, ask the user on the current run. Never create a parent just to ask or circulate the same question without new evidence.
+
+Apply the answer only to the assignment it covers. Record its source, revise affected work, decisions and reminders, and continue the same run if still authorized. Keep unresolved work on hold.
+
+When planning each part, consider a prototype, especially for visuals, motion or interaction. If useful, propose a bounded demonstration and wait for the user's explicit approval before making it, even in autonomous mode. Respect an existing decision for that scope. Declining a prototype leaves the task in place.
 
 ## Giving work to another agent
 
@@ -68,7 +78,7 @@ For every step:
 2. Fulfil the current responsibility using your judgment about the work and its consequences.
 3. Verify every criterion with concrete evidence. Check for omissions against the original request and test whether the actual result serves the intended use.
 4. Call `execution({ action: "step", processId, attemptId, input })` using the Process ID and Step attempt ID from the current presentation and matching the exact input schema.
-5. Continue until Moira completes the workflow or explicitly requires user input.
+5. Follow the returned step until completion. Pause for a required decision, missing authority or unresolved blocker.
 
 ## Completion and evidence
 
@@ -79,7 +89,7 @@ Valid evidence includes command or test output, an inspected artifact, a file lo
 Before calling `execution` with `action: "step"`:
 
 1. Check every completion criterion individually.
-2. Keep the evidence for each claim where the next decision needs it. Preserve required reports and checklists, including those that prompt an essential check or support recovery. Reuse valid observations without copying them into extra reports.
+2. Keep the evidence for each claim where the next decision needs it. Preserve required reports and checklists, including those that prompt an essential check or support recovery. Where allowed, reuse valid observations without copying them into extra reports.
 3. Match `inputSchema` exactly.
 
 If completion is impossible, report the verified cause, completed partial work, and the unmet requirement. Do not claim success, lower the criteria, or substitute assumptions for inspection.
@@ -92,11 +102,9 @@ Preserve exact schema keys, identifiers, enum values, routing values, code, comm
 
 ## Waiting for the user
 
-When you cannot continue without the user's answer — a requirement you do not understand, access you lack, a choice only they can make — first check the relevant runs. If an open question (`execution_context.awaitingUser`) or a human gate already covers that decision, use the existing wait.
+When only the user can supply a needed decision, permission or fact, check related runs for an open question (`execution_context.awaitingUser`) or a human gate covering this decision. Use an existing wait for the same decision. For a new decision, call `execution({ action: "await-user", executionId, question, options })` once and ask once in chat. Moira marks the selected run as waiting for the user. The user answers in chat.
 
-For a new question, call `execution({ action: "await-user", executionId, question, options })` once. If one decision blocks a parent and child, use the parent's ID unless the workflow assigns the question to the child. Leave the other run on its current step. Calling on both queues two notifications. Ask separately for independent decisions, even if the wording matches. A new question replaces the open one on that run.
-
-Moira shows the selected run as waiting for the user. Ask each question once in chat, where the user answers. Your next step on that run clears a question raised with `await-user`, or you can clear it there with `resolve: true`.
+For a decision shared by parent and child, use the responsible parent unless the workflow assigns the question to the child. Without an available, authorized parent, ask on the current run. Leave the other run on its step. Calling on both sends duplicate notifications. Keep independent decisions separate even when phrased alike. A new question replaces the open one on that run. Wait for the first answer before raising another there. The next step on that run clears the wait, or use `resolve: true` once answered.
 
 ## Stopping a workflow
 
@@ -116,6 +124,12 @@ the default overview; use the Stopped or All status filter to find it.
 
 When the user requests an action after the current workflow completes, preserve it on the active execution with `execution({ action: "add-reminder", ... })`. Use its `reminders`, `update-reminder`, and `remove-reminder` actions to inspect, revise, or cancel it. Moira returns active reminders only when that workflow completes; a reminder preserves requested follow-up work but neither performs nor authorizes it.
 
+## Resuming work
+
+Read `execution({ action: "current_step", executionId })` on the existing run. Resolve outstanding operations first. On `GUIDANCE_UPDATE_REQUIRED`, refresh all guides downloaded for this run from the current definition. Use a fresh materialize link or the lookup instructions in the notice. Preserve edits and never overwrite work with starter templates. Read the parts needed now.
+
+Only after updating, call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` with the active version from the notice. Reconnect MCP if the action is missing. If the response is lost, repeat the same confirmation. Read `current_step` again. If recovery was interrupted, check the saved position before retrying. Confirmation leaves the step unanswered and compatibility checks in force. No repeated download is needed for the same version unless materials are missing or stale.
+
 ## Tool errors
 
 If an MCP error contains an `AGENT INSTRUCTIONS` section, follow those instructions exactly. Do not guess alternative workflow or process identifiers, continue with partial data, or bypass a required user decision.
@@ -126,21 +140,10 @@ If no recovery instructions are provided:
 2. Retry only when the operation's recovery contract permits it; a transient transport error alone does not prove that an effect did not occur.
 3. Report the blocker when recovery requires user action, new authority, or unavailable external state.
 
-`ATTEMPT_PROCESSING` means the current mutation still has a live owner; retry the same Process ID,
-Step attempt ID and input. `ATTEMPT_CONFLICT` means the attempt is already bound to different input:
-automatically read `execution({ action: "current_step", executionId })`, discard the conflicting
-attempt, and continue from the returned directive and input schema without blindly reusing its
-input. If `ATTEMPT_INVALID_OR_EXPIRED` for a step explicitly directs you to `current_step`, use the
-same state-refresh recovery and do not reuse the unavailable attempt.
-
-After a lost step response, you may repeat the original call once with the same Process ID, Step
-attempt ID and exact submitted input. Preserve any user-supplied decision unchanged; never
-reconstruct, invent or update it for a retry. Moira returns a saved result or resumes only when it
-can establish safe repetition. If the exact original input is unavailable, inspect the execution
-instead. If the exact step submission returns `ATTEMPT_OUTCOME_UNKNOWN`, an effect may already have
-occurred, so inspect the execution and do not repeat the mutation automatically. This step retry
-does not apply to an unknown start outcome. A later paused response has a new Step attempt ID, so
-never apply an older attempt to it.
+- For `ATTEMPT_PROCESSING`, collect the result by repeating the exact original request. After a lost step reply, repeat it at most once. Preserve the IDs, input, teleport target and omitted fields. Never reconstruct missing input or change a user's answer. If the complete request is unavailable, inspect the run.
+- On `ATTEMPT_STALE`, read `current_step` and handle any guidance update. Verify the current directive, schema and intent. Use only the ID in the current presentation, even if unchanged. Never transfer an answer to a different step or override a newer answer. On `CURRENT_PRESENTATION_STALE`, diagnose the incompatibility without retrying.
+- On `ATTEMPT_CONFLICT`, discard the rejected request and automatically read `current_step`. Follow the returned directive and input schema. If a step error `ATTEMPT_INVALID_OR_EXPIRED` directs you there, do not reuse the unavailable attempt.
+- On `ATTEMPT_OUTCOME_UNKNOWN`, inspect the run and effects. If current_step explicitly allows a retry, submit the exact original step request at most once. Never retry after refusal or repeat an unknown start. Use `execution({ action: "cancel-execution", executionId, expectedRevision })` only to retire a blocked owned start.
 
 ## Completion example
 
@@ -186,9 +189,5 @@ The retrospective must report:
 - `execution({ action: "step", processId, attemptId, input })` — submit the exact current presentation and receive the next one.
 - `execution({ action: "current_step", executionId })` — resume an interrupted workflow.
 - `help({ topic })` — retrieve detailed workflow and tool documentation.
-
-For new workflow work, discover and select before analysis. Prepare and execute the selected start, then perform and verify each directive inside the workflow. Submit `execution` action `step` with the current attempt until completion.
-
-`ATTEMPT_PROCESSING` means retry the same attempt. `ATTEMPT_STALE` means no handler work occurred for that rejected submission: read `execution({ action: "current_step", executionId })` and reconcile the returned node, directive, schema and current intent before submitting with its attempt. Do not carry an old answer into another step or supersede a newer user answer. If that read reports `CURRENT_PRESENTATION_STALE`, do not reuse the old attempt; inspect the execution and workflow definition. `ATTEMPT_CONFLICT` means the rejected attempt is already bound to different input: automatically read `current_step`, discard the rejected presentation, and continue from the returned directive and input schema instead of replaying its input. A step-level `ATTEMPT_INVALID_OR_EXPIRED` that explicitly directs you to `current_step` uses the same state-refresh recovery; an unavailable start attempt does not. For a lost step response or explicit `ATTEMPT_OUTCOME_UNKNOWN`, follow the Tool errors contract above. A blocked owned start can be retired with `execution({ action: "cancel-execution", executionId, expectedRevision })`.
 
 Use the exact workflow and process identifiers returned by Moira. Never guess them.

@@ -48,7 +48,7 @@ The video and editable materials stay local. A Git commit and sending the approv
 
 ## Resume an interrupted run
 
-Keep the same execution ID and workspace. Ask the agent to check the local `review-guide.md` against the current workflow bundled with the skill and use the current instructions if they differ.
+Keep the execution ID, workspace and any pending decisions. Check `current_step` on the active server. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guide](/docs/reference/materialize/#refresh-guidance-after-a-version-change) from the current definition, preserve your work, call `acknowledge-guidance` with the installed version and read `current_step` again.
 
 If a paused run cannot continue after an update, ask the agent to call `execution({ action: "diagnose", executionId })`. The update may have removed the step (`node_missing`) or changed its instructions or inputs (`continuation_changed`), even if the step keeps its ID.
 

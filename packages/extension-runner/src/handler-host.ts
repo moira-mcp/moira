@@ -212,11 +212,16 @@ async function main(): Promise<void> {
   let definitions: Map<string, ExtensionNodeDefinition>;
   let channels: Map<string, ExtensionCommunicationChannelDefinition>;
   try {
-    const loaded = (await import(pathToFileURL(entrypoint).href)) as {
-      default?: ExtensionModule;
-      nodes?: ExtensionNodeDefinition[];
-      communicationChannels?: ExtensionCommunicationChannelDefinition[];
-    };
+    // Only operator-installed code needs TypeScript resolution (e.g. a
+    // relative .js import backed by a .ts module). Keep it in this child.
+    const { tsImport } = await import("tsx/esm/api");
+    type ExtensionExports = ExtensionModule & { default?: ExtensionModule };
+    const namespace = (await tsImport(
+      pathToFileURL(entrypoint).href,
+      import.meta.url,
+    )) as ExtensionExports & { "module.exports"?: ExtensionExports };
+    // Outside a type:module package, Node 24 wraps CommonJS exports in a namespace.
+    const loaded = namespace["module.exports"] ?? namespace;
     const nodes = loaded.default?.nodes ?? loaded.nodes ?? [];
     const communicationChannels =
       loaded.default?.communicationChannels ?? loaded.communicationChannels ?? [];

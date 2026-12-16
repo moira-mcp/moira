@@ -3,41 +3,56 @@ title: Architecture Design Flow
 description: Design a new system or assess an existing one, review the decisions and verify where the accepted package was delivered.
 ---
 
-Start Architecture Design Flow when the result you need is a set of architectural decisions and supporting documents. You can start before choosing components, interfaces or a notation. Use Software Development Flow for implementation, a research workflow to collect evidence or a planning workflow for an execution plan.
+Start Architecture Design Flow when you need architectural decisions and supporting documents. You can start before choosing components, interfaces or a notation. Use [Software Development Flow](/docs/reference/workflows/software-development-flow/) for implementation.
 
-```bash
-mcp__moira__execution({ action: "prepare", workflowId: "moira/architecture-design-flow", parentExecutionId: "none" })
-mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
+For a child run, replace `"none"` with the running parent's Process ID. Copy the Start attempt ID from `prepare` into the second call.
+
+```js
+mcp__moira__execution({
+  action: "prepare",
+  workflowId: "moira/architecture-design-flow",
+  parentExecutionId: "none",
+});
+mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID>" });
 ```
-
-For a child run, replace `"none"` with the parent process ID.
 
 ## Describe the decision
 
-Give the agent the original request, changes, constraints and the decision the package should support. Identify who will use or modify the system. For new work, the agent examines the requirements and open assumptions. For an existing product, specify the authorized source. The agent distinguishes what it observed there from inferences and proposed changes.
+Give the agent the original request, amendments, withdrawals and constraints. Explain who will use or change the system, which decision the package must support and how to judge success. The agent records scope, authority and source references in `architecture-contract.md` under `./moira-ws/architecture-design-flow-<executionId>/`.
 
-The agent asks about consequential gaps it cannot resolve, including an unclear choice of mode. Interactive mode waits for your decision on the reviewed edition. Autonomous mode skips that decision. Both require independent review. The default destination is the execution workspace. A project copy requires explicit permission for an exact destination.
+- For a new system, supply the requirements. If you used [PRD Creation](/docs/reference/workflows/prd-creation/), give the agent the path to the reviewed product requirements document (`prd_path`). The agent checks the requirements, criteria and independent decision against the original request. Check `handoff.eligible_ids` and `handoff.held_ids` against the document. They identify requirements ready for implementation and those on hold. Neither list grants permission to implement. The agent records unresolved dependencies in `discovery.md`. A critical gap that prevents a useful decision goes back to its owner.
+- For an existing system, give the exact authorized `source_path`. The agent records observations in `source-evidence.md` and links to them from `current-state.md`, distinguishing current behavior, inferences and proposed changes.
+
+The agent asks about consequential gaps it cannot resolve, including an unclear choice of mode. Interactive mode waits for your decision on the reviewed edition. Autonomous mode skips only that approval. Both require independent review. The default destination is the execution workspace. A project copy requires separate permission for the exact source and destination (`delivery_target`).
 
 ## Evaluate the proposal
 
-Each proposal should explain the affected consumer, the consequences of the change and how to tell whether it works. For an agent calling a tool, check what it knows before the call, what it can infer from the response and how it can recover after a failure. For example, a caller with only a reference number cannot pick a command that depends on a status it has yet to discover. Check whether an existing response already supplies the answer. Keep separate operations when combining them would lose a required capability or protection.
+Open `package/INDEX.md`. Follow the design in `architecture.md` to the rationale in `decisions.md` and check `limitations.md` before relying on it. Each proposal should explain the affected consumer, simpler alternatives, the consequences of the choice and how to tell whether it works. Trace a future rule change to the maintainer responsible for it.
 
-The design also identifies who owns a rule and what a future maintainer would need to change. Use diagrams, decision records and quality scenarios where they help explain a real tradeoff. The workflow leaves the choice of notation open.
+For an agent calling a tool, check what it knows before the call, what it can infer from the response and how it can recover after a failure. For example, a caller with only an order number cannot pick a command that depends on a status it has yet to discover. Check whether an existing response supplies the status. Keep separate operations when combining them would lose a required capability or protection.
 
 ## Review and revise
 
-The agent assembles the package and records its scope and limitations. Mechanical checks can show that a link opens. An independent reviewer reads the source material, the proposals and the complete package to judge whether the decisions and summaries hold.
+Moira checks the structure of the answers. The agent records the supported scope and risks in `completion.md` and the mechanical checks in `package-validation.md`. Opening a link in an isolated copy can establish that it works there. An independent reviewer who neither wrote nor repaired the package checks the original evidence, each proposal, the complete package and the outgoing summaries. The reviewer records the decision in `semantic-review.md`. Approval requires no outstanding blockers.
 
-In interactive mode, accept the reviewed edition, cancel or describe what needs to change. The agent identifies where to address the request, preserves the earlier edition and carries your words through the affected checks until independent review passes again. A new observation can invalidate a limitation even if the design stays the same. If a check misses a defect under an agreed criterion, the agent fixes the check and runs it again before independent review. For example, the agent can test link portability by opening the links in an isolated copy. Revising the agreement itself, including a method or criterion it prescribes, requires a separately reviewed correction and cannot expand authority. An outstanding objection prevents delivery under an earlier approval.
+In interactive mode, accept the reviewed edition, cancel or request changes. If the diagrams changed after review or the agent cannot establish which edition you saw, the agent must withhold delivery and report the blocker. Earlier approval cannot override a later objection.
 
-## Resumption and results
+For rework the agent preserves the previous edition, records your exact request once and passes a safe reference in `revision_request`. Each affected agent follows it through `repair-account.md` to the actual decision. For example, if a fresh link check resolves a reported limitation, the agent updates the conclusion, repeats validation and submits the whole package for review. Only a passing independent review clears the reference. You then decide on the revised edition.
 
-When resuming a step that uses the workspace guide, the agent compares `architecture-principles.md` with `architecture_principles` from the active definition using the `get-variable` action of `workflow`. The agent checks the current decision, applicable paths and any previous transfer. If the evidence is missing or inconsistent, the agent preserves the work, holds the step before writing or submitting a response and explains what must be restored and who can authorize it.
+A faulty check under an agreed criterion goes back for correction and another check. If the agreement prescribes a faulty method or criterion, an independent reviewer must approve the proposed supplement to the original agreement and the point of return. Resume where work first became incomplete or invalid. Preserve valid work and stay within the original authority.
+
+## Resume safely
+
+Check `process-id.txt` against the execution and read `workspace.md` and the guides named by the current step. Reconcile the latest decision, any corrections and earlier transfers with the saved files. If continuity is uncertain, compare the files and their contents directly with the preserved reviewed edition. For older work, reconcile any design, decisions and limitations at the workspace root with `package/`. Preserve both versions and resolve conflicts with the owner before proceeding.
+
+Ordinary resumption needs no guide refresh. On a version notice, resolve uncertain operations first. [Refresh the guides](/docs/reference/materialize/) from the active definition in a separate directory, preserving working files. Read the applicable guidance, then separately confirm the requested `guidanceVersion` with `execution` action `acknowledge-guidance`. Read `current_step` again and check compatibility with the saved work before answering. Hold incompatible steps for diagnosis and authorized recovery. Never replay setup over existing work.
+
+## Use the result
 
 Read `terminal_status` and `delivery_status` separately.
 
-- `complete` or `limited` gives the reviewed decision, limitations, package and report paths, and the digest of the independent review. Check the limitations before relying on the result.
-- `blocked` or `aborted` gives a reason and no usable package. Early failures may have no workspace or delivery status. A report path is present only when a report was saved.
-- `workspace` denotes local scope. For a project copy, `delivered` confirms the files and bytes at the authorized destination. With `unconfirmed`, reconcile the actual destination before any retry. If writing the report fails after a verified transfer, the run can be blocked while delivery remains confirmed. The agent must not repeat the transfer to repair a report.
+- `complete` means the reviewed decision is fully supported. A `limited` decision is useful within explicit noncritical limits. Check `architecture_summary` and `limitation_summary` against the actual package at `package_path` and the final report at `artifact_path`.
+- `blocked` or `aborted` gives a `terminal_reason` and no usable package. Early failures may have no workspace or delivery status. A report path is present only when a report was saved.
+- `workspace` denotes local scope. For a project copy, `delivered` confirms that the set of relative paths matched and file contents were identical byte for byte at the authorized destination. With `unconfirmed`, reconcile `delivery-evidence.md` with the actual destination before any retry. Leave a matching copy in place. If writing the report fails after verified delivery, the run can be `blocked` while delivery remains `delivered`. Never repeat the transfer to repair a report.
 
-This workflow does not modify product code, tests or infrastructure, commit, push, publish, notify, release or deploy.
+The workflow does not implement product changes, modify tests or infrastructure, use version control, publish, notify, release or deploy. A prototype requires a separate assignment and explicit owner consent.

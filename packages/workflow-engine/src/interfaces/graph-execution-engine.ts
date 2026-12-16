@@ -18,10 +18,10 @@ export interface IGraphExecutionEngine {
   ): Promise<GraphExecutionResult>;
 
   /**
-   * Re-present one materialize node without traversing any of its connections.
-   * The handler must pause; every other result is surfaced as a presentation failure.
+   * Present a directive, teleport or materialize node without traversing its connections.
+   * A lock or subgraph can only be described here. Its effects require an explicit step.
    */
-  presentMaterializeNode(
+  presentPausedNode(
     graph: WorkflowGraph,
     context: ExecutionContext,
     messageQueue: AgentMessageQueue,

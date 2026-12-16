@@ -7,6 +7,7 @@
  */
 
 import { defineExtension, defineNode, type JsonObject } from "@mcp-moira/extension-sdk";
+import { ProbeOutcome } from "./outcome.js";
 
 const behave = defineNode({
   type: "probe.behave",
@@ -38,7 +39,7 @@ const behave = defineNode({
         // Finishes normally, but slowly enough to still be running when another call's deadline
         // passes — the case that shows whose deadline ended whose call.
         await new Promise((resolve) => setTimeout(resolve, Number(config.ms ?? 500)));
-        return { observed: "slept" };
+        return { observed: ProbeOutcome.Slept };
 
       case "bad-output":
         return { unexpected: "no messageId here" } as never;
@@ -71,7 +72,7 @@ const behave = defineNode({
         }
 
       default:
-        return { observed: "succeeded" };
+        return { observed: ProbeOutcome.Succeeded };
     }
 
     return { observed: "unreachable" };

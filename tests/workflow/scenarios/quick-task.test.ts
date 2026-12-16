@@ -4,7 +4,11 @@
  * Exercises the filesystem-first Plan → Approve → Execute → Review → Accept contract.
  */
 
-import { GraphValidator, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import {
+  GraphValidator,
+  MaterializeHandler,
+  type GraphExecutionEngine,
+} from "@mcp-moira/workflow-engine";
 import {
   runScenario,
   type ScenarioResult,
@@ -13,8 +17,16 @@ import {
 import { calculateCoverage, formatCoverageReport } from "../../helpers/coverage-calculator.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
-function loadProductionWorkflow(): WorkflowGraph {
-  return catalogGraph("quick-task");
+function configureMaterialize(engine: GraphExecutionEngine): void {
+  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
+    .nodeHandlers;
+  handlers.set(
+    "materialize",
+    new MaterializeHandler(
+      { createMaterializeToken: () => "quick-task-scenario-token" },
+      () => "https://moira.example",
+    ),
+  );
 }
 
 function taskFiles(executionId: string) {
@@ -53,9 +65,6 @@ const progressOutcome = {
 
 const units = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ title: `Unit ${index + 1}` }));
-
-const exclusiveResponseShape =
-  /(?:^|[\n.!?]\s+)Return only\b|(?:^|[\n.!?]\s+)Return [^.\n]+ only\.(?:\s|$)/i;
 
 function successfulInputs(stepCount = 1) {
   return {
@@ -100,6 +109,8 @@ function successfulInputs(stepCount = 1) {
 }
 
 function changedCriterion(): TestScenario {
+  const initialScope = "Report monthly totals interactively for the supplied period only";
+  const revisedScope = "Report weekly totals interactively for the supplied period only";
   const original = { title: "Report the monthly totals" };
   const revised = [original, { title: "Verify and report weekly totals" }];
   const repaired = [original, { title: "Verify weekly totals including partial weeks" }];
@@ -110,13 +121,14 @@ function changedCriterion(): TestScenario {
     name: "a correction followed by a changed criterion preserves the completed unit and both decisions",
     allowValidationErrorsAt: ["revise-plan", "repair-plan"],
     mockInputs: {
-      "get-task": ({ executionId }) => {
+      "get-task": ({ executionId, directive }) => {
         files = taskFiles(executionId);
+        expect(directive).toContain(`./moira-ws/quick-task-${executionId}`);
         return {
           task_file: files.taskFile,
           execution_file: files.executionFile,
           operating_mode: "interactive",
-          progress_scope_outcome: "Report totals for the supplied period",
+          progress_scope_outcome: initialScope,
         };
       },
       "create-plan": () => ({
@@ -124,18 +136,39 @@ function changedCriterion(): TestScenario {
         plan_steps: [original],
         progress_plan_outcome: "One unit to reconcile the monthly totals",
       }),
-      "revise-plan": ({ directive, visitCount }) => {
-        expect(directive).toContain(files.resultDecisionFile(2));
-        return {
+      "revise-plan": ({ directive, visitCount, variables }) => {
+        expect(directive).toContain(files.planFile(1));
+        expect(variables).toMatchObject({
+          "present-to-user": { decision: "rework", decision_file: files.resultDecisionFile(2) },
+          current_plan_file: files.planFile(1),
+          progress_scope_outcome: initialScope,
+          current_step: 1,
+        });
+        const revision = {
           current_plan_file: files.planFile(2),
-          plan_steps: visitCount === 0 ? [overwritten, revised[1]] : revised,
+          plan_steps: revised,
           progress_plan_outcome: "Weekly totals replace the monthly breakdown",
         };
+        // The former revision answer omits the current scope. Refuse it independently
+        // of the next attempt, which supplies the scope but rewrites the completed unit.
+        if (visitCount === 0) return revision;
+        return {
+          ...revision,
+          plan_steps: visitCount === 1 ? [overwritten, revised[1]] : revised,
+          progress_scope_outcome: revisedScope,
+        };
       },
-      "plan-review": ({ directive, visitCount }) => {
+      "plan-review": ({ directive, visitCount, variables }) => {
         expect(directive).toContain(files.planFile(visitCount + 1));
-        expect(directive).toContain(
-          visitCount === 0 ? files.taskFile : files.resultDecisionFile(2),
+        expect(directive).toContain(files.taskFile);
+        expect(directive).toContain(files.executionFile);
+        expect(variables.progress_scope_outcome).toBe(
+          visitCount === 0 ? initialScope : revisedScope,
+        );
+        expect(variables["present-to-user"]).toEqual(
+          visitCount === 0
+            ? undefined
+            : expect.objectContaining({ decision_file: files.resultDecisionFile(2) }),
         );
         return {
           review_file: files.planReviewFile(visitCount + 1),
@@ -147,8 +180,12 @@ function changedCriterion(): TestScenario {
           ][visitCount],
         };
       },
-      "repair-plan": ({ directive, visitCount }) => {
-        expect(directive).toContain(files.resultDecisionFile(2));
+      "repair-plan": ({ directive, visitCount, variables }) => {
+        expect(directive).toContain(files.planReviewFile(2));
+        expect(directive).toContain(files.planFile(2));
+        expect(variables["present-to-user"]).toMatchObject({
+          decision_file: files.resultDecisionFile(2),
+        });
         return {
           current_plan_file: files.planFile(3),
           plan_steps: visitCount === 0 ? [overwritten, repaired[1]] : repaired,
@@ -172,16 +209,16 @@ function changedCriterion(): TestScenario {
             visitCount === 0 ? "Monthly totals reconciled" : "All weeks reconciled",
         };
       },
-      "final-review": ({ directive, visitCount }) => {
+      "final-review": ({ directive, visitCount, variables }) => {
         expect(directive).toContain(files.taskFile);
         expect(directive).toContain(files.planFile(visitCount < 2 ? 1 : 3));
-        expect(directive).toContain(
-          [
-            files.executionFile,
-            files.resultDecisionFile(1),
-            files.resultDecisionFile(2),
-            files.resultDecisionFile(2),
-          ][visitCount],
+        expect(directive).toContain(files.executionFile);
+        expect(variables["present-to-user"]).toEqual(
+          visitCount === 0
+            ? undefined
+            : expect.objectContaining({
+                decision_file: files.resultDecisionFile(visitCount === 1 ? 1 : 2),
+              }),
         );
         return {
           review_file: files.resultReviewFile(visitCount + 1),
@@ -192,8 +229,11 @@ function changedCriterion(): TestScenario {
             visitCount === 2 ? "The last week has an incorrect label" : progressOutcome.review,
         };
       },
-      "fix-issues": ({ directive }) => {
-        expect(directive).toContain(files.resultDecisionFile(2));
+      "fix-issues": ({ directive, variables }) => {
+        expect(variables["present-to-user"]).toMatchObject({
+          decision_file: files.resultDecisionFile(2),
+        });
+        expect(directive).toContain(files.resultRef(3));
         expect(directive).toContain(files.resultReviewFile(3));
         return { progress_review_outcome: "Verified the corrected label for the final week" };
       },
@@ -213,6 +253,8 @@ function changedCriterion(): TestScenario {
       },
       rework: ({ directive, visitCount }) => {
         expect(directive).toContain(files.resultDecisionFile(visitCount + 1));
+        expect(directive).toContain(files.resultReviewFile(visitCount + 1));
+        expect(directive).toContain(files.resultRef(visitCount + 1));
         return {
           rework_outcome: ["corrected", "replan"][visitCount],
           progress_result_outcome:
@@ -223,17 +265,19 @@ function changedCriterion(): TestScenario {
     expect: {
       status: "completed",
       avoids: ["teleport-replan", "present-autonomous-result"],
-      contextContains: { plan_steps: repaired, current_step: 2, total_steps: 2 },
+      contextContains: {
+        plan_steps: repaired,
+        current_step: 2,
+        total_steps: 2,
+        progress_scope_outcome: revisedScope,
+        operating_mode: "interactive",
+      },
     },
   };
 }
 
 describe("quick-task scenarios", () => {
-  let workflow: WorkflowGraph;
-
-  beforeAll(() => {
-    workflow = loadProductionWorkflow();
-  });
+  const workflow = catalogGraph("quick-task");
 
   it("is structurally and semantically valid", async () => {
     const validator = new GraphValidator();
@@ -356,15 +400,19 @@ describe("quick-task scenarios", () => {
           "revise-plan": {
             current_plan_file: planFile(3),
             plan_steps: units(2),
+            progress_scope_outcome: progressOutcome.scope,
             progress_plan_outcome: "Revised two-unit plan incorporated exact user feedback",
           },
           "execute-step": [
             { progress_execution_outcome: "First approved unit completed and verified" },
             { progress_execution_outcome: "Second approved unit completed and verified" },
           ],
-          "final-review": ({ directive, visitCount }) => {
-            expect(directive).toContain(
-              [planFile(3), planFile(3), resultDecisionFile(2)][visitCount],
+          "final-review": ({ directive, visitCount, variables }) => {
+            expect(directive).toContain(planFile(3));
+            expect(variables["present-to-user"]).toEqual(
+              visitCount < 2
+                ? undefined
+                : expect.objectContaining({ decision_file: resultDecisionFile(2) }),
             );
             return {
               review_file: resultReviewFile(visitCount + 1),
@@ -466,6 +514,7 @@ describe("quick-task scenarios", () => {
           "revise-plan": {
             current_plan_file: planFile(2),
             plan_steps: units(2),
+            progress_scope_outcome: progressOutcome.scope,
             progress_plan_outcome:
               "Replacement two-unit plan preserves the completed prefix and revises the remainder",
           },
@@ -503,7 +552,7 @@ describe("quick-task scenarios", () => {
 
     const results: ScenarioResult[] = [];
     for (const scenario of scenarios) {
-      results.push(await runScenario(workflow, scenario));
+      results.push(await runScenario(workflow, scenario, { engineSetup: configureMaterialize }));
     }
 
     const failed = results.filter((result) => !result.passed);
@@ -528,7 +577,7 @@ describe("quick-task scenarios", () => {
       "present-to-user": { decision: "accept", decision_file: resultDecisionFile(3) },
     });
 
-    expect(changed.inputSubmissionCounts["revise-plan"]).toBe(2);
+    expect(changed.inputSubmissionCounts["revise-plan"]).toBe(3);
     expect(changed.inputSubmissionCounts["repair-plan"]).toBe(2);
     const answers = changed.visits
       .filter(({ nodeId, exitKey }) => exitKey !== null && changed.inputSubmissionCounts[nodeId])

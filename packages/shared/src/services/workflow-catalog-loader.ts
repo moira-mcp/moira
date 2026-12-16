@@ -29,6 +29,7 @@ import {
 import { getSqliteInstance } from "../database/connection.js";
 import { MAX_WORKFLOW_SIZE_BYTES } from "../database/repositories/workflow-repository.js";
 import { validateSlug } from "../validation/slug-handle.js";
+import { workflowReconciliationInstruction } from "../workflow-reconciliation-instruction.js";
 
 export class CatalogReconciliationError extends Error {
   constructor(
@@ -82,7 +83,7 @@ export interface InvalidatedPausedRun {
   nodeId: string;
   /**
    * `replaced` — the definition changes under the run in a way it cannot continue across. Such a run
-   * can be repaired afterwards with `session recover`.
+   * may be recoverable at a safe step after any required guidance refresh.
    *
    * `removed` — the workflow itself goes away. Every paused run of it is invalidated, and none can be
    * recovered, because there is no definition left to resume against. This is the one an operator
@@ -208,18 +209,6 @@ function versionOf(state: ManagedWorkflowState | null): string | null {
 function removalState(previous: ManagedWorkflowState): ManagedWorkflowState {
   if (previous.lifecycle === "absent") return previous;
   return { lifecycle: "deleted", content: previous.content };
-}
-
-function conflictInstruction(owner: string, slug: string): string {
-  const base = `database:workflow-reconciliation:${encodeURIComponent(owner)}/${encodeURIComponent(slug)}`;
-  return (
-    `Run Workflow Management Flow (WMF) for ${owner}/${slug}. Semantically merge the full ` +
-    `previous managed, current user, and incoming bundled candidates at ${base}#previous, ` +
-    `${base}#current, and ${base}#incoming. Preserve intentional user edits. Save the selected or ` +
-    `merged lifecycle and graph, then explicitly acknowledge the resolution: ` +
-    `use the MCP reconciliation tool for ${owner}/${slug} with the merged graph, ` +
-    `or run migrate-workflows-in-docker.ts --resolve ${owner}/${slug}:current.`
-  );
 }
 
 function buildIdentities(
@@ -475,7 +464,7 @@ export async function planCatalogEntries(
         previous: decision.previous,
         current,
         incoming,
-        instruction: conflictInstruction(identity.owner, identity.slug),
+        instruction: workflowReconciliationInstruction(identity),
       });
       continue;
     }
@@ -564,7 +553,7 @@ function reportPausedRunImpact(impact: PausedRunImpact, log?: (message: string) 
     log(
       run.reason === "removed"
         ? `     ${run.owner}/${run.slug}: execution ${run.executionId} paused at ${run.nodeId} — the workflow is being removed, so this run cannot be recovered`
-        : `     ${run.owner}/${run.slug}: execution ${run.executionId} paused at ${run.nodeId} — recoverable with session diagnose, then session recover`,
+        : `     ${run.owner}/${run.slug}: execution ${run.executionId} paused at ${run.nodeId} — check current_step with execution. If required, refresh guides and call acknowledge-guidance. Run diagnose and use recover only for a confirmed blocker at a safe step.`,
     );
   }
 }
@@ -620,7 +609,7 @@ export function formatWorkflowReconciliationNotice(sqlite: Database.Database): s
   const conflicts = getWorkflowReconciliationStatusSummary(sqlite).conflicts;
   if (conflicts.length === 0) return null;
   return [
-    "ERROR MANAGED_WORKFLOW_RECONCILIATION_REQUIRED: this instance is operable but degraded.",
+    "ERROR MANAGED_WORKFLOW_RECONCILIATION_REQUIRED: unresolved workflow catalog conflicts.",
     ...conflicts.map(
       (conflict) =>
         `${conflict.owner}/${conflict.slug} (${conflict.classification}); ` +

@@ -103,14 +103,15 @@ renders the round it opens.
 **Reach describes what changed, not how much the finding mattered.** A severity tier invites an
 argument about importance; a reach answer can be checked against the diff that was just made.
 
-**The agent that made the correction states it, after making it.** Before the repair nobody knows
-what the fix will touch — least of all a reviewer, which in the delegated case never sees the repair
-at all, and which would otherwise be deciding how much re-validation its own findings deserve. That
-is the one judgement a reviewer's independence does not extend to.
+**The repair owner reports the actual change.** Trace the failed behavior to its source and
+check every affected path. If the same defect returns elsewhere, revisit the shared cause
+before applying another local fix. The independent reviewer judges whether the evidence
+supports the proposed scope and closes the finding.
 
-**The deterministic checks stand in for the skipped chain.** `contained` requires that the project's
-own lint, type and targeted-test checks over what changed have been run and passed. Without that half
-the short route is simply skipped validation.
+**Use the short route only where the workflow allows it.** In this example, `contained` requires
+the applicable lint, type and targeted tests to pass. Correcting an evidence link can leave the
+underlying observation valid. Changing how an import handles retries requires checking the
+original failure and affected paths again, then reassessing the whole item.
 
 **A repair that outgrew its label takes the long route.** The answer describes the change that
 happened, not the intention it started with.
@@ -122,9 +123,8 @@ and that gate confirms closure before the run moves on.
 
 ## Where the delegated review fits
 
-When the gate that raised the finding is a delegated review, `contained` returns to that reviewer
-rather than walking the chain in front of it. This does not spend an extra delegation: the spreading
-route ends at the same reviewer anyway, so the shortcut removes the chain, not the review.
+Both routes return to the required independent review. Follow the workflow's rule for who
+reviews the revision. A shorter route cannot waive a required repeat or final assessment.
 
 ## Related
 

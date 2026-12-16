@@ -21,7 +21,7 @@ const frame = {
   direction: "continue",
   requirements_ref: "requirements/001.md",
   goal_summary: "Identify the pickup branch before confirming a booking.",
-  code_scope: "final",
+  code_scope: "development",
   delivery_request: "requested",
 };
 const develop = {
@@ -36,31 +36,23 @@ const linked = {
   actual_workflow: develop.workflow,
 };
 const whole = {
-  stage: "whole",
+  stage: "development",
   candidate_ref: "selector-v2",
   for_requirements: frame.requirements_ref,
   for_assignment: develop.assignment_ref,
   observed_id: linked.child_id,
-  plan: 1,
-  unit: 2,
-  attempt: "final-request",
+  engineering: "passed",
+  local_closure: "settled",
+  finding: "The completed developer report confirms the selected branch.",
 };
 const accepted = {
   verdict: "accept",
+  reviewed_assignment: develop.assignment_ref,
   review_ref: "assessment-2",
   reviewed_ref: whole.candidate_ref,
   reviewed_requirements: frame.requirements_ref,
   basis: "The confirmation names the branch selected in this booking.",
   choice: "routine",
-};
-const closed = {
-  outcome: "closed",
-  actual_child: linked.child_id,
-  closed_ref: whole.candidate_ref,
-  closed_requirements: frame.requirements_ref,
-  engineering: "passed",
-  local_closure: "settled",
-  finding: "Engineering delivered the reviewed selector.",
 };
 const decision = {
   decision_ref: "decision-2",
@@ -86,26 +78,28 @@ const limited = {
   technical_status: "passed",
   product_status: "limited",
 };
-const sampleFrame = { ...frame, code_scope: "sample_and_final" };
-const sample = {
+const firstTask = { ...develop, assignment_ref: "choose-branch" };
+const firstChild = { ...linked, expected_id: "picker", child_id: "picker" };
+const part = {
   ...whole,
-  stage: "sample",
-  candidate_ref: "preview",
-  unit: 1,
-  attempt: "sample-request",
+  candidate_ref: "picker-v1",
+  for_assignment: firstTask.assignment_ref,
+  observed_id: firstChild.child_id,
+  finding: "The picker retains the selected branch.",
 };
-const preview = { ...accepted, review_ref: "assessment-1", reviewed_ref: sample.candidate_ref };
-const confirm = {
-  confirmed_ref: sample.candidate_ref,
-  confirmed_child: linked.child_id,
-  confirmed_assignment: develop.assignment_ref,
-  sample_plan: sample.plan,
+const usePart = {
+  ...accepted,
+  verdict: "accept_part",
+  review_ref: "picker-review",
+  reviewed_ref: part.candidate_ref,
+  reviewed_assignment: firstTask.assignment_ref,
+  basis: "Selection works. The confirmation screen still needs the chosen branch.",
 };
-const sampled = {
-  "frame-product": sampleFrame,
-  "collect-result": [sample, whole],
-  "review-product": [preview, accepted],
-  "accept-sample": confirm,
+const twoParts = {
+  "choose-work": [firstTask, develop],
+  "link-work": [firstChild, linked],
+  "collect-result": [part, whole],
+  "review-product": [usePart, accepted],
 };
 
 async function run(
@@ -125,7 +119,6 @@ async function run(
         "link-work": linked,
         "collect-result": whole,
         "review-product": accepted,
-        "close-development": closed,
         "verify-outcome": verified,
         "hold-work": held,
         ...changes,
@@ -145,9 +138,9 @@ async function run(
 
 describe("product-orchestrator", () => {
   test("a small product fix goes straight to one developer and only qualifies for a separate authority check", async () => {
-    const r = await run("one developer", { "collect-result": { ...whole, unit: 1 } });
+    const r = await run("one developer");
     expect(r.inputSubmissionCounts["link-work"]).toBe(1);
-    expect(r.visitedNodes).not.toContain("accept-sample");
+    expect(r.inputSubmissionCounts["review-product"]).toBe(1);
     expect(r.finalContext.end).toEqual({
       ...decision,
       requirements_ref: frame.requirements_ref,
@@ -163,7 +156,7 @@ describe("product-orchestrator", () => {
       decision_ref: "amended",
       reason: "Only the merge request was withdrawn.",
     };
-    const r = await run("late withdrawal", { ...sampled, "verify-outcome": revoked });
+    const r = await run("late withdrawal", { "verify-outcome": revoked });
     expect(r.inputSubmissionCounts["link-work"]).toBe(1);
     expect(r.finalContext.end).toMatchObject({
       decision_ref: revoked.decision_ref,
@@ -188,104 +181,184 @@ describe("product-orchestrator", () => {
       release_state: "held",
     });
   });
-  test("a rejected sample goes back to the same developer before expansion", async () => {
-    const bad = { ...sample, candidate_ref: "stale-preview", attempt: "first-request" };
-    const r = await run("preview repair", {
-      ...sampled,
-      "collect-result": [bad, sample, whole],
+  test("the owner can commission a bounded prototype before the implementation", async () => {
+    const r = await run("prototype decision", {
+      ...twoParts,
+      "choose-work": [
+        {
+          route: "propose",
+          question: "Show just the branch picker before implementing the confirmation?",
+        },
+        firstTask,
+        develop,
+      ],
+      "ask-owner": { answer: "decided", response: "Show only the picker first." },
+      "review-product": [{ ...usePart, choice: "reserved" }, accepted],
+      "confirm-use": {
+        answer: "approve",
+        confirmed_ref: part.candidate_ref,
+        response: "Use this picker for the confirmation.",
+      },
+    });
+    expect(r.visitedNodes.indexOf("ask-owner")).toBeGreaterThan(-1);
+    expect(r.visitedNodes.indexOf("link-work")).toBeGreaterThan(
+      r.visitedNodes.indexOf("ask-owner"),
+    );
+    expect(r.visitedNodes.indexOf("confirm-use")).toBeGreaterThan(
+      r.visitedNodes.indexOf("link-work"),
+    );
+    expect(r.visitedNodes.lastIndexOf("link-work")).toBeGreaterThan(
+      r.visitedNodes.indexOf("confirm-use"),
+    );
+    expect(r.finalContext.end).toMatchObject({ product_status: "accepted" });
+  });
+
+  test("only the whole can qualify for delivery after two finished parts", async () => {
+    const r = await run("selection then confirmation", twoParts);
+    expect(
+      r.visitedNodes
+        .filter((n) => ["link-work", "review-product", "verify-outcome"].includes(n))
+        .filter((n, i, a) => n !== a[i - 1]),
+    ).toEqual(["link-work", "review-product", "link-work", "review-product", "verify-outcome"]);
+    expect(r.inputSubmissionCounts["verify-outcome"]).toBe(1);
+    expect(r.finalContext.end).toMatchObject({ release_state: "eligible_for_caller_check" });
+  });
+
+  test("declining a prototype keeps the original task and awaits the answer before assignment", async () => {
+    const r = await run("no preview", {
+      "choose-work": [
+        { route: "propose", question: "Try a throwaway branch picker first?" },
+        develop,
+      ],
+      "ask-owner": { answer: "decided", response: "Skip the preview and implement the selector." },
+    });
+    expect(r.visitedNodes.indexOf("ask-owner")).toBeGreaterThan(-1);
+    expect(r.visitedNodes.indexOf("link-work")).toBeGreaterThan(
+      r.visitedNodes.indexOf("ask-owner"),
+    );
+    expect(r.inputSubmissionCounts["link-work"]).toBe(1);
+    expect(r.finalContext.end).toMatchObject({ product_status: "accepted" });
+  });
+
+  test("missing evidence goes back to review without reassigning the developer", async () => {
+    const r = await run("observe existing selection", {
       "review-product": [
         {
-          verdict: "repair",
-          reviewed_ref: bad.candidate_ref,
+          verdict: "evidence",
+          reviewed_ref: whole.candidate_ref,
           reviewed_requirements: frame.requirements_ref,
-          review_ref: "first-review",
-          basis: "The previous branch is still visible.",
+          reviewed_assignment: develop.assignment_ref,
+          review_ref: "missing",
+          basis: "No unaided attempt was observed.",
         },
-        preview,
         accepted,
       ],
       "return-work": {
-        route: "developer",
-        returning_id: linked.child_id,
-        disposition: "The active developer corrected the stale label.",
+        route: "evidence",
+        disposition: "A new reader used the existing selector without prompts.",
       },
-    });
-    expect(
-      r.visits
-        .filter(
-          (v) =>
-            v.exitKey != null &&
-            ["link-work", "return-work", "accept-sample", "close-development"].includes(v.nodeId),
-        )
-        .map((v) => v.nodeId),
-    ).toEqual(["link-work", "return-work", "accept-sample", "close-development"]);
-    expect(r.finalContext.end).toMatchObject({ product_status: "accepted" });
-  });
-  test.each(["retain", "continue"])(
-    "late revision with sample disposition %s",
-    async (direction) => {
-      const edition = "requirements/002.md";
-      const revised = {
-        ...sampleFrame,
-        requirements_ref: edition,
-        delivery_request: "none",
-        direction,
-        ...(direction === "retain"
-          ? { retained_ref: sample.candidate_ref, carry_basis: "Only delivery was withdrawn." }
-          : {}),
-      };
-      const r = await run(
-        "revision during development",
-        {
-          ...sampled,
-          "frame-product": [sampleFrame, revised],
-          "revise-product": {
-            revision_reason:
-              direction === "retain"
-                ? "No release requested."
-                : "The branch selection rule changed.",
-          },
-          "collect-result": [sample, { ...whole, for_requirements: edition }],
-          "review-product": [preview, { ...accepted, reviewed_requirements: edition }],
-          "close-development": { ...closed, closed_requirements: edition },
-          "verify-outcome": { ...verified, verified_requirements: edition },
-        },
-        {
-          teleportAfter: {
-            afterNode: "accept-sample",
-            visitNumber: 2,
-            teleportTo: "revise-product",
-          },
-        },
-      );
-      expect(r.finalContext.end).toMatchObject({
-        requirements_ref: edition,
-        product_status: direction === "retain" ? "accepted" : "blocked",
-        release_state: "held",
-      });
-      expect(r.inputSubmissionCounts["review-product"]).toBe(direction === "retain" ? 2 : 1);
-    },
-  );
-  test("a new request during closure must be judged before a second close", async () => {
-    const former = { ...whole, candidate_ref: "selector-v1", attempt: "earlier-request" };
-    const r = await run("reopened review", {
-      "collect-result": [former, whole],
-      "review-product": [
-        { ...accepted, reviewed_ref: former.candidate_ref, review_ref: "former-review" },
-        accepted,
-      ],
-      "close-development": [
-        {
-          outcome: "renewed",
-          actual_child: linked.child_id,
-          finding: "Engineering returned for review after a documentation correction.",
-        },
-        closed,
-      ],
     });
     expect(r.inputSubmissionCounts["review-product"]).toBe(2);
     expect(r.inputSubmissionCounts["link-work"]).toBe(1);
-    expect(r.finalContext.end).toMatchObject({ release_state: "eligible_for_caller_check" });
+    expect(r.inputSubmissionCounts["collect-result"]).toBe(1);
+    expect(r.finalContext.end).toMatchObject({ product_status: "accepted" });
+  });
+
+  test("a broken join found on final inspection needs a focused correction and a fresh whole decision", async () => {
+    const r = await run("branch reset at confirmation", {
+      ...twoParts,
+      "review-product": [
+        { ...usePart, verdict: "accept", basis: "The picker shows the branch." },
+        accepted,
+      ],
+      "verify-outcome": [
+        {
+          state: "repair",
+          verified_ref: part.candidate_ref,
+          verified_requirements: frame.requirements_ref,
+          finding: "The confirmation lost the selected branch.",
+        },
+        verified,
+      ],
+      "return-work": { route: "assign", disposition: "Fix only the handoff to confirmation." },
+    });
+    expect(r.inputSubmissionCounts["link-work"]).toBe(2);
+    expect(r.inputSubmissionCounts["review-product"]).toBe(2);
+    expect(r.inputSubmissionCounts["verify-outcome"]).toBe(2);
+    expect(r.finalContext.end).toMatchObject({
+      product_status: "accepted",
+      decision_ref: verified.decision_ref,
+    });
+  });
+
+  test("a late scope change invalidates a decision prepared before revision", async () => {
+    const revised = { ...frame, requirements_ref: "requirements/002.md" };
+    const r = await run(
+      "revisit after review",
+      {
+        "frame-product": [frame, revised],
+        "revise-product": { revision_reason: "The owner added a second pickup location." },
+        "collect-result": [whole, { ...whole, for_requirements: revised.requirements_ref }],
+        "review-product": [
+          accepted,
+          {
+            ...accepted,
+            reviewed_requirements: revised.requirements_ref,
+            review_ref: "new-review",
+          },
+        ],
+      },
+      { teleportAfter: { afterNode: "verify-outcome", teleportTo: "revise-product" } },
+    );
+    expect(r.inputSubmissionCounts["revise-product"]).toBe(1);
+    expect(r.inputSubmissionCounts["review-product"]).toBe(2);
+    expect(r.finalContext.end).toMatchObject({
+      requirements_ref: revised.requirements_ref,
+      product_status: "blocked",
+      release_state: "held",
+    });
+  });
+
+  test("an intermediate sample is rejected until a completed result is supplied", async () => {
+    const r = await run(
+      "old development presentation",
+      {
+        "collect-result": [
+          {
+            stage: "sample",
+            candidate_ref: "mock",
+            for_requirements: frame.requirements_ref,
+            for_assignment: develop.assignment_ref,
+            observed_id: linked.child_id,
+            plan: 1,
+            unit: 1,
+            attempt: "preview",
+          },
+          whole,
+        ],
+      },
+      { allowValidationErrorsAt: ["collect-result"] },
+    );
+    expect(r.inputSubmissionCounts["collect-result"]).toBe(2);
+    expect(r.inputSubmissionCounts["review-product"]).toBe(1);
+    expect(r.finalContext.end).toMatchObject({ product_status: "accepted" });
+  });
+
+  test("a changed premise keeps earlier work from authorizing a different request", async () => {
+    const changed = { ...frame, requirements_ref: "requirements/002.md", delivery_request: "none" };
+    const r = await run("different scope", {
+      "frame-product": [frame, changed],
+      "collect-result": [
+        { stage: "change", cause: "Branch selection now excludes closed branches." },
+        whole,
+      ],
+    });
+    expect(r.inputSubmissionCounts["frame-product"]).toBe(2);
+    expect(r.visitedNodes).not.toContain("review-product");
+    expect(r.finalContext.end).toMatchObject({
+      requirements_ref: changed.requirements_ref,
+      release_state: "held",
+    });
   });
   test("autonomy cannot settle a reserved decision or lift a product limitation", async () => {
     const r = await run("limited pilot", {
@@ -338,7 +411,7 @@ describe("product-orchestrator", () => {
         "verify-outcome": { ...reassessed, delivery_current },
       });
       expect(r.inputSubmissionCounts["link-work"]).toBe(1);
-      expect(r.inputSubmissionCounts["close-development"]).toBe(1);
+      expect(r.inputSubmissionCounts["collect-result"]).toBe(1);
       expect(r.finalContext.end).toMatchObject({
         technical_status: "passed",
         product_status: "accepted",
@@ -349,7 +422,7 @@ describe("product-orchestrator", () => {
   );
   test("incomplete closure keeps verified engineering but bars release", async () => {
     const r = await run("missing local checkpoint", {
-      "close-development": { ...closed, local_closure: "incomplete" },
+      "collect-result": { ...whole, local_closure: "incomplete" },
       "verify-outcome": {
         ...verified,
         state: "hold",
@@ -366,7 +439,7 @@ describe("product-orchestrator", () => {
     const r = await run(
       "stop",
       {
-        "close-development": { ...closed, engineering: "stopped", local_closure: "aborted" },
+        "collect-result": { ...whole, engineering: "stopped", local_closure: "aborted" },
         "report-stopped": [{ ...held, technical_status: "passed" }, held],
       },
       { allowValidationErrorsAt: ["report-stopped"] },
@@ -395,6 +468,7 @@ describe("product-orchestrator", () => {
       "collect-result": [
         {
           stage: "support",
+          finding: "The branch list is available.",
           observed_id: "analyst",
           candidate_ref: "finding",
           for_assignment: data.assignment_ref,
@@ -402,14 +476,26 @@ describe("product-orchestrator", () => {
         },
         {
           stage: "direct",
+          finding: "The plan lists all active branches.",
           candidate_ref: "plan",
           for_assignment: direct.assignment_ref,
           for_requirements: frame.requirements_ref,
         },
       ],
       "review-product": [
-        { ...accepted, reviewed_ref: "finding", review_ref: "source-review" },
-        { ...accepted, reviewed_ref: "plan", review_ref: "plan-review" },
+        {
+          ...accepted,
+          verdict: "accept_part",
+          reviewed_assignment: data.assignment_ref,
+          reviewed_ref: "finding",
+          review_ref: "source-review",
+        },
+        {
+          ...accepted,
+          reviewed_assignment: direct.assignment_ref,
+          reviewed_ref: "plan",
+          review_ref: "plan-review",
+        },
       ],
       "confirm-use": ["finding", "plan"].map((confirmed_ref) => ({
         answer: "approve",
@@ -419,13 +505,27 @@ describe("product-orchestrator", () => {
       "verify-outcome": { ...verified, verified_ref: "plan", technical_status: "not_applicable" },
     });
     expect(r.inputSubmissionCounts["confirm-use"]).toBe(2);
-    expect(r.visitedNodes).not.toContain("close-development");
+    expect(r.inputSubmissionCounts["link-work"]).toBe(1);
     expect(r.finalContext.end).toMatchObject({
       technical_status: "not_applicable",
       product_status: "accepted",
       release_state: "held",
     });
   });
+  test("a reported repeat without progress holds delivery before another binding", async () => {
+    const r = await run("no new basis after pause", {
+      "review-product": { ...accepted, verdict: "accept_part" },
+      "choose-work": [
+        develop,
+        { route: "stop", cause: "The same failed approach was already tried before the pause." },
+      ],
+    });
+    expect(r.inputSubmissionCounts["choose-work"]).toBe(2);
+    expect(r.inputSubmissionCounts["link-work"]).toBe(1);
+    expect(r.visitedNodes).not.toContain("verify-outcome");
+    expect(r.finalContext.end).toMatchObject({ product_status: "blocked", release_state: "held" });
+  });
+
   const blockers: [string, Record<string, MockInput>, string][] = [
     [
       "mandatory workflow unavailable",
@@ -452,7 +552,7 @@ describe("product-orchestrator", () => {
     [
       "new observation but incomplete closure",
       {
-        "close-development": { ...closed, local_closure: "incomplete" },
+        "collect-result": { ...whole, local_closure: "incomplete" },
         "verify-outcome": reassessed,
       },
       "release-check",
@@ -468,21 +568,20 @@ describe("product-orchestrator", () => {
       { "collect-result": { ...whole, for_assignment: "obsolete-brief" } },
       "review-product",
     ],
-    ["sample missing", { "frame-product": sampleFrame }, "review-product"],
     [
-      "sample of a prior plan",
-      { ...sampled, "collect-result": [sample, { ...whole, plan: 2 }] },
-      "close-development",
+      "another result owner",
+      { "collect-result": { ...whole, observed_id: "picker" } },
+      "review-product",
     ],
     [
-      "sample accepted on behalf of another assignment",
-      { ...sampled, "accept-sample": { ...confirm, confirmed_assignment: "other" } },
-      "close-development",
+      "decision on another assignment",
+      { "review-product": { ...accepted, reviewed_assignment: "other" } },
+      "verify-outcome",
     ],
     [
       "review for stale bytes",
       { "review-product": { ...accepted, reviewed_ref: "selector-v1" } },
-      "close-development",
+      "verify-outcome",
     ],
     [
       "disputed final",
@@ -495,11 +594,6 @@ describe("product-orchestrator", () => {
           { ...frame, direction: "stop", obstacle: "No remaining authorized scope." },
         ],
       },
-      "close-development",
-    ],
-    [
-      "changed during closure",
-      { "close-development": { ...closed, closed_ref: "another-edition" } },
       "verify-outcome",
     ],
     [

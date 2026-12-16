@@ -60,6 +60,12 @@ with the same credential. A successful initialize refreshes the catalog for that
 does not require a new API token. OAuth access tokens may rotate independently during automatic
 refresh without losing their current, stale, or uninitialized catalog state.
 
+If your client lacks `execution` action `acknowledge-guidance`, reconnect with the same valid
+credential, run `initialize` and reload `tools/list`. Update any client that still uses a fixed
+older schema. Read `current_step` on the original run. Reconnecting alone cannot clear
+`GUIDANCE_UPDATE_REQUIRED`. [Refresh the guides and acknowledge the version](/docs/integration/agent-guide/#workflow-version-changes)
+before submitting a new step.
+
 Clients may first probe `server/discover`. An authenticated discovery request reaches the SDK
 before catalog acceptance. Moira's legacy SDK returns an unsupported-method or unsupported-version
 response so compatible clients can fall back to `initialize`; discovery itself does not accept
@@ -139,26 +145,30 @@ Preparation returns a `startAttemptId` without creating an execution. Execute it
 
 Common error responses:
 
-| Error                               | Cause                             | Solution                                                   |
-| ----------------------------------- | --------------------------------- | ---------------------------------------------------------- |
-| `UNAUTHORIZED`                      | Invalid/expired token             | Re-authenticate                                            |
-| `NOT_FOUND`                         | Invalid workflow/process ID       | Verify IDs                                                 |
-| `FORBIDDEN`                         | No access to resource             | Check permissions                                          |
-| `upgrade_required`                  | MCP catalog must be refreshed     | Reconnect using the same credential                        |
-| `VALIDATION_ERROR`                  | Invalid input                     | Check input schema                                         |
-| `ATTEMPT_PROCESSING`                | Duplicate still executing         | Retry the same attempt and input                           |
-| `ATTEMPT_STALE`                     | Presentation is no longer current | Read `current_step`; reconcile intent before submission    |
-| `ATTEMPT_CONFLICT`                  | Attempt is bound to other input   | Read `current_step`; discard old input                     |
-| `ATTEMPT_INVALID_OR_EXPIRED` (step) | Attempt is unavailable            | Read `current_step`; discard attempt                       |
-| `ATTEMPT_OUTCOME_UNKNOWN`           | Result is unconfirmed             | Read `current_step`; follow the conditional retry guidance |
+| Error                               | Cause                            | Solution                                                   |
+| ----------------------------------- | -------------------------------- | ---------------------------------------------------------- |
+| `UNAUTHORIZED`                      | Invalid/expired token            | Re-authenticate                                            |
+| `NOT_FOUND`                         | Invalid workflow/process ID      | Verify IDs                                                 |
+| `FORBIDDEN`                         | No access to resource            | Check permissions                                          |
+| `upgrade_required`                  | MCP catalog must be refreshed    | Reconnect using the same credential                        |
+| `VALIDATION_ERROR`                  | Invalid input                    | Check input schema                                         |
+| `GUIDANCE_UPDATE_REQUIRED`          | Workflow version changed         | Update guides, then use `acknowledge-guidance`             |
+| `ATTEMPT_PROCESSING`                | Duplicate still executing        | Repeat the complete original request unchanged             |
+| `ATTEMPT_STALE`                     | Run or workflow changed          | Read `current_step` and check the current task and intent  |
+| `ATTEMPT_CONFLICT`                  | Attempt bound to another request | Discard the rejected request and read `current_step`       |
+| `ATTEMPT_INVALID_OR_EXPIRED` (step) | Attempt is unavailable           | Read `current_step`; discard attempt                       |
+| `ATTEMPT_OUTCOME_UNKNOWN`           | Result is unconfirmed            | Read `current_step`; follow the conditional retry guidance |
 
-## Self-Hosted Setup
+On [`ATTEMPT_STALE`](/docs/integration/troubleshooting/#attempt_stale), read `current_step`.
+If required, refresh and acknowledge the guides, then read it again. Use only the returned Step
+attempt ID, even if unchanged. Follow the current schema. Never apply an old answer to a new step or overwrite a
+user's newer answer. On `CURRENT_PRESENTATION_STALE`, call `diagnose` without resubmitting.
 
-For full recovery distinctions, see [Troubleshooting](/docs/integration/troubleshooting/). A fresh
-presentation never authorizes carrying an old answer into another step. If `current_step` offers
-retry of an unknown step and the original request is retained, submit that exact request once with
+If `current_step` offers retry of an unknown step and you have the original request, submit it once with
 the same IDs and input. Moira refuses unless safety is proven. Do not retry after that refusal,
 guess the original answer, or repeat a start with an unknown outcome.
+
+## Self-Hosted Setup
 
 For self-hosted Moira:
 
