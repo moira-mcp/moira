@@ -13,10 +13,12 @@ If the conversation no longer shows your last step, Moira still holds the run. R
 the original server. A shorter chat history alone does not require a new run or a fresh download.
 
 1. Use the saved Process ID, for example from `process-id.txt` if the workflow supplied it.
-   If it is missing, find the run with `execution({ action: "executions" })`. Confirm the task
-   and any parent link with `execution({ action: "execution_context", executionId })`.
-2. Read `execution({ action: "current_step", executionId })` without advancing. Resolve outstanding
-   operations and [update guidance if requested](/docs/integration/agent-guide/#workflow-version-changes).
+   If it is missing, find the run with `execution({ action: "executions" })`. Match the task and
+   any parent link in the results. If you only need to confirm a known run's task identity or
+   parent, use `execution({ action: "execution_context", executionId, metadataOnly: true })`.
+2. Resolve outstanding operations first. If the instruction or attempt is missing or uncertain,
+   read `execution({ action: "current_step", executionId })` without advancing.
+   [Update guidance if requested](/docs/integration/agent-guide/#workflow-version-changes).
 3. Check the current assignment and materials. If the user already answered a question,
    apply the answer only to the decision it covers. For an outstanding decision,
    [use the existing wait](/docs/integration/agent-guide/#waiting-for-the-user).
@@ -32,7 +34,8 @@ Returns one page of active workflow executions for the current user. Use limit a
 
 **Filters:**
 
-- `status`: Array of statuses - `["waiting", "running", "completed", "failed"]`
+- `status`: Filter by `running`, `completed` or `locked`. The legacy filters `waiting` and
+  `failed` select `running` and `completed` respectively.
 - `workflowId`: Filter by specific workflow
 - `search`: Search in execution notes
 
@@ -41,14 +44,15 @@ Returns one page of active workflow executions for the current user. Use limit a
 ```json
 execution({
   action: "executions",
-  status: ["waiting", "running"],
+  status: ["running"],
   search: "auth"
 })
 ```
 
 ### session - current_step
 
-Retrieves current step directive without advancing the workflow.
+Retrieves the current instruction without advancing the workflow. At a `lock` node with a
+separate active request, `current_step` can tell you to wait even after an earlier approval.
 
 **Call:** `execution({ action: "current_step", executionId: "..." })`
 
@@ -58,26 +62,32 @@ Retrieves current step directive without advancing the workflow.
 
 **Returns:**
 
-- `attemptId`: Identity required to submit this exact current presentation
-- `directive`: What to do
-- `completionCondition`: Success criteria
-- `inputSchema`: Response structure
+The response is text. Use the `Process ID` and `Step attempt ID` shown for the presented step.
+Instructions, success criteria and an input schema appear when applicable. A separate lock
+can replace the task instructions with a request to wait.
 
 ### session - execution_context
 
-Gets full execution state including context variables.
+Returns full context by default. Use it for `awaitingUser` and when investigating a stalled run,
+errors or an interrupted operation.
 
 **Call:** `execution({ action: "execution_context", executionId: "..." })`
 
 **Parameters:**
 
 - `executionId` (required): Execution ID to inspect
+- `metadataOnly: true` (optional) returns a short response with the run IDs, `taskIdentity`,
+  `displayStatus`, stop details and revisions for renaming, changing the parent or stopping.
+  It omits `awaitingUser`, variables, node states and errors. A `waiting-user` status alone
+  cannot tell you which decision is pending. For reminder changes, read `revision` and
+  `remindersRevision` from `reminders`.
 
-**Returns:**
+**Full response**
 
 - `executionId`: Execution UUID
 - `workflowId`: Workflow being executed
-- `status`: Execution status (running, waiting, completed, failed)
+- `status`: `running` (including waits for input), `locked` or `completed`
+- `activeLock`: Current approval request, if any
 - `currentNodeId`: Current node ID
 - `waitingForInputNodeId`: Node waiting for input (if any)
 - `parentExecutionId`: Linked parent, if any
@@ -89,7 +99,7 @@ Gets full execution state including context variables.
 - `context.variables`: Context variables
 - `context.nodeStates`: Node execution states
 - `createdAt`, `updatedAt`, `completedAt`: Timestamps
-- `error`: Error message (if failed)
+- `error`: Error message, if present
 
 ## Common Issues
 
@@ -105,7 +115,7 @@ Gets full execution state including context variables.
 
 ### "Execution is not waiting for input"
 
-**Cause:** Trying to advance a completed or failed execution
+**Cause:** The run has finished or the current node is not accepting an answer.
 
 **Solution:**
 
@@ -138,9 +148,34 @@ means no repair is needed. It does not confirm a guidance update. Use `recover` 
 diagnosed blocker after any required acknowledgement.
 
 If `recover` was interrupted or reported a version change, inspect `execution_context` and
-`current_step` before trying again. The new position may already be saved. If a `lock` or
-`subgraph` has no saved presentation, this read does not run it. Check the lock or child
-state before taking a step that could request approval, start a child or submit an answer.
+`current_step` before trying again. The new position may already be saved. If the presentation
+is missing, `current_step` can show an existing lock or an embedded child's pending instruction.
+Reading the step does not request approval, start a child or submit an answer.
+
+### `Execution is locked`
+
+Approval applies only to the request it resolved. A separate active lock blocks a new `step`
+even if the user placed it on the same node after approval. `recover` returns `RECOVERY_REFUSED`
+even for a different target. The refusal preserves the position and attempt and sends no new PIN.
+The user can approve with the signed button for this request in the configured Telegram chat.
+If the button is missing, unsigned or unresponsive, check whether approval is still pending.
+Use `execution({ action: "unlock", executionId, pin })` only with the PIN the user supplied for
+that active request. Then read `current_step` again. If requests overlap, `lock_status` and
+`unlock` prioritize the separate hold. Resolving it can leave the gate's own question open.
+
+If you lost the reply to a completed `step`, repeating the exact request can still retrieve its
+stored result while the run is locked. This leaves the lock in place and grants no permission
+to continue. Changing `input` or `teleportTo` for that attempt returns `ATTEMPT_CONFLICT`.
+
+### `The approval request has changed`
+
+`diagnose` reports `approval_changed` even if only the input data changed. This alone does
+not permit moving to another step. The rendered question differs from the one sent to the
+user. For example, a
+deployment target changed from staging to production. Moira blocks the step and refuses
+recovery on that changed request without replacing the attempt. Do not reuse the earlier PIN
+or approval. If the original task still applies, have the workflow owner restore the original
+question and values. For a different action, ask the owner for a separate approval step.
 
 ### `ATTEMPT_PROCESSING`
 
@@ -152,8 +187,9 @@ inspect the execution without resubmitting.
 
 ### `ATTEMPT_STALE`
 
-**Cause:** Moira rejected the request before running the handler. The workflow version may
-have changed while Moira was accepting the step, or someone may have answered on the run page.
+**Cause:** Moira rejected the request before running the handler. Someone may have answered
+on the run page or edited the workflow while Moira was accepting the step. An edit can
+invalidate the request even if the published version stays the same.
 
 **Solution:** Automatically call `execution({ action: "current_step", executionId })`. If required,
 refresh and acknowledge the guidance, then read `current_step` again. On `CURRENT_PRESENTATION_STALE`,
@@ -206,27 +242,55 @@ external effects without repeating `execute` or preparing a replacement start.
 For example, the directive or a global input declaration changed. A version change alone does
 not invalidate the attempt. Acknowledging guidance cannot make an incompatible attempt usable.
 
-**Solution:** Do not retry the old attempt. Call
-`execution({ action: 'diagnose', executionId: '...' })`, which names which facts of the paused step
-changed, whether its node still exists, and anything else standing between the run and its next
-step. If the response from `current_step` also includes `GUIDANCE_UPDATE_REQUIRED`, refresh
-and acknowledge the guidance first. For a confirmed blocker, repair the run with
-`execution({ action: 'recover', executionId: '...', nodeId: '<node to resume from>', variableValues: { ... } })`,
-which re-presents it at the node you name with the values that step needs and returns a fresh Step
-attempt ID to continue from. Name a node a run can wait on — an agent-directive, teleport,
-materialize, lock or subgraph node; any other node is refused, because resuming there would run the
-workflow forward instead of repairing it. The run comes to rest on the node you name and never goes
-past it, but a `lock` node creates its lock and sends its approval code when the run arrives there,
-and a `subgraph` node enters its child — choose one of those as the target only when you want that.
-Recovery is also refused unless the run really cannot continue, and refused for a run that is already
-finished or cancelled, which stays that way; a refusal changes nothing.
-For a materialize target, recovery keeps the execution paused there. Perform its generated
-delivery to obtain the current guide files; a context patch alone does not refresh local files.
+**Solution:** Do not retry the old attempt. If `current_step` also reports `GUIDANCE_UPDATE_REQUIRED`,
+refresh and acknowledge the guidance first. Call `execution({ action: "diagnose", executionId })`
+to see what changed and whether the paused node still exists. Use `recover` only for an active
+run with a blocking cause (`blocks: true`). Finished and cancelled runs stay closed.
+
+Choose a node the run can wait on (`agent-directive`, `teleport`, `materialize`, `lock` or
+`subgraph`). Check the effects before choosing a target.
+
+- For an unchanged `lock` request, `recover` shows the question and status without resending
+  the PIN or advancing the run. While it is active, use `step` with `input: { pin }` and the user's
+  PIN, or wait for approval. You cannot use `teleportTo` to bypass the lock. If the request is
+  already approved and no other lock is active, continue with `input: {}`. A new lock needs
+  the values used in its reason and can send an approval code.
+- A `subgraph` can start a child. If an embedded child is already waiting, Moira checks its
+  instruction against the child's saved variables. If a substitution is missing there,
+  check the child's instructions and data source. Changing parent values cannot fill that gap.
+  Only an embedded `agent-directive` or `teleport` can be shown again. A child paused on an
+  automatic operation, `materialize` or `lock` cannot be recovered this way. The refusal preserves
+  the position and attempt. If an operation lost its reply, establish its outcome before continuing.
+
+If the paused node is still the right place to resume, use `currentNodeId` from `diagnose` as
+`nodeId` in `execution({ action: "recover", executionId, nodeId })`. Keep the same run without
+resubmitting earlier answers. Check which values the target needs before calling `recover`.
+
+- `unresolved_references` lists missing substitutions in the text the step would show. This
+  warning alone does not block an ordinary step. Both `diagnose` and `recover` ignore references
+  used only in hidden branches, including those inside template fragments. For example, leave
+  `repair.reason` unset on a first review if only the retry instruction uses it.
+- Your notes and playbooks can supply templates too. Text from another owner's playbook stays literal.
+- `missing_expression_variables` blocks continuation. An expression on the node being checked
+  needs saved values that the answer cannot supply, even if the instruction never displays them.
+  If a child's expression needs a saved value that its answer cannot provide, recovery to
+  that child refuses before replacing the attempt. The missing value alone does not authorize
+  moving the parent.
+
+Use `variableValues` only for missing data in the run you are repairing. Leave out internal
+lock and subprocess state. For `repair.reason` in that run,
+supply the complete `repair` object with its other fields preserved. Moira replaces each supplied
+variable as a whole. If a substitution or required expression variable is still missing,
+Moira names it and refuses recovery without changing the run.
+
+On success, follow the returned instruction and use its fresh Step attempt ID for the next
+`step`. For `materialize`, perform the returned delivery to refresh local files.
 
 ### A task-name write is stale
 
-Read `execution_context` again and reconcile the actual task before retrying `update-task-title`
-with its current step and identity revisions. A same-clock rename back to the original text still
+Read `execution_context` again. Use `metadataOnly: true` if the saved name and revisions suffice.
+Reconcile the actual task before retrying `update-task-title` with its current step and identity
+revisions. A same-clock rename back to the original text still
 invalidates the older identity revision. Do not bypass the guards or use a note as a title; see
 [execution task naming](/docs/concepts/workflows/#execution-task-name).
 
@@ -254,19 +318,24 @@ authored error route remains in force.
 
 ### The same question appears twice
 
-Check `awaitingUser` in each related run and whether a step is already waiting for this decision.
-If two runs asked for the same choice, keep both steps open until the user answers once.
-Clear only the questions that answer resolves. Identical wording can refer to independent decisions.
+Compare the decisions and any answer already given. Identical wording can refer to independent
+decisions. If a wait is unclear, check the relevant step and `execution_context.awaitingUser`
+on that run. A step can already be waiting for the user even when that field is `null`.
+
+If two runs asked for the same choice, keep both steps open until you have one applicable answer.
+Clear only the questions it resolves. For a new decision, follow the
+[rules for asking once](/docs/integration/agent-guide/#waiting-for-the-user).
 
 ### Seeing `[[UNDEFINED_VARIABLE]]` in a directive at runtime
 
-**Cause:** A referenced value was unresolved when the directive was rendered. Check:
+**Cause:** The marker can be literal text in an example or returned data. Check
+`unresolved_references` in `diagnose` for actual missing substitutions. Check each reported path.
 
 1. The variable is not declared in `variableRegistry`.
 2. The variable is declared but has no `default` and was not yet written by an upstream node before the directive used it.
 3. A node-local output is absent or referenced by a bare name instead of `node-id.field`. Optional null values also render the placeholder when substituted directly.
 
-The engine logs a warning naming the residual placeholder and the `executionId`.
+The engine warning gives the marker count and `executionId`. Literal markers count too.
 
 **Solution:**
 
@@ -838,7 +907,7 @@ User: Continue working on the auth feature
 
 Agent:
 1. execution({ action: "executions", search: "auth" })
-   → Found: executionId: "abc-123", status: "waiting"
+   → Found: executionId: "abc-123", status: "running"
 
 2. execution({ action: "current_step", executionId: "abc-123" })
    → attemptId: "attempt-current", directive: "Implement login endpoint"
@@ -855,10 +924,8 @@ User: What workflows am I running?
 
 Agent:
 1. execution({ action: "executions" })
-   → Returns a page of active executions with notes
-
-2. execution({ action: "execution_context", executionId: "abc-123" })
-   → Shows full context including variables
+   → Returns a page of active runs with executionId, taskTitle, parentExecutionId and notes
+2. [Read any remaining pages with offset and report the active runs.]
 ```
 
 ### Scenario: Check Why Workflow Stuck
@@ -866,7 +933,7 @@ Agent:
 ```
 Agent:
 1. execution({ action: "execution_context", executionId: "abc-123" })
-   → status: "waiting", currentNodeId: "validation-step"
+   → status: "running", waitingForInputNodeId: "validation-step"
 
 2. execution({ action: "current_step", executionId: "abc-123" })
    → Shows what the workflow is waiting for

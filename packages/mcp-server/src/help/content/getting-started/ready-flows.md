@@ -20,7 +20,7 @@ needs an agent that can write files.
 
 ## Robust Task
 
-Start `moira/robust-task` before analyzing long or critical work. The agent recovers the assignment from the discussion. Independent reviewers check the plan, individual results and the whole outcome. After a pause the agent checks related runs before retrying. If progress is blocked, the handoff preserves confirmed results and explains what remains and when work can resume.
+Start `moira/robust-task` before analyzing long or critical work. The agent recovers the assignment from the discussion. Independent reviewers check the plan, individual results and the whole outcome. Before retrying, the agent checks what changed and consults related runs only for missing evidence. If progress is blocked, the handoff preserves confirmed results and explains what remains and when work can resume.
 
 **Pick it when** general non-development work is large or important, or likely to run into problems along the way. For repository implementation requiring a complete development lifecycle, select the matching software-development workflow from the current catalog.
 
@@ -33,6 +33,13 @@ Start `moira/robust-task` before analyzing long or critical work. The agent reco
 **Pick it when** the steps are clear and just need doing in order.
 
 [Todo List reference](/docs/reference/workflows/todo-list/)
+
+## Product Orchestrator
+
+Use [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) to coordinate
+several independently useful results toward one product goal. It can assign research, design
+or development, carry accepted results forward and assess the combined outcome.
+Only you can authorize a proposed prototype, including in autonomous mode.
 
 ## Something else
 

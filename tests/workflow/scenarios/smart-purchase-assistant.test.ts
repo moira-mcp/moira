@@ -18,17 +18,42 @@ const entry = findCatalogEntryBySlug("smart-purchase-assistant")!;
 const graph = (): WorkflowGraph => structuredClone(entry.graph) as unknown as WorkflowGraph;
 const workspace = (executionId: string) => `./moira-ws/smart-purchase-assistant-${executionId}`;
 
-function node(workflow: WorkflowGraph, id: string): any {
-  const found = workflow.nodes.find((candidate) => candidate.id === id);
-  expect(found).toBeDefined();
-  return found;
-}
+const noUpload = { publication_authorized: false, publication_status: "not_requested" };
+const noNotification = { notification_authorized: false, notification_status: "not_requested" };
+const local = { ...noUpload, ...noNotification };
+const notify = {
+  notification_authorized: true,
+  notification_summary: "The shortlist is ready. Prices may change.",
+};
+const publish = { publication_authorized: true };
+const notifyOnly = { review_outcome: "pass", ...noUpload, ...notify };
+const publishOnly = { review_outcome: "pass", ...publish, ...noNotification };
+const both = { review_outcome: "pass", ...publish, ...notify };
+const localReview = { review_outcome: "pass", ...local };
+const localAcceptance = { decision: "accept", ...local };
+const publication = {
+  publication_status: "succeeded",
+  public_url: "https://purchase.static.moira-mcp.com/",
+};
+const deliveryIntake = {
+  intake_outcome: "actionable",
+  filesystem_available: true,
+  operating_mode: "autonomous",
+  publication_authorized: true,
+  notification_authorized: true,
+  purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
+};
+const reassess = {
+  review_outcome: "reassess",
+  outcome_reason: "The price criterion accepts outdated offers.",
+};
 
-function finalInput(status: "not_requested" | "sent" | "not_sent" | "failed"): MockInput {
-  return ({ executionId }) => ({
+function finalInput(status?: "sent" | "not_sent" | "failed", disclose_url = false): MockInput {
+  return ({ executionId, variables }) => ({
+    disclose_url,
     artifact_path: `${workspace(executionId)}/final-report.md`,
-    summary: `Accepted purchase result with notification status ${status}.`,
-    notification_status: status,
+    summary: `Accepted purchase result with notification status ${status ?? variables.notification_status}.`,
+    ...(status && { notification_status: status }),
   });
 }
 
@@ -52,7 +77,7 @@ function baseInputs(overrides: Record<string, MockInput> = {}): Record<string, M
       recommendation_summary: "Two current laptops fit the stated development use and budget.",
       limitations_summary: "Prices and stock remain time-sensitive until checkout.",
     },
-    "semantic-review": { review_outcome: "pass" },
+    "semantic-review": localReview,
     "repair-evidence": {
       repair_outcome: "changed",
       changed_knowledge: "Current seller terms and observed dates now support the affected claims.",
@@ -70,13 +95,13 @@ function baseInputs(overrides: Record<string, MockInput> = {}): Record<string, M
         "The corrected evidence method now distinguishes current and stale prices.",
     },
     "review-corrected-contract": { contract_review_outcome: "pass" },
-    "present-result": { decision: "accept" },
+    "present-result": localAcceptance,
     "rework-result": { rework_owner: "report" },
     "publish-artifact": {
-      publication_status: "succeeded",
-      public_url: "https://purchase.static.moira-mcp.com/",
+      ...publication,
+      ...notify,
     },
-    "finalize-result": finalInput("not_requested"),
+    "finalize-result": finalInput(),
     "finalize-notified": finalInput("sent"),
     "finalize-notification-unsent": finalInput("not_sent"),
     "finalize-notification-error": finalInput("failed"),
@@ -94,13 +119,13 @@ function baseInputs(overrides: Record<string, MockInput> = {}): Record<string, M
       result_class: "blocked",
       summary: "The required safe filesystem workspace is unavailable.",
     },
-    "teleport-revise-process": {},
+    "teleport-revise-process": { outcome_reason: "The owner changed the country of purchase." },
     ...overrides,
   };
 }
 
 type MaterializeMode = "success" | "error";
-type NotificationMode = "default" | "sent" | "unsent" | "error";
+type NotificationMode = "default" | "sent" | "partial" | "unsent" | "error";
 
 function configureHandlers(
   engine: GraphExecutionEngine,
@@ -141,8 +166,11 @@ function configureHandlers(
               action: "continue",
               outputPath: "default",
               data: {
-                userNotificationStatus:
-                  notificationMode === "sent" ? "delivered" : "no_configured_channels",
+                userNotificationStatus: {
+                  sent: "delivered",
+                  partial: "partial",
+                  unsent: "no_configured_channels",
+                }[notificationMode],
               },
             },
     });
@@ -206,17 +234,12 @@ describe("smart-purchase-assistant", () => {
     const badPublication = await run({
       name: "publication not requested on the authorized effect node",
       mockInputs: baseInputs({
-        intake: {
-          intake_outcome: "actionable",
-          filesystem_available: true,
-          operating_mode: "autonomous",
-          publication_authorized: true,
-          notification_authorized: false,
-          purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-        },
+        "semantic-review": publishOnly,
+        intake: { ...deliveryIntake, notification_authorized: false },
         "publish-artifact": {
           publication_status: "not_requested",
           failure_reason: "not attempted",
+          ...noNotification,
         },
       }),
       expect: { status: "failed" },
@@ -224,7 +247,7 @@ describe("smart-purchase-assistant", () => {
     const badReassessment = await run({
       name: "autonomous reassessment pretending user abort",
       mockInputs: baseInputs({
-        "semantic-review": { review_outcome: "reassess" },
+        "semantic-review": reassess,
         "reassess-contract": { reassessment_outcome: "aborted", outcome_reason: "agent stopped" },
       }),
       expect: { status: "failed" },
@@ -305,10 +328,7 @@ describe("smart-purchase-assistant", () => {
     const reportRepair = await run({
       name: "report repair and rereview",
       mockInputs: baseInputs({
-        "semantic-review": [
-          { review_outcome: "repair", repair_owner: "report" },
-          { review_outcome: "pass" },
-        ],
+        "semantic-review": [{ review_outcome: "repair", repair_owner: "report" }, localReview],
       }),
       expect: {
         status: "completed",
@@ -319,10 +339,7 @@ describe("smart-purchase-assistant", () => {
     const evidenceRepair = await run({
       name: "evidence repair recomputes dependents",
       mockInputs: baseInputs({
-        "semantic-review": [
-          { review_outcome: "repair", repair_owner: "evidence" },
-          { review_outcome: "pass" },
-        ],
+        "semantic-review": [{ review_outcome: "repair", repair_owner: "evidence" }, localReview],
         "research-evidence": [
           { research_outcome: "ready", evidence_status: "sufficient" },
           { research_outcome: "ready", evidence_status: "sufficient" },
@@ -337,7 +354,14 @@ describe("smart-purchase-assistant", () => {
     const reassessment = await run({
       name: "invalid criterion gets independently reviewed reassessment",
       mockInputs: baseInputs({
-        "semantic-review": [{ review_outcome: "reassess" }, { review_outcome: "pass" }],
+        "semantic-review": [reassess, localReview],
+        "review-corrected-contract": ({ directive }) => {
+          expect(directive).toContain(reassess.outcome_reason);
+          expect(directive).toContain(
+            "The corrected evidence method now distinguishes current and stale prices.",
+          );
+          return { contract_review_outcome: "pass" };
+        },
         "research-evidence": [
           { research_outcome: "ready", evidence_status: "sufficient" },
           { research_outcome: "ready", evidence_status: "sufficient" },
@@ -363,19 +387,14 @@ describe("smart-purchase-assistant", () => {
     ).toEqual([]);
   });
 
-  test("keeps publication and Telegram optional with observed transport outcomes", async () => {
+  test("keeps publication and configured notifications optional with observed transport outcomes", async () => {
     const sent = await run(
       {
         name: "authorized publish and notification sent",
         mockInputs: baseInputs({
-          intake: {
-            intake_outcome: "actionable",
-            filesystem_available: true,
-            operating_mode: "autonomous",
-            publication_authorized: true,
-            notification_authorized: true,
-            purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-          },
+          intake: deliveryIntake,
+          "semantic-review": both,
+          "finalize-notified": finalInput("sent", true),
         }),
         expect: {
           status: "completed",
@@ -390,14 +409,8 @@ describe("smart-purchase-assistant", () => {
       {
         name: "authorized notification default false",
         mockInputs: baseInputs({
-          intake: {
-            intake_outcome: "actionable",
-            filesystem_available: true,
-            operating_mode: "autonomous",
-            publication_authorized: false,
-            notification_authorized: true,
-            purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-          },
+          "semantic-review": notifyOnly,
+          intake: { ...deliveryIntake, publication_authorized: false },
         }),
         expect: {
           status: "completed",
@@ -413,14 +426,8 @@ describe("smart-purchase-assistant", () => {
       {
         name: "authorized notification error",
         mockInputs: baseInputs({
-          intake: {
-            intake_outcome: "actionable",
-            filesystem_available: true,
-            operating_mode: "autonomous",
-            publication_authorized: false,
-            notification_authorized: true,
-            purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-          },
+          "semantic-review": notifyOnly,
+          intake: { ...deliveryIntake, publication_authorized: false },
         }),
         expect: { status: "completed", reaches: ["finalize-notification-error", "end-success"] },
       },
@@ -430,17 +437,12 @@ describe("smart-purchase-assistant", () => {
     const uploadFailure = await run({
       name: "upload failure preserves local result",
       mockInputs: baseInputs({
-        intake: {
-          intake_outcome: "actionable",
-          filesystem_available: true,
-          operating_mode: "autonomous",
-          publication_authorized: true,
-          notification_authorized: false,
-          purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-        },
+        "semantic-review": publishOnly,
+        intake: { ...deliveryIntake, notification_authorized: false },
         "publish-artifact": {
           publication_status: "failed",
           failure_reason: "Artifact quota is unavailable.",
+          ...noNotification,
         },
       }),
       expect: {
@@ -449,7 +451,61 @@ describe("smart-purchase-assistant", () => {
         contextContains: { publication_status: "failed", result_class: "complete" },
       },
     });
-    expect([sent, unsent, error, uploadFailure].every((result) => result.passed)).toBe(true);
+    const revoked = await run({
+      name: "a confirmed upload does not authorize a withdrawn notification",
+      mockInputs: baseInputs({
+        intake: deliveryIntake,
+        "semantic-review": both,
+        "finalize-result": finalInput(undefined, true),
+        "publish-artifact": {
+          ...publication,
+          notification_authorized: false,
+          notification_status: "declined",
+        },
+      }),
+      expect: {
+        status: "completed",
+        reaches: ["publish-artifact", "finalize-result", "end-success"],
+        avoids: ["send-notification"],
+        contextContains: { ...publication, notification_status: "declined" },
+      },
+    });
+    const declined = await run({
+      name: "a withdrawal at the upload step preserves the local result without a link",
+      mockInputs: baseInputs({
+        intake: { ...deliveryIntake, operating_mode: "interactive" },
+        "semantic-review": both,
+        "present-result": {
+          decision: "accept",
+          ...publish,
+          notification_authorized: false,
+          notification_status: "declined",
+        },
+        "publish-artifact": {
+          publication_status: "declined",
+          failure_reason: "The buyer withdrew consent before upload.",
+          notification_authorized: false,
+          notification_status: "declined",
+        },
+      }),
+      expect: {
+        status: "completed",
+        reaches: ["present-result", "publish-artifact", "finalize-result", "end-success"],
+        avoids: ["send-notification"],
+        contextContains: {
+          publication_status: "declined",
+          notification_status: "declined",
+          public_url: "",
+        },
+      },
+    });
+    expect(
+      [sent, unsent, error, uploadFailure, revoked, declined].filter((result) => !result.passed),
+    ).toEqual([]);
+    expect(revoked.finalContext["end-success"]).toMatchObject({
+      ...publication,
+      notification_status: "declined",
+    });
   });
 
   test("covers every node and branch including interactive rework, abort and blockers", async () => {
@@ -584,7 +640,12 @@ describe("smart-purchase-assistant", () => {
       [
         {
           name: "coverage semantic blocked",
-          mockInputs: baseInputs({ "semantic-review": { review_outcome: "blocked" } }),
+          mockInputs: baseInputs({
+            "semantic-review": {
+              review_outcome: "blocked",
+              outcome_reason: "No independent reviewer is available.",
+            },
+          }),
           expect: { status: "completed" },
         },
       ],
@@ -594,7 +655,7 @@ describe("smart-purchase-assistant", () => {
           mockInputs: baseInputs({
             "semantic-review": [
               { review_outcome: "repair", repair_owner: "evidence" },
-              { review_outcome: "pass" },
+              localReview,
             ],
             "research-evidence": [
               { research_outcome: "ready", evidence_status: "sufficient" },
@@ -614,9 +675,12 @@ describe("smart-purchase-assistant", () => {
           mockInputs: baseInputs({
             "semantic-review": [
               { review_outcome: "repair", repair_owner: "evidence" },
-              { review_outcome: "pass" },
+              localReview,
             ],
-            "repair-evidence": { repair_outcome: "reassess" },
+            "repair-evidence": {
+              repair_outcome: "reassess",
+              outcome_reason: "Seller data does not cover the contract region.",
+            },
             "research-evidence": [
               { research_outcome: "ready", evidence_status: "sufficient" },
               { research_outcome: "ready", evidence_status: "sufficient" },
@@ -633,10 +697,7 @@ describe("smart-purchase-assistant", () => {
         {
           name: "coverage report repair changed",
           mockInputs: baseInputs({
-            "semantic-review": [
-              { review_outcome: "repair", repair_owner: "report" },
-              { review_outcome: "pass" },
-            ],
+            "semantic-review": [{ review_outcome: "repair", repair_owner: "report" }, localReview],
           }),
           expect: { status: "completed" },
         },
@@ -648,7 +709,7 @@ describe("smart-purchase-assistant", () => {
             "semantic-review": { review_outcome: "repair", repair_owner: "report" },
             "repair-report": {
               repair_outcome: "blocked",
-              blocker_reason: "The accepted HTML cannot be rendered in this environment.",
+              outcome_reason: "The accepted HTML cannot be rendered in this environment.",
             },
           }),
           expect: { status: "completed" },
@@ -661,7 +722,7 @@ describe("smart-purchase-assistant", () => {
             "semantic-review": { review_outcome: "repair", repair_owner: "evidence" },
             "repair-evidence": {
               repair_outcome: "blocked",
-              blocker_reason: "Required source access is irreducible.",
+              outcome_reason: "Required source access is irreducible.",
             },
           }),
           expect: { status: "completed" },
@@ -671,7 +732,7 @@ describe("smart-purchase-assistant", () => {
         {
           name: "coverage corrected contract reassess then block",
           mockInputs: baseInputs({
-            "semantic-review": { review_outcome: "reassess" },
+            "semantic-review": reassess,
             "reassess-contract": [
               {
                 reassessment_outcome: "eligible",
@@ -682,7 +743,10 @@ describe("smart-purchase-assistant", () => {
                 outcome_reason: "No lawful evidence source remains available.",
               },
             ],
-            "review-corrected-contract": { contract_review_outcome: "reassess" },
+            "review-corrected-contract": {
+              contract_review_outcome: "reassess",
+              outcome_reason: "The revised criterion still accepts expired stock.",
+            },
           }),
           expect: { status: "completed" },
         },
@@ -691,11 +755,11 @@ describe("smart-purchase-assistant", () => {
         {
           name: "coverage report repair reassess",
           mockInputs: baseInputs({
-            "semantic-review": [
-              { review_outcome: "repair", repair_owner: "report" },
-              { review_outcome: "pass" },
-            ],
-            "repair-report": { repair_outcome: "reassess" },
+            "semantic-review": [{ review_outcome: "repair", repair_owner: "report" }, localReview],
+            "repair-report": {
+              repair_outcome: "reassess",
+              outcome_reason: "The validation method cannot detect stale prices.",
+            },
           }),
           expect: { status: "completed" },
         },
@@ -714,9 +778,12 @@ describe("smart-purchase-assistant", () => {
             },
             "present-result": [
               { decision: "rework", feedback: "Change the valid decision boundary." },
-              { decision: "accept" },
+              localAcceptance,
             ],
-            "rework-result": { rework_owner: "contract" },
+            "rework-result": {
+              rework_owner: "contract",
+              outcome_reason: "The buyer changed the budget.",
+            },
             "research-evidence": [
               { research_outcome: "ready", evidence_status: "sufficient" },
               { research_outcome: "ready", evidence_status: "sufficient" },
@@ -725,7 +792,7 @@ describe("smart-purchase-assistant", () => {
               baseInputs()["produce-report"] as Record<string, unknown>,
               baseInputs()["produce-report"] as Record<string, unknown>,
             ],
-            "semantic-review": [{ review_outcome: "pass" }, { review_outcome: "pass" }],
+            "semantic-review": [localReview, localReview],
           }),
           expect: { status: "completed" },
         },
@@ -744,7 +811,7 @@ describe("smart-purchase-assistant", () => {
             },
             "present-result": [
               { decision: "rework", feedback: "Refresh one time-sensitive seller term." },
-              { decision: "accept" },
+              localAcceptance,
             ],
             "rework-result": { rework_owner: "evidence" },
             "research-evidence": [
@@ -755,7 +822,7 @@ describe("smart-purchase-assistant", () => {
               baseInputs()["produce-report"] as Record<string, unknown>,
               baseInputs()["produce-report"] as Record<string, unknown>,
             ],
-            "semantic-review": [{ review_outcome: "pass" }, { review_outcome: "pass" }],
+            "semantic-review": [localReview, localReview],
           }),
           expect: { status: "completed" },
         },
@@ -764,44 +831,37 @@ describe("smart-purchase-assistant", () => {
         {
           name: "coverage corrected contract blocked",
           mockInputs: baseInputs({
-            "semantic-review": { review_outcome: "reassess" },
-            "review-corrected-contract": { contract_review_outcome: "blocked" },
+            "semantic-review": reassess,
+            "review-corrected-contract": {
+              contract_review_outcome: "blocked",
+              outcome_reason: "No independent reviewer can verify the revised criterion.",
+            },
           }),
           expect: { status: "completed" },
         },
       ],
       [
         {
-          name: "coverage notification unsent",
+          name: "disclosure allowed even though no channel was available",
           mockInputs: baseInputs({
-            intake: {
-              intake_outcome: "actionable",
-              filesystem_available: true,
-              operating_mode: "autonomous",
-              publication_authorized: false,
-              notification_authorized: true,
-              purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-            },
+            "semantic-review": both,
+            intake: deliveryIntake,
+            "finalize-notification-unsent": finalInput("not_sent", true),
           }),
-          expect: { status: "completed" },
+          expect: { status: "completed", reaches: ["end-success"] },
         },
         "success",
         "unsent",
       ],
       [
         {
-          name: "coverage notification error",
+          name: "disclosure allowed after notification failure",
           mockInputs: baseInputs({
-            intake: {
-              intake_outcome: "actionable",
-              filesystem_available: true,
-              operating_mode: "autonomous",
-              publication_authorized: false,
-              notification_authorized: true,
-              purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-            },
+            "semantic-review": both,
+            intake: deliveryIntake,
+            "finalize-notification-error": finalInput("failed", true),
           }),
-          expect: { status: "completed" },
+          expect: { status: "completed", reaches: ["end-success"] },
         },
         "success",
         "error",
@@ -840,14 +900,14 @@ describe("smart-purchase-assistant", () => {
             },
             "present-result": [
               { decision: "rework", feedback: "Clarify the display trade-off." },
-              { decision: "accept" },
+              localAcceptance,
             ],
             "rework-result": { rework_owner: "report" },
             "produce-report": [
               baseInputs()["produce-report"] as Record<string, unknown>,
               baseInputs()["produce-report"] as Record<string, unknown>,
             ],
-            "semantic-review": [{ review_outcome: "pass" }, { review_outcome: "pass" }],
+            "semantic-review": [localReview, localReview],
           }),
           expect: { status: "completed" },
         },
@@ -873,14 +933,9 @@ describe("smart-purchase-assistant", () => {
         {
           name: "coverage notification sent",
           mockInputs: baseInputs({
-            intake: {
-              intake_outcome: "actionable",
-              filesystem_available: true,
-              operating_mode: "autonomous",
-              publication_authorized: true,
-              notification_authorized: true,
-              purchase_request: "Choose an evidence-backed laptop under EUR 1800 in Germany.",
-            },
+            "semantic-review": both,
+            intake: deliveryIntake,
+            "finalize-notified": finalInput("sent", true),
           }),
           expect: { status: "completed" },
         },
@@ -890,6 +945,55 @@ describe("smart-purchase-assistant", () => {
     ];
 
     const results: ScenarioResult[] = [];
+    for (const [mode, finalNode, status] of [
+      ["default", "finalize-result", "declined"],
+      ["partial", "finalize-notified", "sent"],
+      ["unsent", "finalize-notification-unsent", "not_sent"],
+      ["error", "finalize-notification-error", "failed"],
+    ] as const) {
+      const result = await run(
+        {
+          name: `withdrawn URL disclosure after publication with notification outcome ${status}`,
+          mockInputs: baseInputs({
+            intake: deliveryIntake,
+            "semantic-review": both,
+            "publish-artifact":
+              mode === "default"
+                ? {
+                    ...publication,
+                    notification_authorized: false,
+                    notification_status: "declined",
+                  }
+                : { ...publication, ...notify },
+            "finalize-notified": ({ directive, executionId }) => {
+              expect(directive).toContain("observed status partial");
+              return {
+                artifact_path: `${workspace(executionId)}/final-report.md`,
+                summary: "Upload succeeded. One channel accepted the message and another failed.",
+                notification_status: "sent",
+                disclose_url: false,
+              };
+            },
+          }),
+          expect: {
+            status: "completed",
+            reaches: [finalNode, "end-withheld"],
+            avoids: ["end-success"],
+            contextContains: publication,
+          },
+        },
+        "success",
+        mode,
+      );
+      results.push(result);
+      const output = result.finalContext["end-withheld"];
+      expect(output).toMatchObject({
+        result_class: "complete",
+        publication_status: "succeeded",
+        notification_status: status,
+      });
+      expect(output).not.toHaveProperty("public_url");
+    }
     for (const [scenario, materializeMode = "success", notificationMode = "default"] of scenarios) {
       results.push(await run(scenario, materializeMode, notificationMode));
     }

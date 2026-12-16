@@ -1,0 +1,2316 @@
+{
+  "id": "41246c35-cada-43ae-917c-57b1ea90c1bd",
+  "metadata": {
+    "name": "Test Suite Audit",
+    "version": "4.2.1",
+    "description": "Feature-first audit of an existing project test suite against real production behavior. The flow resolves a traversal-safe workspace and authority boundary, inventories the complete in-scope source and test corpus, builds and independently reviews a production-grounded taxonomy, maps every test in deterministic independently reviewed batches, and produces reviewed coverage, redundancy, gap, weak-assertion and exact-change recommendations. Users can correct resolved scope or taxonomy without losing unaffected evidence, request analysis only, authorize only the exact reviewed mutation set, revise recommendations, or abort. If changes are authorized, it records a pre-change baseline and recovery contract, applies one logical mutation class at a time with immediate targeted checks, independently reviews the actual delta, runs all applicable broader project gates, and either repairs within authority or performs and verifies a scoped revert. Irreducible evidence or an unsafe baseline can produce only an explicitly selected limited non-mutating report. Local Markdown and self-contained HTML reports are independently reviewed before optional authorized static publication and optional configured user notification; local mode has no external side effects, and upload or notification failure remains visible. The flow preserves unrelated dirty work, never treats sampling as authorization, never reports failing changed tests as success, and never broadens access or discovers credentials. Choose Test Suite Audit to assess and optionally refactor an existing suite; use Test Planning to design strategy before implementation, Test Generation to add tests for a defined target, Data Analysis for supplied datasets, or Software Development Flow for complete product delivery.",
+    "tags": [
+      "тесты",
+      "аудит",
+      "качество",
+      "покрытие"
+    ],
+    "schemaVersion": 1
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "connections": {
+        "default": "resolve-scope"
+      },
+      "progressNodeId": "scope"
+    },
+    {
+      "id": "resolve-scope",
+      "type": "agent-directive",
+      "directive": "Resolve the authorized project and audit boundary once for the engine-bound workspace {{workspace_path}}. Reuse the originating request and parent context; ask only for a material fact that cannot be discovered. Read applicable host and project instructions. Identify project root, languages/frameworks, test and source roots, generated/vendor exclusions, dirty-work boundary, permitted read/write/test operations, and any already authorized delivery choice. Preserve unrelated work and never discover credentials or broaden access. Do not choose or return a workspace path: the registry binds it to this execution ID. Return an empty object after the scope facts are resolved; detailed scope is written after materialization.",
+      "completionCondition": "The actual project, authority, instructions, exclusions, dirty-work boundary, and engine-bound workspace are resolved without repository mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "materialize-workspace"
+      },
+      "progressNodeId": "scope"
+    },
+    {
+      "id": "materialize-workspace",
+      "type": "materialize",
+      "basePath": "./moira-ws/test-suite-audit-{{executionId}}",
+      "files": [
+        {
+          "path": "audit-standard.md",
+          "from": "audit_standard"
+        },
+        {
+          "path": "scope.md",
+          "content": ""
+        },
+        {
+          "path": "inventory.md",
+          "content": ""
+        },
+        {
+          "path": "taxonomy.md",
+          "content": ""
+        },
+        {
+          "path": "batch-plan.md",
+          "content": ""
+        },
+        {
+          "path": "mappings.md",
+          "content": ""
+        },
+        {
+          "path": "analysis.md",
+          "content": ""
+        },
+        {
+          "path": "taxonomy-review.md",
+          "content": ""
+        },
+        {
+          "path": "mapping-review.md",
+          "content": ""
+        },
+        {
+          "path": "analysis-review.md",
+          "content": ""
+        },
+        {
+          "path": "baseline.md",
+          "content": ""
+        },
+        {
+          "path": "changes.md",
+          "content": ""
+        },
+        {
+          "path": "change-review.md",
+          "content": ""
+        },
+        {
+          "path": "verification.md",
+          "content": ""
+        },
+        {
+          "path": "final-report.md",
+          "content": ""
+        },
+        {
+          "path": "report.html",
+          "content": ""
+        },
+        {
+          "path": "final-review.md",
+          "content": ""
+        }
+      ],
+      "connections": {
+        "success": "discover-corpus"
+      },
+      "progressNodeId": "scope"
+    },
+    {
+      "id": "discover-corpus",
+      "type": "agent-directive",
+      "directive": "Use the immutable registry-backed standard at {{workspace_path}}/audit-standard.md; never rewrite it. Write {{workspace_path}}/scope.md with the resolved authority, project root, instructions, inclusions/exclusions, dirty-work boundary, commands and constraints. Inspect the complete in-scope production and test corpus; write {{workspace_path}}/inventory.md with actual languages, frameworks, runners, source/test roots, generated/vendor exclusions, test files/cases, commands, and observable gaps. Write {{workspace_path}}/taxonomy.md grounded in reproducible production references, including cross-cutting aspects, infrastructure, orphan candidates, multi-behaviour tests, incidental coverage and parameterized paths. Write {{workspace_path}}/batch-plan.md with a proportionate deterministic partition covering every inventory test exactly once. Initialize {{workspace_path}}/mappings.md without claiming uninspected mappings. Return batch_total equal to the actual batch count and batch_cursor 0. Do not mutate the repository under audit.",
+      "completionCondition": "Canonical scope, complete inventory, production-grounded taxonomy and complete deterministic batch plan are on disk under the immutable standard; cursor and total exactly match the plan",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "globalInputs": [
+          "batch_total",
+          "batch_cursor"
+        ],
+        "required": [
+          "batch_total",
+          "batch_cursor"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "batch_total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "batch_cursor": {
+                "const": 0
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "review-taxonomy"
+      },
+      "progressNodeId": "scope",
+      "connectionLabels": {
+        "success": "опись корпуса и черновая таксономия написаны"
+      }
+    },
+    {
+      "id": "review-taxonomy",
+      "type": "agent-directive",
+      "directive": "Review {{workspace_path}}/scope.md, {{workspace_path}}/inventory.md, {{workspace_path}}/taxonomy.md, {{workspace_path}}/batch-plan.md and {{workspace_path}}/audit-standard.md independently in a genuinely separate host-supported context. Read primary production and test sources directly. Verify complete scope and inventory, production-grounded feature taxonomy, explicit infrastructure/orphan/multi-behaviour/incidental/aspect/parameterized treatment, pairwise-disjoint complete batches, and exact batch_total. Overwrite {{workspace_path}}/taxonomy-review.md with every reproducible blocking finding and its earliest stale producer. Diagnose only; do not repair. Return only exact bounded issues_count; zero is valid.",
+      "completionCondition": "A complete independent current taxonomy/inventory/batch review is on disk and issues_count equals all blocking findings",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issues_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "issues_count"
+        ]
+      },
+      "connections": {
+        "clean": "confirm-scope-taxonomy",
+        "success": "repair-taxonomy"
+      },
+      "progressNodeId": "taxonomy",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-taxonomy.issues_count"
+            },
+            "right": 0
+          },
+          "output": "clean"
+        }
+      ],
+      "connectionLabels": {
+        "clean": "рецензия таксономии без замечаний"
+      }
+    },
+    {
+      "id": "repair-taxonomy",
+      "type": "agent-directive",
+      "directive": "Read the complete {{workspace_path}}/taxonomy-review.md and reproduce every finding against primary sources. Repair each confirmed defect at its earliest source in {{workspace_path}}/scope.md, inventory.md, taxonomy.md or batch-plan.md; reject false findings in the review report. Regenerate every actually affected downstream artifact and reset mappings.md and batch_cursor when prior mapping evidence is stale. Preserve only genuinely unaffected evidence. Return repair_reach scope when scope/inventory changed, taxonomy when the current evidence was repaired, or irreducible when a reproduced taxonomy defect cannot be resolved under current access or authority; for irreducible record exact incomplete scope and prohibited conclusions in {{workspace_path}}/analysis.md. Return exact current batch_total and batch_cursor 0. Do not mutate the audited repository.",
+      "completionCondition": "All confirmed findings are repaired at their earliest producers and every affected derived artifact is regenerated",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "scope",
+              "taxonomy",
+              "irreducible"
+            ]
+          }
+        },
+        "globalInputs": [
+          "batch_total",
+          "batch_cursor"
+        ],
+        "required": [
+          "repair_reach",
+          "batch_total",
+          "batch_cursor"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "batch_total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "batch_cursor": {
+                "const": 0
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "scope": "reset-for-scope",
+        "irreducible": "irreducible-decision",
+        "success": "review-taxonomy"
+      },
+      "progressNodeId": "taxonomy",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-taxonomy.repair_reach"
+            },
+            "right": "scope"
+          },
+          "output": "scope"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-taxonomy.repair_reach"
+            },
+            "right": "irreducible"
+          },
+          "output": "irreducible"
+        }
+      ],
+      "connectionLabels": {
+        "scope": {
+          "label": "ремонт достаёт до объёма аудита",
+          "cycle": {
+            "cause": "Рецензия таксономии подтвердила дефект, чей самый ранний источник — разрешённый объём и опись корпуса, поэтому опись строится заново.",
+            "exit": "Цикл кончается, когда рецензия таксономии проходит без замечаний, либо очередной ремонт объявляет дефект неустранимым и пользователь выбирает ограниченный отчёт или прекращение."
+          }
+        },
+        "irreducible": "дефект неустраним при нынешнем доступе",
+        "success": {
+          "label": "ремонт остался внутри таксономии",
+          "cycle": {
+            "cause": "Подтверждённый дефект починен в самой таксономии, и исправленная таксономия обязана снова пройти независимую рецензию.",
+            "exit": "Цикл кончается, когда рецензия таксономии не находит замечаний, либо очередной ремонт объявляет дефект неустранимым и пользователь выбирает ограниченный отчёт или прекращение."
+          }
+        }
+      }
+    },
+    {
+      "id": "confirm-scope-taxonomy",
+      "type": "agent-directive",
+      "directive": "Present the resolved scope, exclusions, inventory basis and zero-reviewed taxonomy to the user. Reuse an explicit correction already supplied. Otherwise ask whether these artifacts are accepted or require correction. Return accept only for explicit acceptance. For correct, require non-blank feedback and correction_target scope or taxonomy. Do not change files or infer acceptance from silence.",
+      "completionCondition": "The user explicitly accepted the resolved scope/taxonomy or supplied a bounded correction and target",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "correct"
+            ]
+          },
+          "correction_target": {
+            "type": "string",
+            "enum": [
+              "scope",
+              "taxonomy"
+            ]
+          },
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "correct"
+                }
+              },
+              "required": [
+                "decision"
+              ]
+            },
+            "then": {
+              "required": [
+                "correction_target",
+                "feedback"
+              ]
+            }
+          }
+        ]
+      },
+      "connections": {
+        "accept": "check-batches",
+        "success": "apply-user-correction"
+      },
+      "progressNodeId": "confirm",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "confirm-scope-taxonomy.decision"
+            },
+            "right": "accept"
+          },
+          "output": "accept"
+        }
+      ],
+      "connectionLabels": {
+        "accept": "пользователь принял объём и таксономию"
+      }
+    },
+    {
+      "id": "apply-user-correction",
+      "type": "agent-directive",
+      "directive": "Apply this explicit user correction to its already validated canonical target: {{confirm-scope-taxonomy.correction_target}}; feedback: {{confirm-scope-taxonomy.feedback}}. For scope, change scope.md and let the route enter discover-corpus so inventory, taxonomy, batches and mappings are regenerated. For taxonomy, update {{workspace_path}}/taxonomy.md, regenerate affected batch/mapping evidence, clear {{workspace_path}}/mappings.md, and reset the cursor. Do not restate or override the target, and do not mutate the audited repository. Return only batch_cursor 0; preserve only genuinely unaffected evidence.",
+      "completionCondition": "The explicit correction is applied to the user-selected owner and all affected derived evidence is invalidated",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "globalInputs": [
+          "batch_cursor"
+        ],
+        "required": [
+          "batch_cursor"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "batch_cursor": {
+                "const": 0
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "user-correction-scope"
+      },
+      "progressNodeId": "confirm"
+    },
+    {
+      "id": "user-correction-scope",
+      "type": "condition",
+      "progressNodeId": "confirm",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "confirm-scope-taxonomy.correction_target"
+            },
+            "right": "scope"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "discover-corpus",
+        "default": "review-taxonomy"
+      },
+      "connectionLabels": {
+        "true": {
+          "label": "пользователь поправил объём аудита",
+          "cycle": {
+            "cause": "Пользователь не принял показанные артефакты и назвал поправкой объём, поэтому опись корпуса строится заново по исправленным границам.",
+            "exit": "Цикл кончается, когда пользователь принимает объём и таксономию и работа уходит в разбор тестов по партиям."
+          }
+        },
+        "default": {
+          "label": "пользователь поправил таксономию",
+          "cycle": {
+            "cause": "Пользователь не принял показанные артефакты и назвал поправкой таксономию, поэтому исправленная таксономия снова идёт на независимую рецензию.",
+            "exit": "Цикл кончается, когда пользователь принимает объём и таксономию и работа уходит в разбор тестов по партиям."
+          }
+        }
+      }
+    },
+    {
+      "id": "check-batches",
+      "type": "condition",
+      "progressNodeId": "mapping",
+      "cases": [
+        {
+          "when": {
+            "operator": "lt",
+            "left": {
+              "contextPath": "batch_cursor"
+            },
+            "right": {
+              "contextPath": "batch_total"
+            }
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "map-batch",
+        "default": "analyze-suite"
+      },
+      "connectionLabels": {
+        "default": "все партии плана разобраны"
+      }
+    },
+    {
+      "id": "map-batch",
+      "type": "agent-directive",
+      "directive": "Map exactly batch {{batch_cursor}} of {{batch_total}} from {{workspace_path}}/batch-plan.md. Read every assigned test and its real assertions plus referenced production behavior. Append or replace that batch's canonical entry in {{workspace_path}}/mappings.md with one record per test/case, feature/aspect links, boundary value, infrastructure/orphan/multi-behaviour/incidental/parameterized status, production references, limitations and unresolved taxonomy gaps. Do not map another batch, mutate the audited repository, or infer coverage from names.",
+      "completionCondition": "The current batch has one complete source-grounded canonical mapping and other batch evidence is unchanged",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "review-mapping"
+      },
+      "progressNodeId": "mapping"
+    },
+    {
+      "id": "review-mapping",
+      "type": "agent-directive",
+      "directive": "Independently review the complete current mapping for batch {{batch_cursor}} in {{workspace_path}}/mappings.md in a genuinely separate context. Read {{workspace_path}}/batch-plan.md, taxonomy.md, inventory.md and every assigned primary test/production source. Verify completeness, assertion-level behavior, feature/aspect links, boundaries, special categories and taxonomy gaps. Overwrite {{workspace_path}}/mapping-review.md with all current reproducible findings and earliest owner. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "completionCondition": "The complete current batch mapping has an independent review and exact issue count",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issues_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "issues_count"
+        ]
+      },
+      "connections": {
+        "clean": "increment-batch",
+        "success": "repair-mapping"
+      },
+      "progressNodeId": "mapping",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-mapping.issues_count"
+            },
+            "right": 0
+          },
+          "output": "clean"
+        }
+      ]
+    },
+    {
+      "id": "repair-mapping",
+      "type": "agent-directive",
+      "directive": "Read {{workspace_path}}/mapping-review.md and reproduce every finding. Repair confirmed defects at the earliest actual owner in the canonical workspace artifacts. Return repair_reach mapping for a current-batch-only mapping correction, taxonomy if taxonomy changes, scope if scope/inventory changes, or irreducible when current access/authority cannot resolve reproduced evidence. Mapping preserves accepted unaffected batches. Taxonomy or scope reach resets batch_cursor to 0, regenerates every affected artifact and review source, and cannot preserve stale mappings. For irreducible, write exact incomplete scope and prohibited conclusions to {{workspace_path}}/analysis.md without inventing evidence. Do not mutate the audited repository.",
+      "completionCondition": "Every finding is repaired with correct invalidation reach or a reproduced irreducible evidence boundary is recorded",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "mapping",
+              "taxonomy",
+              "scope",
+              "irreducible"
+            ]
+          }
+        },
+        "required": [
+          "repair_reach"
+        ]
+      },
+      "connections": {
+        "scope": "reset-for-scope",
+        "taxonomy": "reset-for-taxonomy",
+        "irreducible": "irreducible-decision",
+        "success": "review-mapping"
+      },
+      "progressNodeId": "mapping",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-mapping.repair_reach"
+            },
+            "right": "scope"
+          },
+          "output": "scope"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-mapping.repair_reach"
+            },
+            "right": "taxonomy"
+          },
+          "output": "taxonomy"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-mapping.repair_reach"
+            },
+            "right": "irreducible"
+          },
+          "output": "irreducible"
+        }
+      ],
+      "connectionLabels": {
+        "scope": {
+          "label": "ремонт разбора достаёт до объёма аудита",
+          "cycle": {
+            "cause": "Рецензия разбора партии подтвердила дефект, чей источник — объём и опись корпуса, поэтому опись строится заново, а разбор начинается с первой партии.",
+            "exit": "Цикл кончается, когда все партии плана разобраны и приняты рецензией, либо ремонт объявляет дефект неустранимым и пользователь выбирает ограниченный отчёт или прекращение."
+          }
+        },
+        "taxonomy": {
+          "label": "ремонт разбора достаёт до таксономии",
+          "cycle": {
+            "cause": "Рецензия разбора партии подтвердила дефект, чей источник — таксономия, поэтому она чинится и снова проходит рецензию, а разбор начинается с первой партии.",
+            "exit": "Цикл кончается, когда все партии плана разобраны и приняты рецензией, либо ремонт объявляет дефект неустранимым и пользователь выбирает ограниченный отчёт или прекращение."
+          }
+        },
+        "irreducible": "дефект неустраним при нынешнем доступе",
+        "success": {
+          "label": "ремонт остался внутри разбора партии",
+          "cycle": {
+            "cause": "Дефект починен в самом разборе текущей партии, и исправленный разбор обязан снова пройти независимую рецензию.",
+            "exit": "Цикл кончается, когда рецензия партии проходит без замечаний и счётчик переходит к следующей партии, либо ремонт объявляет дефект неустранимым."
+          }
+        }
+      }
+    },
+    {
+      "id": "reset-for-scope",
+      "type": "expression",
+      "expressions": [
+        "batch_cursor = 0"
+      ],
+      "connections": {
+        "default": "discover-corpus"
+      },
+      "progressNodeId": "scope",
+      "connectionLabels": {
+        "default": {
+          "label": "счётчик партий сброшен, опись строится заново",
+          "cycle": {
+            "cause": "Ремонт или поправка достали до объёма аудита, поэтому уже разобранные партии больше не действительны и разбор обязан начаться с первой.",
+            "exit": "Цикл кончается, когда построенные заново опись и таксономия проходят рецензию и подтверждение пользователем."
+          }
+        }
+      }
+    },
+    {
+      "id": "reset-for-taxonomy",
+      "type": "expression",
+      "expressions": [
+        "batch_cursor = 0"
+      ],
+      "connections": {
+        "default": "review-taxonomy"
+      },
+      "progressNodeId": "taxonomy",
+      "connectionLabels": {
+        "default": {
+          "label": "счётчик партий сброшен, таксономия проверяется заново",
+          "cycle": {
+            "cause": "Ремонт достал до таксономии, поэтому уже разобранные партии больше не действительны и разбор обязан начаться с первой.",
+            "exit": "Цикл кончается, когда рецензия таксономии проходит без замечаний и разбор доходит до последней партии плана."
+          }
+        }
+      }
+    },
+    {
+      "id": "irreducible-decision",
+      "type": "agent-directive",
+      "directive": "Explain the reproduced taxonomy/mapping evidence that cannot be resolved under current access or authority. Ask for exactly limited_report or abort. limited_report authorizes only a truthful non-mutating report naming exact incomplete scope and excluding unsupported coverage, redundancy and change conclusions. Abort authorizes no later mutation. Do not infer a choice from silence.",
+      "completionCondition": "The user explicitly selected limited non-mutating reporting or abort",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "limited_report",
+              "abort"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "connections": {
+        "limited_report": "set-limited-outcome",
+        "success": "set-abort-outcome"
+      },
+      "progressNodeId": "irreducible",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "irreducible-decision.decision"
+            },
+            "right": "limited_report"
+          },
+          "output": "limited_report"
+        }
+      ],
+      "connectionLabels": {
+        "limited_report": "пользователь выбрал отчёт без изменений",
+        "success": "пользователь выбрал прекращение"
+      }
+    },
+    {
+      "id": "increment-batch",
+      "type": "expression",
+      "expressions": [
+        "batch_cursor = batch_cursor + 1"
+      ],
+      "connections": {
+        "default": "check-batches"
+      },
+      "progressNodeId": "mapping",
+      "connectionLabels": {
+        "default": {
+          "label": "партия принята, счётчик переходит к следующей",
+          "cycle": {
+            "cause": "План разбора делит корпус на партии, и каждая следующая партия читается и рецензируется тем же кругом.",
+            "exit": "Цикл кончается, когда счётчик доходит до числа партий плана и работа уходит в выводы по набору."
+          }
+        }
+      }
+    },
+    {
+      "id": "analyze-suite",
+      "type": "agent-directive",
+      "directive": "Read the complete zero-reviewed {{workspace_path}}/scope.md, inventory.md, taxonomy.md and every batch in mappings.md. Write {{workspace_path}}/analysis.md with evidence-backed coverage, redundancy, gaps, weak assertions, misplaced tests, infrastructure findings, costs, limitations, and an exact ordered recommendation set. Distinguish production behavior from test implementation and sampled diagnostics from complete evidence. Every proposed deletion, merge, rewrite, move or creation must name observable value, risk, affected files, logical mutation class, targeted check, broader gates and recovery needs. Do not mutate the repository or claim unsupported conclusions.",
+      "completionCondition": "A complete source-grounded analysis and exact change recommendation set are on disk without repository mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "review-analysis"
+      },
+      "progressNodeId": "analysis"
+    },
+    {
+      "id": "review-analysis",
+      "type": "agent-directive",
+      "directive": "Independently review {{workspace_path}}/analysis.md against {{workspace_path}}/audit-standard.md, scope.md, inventory.md, taxonomy.md, mappings.md and primary code/tests. Verify every coverage/redundancy/gap claim, exact recommendation, deletion value retention, mutation class, test evidence, authority and limitation. Overwrite {{workspace_path}}/analysis-review.md with all reproducible blockers and earliest stale owner. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "completionCondition": "The complete current analysis has an independent primary-source review and exact issue count",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issues_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "issues_count"
+        ]
+      },
+      "connections": {
+        "clean": "present-recommendations",
+        "success": "repair-analysis"
+      },
+      "progressNodeId": "analysis",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-analysis.issues_count"
+            },
+            "right": 0
+          },
+          "output": "clean"
+        }
+      ],
+      "connectionLabels": {
+        "clean": "рецензия выводов без замечаний"
+      }
+    },
+    {
+      "id": "repair-analysis",
+      "type": "agent-directive",
+      "directive": "Read {{workspace_path}}/analysis-review.md and reproduce every finding. Repair confirmed defects at their earliest canonical workspace owner. Return repair_reach analysis when only analysis.md changes, taxonomy when taxonomy or mappings change, or scope when scope/inventory changes. For taxonomy/scope, reset mappings and batch cursor and regenerate every affected derived artifact; do not preserve stale review acceptance. Do not mutate the audited repository.",
+      "completionCondition": "Every confirmed analysis-review defect is repaired at the earliest source with complete invalidation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "analysis",
+              "taxonomy",
+              "scope"
+            ]
+          }
+        },
+        "required": [
+          "repair_reach"
+        ]
+      },
+      "connections": {
+        "scope": "reset-for-scope",
+        "taxonomy": "reset-for-taxonomy",
+        "success": "review-analysis"
+      },
+      "progressNodeId": "analysis",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-analysis.repair_reach"
+            },
+            "right": "scope"
+          },
+          "output": "scope"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-analysis.repair_reach"
+            },
+            "right": "taxonomy"
+          },
+          "output": "taxonomy"
+        }
+      ],
+      "connectionLabels": {
+        "scope": {
+          "label": "ремонт выводов достаёт до объёма аудита",
+          "cycle": {
+            "cause": "Рецензия выводов подтвердила дефект, чей источник — объём и опись корпуса, поэтому опись строится заново, а разбор начинается с первой партии.",
+            "exit": "Цикл кончается, когда рецензия выводов проходит без замечаний и набор рекомендаций предъявляется пользователю."
+          }
+        },
+        "taxonomy": {
+          "label": "ремонт выводов достаёт до таксономии",
+          "cycle": {
+            "cause": "Рецензия выводов подтвердила дефект, чей источник — таксономия, поэтому она чинится и снова проходит рецензию, а разбор начинается с первой партии.",
+            "exit": "Цикл кончается, когда рецензия выводов проходит без замечаний и набор рекомендаций предъявляется пользователю."
+          }
+        },
+        "success": {
+          "label": "ремонт остался внутри выводов",
+          "cycle": {
+            "cause": "Дефект починен в самих выводах по набору, и исправленные выводы обязаны снова пройти независимую рецензию.",
+            "exit": "Цикл кончается, когда рецензия выводов проходит без замечаний и набор рекомендаций предъявляется пользователю."
+          }
+        }
+      }
+    },
+    {
+      "id": "present-recommendations",
+      "type": "agent-directive",
+      "directive": "Present the complete zero-reviewed analysis and exact recommendation set. Ask for exactly analysis_only, apply, revise or abort unless the originating request already explicitly selected the exact current option. apply authorizes only the current reviewed set; revise requires non-blank feedback and changes recommendations before renewed review; analysis_only forbids repository mutation; abort forbids every later file, repository and external mutation. Never infer approval.",
+      "completionCondition": "The user explicitly selected one closed outcome for the current reviewed recommendation set",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "analysis_only",
+              "apply",
+              "revise",
+              "abort"
+            ]
+          },
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "revise"
+                }
+              },
+              "required": [
+                "decision"
+              ]
+            },
+            "then": {
+              "required": [
+                "feedback"
+              ]
+            }
+          }
+        ]
+      },
+      "connections": {
+        "abort": "set-abort-outcome",
+        "apply": "establish-baseline",
+        "revise": "revise-recommendations",
+        "success": "set-analysis-outcome"
+      },
+      "progressNodeId": "decision",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present-recommendations.decision"
+            },
+            "right": "abort"
+          },
+          "output": "abort"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present-recommendations.decision"
+            },
+            "right": "apply"
+          },
+          "output": "apply"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "present-recommendations.decision"
+            },
+            "right": "revise"
+          },
+          "output": "revise"
+        }
+      ],
+      "connectionLabels": {
+        "abort": "пользователь прекратил работу",
+        "apply": "пользователь разрешил применить ровно этот набор",
+        "success": "пользователь выбрал только анализ"
+      }
+    },
+    {
+      "id": "revise-recommendations",
+      "type": "agent-directive",
+      "directive": "Apply this non-blank recommendation feedback at its earliest source: {{present-recommendations.feedback}}. Return repair_reach analysis, taxonomy or scope. Scope/taxonomy reach regenerates all affected inventory, batches, mappings and reviews and resets batch_cursor; analysis reach changes {{workspace_path}}/analysis.md and returns through independent analysis review. Do not mutate the repository.",
+      "completionCondition": "The requested revision is applied with truthful invalidation reach and no repository mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "analysis",
+              "taxonomy",
+              "scope"
+            ]
+          }
+        },
+        "required": [
+          "repair_reach"
+        ]
+      },
+      "connections": {
+        "scope": "reset-for-scope",
+        "taxonomy": "reset-for-taxonomy",
+        "success": "review-analysis"
+      },
+      "progressNodeId": "decision",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "revise-recommendations.repair_reach"
+            },
+            "right": "scope"
+          },
+          "output": "scope"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "revise-recommendations.repair_reach"
+            },
+            "right": "taxonomy"
+          },
+          "output": "taxonomy"
+        }
+      ],
+      "connectionLabels": {
+        "scope": {
+          "label": "доработка рекомендаций достаёт до объёма аудита",
+          "cycle": {
+            "cause": "Пользователь потребовал доработать рекомендации, и правка ложится на объём и опись корпуса, поэтому опись строится заново, а разбор начинается с первой партии.",
+            "exit": "Цикл кончается, когда пользователь выбирает применение набора, только анализ или прекращение."
+          }
+        },
+        "taxonomy": {
+          "label": "доработка рекомендаций достаёт до таксономии",
+          "cycle": {
+            "cause": "Пользователь потребовал доработать рекомендации, и правка ложится на таксономию, поэтому она чинится и снова проходит рецензию, а разбор начинается с первой партии.",
+            "exit": "Цикл кончается, когда пользователь выбирает применение набора, только анализ или прекращение."
+          }
+        },
+        "success": {
+          "label": "доработка осталась внутри выводов",
+          "cycle": {
+            "cause": "Пользователь потребовал доработать рекомендации, и правка ложится на сами выводы, поэтому они переписываются и снова идут на независимую рецензию.",
+            "exit": "Цикл кончается, когда пользователь выбирает применение набора, только анализ или прекращение."
+          }
+        }
+      }
+    },
+    {
+      "id": "set-abort-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"aborted\""
+      ],
+      "connections": {
+        "default": "end-abort"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: работа прекращена"
+      }
+    },
+    {
+      "id": "set-analysis-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"analysis_only\""
+      ],
+      "connections": {
+        "default": "write-final-report"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: только анализ"
+      }
+    },
+    {
+      "id": "set-limited-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"limited_analysis\""
+      ],
+      "connections": {
+        "default": "write-final-report"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: ограниченный отчёт без изменений"
+      }
+    },
+    {
+      "id": "establish-baseline",
+      "type": "agent-directive",
+      "directive": "Before mutation, inspect project-native version control and project policy. Write baseline.md with branch/bookmark, exact dirty state and unrelated changes to preserve, existing relevant test results, approved files and change classes, recovery method, and whether later evidence can distinguish audit-caused effects. Return baseline_state ready only when safe scoped mutation and restoration are observable; otherwise limited. For ready, return change_class_total equal to the ordered logical classes in the exact reviewed recommendation set and change_class_cursor 0. Do not mutate the repository.",
+      "completionCondition": "A factual pre-change baseline and scoped recovery contract exist, or mutation is truthfully closed as limited",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "baseline_state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "limited"
+            ]
+          }
+        },
+        "globalInputs": [
+          "change_class_total",
+          "change_class_cursor"
+        ],
+        "required": [
+          "baseline_state",
+          "change_class_total",
+          "change_class_cursor"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "change_class_total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "change_class_cursor": {
+                "const": 0
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "limited": "baseline-limited-decision",
+        "no_changes": "set-no-changes-outcome",
+        "success": "check-change-classes"
+      },
+      "progressNodeId": "baseline",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "establish-baseline.baseline_state"
+            },
+            "right": "limited"
+          },
+          "output": "limited"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "change_class_total"
+            },
+            "right": 0
+          },
+          "output": "no_changes"
+        }
+      ],
+      "connectionLabels": {
+        "no_changes": "применять нечего",
+        "success": "есть разрешённые классы изменений"
+      }
+    },
+    {
+      "id": "baseline-limited-decision",
+      "type": "agent-directive",
+      "directive": "Explain why baseline.md cannot support safe mutation. Ask for exactly limited_report or abort. limited_report permits only a truthful non-mutating report; abort performs no later mutation. Do not infer a choice.",
+      "completionCondition": "The user explicitly selected limited reporting or abort after the unusable baseline",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "limited_report",
+              "abort"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "connections": {
+        "limited_report": "set-limited-outcome",
+        "success": "set-abort-outcome"
+      },
+      "progressNodeId": "baseline",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "baseline-limited-decision.decision"
+            },
+            "right": "limited_report"
+          },
+          "output": "limited_report"
+        }
+      ],
+      "connectionLabels": {
+        "limited_report": "пользователь выбрал отчёт без изменений",
+        "success": "пользователь выбрал прекращение"
+      }
+    },
+    {
+      "id": "check-change-classes",
+      "type": "condition",
+      "progressNodeId": "apply",
+      "cases": [
+        {
+          "when": {
+            "operator": "lt",
+            "left": {
+              "contextPath": "change_class_cursor"
+            },
+            "right": {
+              "contextPath": "change_class_total"
+            }
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "apply-change-class",
+        "default": "review-changes"
+      },
+      "connectionLabels": {
+        "default": "все классы изменений внесены и проверены"
+      }
+    },
+    {
+      "id": "apply-change-class",
+      "type": "agent-directive",
+      "directive": "Apply exactly logical mutation class {{change_class_cursor}} of {{change_class_total}} from the currently authorized zero-reviewed {{workspace_path}}/analysis.md recommendation set. Stay inside authorized files and behavior, preserve unrelated work, retain observable value for deletion/merge, and append a one-to-one account to {{workspace_path}}/changes.md. Do not begin the next class or run broad gates yet.",
+      "completionCondition": "Exactly the current authorized logical class is applied and accounted for without unrelated mutation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "targeted-check-class"
+      },
+      "progressNodeId": "apply"
+    },
+    {
+      "id": "targeted-check-class",
+      "type": "agent-directive",
+      "directive": "Run the project-discovered relevant targeted checks for only logical mutation class {{change_class_cursor}} before any next class starts. Compare with {{workspace_path}}/baseline.md, append exact commands/results and failure attribution to {{workspace_path}}/verification.md, and return pass only when this class introduces no unresolved failure. Do not weaken tests or hide failures.",
+      "completionCondition": "The current class has immediate reproducible targeted evidence that distinguishes it from a post-hoc mixed run",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "check_state": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          }
+        },
+        "required": [
+          "check_state"
+        ]
+      },
+      "connections": {
+        "pass": "increment-change-class",
+        "success": "class-failure-decision"
+      },
+      "progressNodeId": "apply",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "targeted-check-class.check_state"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        }
+      ]
+    },
+    {
+      "id": "class-failure-decision",
+      "type": "agent-directive",
+      "directive": "Present the exact targeted failure for logical mutation class {{change_class_cursor}}. Ask for exactly repair or revert. repair may change only the current authorized class and must rerun this same targeted check before cursor advancement. revert restores all audit-owned changes and enters restoration verification. Silence performs neither action.",
+      "completionCondition": "The user explicitly selected repair of the current class or scoped revert",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "repair",
+              "revert"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "connections": {
+        "repair": "repair-class-failure",
+        "success": "revert-changes"
+      },
+      "progressNodeId": "apply",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "class-failure-decision.decision"
+            },
+            "right": "repair"
+          },
+          "output": "repair"
+        }
+      ],
+      "connectionLabels": {
+        "success": "пользователь выбрал откат"
+      }
+    },
+    {
+      "id": "repair-class-failure",
+      "type": "agent-directive",
+      "directive": "Repair the reproduced targeted failure only within authorized logical mutation class {{change_class_cursor}}. Preserve unrelated work and update {{workspace_path}}/changes.md. Do not advance the cursor; the same targeted check must pass next.",
+      "completionCondition": "The current class is repaired within exact authority and ready for its same targeted check",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "targeted-check-class"
+      },
+      "progressNodeId": "apply",
+      "connectionLabels": {
+        "success": {
+          "label": "класс починен, нацеленные проверки повторяются",
+          "cycle": {
+            "cause": "Нацеленные проверки внесённого класса изменений упали, и пользователь выбрал починку внутри этого же класса, которая обязана прогнать те же проверки заново.",
+            "exit": "Цикл кончается, когда нацеленные проверки класса проходят и счётчик переходит к следующему классу, либо пользователь выбирает откат изменений аудита."
+          }
+        }
+      }
+    },
+    {
+      "id": "increment-change-class",
+      "type": "expression",
+      "expressions": [
+        "change_class_cursor = change_class_cursor + 1"
+      ],
+      "connections": {
+        "default": "check-change-classes"
+      },
+      "progressNodeId": "apply",
+      "connectionLabels": {
+        "default": {
+          "label": "класс внесён и проверен, счётчик переходит к следующему",
+          "cycle": {
+            "cause": "Изменения вносятся по одному логическому классу за раз, и следующий класс начинается только после успешной нацеленной проверки предыдущего.",
+            "exit": "Цикл кончается, когда счётчик доходит до числа разрешённых классов и работа уходит в рецензию внесённых изменений."
+          }
+        }
+      }
+    },
+    {
+      "id": "review-changes",
+      "type": "agent-directive",
+      "directive": "Independently review the actual complete audit-owned repository delta against the exact currently authorized recommendation set, {{workspace_path}}/baseline.md, changes.md, primary code/tests and project instructions. Verify one-to-one scope, preserved unrelated work, retained behavior, documentation/coverage obligations and current targeted evidence. Overwrite {{workspace_path}}/change-review.md with every reproducible blocker and whether its earliest repair is contained inside the approved set or scope-changing. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "completionCondition": "The complete actual changed work has an independent authorization and correctness review with exact issue count",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issues_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "issues_count"
+        ]
+      },
+      "connections": {
+        "clean": "broad-verification",
+        "success": "repair-changes"
+      },
+      "progressNodeId": "changereview",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-changes.issues_count"
+            },
+            "right": 0
+          },
+          "output": "clean"
+        }
+      ],
+      "connectionLabels": {
+        "clean": "рецензия изменений без замечаний"
+      }
+    },
+    {
+      "id": "repair-changes",
+      "type": "agent-directive",
+      "directive": "Read {{workspace_path}}/change-review.md, reproduce all findings and repair confirmed defects. Return repair_reach contained only when all changes stay inside the exact authorized set and relevant targeted checks pass. Return scope_changing if recommendations/authority must change; first restore any unauthorized delta and verify that restoration, then update {{workspace_path}}/analysis.md with the necessary recommendation change. Preserve unrelated work and update changes.md/verification.md factually.",
+      "completionCondition": "Confirmed changed-work defects are repaired within authority or unauthorized delta is restored before reauthorization",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "contained",
+              "scope_changing"
+            ]
+          }
+        },
+        "required": [
+          "repair_reach"
+        ]
+      },
+      "connections": {
+        "contained": "review-changes",
+        "success": "review-analysis"
+      },
+      "progressNodeId": "changereview",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-changes.repair_reach"
+            },
+            "right": "contained"
+          },
+          "output": "contained"
+        }
+      ],
+      "connectionLabels": {
+        "contained": {
+          "label": "ремонт удержан внутри разрешённого набора",
+          "cycle": {
+            "cause": "Рецензия изменений нашла дефекты, и починка, не выходящая за разрешённый набор рекомендаций, обязана снова пройти ту же независимую рецензию.",
+            "exit": "Цикл кончается, когда рецензия изменений проходит без замечаний и работа уходит в широкие проверки проекта."
+          }
+        },
+        "success": {
+          "label": "ремонт выходит за разрешённый набор",
+          "cycle": {
+            "cause": "Починка потребовала изменений вне разрешённого пользователем набора рекомендаций, а расширять полномочия нельзя, поэтому работа возвращается к выводам.",
+            "exit": "Цикл кончается, когда пользователь заново решает судьбу рекомендаций: применить, оставить только анализ или прекратить."
+          }
+        }
+      }
+    },
+    {
+      "id": "broad-verification",
+      "type": "agent-directive",
+      "directive": "Preserve all per-class targeted evidence in {{workspace_path}}/verification.md, then run every applicable broader affected/package/integration/browser/full project gate in discovered project/risk cost order. Compare with {{workspace_path}}/baseline.md, write exact commands/results and attribution to verification.md, and return pass only when the complete authorized delta is verified with no audit-caused failure. Do not mask pre-existing or infrastructure limitations.",
+      "completionCondition": "All applicable broader gates have factual baseline-comparable evidence and one truthful verification state",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "verification_state": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          }
+        },
+        "required": [
+          "verification_state"
+        ]
+      },
+      "connections": {
+        "pass": "set-applied-outcome",
+        "success": "failure-decision"
+      },
+      "progressNodeId": "verify",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "broad-verification.verification_state"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        }
+      ],
+      "connectionLabels": {
+        "pass": "широкие проверки проекта пройдены"
+      }
+    },
+    {
+      "id": "failure-decision",
+      "type": "agent-directive",
+      "directive": "Present the exact audit-caused targeted or broad failure and current safe options. Ask for exactly repair or revert. repair stays inside current authority and must return through changed-work review and validation. revert restores only audit-owned changes and requires restoration verification. Silence performs neither action.",
+      "completionCondition": "The user explicitly selected contained repair or scoped revert for the observed failure",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "repair",
+              "revert"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "connections": {
+        "repair": "repair-failure",
+        "success": "revert-changes"
+      },
+      "progressNodeId": "verify",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "failure-decision.decision"
+            },
+            "right": "repair"
+          },
+          "output": "repair"
+        }
+      ],
+      "connectionLabels": {
+        "success": "пользователь выбрал откат"
+      }
+    },
+    {
+      "id": "repair-failure",
+      "type": "agent-directive",
+      "directive": "Repair the reproduced audit-caused failure only within the exact authorized recommendation set. Preserve unrelated work, update changes.md, run relevant targeted checks for affected logical classes, and record results in verification.md. Do not broaden scope or claim success. Return through independent changed-work review and all applicable broader gates.",
+      "completionCondition": "The authorized repair is applied with current targeted evidence and ready for independent review",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "review-changes"
+      },
+      "progressNodeId": "verify",
+      "connectionLabels": {
+        "success": {
+          "label": "починка после провала широких проверок",
+          "cycle": {
+            "cause": "Широкие проверки проекта упали, и пользователь выбрал починку внутри нынешних полномочий, а изменённая работа обязана заново пройти независимую рецензию изменений.",
+            "exit": "Цикл кончается, когда рецензия изменений и широкие проверки проходят, либо пользователь выбирает откат изменений аудита."
+          }
+        }
+      }
+    },
+    {
+      "id": "revert-changes",
+      "type": "agent-directive",
+      "directive": "Using {{workspace_path}}/baseline.md and changes.md, restore only audit-owned changes to the exact pre-audit state. Preserve unrelated dirty work. Then verify the restoration with project-native diff/status and the smallest relevant checks, recording exact evidence in {{workspace_path}}/verification.md. Return restored only when the audit delta is absent and unrelated state is preserved; otherwise blocked. Do not call an unexecuted revert a success.",
+      "completionCondition": "Scoped restoration has been actually attempted and its observable result is recorded",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "restoration_state": {
+            "type": "string",
+            "enum": [
+              "restored",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "restoration_state"
+        ]
+      },
+      "connections": {
+        "restored": "set-reverted-outcome",
+        "success": "set-blocked-outcome"
+      },
+      "progressNodeId": "revert",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "revert-changes.restoration_state"
+            },
+            "right": "restored"
+          },
+          "output": "restored"
+        }
+      ],
+      "connectionLabels": {
+        "restored": "исходное состояние восстановлено",
+        "success": "восстановление не удалось"
+      }
+    },
+    {
+      "id": "set-no-changes-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"no_changes\""
+      ],
+      "connections": {
+        "default": "write-final-report"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: изменений не потребовалось"
+      }
+    },
+    {
+      "id": "set-applied-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"changes_applied\""
+      ],
+      "connections": {
+        "default": "write-final-report"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: изменения внесены"
+      }
+    },
+    {
+      "id": "set-reverted-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"changes_reverted\""
+      ],
+      "connections": {
+        "default": "write-final-report"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: изменения откачены"
+      }
+    },
+    {
+      "id": "set-blocked-outcome",
+      "type": "expression",
+      "expressions": [
+        "outcome = \"recovery_blocked\""
+      ],
+      "connections": {
+        "default": "end-blocked"
+      },
+      "progressNodeId": "outcome",
+      "connectionLabels": {
+        "default": "итог: восстановление не удалось"
+      }
+    },
+    {
+      "id": "write-final-report",
+      "type": "agent-directive",
+      "directive": "For the current report-producing outcome {{outcome}}, read every current canonical artifact and actual repository state. Overwrite {{workspace_path}}/final-report.md and {{workspace_path}}/report.html with the same truthful account: scope, complete evidence, reviewed conclusions, proposals versus actual work, baseline and final test state, exact incomplete scope/unsupported conclusions for limited outcomes, verified revert state, privacy/licensing/minimization checks, and limitations. Never use success wording for limited or reverted outcomes. The terminal report_path is the registry-fixed relative path final-report.md inside this execution-bound workspace; do not return or alter it. Do not upload or notify here.",
+      "completionCondition": "Both local report artifacts truthfully represent the current canonical outcome at the execution-bound paths",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "review-final-report"
+      },
+      "progressNodeId": "report"
+    },
+    {
+      "id": "review-final-report",
+      "type": "agent-directive",
+      "directive": "Independently review {{workspace_path}}/final-report.md and report.html against all canonical workspace sources, actual repository state, originating authority and current outcome. Verify complete factual accounting, no stale evidence, no unsupported success, privacy/licensing/minimization, safe publication content and exact terminal discovery paths. Overwrite {{workspace_path}}/final-review.md with every reproducible blocker and earliest repair reach: report, analysis or work. Diagnose only. Return exact bounded issues_count; zero is valid.",
+      "completionCondition": "The complete current final account has an independent review and exact issue count",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "issues_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "issues_count"
+        ]
+      },
+      "connections": {
+        "clean": "initialize-delivery-state",
+        "success": "repair-final-report"
+      },
+      "progressNodeId": "report",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-final-report.issues_count"
+            },
+            "right": 0
+          },
+          "output": "clean"
+        }
+      ],
+      "connectionLabels": {
+        "clean": "рецензия отчёта без замечаний"
+      }
+    },
+    {
+      "id": "repair-final-report",
+      "type": "agent-directive",
+      "directive": "Current outcome: {{outcome}}. Read {{workspace_path}}/final-review.md and reproduce every finding. For report reach, repair only final-report.md/report.html and return report. For analysis reach, repair canonical analysis evidence; if any audit-owned repository delta exists, restore and verify it first, then return analysis. If the finding concerns actual applied work, do not mutate it here: return work_applied only when the current outcome is changes_applied. If it concerns restoration, do not mutate it here: return work_reverted only when the current outcome is changes_reverted. Non-mutating outcomes have no valid work reach and must use report/analysis or expose the factual blocker. Reject false findings. The following route validates outcome before any work repair.",
+      "completionCondition": "Confirmed report/analysis defects are repaired, or a work/restoration defect is classified without premature mutation for outcome validation",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_reach": {
+            "type": "string",
+            "enum": [
+              "report",
+              "analysis",
+              "work_applied",
+              "work_reverted"
+            ]
+          }
+        },
+        "required": [
+          "repair_reach"
+        ]
+      },
+      "connections": {
+        "report": "review-final-report",
+        "analysis": "review-analysis",
+        "work_applied": "final-outcome-applied",
+        "success": "final-outcome-reverted"
+      },
+      "progressNodeId": "report",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "report"
+          },
+          "output": "report"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "analysis"
+          },
+          "output": "analysis"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-report.repair_reach"
+            },
+            "right": "work_applied"
+          },
+          "output": "work_applied"
+        }
+      ],
+      "connectionLabels": {
+        "report": {
+          "label": "ремонт остался внутри отчёта",
+          "cycle": {
+            "cause": "Рецензия отчёта нашла дефекты в самом отчёте, и исправленный отчёт обязан снова пройти независимую рецензию.",
+            "exit": "Цикл кончается, когда рецензия отчёта проходит без замечаний и работа уходит в выдачу."
+          }
+        },
+        "analysis": {
+          "label": "ремонт отчёта достаёт до выводов",
+          "cycle": {
+            "cause": "Рецензия отчёта подтвердила дефект, чей источник — сами выводы по набору, поэтому они переписываются и снова проходят независимую рецензию.",
+            "exit": "Цикл кончается, когда переписанные выводы доходят до отчёта, чья рецензия проходит без замечаний."
+          }
+        }
+      }
+    },
+    {
+      "id": "delivery-decision",
+      "type": "agent-directive",
+      "directive": "Reuse an explicit originating delivery choice for this exact reviewed report, otherwise ask once for local, publish or publish_notify. local performs no external side effect. publish uploads only report.html through the authorized Moira static-artifact file/archive API. publish_notify additionally sends a configured user notification only after a real URL exists. Do not infer external authority.",
+      "completionCondition": "One explicit closed delivery choice is resolved for the zero-reviewed local report",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "local",
+              "publish",
+              "publish_notify"
+            ]
+          }
+        },
+        "required": [
+          "delivery"
+        ]
+      },
+      "connections": {
+        "local": "end-report",
+        "success": "upload-report"
+      },
+      "progressNodeId": "delivery",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "delivery-decision.delivery"
+            },
+            "right": "local"
+          },
+          "output": "local"
+        }
+      ]
+    },
+    {
+      "id": "upload-report",
+      "type": "agent-directive",
+      "directive": "Upload only the zero-reviewed self-contained {{workspace_path}}/report.html using the authorized Moira static-artifact file/archive API. Do not upload raw sources, workspace files or sensitive records. Return uploaded only after observing the real public URL and set report_url to it. On any failure return failed and set report_url to an empty string; never invent a URL and do not notify.",
+      "completionCondition": "The real upload result is observed and report_url is truthful",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "upload_state": {
+            "type": "string",
+            "enum": [
+              "uploaded",
+              "failed"
+            ]
+          }
+        },
+        "globalInputs": [
+          "report_url"
+        ],
+        "required": [
+          "upload_state",
+          "report_url"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "upload_state": {
+                  "const": "uploaded"
+                }
+              },
+              "required": [
+                "upload_state"
+              ]
+            },
+            "then": {
+              "properties": {
+                "report_url": {
+                  "type": "string",
+                  "minLength": 10,
+                  "maxLength": 500,
+                  "pattern": "^https://"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "report_url": {
+                  "const": ""
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "uploaded": "notification-requested",
+        "success": "set-delivery-failed"
+      },
+      "progressNodeId": "delivery",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "upload-report.upload_state"
+            },
+            "right": "uploaded"
+          },
+          "output": "uploaded"
+        }
+      ]
+    },
+    {
+      "id": "notification-requested",
+      "type": "condition",
+      "progressNodeId": "delivery",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "delivery-decision.delivery"
+            },
+            "right": "publish_notify"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "notify-user",
+        "default": "end-report"
+      }
+    },
+    {
+      "id": "notify-user",
+      "type": "agent-directive",
+      "directive": "Send one factual notification through the authenticated `communication_send` tool and configured user channels. Include outcome {{outcome}}, report URL {{report_url}}, limitations and exact test result summary; disclose reverted or limited state without success wording. Return sent only after observing delivery confirmation, otherwise failed. Notification failure does not invalidate the reviewed local report or uploaded artifact. Do not select a provider, recipient, destination, or credential.",
+      "completionCondition": "The authorized notification attempt has an observed truthful state",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "globalInputs": [
+          "notification_state"
+        ],
+        "required": [
+          "notification_state"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "notification_state": {
+                "type": "string",
+                "enum": [
+                  "sent",
+                  "failed"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-report"
+      },
+      "progressNodeId": "delivery"
+    },
+    {
+      "id": "set-delivery-failed",
+      "type": "expression",
+      "expressions": [
+        "notification_state = \"upload_failed\""
+      ],
+      "connections": {
+        "default": "end-report"
+      },
+      "progressNodeId": "delivery"
+    },
+    {
+      "id": "end-report",
+      "type": "end",
+      "finalOutput": [
+        "outcome",
+        "report_path",
+        "report_url",
+        "notification_state"
+      ],
+      "progressNodeId": "delivery"
+    },
+    {
+      "id": "end-abort",
+      "type": "end",
+      "finalOutput": [
+        "outcome"
+      ],
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "end-blocked",
+      "type": "end",
+      "finalOutput": [
+        "outcome"
+      ],
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "initialize-delivery-state",
+      "type": "expression",
+      "expressions": [
+        "report_url = \"\"",
+        "notification_state = \"not_requested\""
+      ],
+      "connections": {
+        "default": "delivery-decision"
+      },
+      "progressNodeId": "delivery"
+    },
+    {
+      "id": "final-outcome-applied",
+      "type": "condition",
+      "progressNodeId": "report",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "outcome"
+            },
+            "right": "changes_applied"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "repair-final-applied-work",
+        "default": "set-blocked-outcome"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "внесённой работы для починки нет",
+          "cycle": {
+            "cause": "Рецензия отчёта потребовала починить внесённую работу, но нынешний класс итога — не «изменения внесены», поэтому чинить нечего.",
+            "exit": "Цикл кончается сразу: класс итога меняется на «восстановление не удалось», и запуск завершается без отчёта."
+          }
+        }
+      }
+    },
+    {
+      "id": "repair-final-applied-work",
+      "type": "agent-directive",
+      "directive": "Repair the reproduced final-review defect in the actual applied audit-owned work, staying inside the exact authorized recommendation set. Update {{workspace_path}}/changes.md, run affected logical-class targeted checks, and record them in verification.md. Do not broaden scope. Return through independent changed-work review and broader verification.",
+      "completionCondition": "The applied-work defect is repaired within exact authority with current targeted evidence",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "connections": {
+        "success": "review-changes"
+      },
+      "progressNodeId": "report",
+      "connectionLabels": {
+        "success": {
+          "label": "внесённая работа починена",
+          "cycle": {
+            "cause": "Рецензия отчёта нашла дефект в уже внесённой работе аудита, и починка обязана заново пройти независимую рецензию изменений и широкие проверки проекта.",
+            "exit": "Цикл кончается, когда рецензия изменений и широкие проверки проходят, класс итога объявляется заново и рецензия отчёта не находит замечаний."
+          }
+        }
+      }
+    },
+    {
+      "id": "final-outcome-reverted",
+      "type": "condition",
+      "progressNodeId": "report",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "outcome"
+            },
+            "right": "changes_reverted"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "repair-final-reverted-work",
+        "default": "set-blocked-outcome"
+      },
+      "connectionLabels": {
+        "default": {
+          "label": "откаченной работы для починки нет",
+          "cycle": {
+            "cause": "Рецензия отчёта потребовала починить откат, но нынешний класс итога — не «изменения откачены», поэтому чинить нечего.",
+            "exit": "Цикл кончается сразу: класс итога меняется на «восстановление не удалось», и запуск завершается без отчёта."
+          }
+        }
+      }
+    },
+    {
+      "id": "repair-final-reverted-work",
+      "type": "agent-directive",
+      "directive": "Repair the reproduced restoration defect by restoring only audit-owned changes from {{workspace_path}}/baseline.md and changes.md. Preserve unrelated work, rerun project-native restoration checks, and update verification.md. Return restored only after the audit delta is absent; otherwise blocked.",
+      "completionCondition": "The restoration defect is repaired or remains factually blocked with current evidence",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "restoration_state": {
+            "type": "string",
+            "enum": [
+              "restored",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "restoration_state"
+        ]
+      },
+      "connections": {
+        "restored": "set-reverted-outcome",
+        "success": "set-blocked-outcome"
+      },
+      "progressNodeId": "report",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-final-reverted-work.restoration_state"
+            },
+            "right": "restored"
+          },
+          "output": "restored"
+        }
+      ],
+      "connectionLabels": {
+        "restored": {
+          "label": "откат доведён до конца",
+          "cycle": {
+            "cause": "Рецензия отчёта нашла дефект в откате, и после его починки класс итога объявляется заново по проверенному состоянию репозитория.",
+            "exit": "Цикл кончается, когда объявленный заново класс итога попадает в переписанный отчёт, чья рецензия проходит без замечаний."
+          }
+        },
+        "success": {
+          "label": "починить откат не удалось",
+          "cycle": {
+            "cause": "Починка отката не вернула репозиторий в состояние до аудита, поэтому объявляется класс «восстановление не удалось».",
+            "exit": "Цикл кончается сразу: запуск завершается без отчёта с явно названным незавершённым восстановлением."
+          }
+        }
+      }
+    }
+  ],
+  "variableRegistry": {
+    "workspace_path": {
+      "type": "string",
+      "const": "./moira-ws/test-suite-audit-{{executionId}}",
+      "default": "./moira-ws/test-suite-audit-{{executionId}}",
+      "description": "Execution-bound canonical workspace; rendered from the current system execution ID"
+    },
+    "batch_total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Exact current count of deterministic mapping batches"
+    },
+    "batch_cursor": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Engine-owned zero-based current mapping batch cursor"
+    },
+    "change_class_total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "Exact count of authorized logical mutation classes"
+    },
+    "change_class_cursor": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "Engine-owned zero-based current mutation-class cursor"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "analysis_only",
+        "limited_analysis",
+        "no_changes",
+        "changes_applied",
+        "changes_reverted",
+        "aborted",
+        "recovery_blocked"
+      ],
+      "description": "Truthful terminal audit outcome"
+    },
+    "report_path": {
+      "type": "string",
+      "const": "final-report.md",
+      "default": "final-report.md",
+      "description": "Canonical relative report path inside the current execution-bound workspace"
+    },
+    "report_url": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Observed public report URL, empty when no successful upload occurred"
+    },
+    "notification_state": {
+      "type": "string",
+      "enum": [
+        "not_requested",
+        "upload_failed",
+        "sent",
+        "failed"
+      ],
+      "description": "Observed notification or pre-notification delivery state"
+    },
+    "audit_standard": {
+      "type": "string",
+      "minLength": 1000,
+      "maxLength": 20000,
+      "default": "# Test Suite Audit standard\n\n## Authority and scope\n\nAudit only the project, roots, data, commands and side effects supplied by the caller or explicitly authorized by applicable project instructions. Tool availability is not authorization. Never discover credentials, broaden paths, overwrite unrelated work, publish, notify, delete tests, or mutate a repository without the exact authority required by the current route. Record inclusions, exclusions, generated and vendor boundaries, dirty work to preserve, and material limitations before drawing conclusions.\n\n## Complete corpus\n\nDiscover the actual project languages, frameworks, runners, source roots, test roots, commands and policy. Inventory the complete in-scope production and test corpus before deriving counts. Every in-scope test or parameterized case must appear exactly once in the deterministic batch plan. Empty and small corpora are valid and must not be inflated. Unsupported or inaccessible evidence remains explicit.\n\n## Feature-first taxonomy\n\nGround features and behaviors in reproducible production references, not filenames or test names. Preserve test levels only as the project defines them. Represent cross-cutting aspects, infrastructure tests, orphan candidates, multi-behavior tests, incidental coverage, parameterized paths, edge cases, negative paths and defense in depth. A taxonomy gap invalidates affected mappings and downstream analysis.\n\n## Assertion-level mapping\n\nRead each assigned test and its real assertions plus referenced production behavior. Map every test or case to feature and aspect evidence, boundary value, purpose, special category and limitations. Sampling may diagnose quality but never authorize whole-suite conclusions, deletion or mutation. A known-defective or unresolved mapping cannot advance to authoritative recommendations. Irreducible evidence can produce only an explicitly selected limited non-mutating report that names exact incomplete scope and excludes unsupported conclusions.\n\n## Analysis and recommendations\n\nDerive coverage, redundancy, gaps, weak assertions, misplaced tests, costs and risks only from the complete zero-reviewed evidence. Separate production behavior from test implementation. Every proposed creation, rewrite, move, merge or deletion must name affected files, retained observable value, logical mutation class, relevant targeted checks, broader project gates and recovery needs. Deletion requires project permission and retained value. An empty recommendation set is a valid no-changes result.\n\n## Independent review and repair\n\nTaxonomy, each mapping batch, complete analysis, actual changed work and final reports require a genuinely independent review against primary sources. Reviewers diagnose and overwrite the stable review file; they do not repair. Only an exact zero issue count advances to the corresponding authoritative next stage. A repair changes the earliest confirmed owner and returns through every invalidated producer and review. Unchanged loops, fixed retry counts and warning-based success are prohibited.\n\n## Mutation, verification and recovery\n\nRepository mutation requires explicit approval of the exact current zero-reviewed recommendation set. Establish a baseline that distinguishes pre-existing state, audit-owned changes and unrelated work, and prove a scoped recovery method before mutation. Apply one project-discovered logical mutation class at a time and run its relevant targeted checks before the next class. After independent changed-work review, run every applicable affected, package, integration, browser and full project gate in project and risk cost order. An audit-caused failure requires an explicit repair or revert choice. Repair stays within authority and re-enters review and validation. Revert restores only audit-owned changes, preserves unrelated work and is successful only after observable restoration verification. A failing changed suite never becomes successful delivery.\n\n## Reporting, privacy and delivery\n\nCreate truthful local Markdown and self-contained HTML reports before external delivery. Distinguish reviewed analysis, no changes, applied changes, verified revert, limited analysis and recovery blockage. Separate proposals from actual work and state baseline, final checks, incomplete scope and limitations. Minimize sensitive data, respect confidentiality, consent, retention and licensing, and exclude raw private records or secrets. Publication and configured user notification require separate explicit delivery authority. Upload only the reviewed self-contained HTML, record only an observed URL, notify only after successful upload, and expose upload or notification failure without invalidating the local report.",
+      "description": "Immutable project-neutral Test Suite Audit policy materialized for every independent reader"
+    }
+  },
+  "progress": {
+    "title": "Аудит тестового набора",
+    "goal": "Оценить существующий тестовый набор против настоящего поведения продукта и, если пользователь это разрешил, безопасно внести ровно проверенный набор изменений с честным отчётом о результате.",
+    "nodes": [
+      {
+        "id": "scope",
+        "label": "Границы и опись корпуса",
+        "content": {
+          "summary": "Определяются авторизованный проект и граница аудита, создаётся рабочий каталог запуска, и в него выписываются разрешённый объём, полная опись исходников и тестов, черновая таксономия поведения продукта и план разбора тестов по партиям."
+        }
+      },
+      {
+        "id": "taxonomy",
+        "label": "Проверка таксономии",
+        "content": {
+          "summary": "Отдельный рецензент сверяет объём, опись и таксономию с настоящим кодом; подтверждённые дефекты чинятся в их самом раннем источнике, пока рецензия не станет чистой, а препятствие, неустранимое при нынешнем доступе, уходит на решение пользователя."
+        }
+      },
+      {
+        "id": "confirm",
+        "label": "Подтверждение пользователем",
+        "content": {
+          "summary": "Пользователю показываются разрешённый объём, исключения, основание описи и принятая таксономия; он принимает их либо называет одну поправку — к объёму или к таксономии, — которая применяется и заново проходит проверку."
+        }
+      },
+      {
+        "id": "mapping",
+        "label": "Разбор тестов по партиям",
+        "content": {
+          "summary": "Партия за партией читаются настоящие тесты с их действительными проверками и сопоставляются с поведением продукта; каждая партия проходит независимую рецензию и ремонт, и стадия кончается, когда разобраны все партии плана."
+        },
+        "list": {
+          "current": "batch_cursor",
+          "total": "batch_total",
+          "indexBase": 0
+        }
+      },
+      {
+        "id": "irreducible",
+        "label": "Неустранимое препятствие",
+        "content": {
+          "summary": "Пользователю объясняется воспроизведённое свидетельство, которое нельзя разрешить при нынешнем доступе и полномочиях, и он выбирает одно из двух: правдивый отчёт без изменений или прекращение работы."
+        }
+      },
+      {
+        "id": "analysis",
+        "label": "Выводы по набору",
+        "content": {
+          "summary": "По объёму, описи, таксономии и разбору пишутся покрытие, дублирование, пробелы, слабые проверки и точный набор рекомендаций к изменениям; выводы проходят независимую рецензию и ремонт до чистого результата."
+        }
+      },
+      {
+        "id": "decision",
+        "label": "Решение по рекомендациям",
+        "content": {
+          "summary": "Пользователю предъявляется проверенный набор рекомендаций, и он выбирает: только анализ, применение ровно этого набора, доработку рекомендаций или прекращение; доработка возвращает работу к тому источнику, из которого рекомендация выросла."
+        }
+      },
+      {
+        "id": "baseline",
+        "label": "Базовая точка перед изменениями",
+        "content": {
+          "summary": "До любой правки записываются ветка, настоящее состояние рабочей копии, чужие изменения, которые надо сохранить, и порядок восстановления; если безопасной базы нет, пользователь выбирает отчёт без изменений или прекращение, а если применять нечего — объявляется итог без изменений."
+        }
+      },
+      {
+        "id": "apply",
+        "label": "Внесение изменений по классам",
+        "content": {
+          "summary": "Разрешённые изменения вносятся по одному логическому классу за раз, и каждый класс сразу проверяется нацеленными проверками до начала следующего; на провале пользователь выбирает починку в пределах того же класса или откат."
+        },
+        "list": {
+          "current": "change_class_cursor",
+          "total": "change_class_total",
+          "indexBase": 0
+        }
+      },
+      {
+        "id": "changereview",
+        "label": "Рецензия внесённых изменений",
+        "content": {
+          "summary": "Настоящая разница в репозитории независимо сверяется с разрешённым набором рекомендаций, базовой точкой и первоисточниками; ремонт, удержанный внутри разрешённого набора, проверяется заново, а выход за его границы возвращает работу к выводам."
+        }
+      },
+      {
+        "id": "verify",
+        "label": "Широкая проверка проекта",
+        "content": {
+          "summary": "Поверх сохранённых нацеленных свидетельств прогоняются все применимые более широкие проверки проекта; на провале пользователь выбирает починку в пределах нынешних полномочий или откат."
+        }
+      },
+      {
+        "id": "revert",
+        "label": "Откат изменений",
+        "content": {
+          "summary": "Изменения аудита возвращаются к состоянию до аудита с сохранением чужой незавершённой работы, и восстановление проверяется средствами самого проекта; неудавшееся восстановление становится отдельным итогом."
+        }
+      },
+      {
+        "id": "outcome",
+        "label": "Объявление класса итога",
+        "content": {
+          "summary": "Запуск объявляет один честный класс результата — прекращён, только анализ, ограниченный отчёт, изменений не потребовалось, изменения внесены, изменения откачены или восстановление не удалось — и именно от него зависит, пишется ли отчёт."
+        }
+      },
+      {
+        "id": "report",
+        "label": "Итоговый отчёт и его рецензия",
+        "content": {
+          "summary": "По объявленному классу итога пишутся отчёт в Markdown и самодостаточный HTML, и отдельный рецензент сверяет их с настоящим состоянием репозитория, полномочиями и всеми рабочими артефактами; ремонт направляется к настоящему владельцу дефекта — самому отчёту, выводам либо уже внесённой или откаченной работе."
+        }
+      },
+      {
+        "id": "delivery",
+        "label": "Выдача отчёта",
+        "content": {
+          "summary": "Выбирается способ выдачи: только локально без внешних действий, загрузка проверенного HTML-отчёта в разрешённое хранилище или загрузка с уведомлением пользователя; неудача загрузки остаётся видимой и не подменяет собой итог."
+        }
+      },
+      {
+        "id": "stop",
+        "label": "Прекращение без отчёта",
+        "content": {
+          "summary": "Запуск заканчивается без отчёта: пользователь прервал работу либо восстановление исходного состояния репозитория не удалось."
+        }
+      }
+    ]
+  },
+  "slug": "test-suite-audit",
+  "owner": "system-moira",
+  "visibility": "public"
+}

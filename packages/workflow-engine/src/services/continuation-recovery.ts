@@ -1,13 +1,10 @@
+import { LockHandler } from "../handlers/lock-handler.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { ExecutionContext, WorkflowExecution } from "../types/base-types.js";
 import { PAUSING_NODE_TYPES } from "../utils/execution-visits.js";
 import { validateDeclaredRegistryValues } from "../utils/registry-value-validator.js";
 import { humanGateWaiting } from "../utils/human-gate.js";
-import {
-  diagnoseContinuation,
-  missingExpressionVariables,
-  unresolvedReferences,
-} from "./continuation-diagnosis.js";
+import { diagnoseContinuation, inspectContinuationInputs } from "./continuation-diagnosis.js";
 import type { ContinuationDiagnosis } from "./continuation-diagnosis.js";
 import {
   ExecutionMutationCoordinator,
@@ -83,8 +80,13 @@ export type ContinuationRecoveryRefusal =
   | { kind: "unknown_node"; nodeId: string; availableNodeIds: string[] }
   /** The named node exists but is not one a run can wait on, so resuming there would run the graph. */
   | { kind: "node_not_resumable"; nodeId: string; nodeType: string; resumableNodeIds: string[] }
+  /** A saved child stopped without an instruction that can safely be shown again. */
+  | { kind: "child_not_resumable"; nodeId: string }
+  /** A different gate in this execution still has a pending decision. */
+  | { kind: "active_lock_conflict" }
+  | { kind: "approval_changed"; message: string }
   /** The target would be presented with references the context still cannot resolve. */
-  | { kind: "missing_variables"; nodeId: string; references: string[] }
+  | { kind: "missing_variables"; nodeId: string; references: string[]; inSubgraph?: true }
   /** Supplied values violate a declared variable's schema. */
   | { kind: "invalid_variable_values"; message: string }
   /** Another caller is executing the current attempt, or its outcome is unknown. */
@@ -124,7 +126,7 @@ export async function recoverContinuation(
   execution: WorkflowExecution,
   nodeId: string,
   variables: Record<string, unknown>,
-  presentCurrentNode: (executionId: string) => Promise<string>,
+  presentCurrentNode: (executionId: string, presentationOnly: boolean) => Promise<string>,
 ): Promise<ContinuationRecoveryOutcome> {
   if (!LIVE_EXECUTION_STATUSES.has(execution.status)) {
     return {
@@ -137,19 +139,32 @@ export async function recoverContinuation(
     execution.executionId,
     execution.userId,
   );
-  const diagnosis = await diagnoseContinuation(repository, execution, attempt);
-  if (!diagnosis.causes.some((cause) => cause.blocks)) {
+  const definition = await repository.getWorkflow(execution.workflowId, execution.userId);
+  const diagnosis = await diagnoseContinuation(
+    repository,
+    execution,
+    attempt,
+    definition?.workflow ?? null,
+  );
+  // A changed question blocks the answer but cannot by itself justify moving the run.
+  if (!diagnosis.causes.some((cause) => cause.blocks && cause.kind !== "approval_changed")) {
+    if (diagnosis.causes.some((cause) => cause.kind === "approval_changed")) {
+      return {
+        outcome: "refused",
+        refusal: { kind: "approval_changed", message: LockHandler.changedRequest },
+      };
+    }
     return { outcome: "refused", refusal: { kind: "run_not_broken", diagnosis } };
   }
 
-  const graph = await repository.getWorkflowGraph(execution.workflowId, execution.userId);
-  if (!graph) {
+  if (!definition) {
     return {
       outcome: "refused",
       refusal: { kind: "workflow_unavailable", workflowId: execution.workflowId },
     };
   }
 
+  const graph = definition.workflow;
   const notice = guidanceUpdateNotice(execution, graph);
   if (notice) {
     return { outcome: "refused", refusal: { kind: "guidance_update_required", message: notice } };
@@ -183,6 +198,19 @@ export async function recoverContinuation(
     };
   }
 
+  // These identify work already in progress. Only the owning handler may replace them.
+  for (const key of ["_lockId", "_activeSubprocess"]) {
+    if (Object.hasOwn(variables, key)) {
+      return {
+        outcome: "refused",
+        refusal: {
+          kind: "invalid_variable_values",
+          message: `Cannot replace runtime state ${key}`,
+        },
+      };
+    }
+  }
+
   let validatedValues: Record<string, unknown>;
   try {
     validatedValues = validateDeclaredRegistryValues(
@@ -201,22 +229,44 @@ export async function recoverContinuation(
   }
 
   const globalContext = mergedContext(execution, validatedValues);
-  const unresolved = await unresolvedReferences(
+  // Moving off the original wait ends that visit, even if the route later loops back.
+  if (nodeId !== execution.currentNodeId) delete globalContext.variables._lockId;
+  const inputs = await inspectContinuationInputs(
     target,
     { ...execution, globalContext },
     graph.variableRegistry,
   );
-  const expressionVariables = missingExpressionVariables(
-    target,
-    globalContext.variables,
-    graph.variableRegistry,
-  );
-  const missing = [...new Set([...unresolved, ...expressionVariables])].sort();
+  if (inputs.unsafeChild !== undefined) {
+    return {
+      outcome: "refused",
+      refusal: { kind: "child_not_resumable", nodeId: inputs.unsafeChild },
+    };
+  }
+  if (inputs.lockGate?.changed) {
+    return {
+      outcome: "refused",
+      refusal: { kind: "approval_changed", message: LockHandler.changedRequest },
+    };
+  }
+  const missing = [...new Set([...inputs.references, ...inputs.expressionVariables])].sort();
   if (missing.length > 0) {
     return {
       outcome: "refused",
-      refusal: { kind: "missing_variables", nodeId, references: missing },
+      refusal: {
+        kind: "missing_variables",
+        nodeId,
+        references: missing,
+        ...(inputs.inSubgraph && { inSubgraph: true }),
+      },
     };
+  }
+
+  // Moving to a different kind of node must not bypass a lock on the run.
+  const locked = inputs.lockGate
+    ? await LockHandler.hasConflictingLock(inputs.lockGate.context, inputs.lockGate.nodeId)
+    : (await repository.getExecutionManagementHeaders([execution.executionId]))[0]?.hasActiveLock;
+  if (locked) {
+    return { outcome: "refused", refusal: { kind: "active_lock_conflict" } };
   }
 
   // The run arrives at the node it is recovered to: the arrival is recorded like any other, so what
@@ -253,6 +303,11 @@ export async function recoverContinuation(
   const written = await repository.recoverExecutionToNode({
     execution: recovered,
     expectedExecution: execution,
+    expectedWorkflowRevision: definition.revision,
+    gateLockId:
+      inputs.lockGate && typeof globalContext.variables._lockId === "string"
+        ? globalContext.variables._lockId
+        : undefined,
     nextAttempt: new ExecutionMutationCoordinator(repository).newPresentedAttempt(
       { ...recovered, revision: execution.revision + 1 },
       graph,
@@ -268,7 +323,7 @@ export async function recoverContinuation(
     result: {
       executionId: execution.executionId,
       nodeId,
-      presentation: await presentCurrentNode(execution.executionId),
+      presentation: await presentCurrentNode(execution.executionId, inputs.presentationOnly),
       appliedVariables: Object.keys(validatedValues).sort(),
     },
   };

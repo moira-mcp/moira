@@ -128,7 +128,7 @@ function routeVisits(result: ScenarioResult): string[] {
 describe("marketing-campaign", () => {
   test("validates the executable graph and provider-neutral notification boundary", async () => {
     const graph = workflow();
-    expect(graph.metadata.version).toBe("2.2.0");
+    expect(graph.metadata.version).toBe("2.2.1");
     expect(await new GraphValidator().validateWorkflow(graph)).toMatchObject({
       valid: true,
       errors: [],

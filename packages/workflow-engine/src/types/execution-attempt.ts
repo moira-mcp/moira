@@ -127,6 +127,10 @@ export interface RecoverExecutionToNodeInput {
   execution: WorkflowExecution;
   /** The execution as the caller read it; the write refuses if anything about it changed. */
   expectedExecution: WorkflowExecution;
+  /** Revision of the definition used to diagnose the wait and select the target. */
+  expectedWorkflowRevision?: number;
+  /** Recovery may show the gate's own pending request without displacing another hold. */
+  gateLockId?: string;
   /** The attempt the run holds at the target until a rendered one replaces it. */
   nextAttempt: PresentedExecutionAttempt;
 }

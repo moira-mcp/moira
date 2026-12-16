@@ -353,6 +353,28 @@ describe("verified-research", () => {
       { intake: interactive },
     ],
     [
+      "acceptance changing the reviewed language",
+      "interactive-acceptance",
+      { user_decision: "accept", output_language: "French" },
+      { intake: interactive },
+    ],
+    [
+      "cancellation changing the audience",
+      "interactive-acceptance",
+      { user_decision: "abort", target_audience: "Customer support" },
+      { intake: interactive },
+    ],
+    [
+      "blocked reassessment changing the audience",
+      "reassess-contract",
+      {
+        reassessment_outcome: "blocked",
+        terminal_reason: "The new audience is not authorized.",
+        target_audience: "Customer support",
+      },
+      { "frame-research": { framing_outcome: "replan", outcome_reason: "Verify disclosure." } },
+    ],
+    [
       "usable evidence with blocker",
       "research-evidence",
       { evidence_status: "limited", terminal_reason: "contradictory" },
@@ -490,6 +512,7 @@ describe("verified-research", () => {
     expect(presented[0]).toContain(draft.limitation_summary);
     expect(presented[1]).toContain(summaries.answer_summary);
     expect(presented[1]).toContain(summaries.limitation_summary);
+    expect(presented[1]).toContain(defaults["repair-answer"].changed_knowledge);
     expect(result.finalContext.end).toMatchObject({ ...summaries, review_status: "accepted" });
   });
 
@@ -602,18 +625,28 @@ describe("verified-research", () => {
   );
 
   test("memory rework retains each request at its own acceptance visit", async () => {
-    const first = "Correct the date of the quota change.";
+    const first = "Adapt the spelling for the UK.";
     const second = "Show the quota limits in a table.";
+    const synthesis: Array<string | undefined> = [];
     const result = await run(
       {
         name: "two requests for the same owner without a workspace",
         mockInputs: inputs({
           intake: interactive,
           "interactive-acceptance": [
-            { user_decision: "rework", rework_owner: "answer", rework_request: first },
+            {
+              user_decision: "rework",
+              rework_owner: "answer",
+              rework_request: first,
+              output_language: "en-GB",
+            },
             { user_decision: "rework", rework_owner: "answer", rework_request: second },
             { user_decision: "accept" },
           ],
+          "synthesize-answer": ({ directive }) => {
+            synthesis.push(directive);
+            return defaults["synthesize-answer"];
+          },
           "finalize-limited": terminal("limited", "No writable workspace."),
         }),
         expect: { status: "completed", reaches: ["fallback-to-memory", "end-limited"] },
@@ -627,6 +660,13 @@ describe("verified-research", () => {
         .map(({ changes }) => changes["interactive-acceptance.rework_request"]),
     ).toEqual([first, second, undefined]);
     expect(result.inputSubmissionCounts["synthesize-answer"]).toBe(3);
+    expect(synthesis[0]).toContain(contract.output_language);
+    expect(synthesis[1]).toContain(first);
+    expect(synthesis[1]).toContain("en-GB");
+    expect(synthesis[2]).toContain(second);
+    expect(synthesis[2]).not.toContain(first);
+    expect(synthesis[2]).toContain("en-GB");
+    expect(synthesis[2]).toContain(contract.target_audience);
   });
 
   test.each([
@@ -791,6 +831,16 @@ describe("verified-research", () => {
             { framing_outcome: "replan", outcome_reason: "Criterion is ambiguous." },
             { framing_outcome: "ready", source_policy: sourcePlan },
           ],
+          "reassess-contract": {
+            reassessment_outcome: "corrected",
+            changed_knowledge: "The requester confirmed the actual decision makers.",
+            target_audience: "Regional operations leads",
+          },
+          "corrected-contract-review": ({ directive }) => {
+            expect(directive).toContain("Regional operations leads");
+            expect(directive).not.toContain(contract.target_audience);
+            return contractPass;
+          },
         },
         reaches: ["reassess-contract", "corrected-contract-review", "end"],
       },

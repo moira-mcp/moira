@@ -14,13 +14,18 @@ export interface ExecutionVariableFilters {
   writePhase?: "current" | "other";
 }
 
+function externalWriteRule(graph: WorkflowGraph, name: string) {
+  // A workflow may declare a colliding name, but only the gate owns its request.
+  if (name === "_lockId") return undefined;
+  return graph.runtimePolicy?.externalVariableWrites?.[name];
+}
+
 export function queryExecutionVariables(
   execution: WorkflowExecution,
   graph: WorkflowGraph,
   filters: ExecutionVariableFilters = {},
 ) {
   const registry = graph.variableRegistry ?? {};
-  const policy = graph.runtimePolicy?.externalVariableWrites ?? {};
   const requested = new Set(filters.names ?? []);
   const search = filters.search?.toLowerCase();
   const variables = Object.entries(registry)
@@ -29,7 +34,7 @@ export function queryExecutionVariables(
         execution.globalContext.variables,
         name,
       );
-      const rule = policy[name];
+      const rule = externalWriteRule(graph, name);
       const phaseAllowed =
         !!rule &&
         (!rule.allowedNodeIds || rule.allowedNodeIds.includes(execution.currentNodeId ?? ""));
@@ -110,7 +115,7 @@ function assertExecutionVariableWriteAllowed(
   if (execution.status !== "running" || execution.waitingForInputNodeId !== execution.currentNodeId)
     throw new ValidationError("Execution must be running and paused");
   const registry = graph.variableRegistry;
-  const rule = graph.runtimePolicy?.externalVariableWrites?.[name];
+  const rule = externalWriteRule(graph, name);
   if (
     !registry?.[name] ||
     !rule ||

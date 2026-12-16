@@ -1,0 +1,3771 @@
+{
+  "id": "83cfde40-7021-4798-8c0d-af274b269dc3",
+  "metadata": {
+    "name": "Content Creation",
+    "version": "2.2.1",
+    "description": "Creates one reviewed text deliverable from an authorized brief. Captures audience, use, format, language, tone, constraints, evidence and effect authority; materializes a durable workspace; develops a content brief, source/provenance notes, structure, draft, final content and limitations; and requires producer completion, deterministic reference checks and genuinely independent semantic review. Complete and reviewed-limited results remain distinct; brief, evidence and content defects use source-specific repair and invalid criteria use cumulative independently reviewed correction. Autonomous mode skips only final acceptance. Local delivery is sufficient; target-bound publication and configured user notification are separate optional effects whose failures do not reclassify content quality. The workflow does not commit, release, deploy or mutate product code. Choose Marketing Campaign for campaign strategy and multi-channel materials, a research workflow when evidence discovery is the result, or Software Development Flow for repository implementation.",
+    "tags": [
+      "контент",
+      "текст",
+      "публикация",
+      "редактура"
+    ],
+    "schemaVersion": 1
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "connections": {
+        "default": "intake"
+      },
+      "progressNodeId": "intake"
+    },
+    {
+      "id": "intake",
+      "type": "agent-directive",
+      "directive": "Resolve one bounded text-content goal, audience/use, format, language, tone, requested structure or length constraints, supplied evidence and source authority, brand/legal/privacy constraints, operating mode, and separate target-bound publication and user-notification authority. Ask only for material unknowns and never invent a source, quote, statistic, permission or destination. Return ready or blocked.",
+      "completionCondition": "The content boundary and authority are actionable or the missing prerequisite is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "intake_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "intake_outcome",
+          "operating_mode"
+        ],
+        "globalInputs": [
+          "operating_mode",
+          "content_goal",
+          "content_use",
+          "content_scope",
+          "terminal_reason",
+          "publication_authority",
+          "publication_target",
+          "notification_authority"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "intake_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "intake_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "content_goal",
+                "content_use",
+                "content_scope"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "terminal_reason"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "content_goal"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "content_use"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "content_scope"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "publication_authority": {
+                  "const": "authorized"
+                }
+              },
+              "required": [
+                "publication_authority"
+              ]
+            },
+            "then": {
+              "required": [
+                "publication_target"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "publication_target"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "materialize-workspace",
+        "success": "finalize-intake-blocked"
+      },
+      "progressNodeId": "intake",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "intake.intake_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "задание пригодно",
+        "success": "задание непригодно"
+      }
+    },
+    {
+      "id": "materialize-workspace",
+      "type": "materialize",
+      "basePath": "{{workspace_path}}",
+      "files": [
+        {
+          "path": "process-id.txt",
+          "from": "workspace_process_id_file"
+        },
+        {
+          "path": "content-contract.md",
+          "content": ""
+        },
+        {
+          "path": "content-brief.md",
+          "content": ""
+        },
+        {
+          "path": "evidence-register.md",
+          "content": ""
+        },
+        {
+          "path": "content-guidance.md",
+          "content": ""
+        },
+        {
+          "path": "final-content.md",
+          "content": ""
+        },
+        {
+          "path": "limitations.md",
+          "content": ""
+        },
+        {
+          "path": "package-validation.md",
+          "content": ""
+        },
+        {
+          "path": "semantic-review.md",
+          "content": ""
+        },
+        {
+          "path": "repair-account.md",
+          "content": ""
+        },
+        {
+          "path": "corrected-contract.md",
+          "content": ""
+        },
+        {
+          "path": "corrected-contract-findings.md",
+          "content": ""
+        },
+        {
+          "path": "final-report.md",
+          "content": ""
+        }
+      ],
+      "connections": {
+        "success": "initialize-contract",
+        "error": "finalize-workspace-blocked"
+      },
+      "progressNodeId": "workspace",
+      "connectionLabels": {
+        "error": "рабочее пространство не создано"
+      }
+    },
+    {
+      "id": "initialize-contract",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. As sole writer of content-contract.md, record the originating goal, audience/use, format, language, tone, scope, supplied evidence, constraints and authority. Never incorporate later corrections. Return ready or blocked.",
+      "completionCondition": "The immutable content contract exists or its irreducible absence is recorded",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "contract_outcome"
+        ],
+        "globalInputs": [
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "contract_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "contract_outcome"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "terminal_reason"
+              ]
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "frame-brief",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "workspace",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "initialize-contract.contract_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "контракт записан",
+        "success": "контракт записать не удалось"
+      }
+    },
+    {
+      "id": "frame-brief",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read immutable content-contract.md, accepted corrected-contract.md and current revision_request {{revision_request}}. Apply any active request. Write content-brief.md with audience, purpose, format, required claims/sections, success criteria and explicit omissions. Return ready, replan or blocked; ready resets the request sentinel.",
+      "completionCondition": "A truthful content brief is ready or the earliest invalid prerequisite is classified",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "brief_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "replan",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "brief_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "brief_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "brief_outcome"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              },
+              "required": [
+                "revision_request"
+              ],
+              "properties": {
+                "revision_request": {
+                  "const": "No active revision request."
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "brief_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "brief_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "build-evidence",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "brief",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "frame-brief.brief_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "frame-brief.brief_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "бриф готов",
+        "replan": "бриф требует поправки контракта",
+        "success": "бриф неустранимо заблокирован"
+      }
+    },
+    {
+      "id": "build-evidence",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read the effective contract and content brief plus current revision_request {{revision_request}}. Apply any active request. Write evidence-register.md and content-guidance.md. Distinguish sourced facts/quotations, supplied assertions, inference, creative invention, assumptions and unavailable evidence. Return evidence_status ready, limited, replan or blocked; success resets the request sentinel.",
+      "completionCondition": "The proof, provenance, brand and legal boundary is usable or honestly classified",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "evidence_status"
+        ],
+        "globalInputs": [
+          "evidence_status",
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "evidence_status": {
+                  "enum": [
+                    "ready",
+                    "limited"
+                  ]
+                }
+              },
+              "required": [
+                "evidence_status"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              },
+              "required": [
+                "revision_request"
+              ],
+              "properties": {
+                "revision_request": {
+                  "const": "No active revision request."
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "evidence_status": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "evidence_status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "usable": "create-content",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "evidence",
+      "cases": [
+        {
+          "when": {
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "evidence_status"
+                },
+                "right": "ready"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "evidence_status"
+                },
+                "right": "limited"
+              }
+            ]
+          },
+          "output": "usable"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "evidence_status"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "usable": "материалы пригодны полностью или с названными ограничениями",
+        "replan": "материалы требуют поправки контракта",
+        "success": "сбор материалов неустранимо заблокирован"
+      }
+    },
+    {
+      "id": "create-content",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read the effective contract, brief, evidence, guidance and current revision_request {{revision_request}}. Apply any active request. Write content-structure.md, content-draft.md, final-content.md and limitations.md, preserving audience, format, tone and source references without arbitrary section or word quotas. Return ready, replan or blocked; ready resets the request sentinel.",
+      "completionCondition": "A coherent content package exists or its earliest blocker is classified",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "package_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "replan",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "package_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "package_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "package_outcome"
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              },
+              "required": [
+                "revision_request"
+              ],
+              "properties": {
+                "revision_request": {
+                  "const": "No active revision request."
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "package_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "package_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "complete-content",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "content",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "create-content.package_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "create-content.package_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "пакет содержания написан",
+        "replan": "создание текста требует поправки контракта",
+        "success": "создание текста неустранимо заблокировано"
+      }
+    },
+    {
+      "id": "complete-content",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Perform a fresh producer-completion pass over the exact effective contract, brief, evidence, structure, draft, final content and limitations. Close foreseeable omissions. Alone write result_status complete|limited plus content_summary and limitation_summary. Return ready, replan or blocked; ready resets the request sentinel.",
+      "completionCondition": "The exact package and truthful current result class are producer-complete",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "completion_outcome": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "replan",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "completion_outcome"
+        ],
+        "globalInputs": [
+          "result_status",
+          "content_summary",
+          "limitation_summary",
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "completion_outcome": {
+                  "const": "ready"
+                }
+              },
+              "required": [
+                "completion_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "result_status",
+                "content_summary",
+                "limitation_summary",
+                "revision_request"
+              ],
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              },
+              "properties": {
+                "revision_request": {
+                  "const": "No active revision request."
+                }
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "completion_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "completion_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "result_status"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "content_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "limitation_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "result_status"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "content_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "limitation_summary"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "ready": "validate-package",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "completion",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "complete-content.completion_outcome"
+            },
+            "right": "ready"
+          },
+          "output": "ready"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "complete-content.completion_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "ready": "производитель завершил пакет",
+        "replan": "завершение требует поправки контракта",
+        "success": "завершение неустранимо заблокировано"
+      }
+    },
+    {
+      "id": "validate-package",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Overwrite package-validation.md with deterministic required-file, parseability, source/reference and link observations only. Return pass, repair with one content|evidence|brief owner, replan or blocked.",
+      "completionCondition": "Deterministic observations are current and cause-routed",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "validation_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "repair",
+              "replan",
+              "blocked"
+            ]
+          },
+          "repair_owner": {
+            "type": "string",
+            "enum": [
+              "content",
+              "evidence",
+              "brief"
+            ]
+          }
+        },
+        "required": [
+          "validation_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "validation_outcome": {
+                  "const": "repair"
+                }
+              },
+              "required": [
+                "validation_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_owner"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "validation_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "validation_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "repair_owner"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "if": {
+                  "properties": {
+                    "validation_outcome": {
+                      "const": "blocked"
+                    }
+                  },
+                  "required": [
+                    "validation_outcome"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "terminal_reason"
+                  ],
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "repair_owner"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "revision_request"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "else": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "repair_owner"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "revision_request"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "terminal_reason"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "semantic-review",
+        "repair_content": "repair-content-validation",
+        "repair_evidence": "repair-evidence-validation",
+        "repair_brief": "repair-brief-validation",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "validation",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "validate-package.validation_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "validate-package.validation_outcome"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "validate-package.repair_owner"
+                },
+                "right": "content"
+              }
+            ]
+          },
+          "output": "repair_content"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "validate-package.validation_outcome"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "validate-package.repair_owner"
+                },
+                "right": "evidence"
+              }
+            ]
+          },
+          "output": "repair_evidence"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "validate-package.validation_outcome"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "validate-package.repair_owner"
+                },
+                "right": "brief"
+              }
+            ]
+          },
+          "output": "repair_brief"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "validate-package.validation_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "pass": "детерминированная проверка пройдена",
+        "repair_content": "проверка назначила владельцем ремонта текст",
+        "repair_evidence": "проверка назначила владельцем ремонта материалы",
+        "repair_brief": "проверка назначила владельцем ремонта бриф",
+        "replan": "проверка требует поправки контракта",
+        "success": "проверка объявила неустранимый блокер"
+      }
+    },
+    {
+      "id": "semantic-review",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Delegate a genuinely independent whole-content reviewer. Read the effective contract, brief, evidence, structure, final content, limitations, deterministic observations and authorized sources. Judge factual support, audience fit, structure, coherence, tone, originality, usefulness and legal/brand risk. Overwrite semantic-review.md and return pass only at zero blockers, repair with one content|evidence|brief owner, replan or blocked.",
+      "completionCondition": "Independent whole-package findings are complete and cause-routed",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "review_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "repair",
+              "replan",
+              "blocked"
+            ]
+          },
+          "repair_owner": {
+            "type": "string",
+            "enum": [
+              "content",
+              "evidence",
+              "brief"
+            ]
+          }
+        },
+        "required": [
+          "review_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "review_outcome": {
+                  "const": "repair"
+                }
+              },
+              "required": [
+                "review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "repair_owner"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "review_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "review_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "repair_owner"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "if": {
+                  "properties": {
+                    "review_outcome": {
+                      "const": "blocked"
+                    }
+                  },
+                  "required": [
+                    "review_outcome"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "terminal_reason"
+                  ],
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "repair_owner"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "revision_request"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "else": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "repair_owner"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "revision_request"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "terminal_reason"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "route-mode",
+        "repair_content": "repair-content-semantic",
+        "repair_evidence": "repair-evidence-semantic",
+        "repair_brief": "repair-brief-semantic",
+        "replan": "reassess-contract",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "review",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "semantic-review.review_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "semantic-review.review_outcome"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "semantic-review.repair_owner"
+                },
+                "right": "content"
+              }
+            ]
+          },
+          "output": "repair_content"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "semantic-review.review_outcome"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "semantic-review.repair_owner"
+                },
+                "right": "evidence"
+              }
+            ]
+          },
+          "output": "repair_evidence"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "semantic-review.review_outcome"
+                },
+                "right": "repair"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "semantic-review.repair_owner"
+                },
+                "right": "brief"
+              }
+            ]
+          },
+          "output": "repair_brief"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "semantic-review.review_outcome"
+            },
+            "right": "replan"
+          },
+          "output": "replan"
+        }
+      ],
+      "connectionLabels": {
+        "pass": "рецензия приняла пакет",
+        "repair_content": "рецензия назначила владельцем ремонта текст",
+        "repair_evidence": "рецензия назначила владельцем ремонта материалы",
+        "repair_brief": "рецензия назначила владельцем ремонта бриф",
+        "replan": "рецензия требует поправки контракта",
+        "success": "рецензия объявила неустранимый блокер"
+      }
+    },
+    {
+      "id": "repair-content-validation",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "reassess"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "complete-content",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-validation.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-validation.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "текст починен после детерминированной проверки",
+          "cycle": {
+            "cause": "Детерминированная проверка нашла дефекты в файлах текста; после их починки изменившийся пакет надо заново провести через завершающий проход производителя и обе проверки.",
+            "exit": "Цикл кончается, когда завершение, детерминированная проверка и независимая рецензия проходят без замечаний, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
+          }
+        },
+        "blocked": "ремонт текста неустранимо заблокирован",
+        "success": "ремонт текста требует поправки контракта"
+      }
+    },
+    {
+      "id": "repair-content-semantic",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "reassess"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "complete-content",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-semantic.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-semantic.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "текст починен после рецензии",
+          "cycle": {
+            "cause": "Независимая рецензия нашла смысловые дефекты в тексте; после их починки изменившийся пакет надо заново провести через завершающий проход производителя и обе проверки.",
+            "exit": "Цикл кончается, когда завершение, детерминированная проверка и независимая рецензия проходят без замечаний, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
+          }
+        },
+        "blocked": "ремонт текста неустранимо заблокирован",
+        "success": "ремонт текста требует поправки контракта"
+      }
+    },
+    {
+      "id": "repair-evidence-validation",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "reassess"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "create-content",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence-validation.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence-validation.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "материалы починены после детерминированной проверки",
+          "cycle": {
+            "cause": "Детерминированная проверка нашла дефекты в реестре материалов; изменённые материалы делают написанный текст устаревшим, и он создаётся заново.",
+            "exit": "Цикл кончается, когда текст, построенный на починенных материалах, проходит завершение и обе проверки, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
+          }
+        },
+        "blocked": "ремонт материалов неустранимо заблокирован",
+        "success": "ремонт материалов требует поправки контракта"
+      }
+    },
+    {
+      "id": "repair-evidence-semantic",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "reassess"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "create-content",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence-semantic.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence-semantic.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "материалы починены после рецензии",
+          "cycle": {
+            "cause": "Независимая рецензия нашла дефекты в материалах и их происхождении; изменённые материалы делают написанный текст устаревшим, и он создаётся заново.",
+            "exit": "Цикл кончается, когда текст, построенный на починенных материалах, проходит завершение и обе проверки, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
+          }
+        },
+        "blocked": "ремонт материалов неустранимо заблокирован",
+        "success": "ремонт материалов требует поправки контракта"
+      }
+    },
+    {
+      "id": "repair-brief-validation",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read exactly package-validation.md, reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "reassess"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "build-evidence",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-brief-validation.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-brief-validation.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "бриф починен после детерминированной проверки",
+          "cycle": {
+            "cause": "Детерминированная проверка нашла дефекты в брифе; изменённый бриф делает собранные материалы и текст устаревшими, и работа возобновляется со сбора материалов.",
+            "exit": "Цикл кончается, когда материалы и текст по починенному брифу проходят завершение и обе проверки, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
+          }
+        },
+        "blocked": "ремонт брифа неустранимо заблокирован",
+        "success": "ремонт брифа требует поправки контракта"
+      }
+    },
+    {
+      "id": "repair-brief-semantic",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Read exactly semantic-review.md, reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked.",
+      "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "repair_outcome": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "reassess",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "repair_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "repair_outcome": {
+                  "const": "changed"
+                }
+              },
+              "required": [
+                "repair_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "repair_outcome": {
+                    "const": "reassess"
+                  }
+                },
+                "required": [
+                  "repair_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terminal_reason"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "changed_knowledge"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "revision_request"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "changed": "build-evidence",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "repair",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-brief-semantic.repair_outcome"
+            },
+            "right": "changed"
+          },
+          "output": "changed"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-brief-semantic.repair_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "changed": {
+          "label": "бриф починен после рецензии",
+          "cycle": {
+            "cause": "Независимая рецензия нашла смысловые дефекты в брифе; изменённый бриф делает собранные материалы и текст устаревшими, и работа возобновляется со сбора материалов.",
+            "exit": "Цикл кончается, когда материалы и текст по починенному брифу проходят завершение и обе проверки, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
+          }
+        },
+        "blocked": "ремонт брифа неустранимо заблокирован",
+        "success": "ремонт брифа требует поправки контракта"
+      }
+    },
+    {
+      "id": "reassess-contract",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Reassess current revision_request {{revision_request}} against immutable content-contract.md. When the cause comes from corrected-contract-review, read corrected-contract-findings.md as the canonical complete diagnosis. Preserve every still-valid accepted correction; rewrite corrected-contract.md as the complete cumulative supplement, recording deliberate supersession and cause. Never rewrite the original. Return corrected with earliest reentry_owner or blocked.",
+      "completionCondition": "The invalid derived contract is corrected without authority erosion",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reassessment_outcome": {
+            "type": "string",
+            "enum": [
+              "corrected",
+              "blocked"
+            ]
+          },
+          "changed_knowledge": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "reassessment_outcome"
+        ],
+        "globalInputs": [
+          "reentry_owner",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "reassessment_outcome": {
+                  "const": "corrected"
+                }
+              },
+              "required": [
+                "reassessment_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "changed_knowledge",
+                "reentry_owner"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "terminal_reason"
+                    ]
+                  }
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "terminal_reason"
+              ],
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "changed_knowledge"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "reentry_owner"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "corrected": "corrected-contract-review",
+        "success": "finalize-blocked"
+      },
+      "progressNodeId": "reassess",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "reassess-contract.reassessment_outcome"
+            },
+            "right": "corrected"
+          },
+          "output": "corrected"
+        }
+      ],
+      "connectionLabels": {
+        "success": "поправку к контракту выработать не удалось"
+      }
+    },
+    {
+      "id": "corrected-contract-review",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Delegate independent review of corrected-contract.md against immutable content-contract.md and every previously accepted correction. Overwrite corrected-contract-findings.md with the complete current finding set or explicit zero findings. Judge the complete cumulative effective contract and typed re-entry owner. Return pass with revision_request reset to the neutral sentinel, replan with a new active request, or blocked.",
+      "completionCondition": "The correction and re-entry are independently accepted",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contract_review_outcome": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "replan",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "contract_review_outcome"
+        ],
+        "globalInputs": [
+          "revision_request",
+          "terminal_reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "contract_review_outcome": {
+                  "const": "pass"
+                }
+              },
+              "required": [
+                "contract_review_outcome"
+              ]
+            },
+            "then": {
+              "required": [
+                "revision_request"
+              ],
+              "properties": {
+                "revision_request": {
+                  "const": "No active revision request."
+                }
+              },
+              "not": {
+                "required": [
+                  "terminal_reason"
+                ]
+              }
+            },
+            "else": {
+              "if": {
+                "properties": {
+                  "contract_review_outcome": {
+                    "const": "replan"
+                  }
+                },
+                "required": [
+                  "contract_review_outcome"
+                ]
+              },
+              "then": {
+                "required": [
+                  "revision_request"
+                ],
+                "properties": {
+                  "revision_request": {
+                    "not": {
+                      "const": "No active revision request."
+                    }
+                  }
+                },
+                "not": {
+                  "required": [
+                    "terminal_reason"
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "terminal_reason"
+                ],
+                "not": {
+                  "required": [
+                    "revision_request"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "pass": "route-reentry-brief",
+        "blocked": "finalize-blocked",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "reassess",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "corrected-contract-review.contract_review_outcome"
+            },
+            "right": "pass"
+          },
+          "output": "pass"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "corrected-contract-review.contract_review_outcome"
+            },
+            "right": "blocked"
+          },
+          "output": "blocked"
+        }
+      ],
+      "connectionLabels": {
+        "blocked": "поправка к контракту неустранимо заблокирована",
+        "success": {
+          "label": "поправка к контракту отправлена на новую редакцию",
+          "cycle": {
+            "cause": "Независимый рецензент не принял поправку к контракту и не признал её неустранимо заблокированной, поэтому поправка вырабатывается заново.",
+            "exit": "Цикл кончается, когда рецензент принимает поправку и работа возвращается в названную стадию, либо поправка объявляется неустранимо заблокированной и запуск уходит в остановку."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-reentry-brief",
+      "type": "condition",
+      "progressNodeId": "reassess",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "reentry_owner"
+            },
+            "right": "brief"
+          },
+          "output": "true"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "reentry_owner"
+            },
+            "right": "evidence"
+          },
+          "output": "evidence"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "reentry_owner"
+            },
+            "right": "content"
+          },
+          "output": "content"
+        }
+      ],
+      "connections": {
+        "true": "frame-brief",
+        "evidence": "build-evidence",
+        "content": "create-content",
+        "default": "complete-content"
+      },
+      "connectionLabels": {
+        "true": {
+          "label": "принятая поправка обесценила бриф",
+          "cycle": {
+            "cause": "Поправка к контракту изменила само задание, и самой ранней устаревшей стадией назван бриф, поэтому работа начинается с него заново.",
+            "exit": "Цикл кончается, когда переделанные стадии проходят завершение, обе проверки и приёмку, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        },
+        "evidence": {
+          "label": "принятая поправка обесценила материалы",
+          "cycle": {
+            "cause": "Поправка к контракту оставила бриф в силе, но сделала устаревшими материалы, поэтому работа возобновляется с их сбора.",
+            "exit": "Цикл кончается, когда переделанные стадии проходят завершение, обе проверки и приёмку, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        },
+        "content": {
+          "label": "принятая поправка обесценила текст",
+          "cycle": {
+            "cause": "Поправка к контракту оставила бриф и материалы в силе, но сделала устаревшим написанный текст, поэтому он создаётся заново.",
+            "exit": "Цикл кончается, когда переделанные стадии проходят завершение, обе проверки и приёмку, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        },
+        "default": {
+          "label": "принятая поправка затронула только завершение пакета",
+          "cycle": {
+            "cause": "Поправка к контракту не обесценила ни бриф, ни материалы, ни текст: переделать нужно только завершающий проход производителя над готовым пакетом.",
+            "exit": "Цикл кончается, когда повторное завершение проходит обе проверки и приёмку, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-mode",
+      "type": "condition",
+      "progressNodeId": "acceptance",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "operating_mode"
+            },
+            "right": "interactive"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "interactive-acceptance",
+        "default": "route-publication-authorized"
+      },
+      "connectionLabels": {
+        "default": "автономный режим: приёмка пользователем не проводится"
+      }
+    },
+    {
+      "id": "interactive-acceptance",
+      "type": "agent-directive",
+      "directive": "Present the independently accepted local package. Ask to accept, abort, or request one concrete rework owner brief|evidence|content|contract with active revision_request.",
+      "completionCondition": "The user accepts, aborts, or supplies actionable rework",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "rework",
+              "abort"
+            ]
+          },
+          "rework_owner": {
+            "type": "string",
+            "enum": [
+              "brief",
+              "evidence",
+              "content",
+              "contract"
+            ]
+          }
+        },
+        "required": [
+          "user_decision"
+        ],
+        "globalInputs": [
+          "revision_request"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "user_decision": {
+                  "const": "rework"
+                }
+              },
+              "required": [
+                "user_decision"
+              ]
+            },
+            "then": {
+              "required": [
+                "rework_owner",
+                "revision_request"
+              ],
+              "properties": {
+                "revision_request": {
+                  "not": {
+                    "const": "No active revision request."
+                  }
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "rework_owner"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "revision_request"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "accept": "route-publication-authorized",
+        "abort": "finalize-aborted",
+        "rework_brief": "frame-brief",
+        "rework_evidence": "build-evidence",
+        "rework_content": "create-content",
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "acceptance",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.user_decision"
+            },
+            "right": "accept"
+          },
+          "output": "accept"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "interactive-acceptance.user_decision"
+            },
+            "right": "abort"
+          },
+          "output": "abort"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "interactive-acceptance.user_decision"
+                },
+                "right": "rework"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "interactive-acceptance.rework_owner"
+                },
+                "right": "brief"
+              }
+            ]
+          },
+          "output": "rework_brief"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "interactive-acceptance.user_decision"
+                },
+                "right": "rework"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "interactive-acceptance.rework_owner"
+                },
+                "right": "evidence"
+              }
+            ]
+          },
+          "output": "rework_evidence"
+        },
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "interactive-acceptance.user_decision"
+                },
+                "right": "rework"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "interactive-acceptance.rework_owner"
+                },
+                "right": "content"
+              }
+            ]
+          },
+          "output": "rework_content"
+        }
+      ],
+      "connectionLabels": {
+        "accept": "пользователь принял результат",
+        "abort": "пользователь прервал работу",
+        "rework_brief": {
+          "label": "пользователь назначил доработку брифа",
+          "cycle": {
+            "cause": "Пользователь не принял пакет и назвал владельцем доработки бриф, поэтому работа возвращается к нему с действующей заявкой на правку.",
+            "exit": "Цикл кончается, когда пользователь принимает пакет или прерывает работу, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        },
+        "rework_evidence": {
+          "label": "пользователь назначил доработку материалов",
+          "cycle": {
+            "cause": "Пользователь не принял пакет и назвал владельцем доработки материалы, поэтому работа возвращается к их сбору с действующей заявкой на правку.",
+            "exit": "Цикл кончается, когда пользователь принимает пакет или прерывает работу, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        },
+        "rework_content": {
+          "label": "пользователь назначил доработку текста",
+          "cycle": {
+            "cause": "Пользователь не принял пакет и назвал владельцем доработки текст, поэтому он создаётся заново с действующей заявкой на правку.",
+            "exit": "Цикл кончается, когда пользователь принимает пакет или прерывает работу, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
+          }
+        },
+        "success": {
+          "label": "пользователь назначил доработку контракта",
+          "cycle": {
+            "cause": "Пользователь не принял пакет и назвал владельцем доработки сам контракт, поэтому заявка идёт в пересмотр контракта, а не в производящую стадию.",
+            "exit": "Цикл кончается, когда пересмотр называет стадию возврата, работа доходит до приёмки и пользователь принимает пакет или прерывает работу, либо поправка объявляется заблокированной и запуск уходит в остановку."
+          }
+        }
+      }
+    },
+    {
+      "id": "route-final-status",
+      "type": "condition",
+      "progressNodeId": "finalize",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "result_status"
+            },
+            "right": "complete"
+          },
+          "output": "true"
+        }
+      ],
+      "connections": {
+        "true": "finalize-complete",
+        "default": "finalize-limited"
+      }
+    },
+    {
+      "id": "finalize-complete",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted complete package without reclassification. Record publication_status, notification_status, public_url only on successful publication, and any factual optional-effect failure reason in final-report.md without changing content quality status.",
+      "completionCondition": "The exact complete package has a local final report",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "complete"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end"
+      },
+      "progressNodeId": "finalize"
+    },
+    {
+      "id": "finalize-limited",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md from the accepted limited package, prominently preserving limitations. Record publication_status, notification_status, public_url only on successful publication, and any factual optional-effect failure reason in final-report.md without changing content quality status.",
+      "completionCondition": "The exact reviewed-limited package has a local final report",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "limited"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-limited"
+      },
+      "progressNodeId": "finalize"
+    },
+    {
+      "id": "finalize-blocked",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md with useful completed work, terminal_reason and recovery action; do not claim acceptance.",
+      "completionCondition": "The blocked result is truthful and recoverable",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "blocked"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-blocked"
+      },
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "finalize-aborted",
+      "type": "agent-directive",
+      "directive": "Work only in {{workspace_path}}. Write final-report.md with the user's abort and useful completed work.",
+      "completionCondition": "The abort is recorded without acceptance",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "artifact_path",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "aborted"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-aborted"
+      },
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "finalize-workspace-blocked",
+      "type": "agent-directive",
+      "directive": "Report the observed materialization failure and recovery action.",
+      "completionCondition": "Workspace failure is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_reason",
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "terminal_reason",
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "blocked"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-workspace-blocked"
+      },
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "content_summary",
+        "limitation_summary",
+        "publication_status",
+        "notification_status",
+        "public_url",
+        "publication_failure_reason",
+        "notification_failure_reason"
+      ],
+      "progressNodeId": "finalize"
+    },
+    {
+      "id": "end-limited",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "content_summary",
+        "limitation_summary",
+        "publication_status",
+        "notification_status",
+        "public_url",
+        "publication_failure_reason",
+        "notification_failure_reason"
+      ],
+      "progressNodeId": "finalize"
+    },
+    {
+      "id": "end-blocked",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path",
+        "terminal_reason"
+      ],
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "end-aborted",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "artifact_path"
+      ],
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "end-workspace-blocked",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "terminal_reason"
+      ],
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "revise-process",
+      "type": "teleport",
+      "hint": "Use only when the content method, interpretation or criterion itself is invalid, not for an ordinary review finding.",
+      "directive": "Return one active revision_request preserving the original goal and authority; identify still-valid work. Do not bypass an ordinary gate.",
+      "completionCondition": "The legitimate process correction is explicit",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "revision_request"
+        ],
+        "globalInputs": [
+          "revision_request"
+        ],
+        "allOf": [
+          {
+            "not": {
+              "properties": {
+                "revision_request": {
+                  "const": "No active revision request."
+                }
+              },
+              "required": [
+                "revision_request"
+              ]
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "reassess-contract"
+      },
+      "progressNodeId": "revise",
+      "connectionLabels": {
+        "success": {
+          "label": "внеплановая заявка уходит в пересмотр контракта",
+          "cycle": {
+            "cause": "Правка процесса пришла вне обычного хода работы и должна быть сверена с неизменяемым исходным контрактом, прежде чем менять уже сделанное.",
+            "exit": "Цикл кончается, когда пересмотр называет стадию возврата и работа доходит до принятого результата, либо поправка отклоняется как заблокированная и запуск уходит в остановку."
+          }
+        }
+      }
+    },
+    {
+      "id": "finalize-intake-blocked",
+      "type": "agent-directive",
+      "directive": "Report the pre-workspace intake blocker and recovery action without creating or claiming a local artifact path.",
+      "completionCondition": "The intake blocker is truthful and no workspace artifact is claimed",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "terminal_status"
+        ],
+        "globalInputs": [
+          "terminal_status"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "terminal_status": {
+                "const": "blocked"
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "end-intake-blocked"
+      },
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "end-intake-blocked",
+      "type": "end",
+      "finalOutput": [
+        "terminal_status",
+        "terminal_reason"
+      ],
+      "progressNodeId": "stop"
+    },
+    {
+      "id": "route-publication-authorized",
+      "type": "condition",
+      "progressNodeId": "publication",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "publication_authority"
+            },
+            "right": "authorized"
+          },
+          "output": "true"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "publication_authority"
+            },
+            "right": "declined"
+          },
+          "output": "declined"
+        }
+      ],
+      "connections": {
+        "true": "publish-content",
+        "declined": "set-publication-declined",
+        "default": "route-notification-authorized"
+      },
+      "connectionLabels": {
+        "default": "полномочие на публикацию не выдавалось"
+      }
+    },
+    {
+      "id": "publish-content",
+      "type": "agent-directive",
+      "directive": "Publish only the accepted exact current final-content.md to publication_target {{publication_target}} using the supported publisher under resolved authority. Return succeeded with actual public_url, declined when the concrete authorized target cannot be attempted without guessing, or failed after a real attempt; record the factual reason for declined/failed. Do not change content or broaden destination/audience.",
+      "completionCondition": "The target-bound optional effect is observed",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "publication_status"
+        ],
+        "globalInputs": [
+          "publication_status",
+          "public_url",
+          "publication_failure_reason"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "publication_status": {
+                "enum": [
+                  "succeeded",
+                  "failed",
+                  "declined"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "publication_status": {
+                  "const": "succeeded"
+                }
+              },
+              "required": [
+                "publication_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "public_url"
+              ],
+              "not": {
+                "required": [
+                  "publication_failure_reason"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "publication_failure_reason"
+              ],
+              "not": {
+                "required": [
+                  "public_url"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "route-notification-authorized"
+      },
+      "progressNodeId": "publication",
+      "connectionLabels": {
+        "success": "публикация выполнена или её неудача записана"
+      }
+    },
+    {
+      "id": "route-notification-authorized",
+      "type": "condition",
+      "progressNodeId": "notification",
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "notification_authority"
+            },
+            "right": "authorized"
+          },
+          "output": "true"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "notification_authority"
+            },
+            "right": "declined"
+          },
+          "output": "declined"
+        }
+      ],
+      "connections": {
+        "true": "send-notification",
+        "declined": "set-notification-declined",
+        "default": "route-final-status"
+      },
+      "connectionLabels": {
+        "default": "полномочие на уведомление не выдавалось"
+      }
+    },
+    {
+      "id": "send-notification",
+      "type": "agent-directive",
+      "directive": "Send one authorized completion notification through the authenticated `communication_send` tool and configured user channels. Include public_url only when publication succeeded. Return sent or failed from actual observation; do not alter content. On failure record one bounded factual notification_failure_reason. Do not select a provider, recipient, destination, or credential.",
+      "completionCondition": "Notification outcome is observed",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": [
+          "notification_status"
+        ],
+        "globalInputs": [
+          "notification_status",
+          "notification_failure_reason"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "notification_status": {
+                "enum": [
+                  "sent",
+                  "failed"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "notification_status": {
+                  "const": "failed"
+                }
+              },
+              "required": [
+                "notification_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "notification_failure_reason"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "notification_failure_reason"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "connections": {
+        "success": "route-final-status"
+      },
+      "progressNodeId": "notification",
+      "connectionLabels": {
+        "success": "уведомление отправлено или его неудача записана"
+      }
+    },
+    {
+      "id": "set-publication-declined",
+      "type": "expression",
+      "expressions": [
+        "publication_status = 'declined'"
+      ],
+      "connections": {
+        "default": "route-notification-authorized"
+      },
+      "progressNodeId": "publication",
+      "connectionLabels": {
+        "default": "отказ от публикации записан"
+      }
+    },
+    {
+      "id": "set-notification-declined",
+      "type": "expression",
+      "expressions": [
+        "notification_status = 'declined'"
+      ],
+      "connections": {
+        "default": "route-final-status"
+      },
+      "progressNodeId": "notification",
+      "connectionLabels": {
+        "default": "отказ от уведомления записан"
+      }
+    }
+  ],
+  "variableRegistry": {
+    "operating_mode": {
+      "type": "string",
+      "enum": [
+        "autonomous",
+        "interactive"
+      ],
+      "default": "autonomous",
+      "description": "Whether final user acceptance is enabled for this execution."
+    },
+    "workspace_path": {
+      "type": "string",
+      "minLength": 1,
+      "default": "./moira-ws/content-creation-{{executionId}}",
+      "description": "Execution-correlated local content workspace."
+    },
+    "workspace_process_id_file": {
+      "type": "string",
+      "minLength": 1,
+      "default": "{{executionId}}",
+      "description": "Registry-backed execution identifier for process-id.txt."
+    },
+    "content_goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000,
+      "description": "Canonical bounded content objective."
+    },
+    "content_use": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "Audience decision or use the content must support."
+    },
+    "content_scope": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "minItems": 1,
+      "maxItems": 40,
+      "description": "Format, language, tone, deliverables, constraints and authority."
+    },
+    "evidence_status": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "limited",
+        "replan",
+        "blocked"
+      ],
+      "description": "Current proof and provenance readiness class."
+    },
+    "result_status": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "limited"
+      ],
+      "description": "Producer-completion class reviewed with the exact content package."
+    },
+    "content_summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "Bounded summary of the exact producer-complete content."
+    },
+    "limitation_summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "Bounded summary of current content limitations."
+    },
+    "revision_request": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3000,
+      "default": "No active revision request.",
+      "description": "Current bounded process correction or user rework request."
+    },
+    "reentry_owner": {
+      "type": "string",
+      "enum": [
+        "brief",
+        "evidence",
+        "content",
+        "completion"
+      ],
+      "description": "Earliest normal responsibility made stale by a corrected contract."
+    },
+    "terminal_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 6000,
+      "description": "Current irreducible blocker observed by its owning responsibility."
+    },
+    "terminal_status": {
+      "type": "string",
+      "enum": [
+        "complete",
+        "limited",
+        "blocked",
+        "aborted"
+      ],
+      "default": "blocked",
+      "description": "Truthful terminal class for the content execution."
+    },
+    "artifact_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "Safe path to the final local content report."
+    },
+    "publication_authority": {
+      "type": "string",
+      "enum": [
+        "authorized",
+        "declined",
+        "undecided"
+      ],
+      "default": "undecided",
+      "description": "Originating authority for one concrete content publication effect."
+    },
+    "publication_target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "Concrete destination scope for publication of the accepted current revision."
+    },
+    "notification_authority": {
+      "type": "string",
+      "enum": [
+        "authorized",
+        "declined",
+        "undecided"
+      ],
+      "default": "undecided",
+      "description": "Originating authority for optional configured user notification."
+    },
+    "publication_status": {
+      "type": "string",
+      "enum": [
+        "not_requested",
+        "declined",
+        "succeeded",
+        "failed"
+      ],
+      "default": "not_requested",
+      "description": "Observed target-bound publication outcome."
+    },
+    "notification_status": {
+      "type": "string",
+      "enum": [
+        "not_requested",
+        "declined",
+        "sent",
+        "failed"
+      ],
+      "default": "not_requested",
+      "description": "Observed optional notification outcome."
+    },
+    "public_url": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "Observed URL from successful publication."
+    },
+    "publication_failure_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3000,
+      "description": "Factual reason for a declined or failed publication effect."
+    },
+    "notification_failure_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 3000,
+      "description": "Factual reason for a failed notification effect."
+    }
+  },
+  "progress": {
+    "title": "Создание контента",
+    "goal": "Сделать один проверенный текстовый результат по авторизованному заданию: с зафиксированным контрактом, прослеженными источниками, независимой рецензией и честно объявленным классом результата.",
+    "nodes": [
+      {
+        "id": "intake",
+        "label": "Приём задания",
+        "content": {
+          "summary": "Разбирается одно ограниченное задание на текст: цель, аудитория и применение, формат, язык, тон, ограничения, переданные материалы и полномочия на публикацию и уведомление; стадия кончается признанием задания пригодным либо отказом ещё до создания рабочего каталога."
+        }
+      },
+      {
+        "id": "workspace",
+        "label": "Рабочее пространство и контракт",
+        "content": {
+          "summary": "Создаётся долговечный каталог запуска, и в нём записывается неизменяемый контракт содержания — исходная цель, аудитория, формат, тон, объём, переданные материалы и полномочия; стадия кончается контрактом, на который ссылаются все дальнейшие стадии."
+        }
+      },
+      {
+        "id": "brief",
+        "label": "Бриф содержания",
+        "content": {
+          "summary": "По контракту и текущей заявке на правку пишется бриф: что именно должен сделать этот текст и по каким признакам он будет пригоден; стадия кончается готовым брифом, отправкой на пересмотр контракта или остановкой."
+        }
+      },
+      {
+        "id": "evidence",
+        "label": "Материалы и происхождение",
+        "content": {
+          "summary": "Собираются доказательства и их происхождение вместе с указаниями по их использованию; стадия кончается базой, пригодной полностью или с названными ограничениями, отправкой на пересмотр контракта или остановкой."
+        }
+      },
+      {
+        "id": "content",
+        "label": "Создание текста",
+        "content": {
+          "summary": "Пишутся структура, черновик, итоговый текст и перечень ограничений на основе контракта, брифа и собранных материалов; стадия кончается готовым пакетом содержания, отправкой на пересмотр контракта или остановкой."
+        }
+      },
+      {
+        "id": "completion",
+        "label": "Завершение производителем",
+        "content": {
+          "summary": "Производитель сам проходит по всему пакету свежим проходом, закрывает предвидимые пропуски и объявляет класс результата — полный или ограниченный; стадия кончается пакетом, который можно отдавать на проверки."
+        }
+      },
+      {
+        "id": "validation",
+        "label": "Детерминированная проверка",
+        "content": {
+          "summary": "Механически проверяются наличие требуемых файлов, их разбираемость, ссылки и соответствие источникам — без суждений о смысле; стадия кончается пропуском к рецензии, назначением владельца ремонта, пересмотром контракта или остановкой."
+        }
+      },
+      {
+        "id": "review",
+        "label": "Независимая рецензия",
+        "content": {
+          "summary": "Отдельный рецензент читает весь пакет целиком и судит смысл: отвечает ли текст контракту, брифу и материалам; стадия кончается принятием, назначением владельца ремонта, пересмотром контракта или остановкой."
+        }
+      },
+      {
+        "id": "repair",
+        "label": "Адресный ремонт",
+        "content": {
+          "summary": "Назначенный владелец — текст, материалы или бриф — воспроизводит замечания своей проверки и чинит весь подтверждённый класс дефектов в своих файлах; стадия кончается возвратом работы к той стадии, чей результат изменился, передачей на пересмотр контракта или остановкой."
+        }
+      },
+      {
+        "id": "reassess",
+        "label": "Пересмотр контракта",
+        "content": {
+          "summary": "Заявка на правку сверяется с неизменяемым исходным контрактом, поправка проходит независимую рецензию, и называется самая ранняя стадия, ставшая из-за поправки устаревшей; стадия кончается возвратом работы в эту стадию или остановкой."
+        }
+      },
+      {
+        "id": "acceptance",
+        "label": "Приёмка пользователем",
+        "content": {
+          "summary": "В интерактивном режиме пользователь принимает независимо проверенный пакет, прерывает работу или называет одну доработку с её владельцем; в автономном режиме запуск проходит здесь только маршрутом, и приёмка не проводится."
+        }
+      },
+      {
+        "id": "publication",
+        "label": "Публикация",
+        "content": {
+          "summary": "При выданном полномочии принятый текст публикуется в названную цель и возвращается настоящий адрес, отказ от публикации фиксируется отдельным статусом; неудача публикации не меняет качество самого текста."
+        }
+      },
+      {
+        "id": "notification",
+        "label": "Уведомление",
+        "content": {
+          "summary": "При выданном полномочии пользователю уходит одно сообщение о завершении через настроенные каналы, отказ фиксируется отдельным статусом; неудача отправки не меняет класс результата."
+        }
+      },
+      {
+        "id": "finalize",
+        "label": "Итоговый отчёт",
+        "content": {
+          "summary": "По объявленному классу результата пишется итоговый отчёт — полный без переоценки либо ограниченный с сохранёнными ограничениями — и запуск завершается с адресом этого отчёта."
+        }
+      },
+      {
+        "id": "stop",
+        "label": "Остановка",
+        "content": {
+          "summary": "Работа завершается без принятого результата: непригодное задание, несозданное рабочее пространство, неустранимый блокер или прерывание пользователем — с названной причиной и перечнем уже сделанной полезной работы."
+        }
+      },
+      {
+        "id": "revise",
+        "label": "Внеплановая правка процесса",
+        "content": {
+          "summary": "Вход для правки, пришедшей вне обычного хода: формулируется одна действующая заявка, сохраняющая исходную цель и полномочия, и называется ещё пригодная работа; отсюда запуск идёт в пересмотр контракта."
+        }
+      }
+    ]
+  },
+  "slug": "content-creation",
+  "owner": "system-moira",
+  "visibility": "public"
+}

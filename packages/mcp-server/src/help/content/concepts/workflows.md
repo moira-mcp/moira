@@ -149,8 +149,10 @@ without progress shows the technical node graph and the variables panel instead.
 ## Execution task name
 
 A run's task name is independent of its workflow name, current step and arbitrary execution note.
-Establish it at the first evidence-bearing intake, before submitting that step. Read
-`execution({ action: "execution_context", executionId })`, then use the returned revisions:
+Establish it at the first evidence-bearing intake, before submitting that step. To get the
+revisions for naming or renaming the task, call
+`execution({ action: "execution_context", executionId, metadataOnly: true })`.
+Use the result as `current` in the following call.
 
 ```javascript
 execution({
@@ -162,11 +164,12 @@ execution({
 });
 ```
 
-Here `current` is the execution-context result. The owner can name an active run (`running`,
-including stored `waiting` executions); completed and stopped runs refuse changes. The title is
+The owner can name an active run (`running`, including stored `waiting` executions).
+Completed and stopped runs refuse changes. The title is
 trimmed, nonempty, and limited to 500 JavaScript string code units. Unicode control and formatting
 characters are rejected before trimming. Both the step revision and independent identity revision
-must match; on a stale response reread authoritative context and reconcile the actual task.
+must match. On a conflict, repeat the metadata read and check the current `taskIdentity`
+against the assignment before deciding whether to rename the task.
 
 The server stores `taskIdentity: { title, changedAt, changeId }`; its time and change token are
 server-owned. Naming preserves the presented step attempt, question, variables and other metadata
@@ -257,6 +260,12 @@ language instruction without advancing again. The stored original bytes and atte
 Each later paused presentation has a different attempt ID.
 
 ## Execution Context
+
+By default, `execution_context` returns the full context, including variables, node states and
+any open question (`awaitingUser`). Use `metadataOnly: true` when you need revisions to rename
+the task, change its parent or stop the run. For an authorized `stop-execution`, check
+`stopCapability` and pass the run's `revision` as `expectedRevision` along with `executionId`
+and `reason`. The server checks again when it applies the stop.
 
 Each execution maintains a context object containing:
 

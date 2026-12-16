@@ -105,7 +105,9 @@ export class LockService {
     try {
       await deliver({ lockId: prepared.lockId, pin: prepared.pin });
       await this.logLockCreated(options, prepared.lockId);
-      await this.lockRepo.updateStatus(prepared.lockId, "active");
+      if (!(await this.lockRepo.updateStatus(prepared.lockId, "active"))) {
+        throw new Error("Pending lock is no longer available");
+      }
 
       this.logger.info("Execution lock activated after trusted delivery", {
         lockId: prepared.lockId,
@@ -132,10 +134,7 @@ export class LockService {
    * Validate PIN against lock (constant-time hash verification)
    */
   async validatePin(lockId: string, pin: string): Promise<ValidatePinResult> {
-    const lock = await this.lockRepo.getById(lockId);
-    if (!lock) {
-      throw new LockNotFoundError(lockId);
-    }
+    const lock = await this.requireLock(lockId);
 
     if (lock.status !== "active") {
       return {
@@ -147,7 +146,9 @@ export class LockService {
     const isValid = verifyPin(pin, lock.pin);
 
     if (isValid) {
-      await this.lockRepo.updateStatus(lockId, "unlocked", { unlockedAt: new Date() });
+      if (!(await this.lockRepo.updateStatus(lockId, "unlocked"))) {
+        return { valid: false, lockStatus: (await this.requireLock(lockId)).status };
+      }
 
       await this.auditRepo.log({
         userId: lock.lockedBy,
@@ -185,52 +186,9 @@ export class LockService {
     };
   }
 
-  /**
-   * Find active lock by execution/node prefix (read-only, no mutation)
-   * Used by webhook handler to validate origin before mutating lock state
-   */
-  async findActiveLockByPrefix(
-    executionIdPrefix: string,
-    nodeIdPrefix: string,
-  ): Promise<LockRecord> {
-    const lock = await this.lockRepo.getActiveByExecutionPrefix(executionIdPrefix);
-    if (!lock) {
-      throw new LockNotFoundError(`prefix:${executionIdPrefix}`);
-    }
-
-    if (!lock.nodeId.startsWith(nodeIdPrefix)) {
-      throw new LockNotFoundError(`prefix:${executionIdPrefix}:${nodeIdPrefix}`);
-    }
-
-    if (lock.status !== "active") {
-      throw new LockNotActiveError(lock.id, lock.status);
-    }
-
-    return lock;
-  }
-
-  /**
-   * Unlock lock via Telegram callback approval (no PIN required)
-   * Uses executionId prefix to find the lock (Telegram callback_data is truncated)
-   */
-  async unlockByApproval(
-    executionIdPrefix: string,
-    nodeIdPrefix: string,
-  ): Promise<{ lock: LockRecord }> {
-    const lock = await this.lockRepo.getActiveByExecutionPrefix(executionIdPrefix);
-    if (!lock) {
-      throw new LockNotFoundError(`prefix:${executionIdPrefix}`);
-    }
-
-    if (!lock.nodeId.startsWith(nodeIdPrefix)) {
-      throw new LockNotFoundError(`prefix:${executionIdPrefix}:${nodeIdPrefix}`);
-    }
-
-    if (lock.status !== "active") {
-      throw new LockNotActiveError(lock.id, lock.status);
-    }
-
-    await this.lockRepo.updateStatus(lock.id, "unlocked", { unlockedAt: new Date() });
+  /** Approve only the request authenticated by the Telegram webhook. */
+  async unlockByApproval(lockId: string): Promise<void> {
+    const lock = await this.unlockActive(lockId);
 
     await this.auditRepo.log({
       userId: lock.lockedBy,
@@ -241,8 +199,6 @@ export class LockService {
       metadata: JSON.stringify({
         lockId: lock.id,
         method: "telegram_approval",
-        executionIdPrefix,
-        nodeIdPrefix,
       }),
     });
 
@@ -250,8 +206,6 @@ export class LockService {
       lockId: lock.id,
       executionId: lock.executionId,
     });
-
-    return { lock };
   }
 
   /**
@@ -261,11 +215,12 @@ export class LockService {
     return await this.lockRepo.getById(lockId);
   }
 
-  /**
-   * Get active lock for an execution
-   */
-  async getActiveLock(executionId: string): Promise<(LockRecord & { status: "active" }) | null> {
-    return await this.lockRepo.getActiveByExecution(executionId);
+  /** Prefer an independent hold over the gate's own request when both are active. */
+  async getActiveLock(
+    executionId: string,
+    gateLockId?: string,
+  ): Promise<(LockRecord & { status: "active" }) | null> {
+    return await this.lockRepo.getActiveByExecution(executionId, gateLockId);
   }
 
   /**
@@ -286,7 +241,17 @@ export class LockService {
     return await this.lockRepo.getActiveExecutionIds();
   }
 
-  // --- Private helpers ---
+  private async requireLock(lockId: string): Promise<LockRecord> {
+    const lock = await this.getLock(lockId);
+    if (!lock) throw new LockNotFoundError(lockId);
+    return lock;
+  }
+
+  private async unlockActive(lockId: string): Promise<LockRecord> {
+    const lock = await this.lockRepo.updateStatus(lockId, "unlocked");
+    if (!lock) throw new LockNotActiveError(lockId, (await this.requireLock(lockId)).status);
+    return lock;
+  }
 
   /**
    * Generate a numeric PIN of PIN_LENGTH digits
@@ -334,19 +299,7 @@ export class LockService {
    * Admin override unlock — unlocks without PIN
    */
   async adminUnlock(lockId: string, adminUserId: string): Promise<void> {
-    const lock = await this.lockRepo.getById(lockId);
-
-    if (!lock) {
-      throw new LockNotFoundError(lockId);
-    }
-
-    if (lock.status !== "active") {
-      throw new LockNotActiveError(lockId, lock.status);
-    }
-
-    await this.lockRepo.updateStatus(lockId, "unlocked", {
-      unlockedAt: new Date(),
-    });
+    const lock = await this.unlockActive(lockId);
 
     await this.auditRepo.log({
       userId: adminUserId,
@@ -372,19 +325,7 @@ export class LockService {
    * Owner unlock — execution owner unlocks without PIN via web UI
    */
   async ownerUnlock(lockId: string, ownerId: string): Promise<void> {
-    const lock = await this.lockRepo.getById(lockId);
-
-    if (!lock) {
-      throw new LockNotFoundError(lockId);
-    }
-
-    if (lock.status !== "active") {
-      throw new LockNotActiveError(lockId, lock.status);
-    }
-
-    await this.lockRepo.updateStatus(lockId, "unlocked", {
-      unlockedAt: new Date(),
-    });
+    const lock = await this.unlockActive(lockId);
 
     await this.auditRepo.log({
       userId: ownerId,

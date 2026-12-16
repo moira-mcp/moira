@@ -18,7 +18,9 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-Provide the analytical question, the decision the result must inform, scope, audience, constraints, success criteria, expected deliverables, confidentiality rules, and at least one inline, file, or API source. For each source, state its sanitized identity, non-secret locator, authorization, initially known availability, data classification, and limitations.
+If no channel is configured, add `skipNotificationCheck: true` to `prepare` even in autonomous mode. After a refusal for this reason, prepare again and use the new start attempt ID. The flag skips only the startup check. It neither grants permission nor disables delivery.
+
+Provide the question, decision, scope, audience, constraints, success criteria, deliverables, confidentiality rules and 1–20 inline, file or API sources. For each source provide a stable ID, non-secret locator, authorization, initially known availability, classification and limitations. Set a neutral name with `update-task-title`. Reconcile it after a change of question or scope before any notice.
 
 ## When to choose this workflow
 
@@ -34,16 +36,11 @@ Data Analysis does not grant access to a source merely because it appears in the
 
 ## Process
 
-The flow performs these connected responsibilities:
+Record current obligations in `problem_summary`. State the source, scope and exceptions of shared rules, then explain their effect on methods and conclusions. For example, an aggregate-only policy also applies to intermediate tables and charts. Separate assumptions from decisions. Choose methods for the question and use privacy-safe visualizations only when they improve understanding.
 
-- captures a canonical analysis contract without broadening source access;
-- frames the question around the stated decision, audience, scope, and success criteria;
-- records a typed acquisition outcome for every source, including authorized-but-unavailable, not-authorized, and access-error states;
-- prepares only usable data and documents provenance, transformations, missing-data handling, quality observations, sampling limits, lawful-use constraints, and reproducibility;
-- applies methods appropriate to the question and evidence instead of forcing a fixed exploratory-data-analysis checklist;
-- creates privacy-safe visualizations only when they materially improve understanding;
-- traces findings, uncertainty, limitations, recommendations, and reproducibility to the source evidence;
-- independently reviews readiness and the final result, then routes each confirmed defect to the layer that owns it.
+Reuse the chosen mode, including an autonomous parent's assignment. Otherwise ask once. In `autonomous` mode independent reviews and decisions reserved for the user still apply. In `interactive` mode the user also reviews the framing and the independently reviewed result in private. Return `decision: "accepted"` for explicit agreement or `decision: "revise"` with exact `feedback`. Apply the correction on the next step.
+
+At framing and every final review return `question_notice`. Use true only for a new interactive decision with current permission for the recipient, channel, neutral title, question label and run link. Use false for repairs, withdrawals, uncertainty or an existing answer or wait. Even if the notice is skipped or fails, the question stays open until answered. Reuse an applicable answer or pending wait. Never add `await-user` or resend at these approvals.
 
 ## Source contract and acquisition evidence
 
@@ -55,7 +52,7 @@ The source contract is the user's original statement of authority. Acquisition d
 | Acquisition evidence | Actual availability, typed access outcome, sanitized provenance, and observed limitation |
 | Final source projection | Both the initial contract and acquisition outcome, kept one-to-one by source ID |
 
-Actual availability can remain `unknown`. A source marked `not_authorized` or `access_error` cannot be reported as known available merely to keep the analysis moving. Duplicate source IDs and unmatched terminal source records are rejected as contract defects.
+Preserve `source_contract`. Return one `source_evidence` entry per ID, the exact `usable_source_count` and an `acquisition_summary` covering inspection, corrections and limits. Only authorized, available data can be `usable`. For `not_authorized` or `access_error`, actual availability stays `unknown`. Reject duplicate IDs and unmatched records. Never reuse withdrawn data.
 
 ## Delivery modes
 
@@ -68,19 +65,22 @@ Filesystem paths remain inside the current canonical workspace. The flow does no
 
 ## Reviews and repair guarantees
 
-Readiness review checks whether the evidence and preparation can support the requested analysis. A confirmed finding can lead to:
+In `readiness_record` describe transformations, missing data, sampling, quality, lawful use, limitations and reproducibility. In filesystem mode give a reference and decisive observation from `analysis-report.md`. An independent reviewer checks preparation against authorized originals. A fresh reviewer without the working conversation assesses the whole result against those sources, the decision, uncertainty, privacy and delivery requirements. Return `issues_count`. Keep findings in `review.md` or, inline, supply `findings` only for a positive count.
 
-- a contained preparation repair;
-- reacquisition when source evidence or provenance is defective;
-- a limited result when the evidence cannot responsibly support a full analysis.
+Reproduce findings. In `repair_summary` give the cause, actual change or uncertainty, evidence and affected work. Stop if a failure recurs without a new basis.
 
-Final review checks the current result against the canonical question, decision context, source outcomes, methods, evidence, uncertainty, privacy constraints, limitations, recommendations, and delivery contract. A finding is routed to contained result repair, data preparation, source acquisition, or the canonical analysis contract. Contract repair re-enters framing and reruns the affected downstream stages; it cannot silently replace user context inside an ordinary presentation fix.
+- `readiness_repair_reach` sends corrected preparation to review (`contained`), changed provenance to acquisition (`source`) or insufficient evidence to a limited report (`limited`). Inline repairs return the whole revised `readiness_record`.
+- For a final finding or user correction, `result_repair_reach` sends presentation fixes to review (`contained`), method defects to preparation (`data`) and acquisition defects to `source`. Return the complete changed `analysis_result`. If the agreement changes, including audience or deliverables, choose `contract`. Return the full corrected contract with `resume_stage: "acquisition"`, omit `analysis_result` and repeat framing. Every revised result needs independent review.
 
-Autonomous mode skips only human approval gates. Independent readiness and result reviews, typed validation, repair loops, and limited-result behavior remain active. Interactive mode additionally asks the user to accept the framed problem and final result; rejection must consume the supplied feedback before the flow can finish.
+For framing corrections or a separate change to the assignment (`revise-analysis-process`), return the full contract and explain the decision, reason and effect in `revision_summary`. Keep the modes and workspace. Use `resume_stage: "analysis"` only for presentation changes with valid rights, usable sources and independently approved preparation for those inputs. Otherwise choose `acquisition`. Revision cannot grant access or bypass a pending repair or rejection.
 
 ## Limited results
 
-A limited result is a valid, reviewed terminal outcome, not a false success. The flow uses it when no authorized usable source remains or when readiness review confirms that the available evidence is insufficient. It states the access outcomes, unsupported conclusions, limitations, and the next evidence needed without fabricating findings.
+With zero usable sources use only current acquisition evidence. Discard earlier preparation. With usable but insufficient data, explain why the current preparation and correction still fall short. Both paths require final review. State the access limits, unsupported conclusions and next evidence needed. A wording change cannot turn `limited` into `complete`.
+
+## Resume a paused analysis
+
+On `GUIDANCE_UPDATE_REQUIRED` preserve the work, refresh and read the guides, then call `acknowledge-guidance` with `executionId` and the indicated `guidanceVersion`. Keep inline guidance in context without writing files. Check `current_step`. If `diagnose` confirms a blocking incompatibility, use authorized `recover` on the same run with current `analysis_rules` and `analysis_review` where required. Follow the resulting instruction and attempt ID. Keep an open approval in private without a new notice. Recover missing preparation only from the relevant visit. Hold analysis until approval and usable inputs can be verified.
 
 ## Authority and privacy limits
 

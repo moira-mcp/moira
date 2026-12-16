@@ -3,6 +3,8 @@
  * Type-safe interfaces for Telegram notification functionality
  */
 
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 /**
  * Configuration for Telegram Bot integration
  * Loaded from environment variables via MCP server configuration
@@ -202,47 +204,55 @@ export type ReplyMarkup = InlineKeyboardMarkup;
  */
 export const TELEGRAM_CALLBACK_DATA_MAX_BYTES = 64;
 
-/**
- * Build an inline keyboard for approve action.
- * Uses compact encoding to stay within Telegram's 64-byte callback_data limit.
- * Format: "a:<exec8>:<nodeId12>"
- * The lock service maps short prefixes back to full IDs.
- */
-export function buildApproveKeyboard(executionId: string, nodeId: string): InlineKeyboardMarkup {
-  const execShort = executionId.substring(0, 8);
-  const nodeShort = nodeId.substring(0, 12);
+export const TELEGRAM_WEBHOOK_SECRET_KEY = "telegram.webhook_secret";
+
+// Ordinary workflow messages can supply arbitrary inline keyboards, and the lock ID is
+// public. Only trusted delivery signs the request for this recipient. A UUID plus the
+// 128-bit tag fits in 61 bytes without transmitting any PIN material.
+function approvalTag(lockId: string, chatId: string, secret: string): string {
+  return createHmac("sha256", secret)
+    .update(`approve:${lockId}:${chatId}`)
+    .digest()
+    .subarray(0, 16)
+    .toString("base64url");
+}
+
+export function buildApproveKeyboard(
+  lockId: string,
+  chatId: string,
+  secret: string | null,
+): InlineKeyboardMarkup | undefined {
+  if (!secret?.trim() || !/^-?[1-9]\d*$/.test(chatId)) return undefined;
   return {
     inline_keyboard: [
       [
         {
           text: "✅ Approve",
-          callback_data: `a:${execShort}:${nodeShort}`,
+          callback_data: `a:${lockId}:${approvalTag(lockId, chatId, secret)}`,
         },
       ],
     ],
   };
 }
 
-/**
- * Parse compact callback_data produced by buildApproveKeyboard.
- * Returns null if the data doesn't match the expected format.
- */
-export function parseApproveCallback(
-  data: string,
-): { action: "approve"; executionIdPrefix: string; nodeIdPrefix: string } | null {
-  const parts = data.split(":");
-  if (parts.length !== 3) return null;
-  const actionChar = parts[0];
-  if (actionChar !== "a") return null;
-  const execPrefix = parts[1];
-  const nodePrefix = parts[2];
-  if (!/^[a-f0-9-]{8}$/.test(execPrefix)) return null;
-  if (!/^[a-zA-Z0-9_-]{1,12}$/.test(nodePrefix)) return null;
-  return {
-    action: "approve",
-    executionIdPrefix: execPrefix,
-    nodeIdPrefix: nodePrefix,
-  };
+/** Legacy execution and node prefixes cannot identify an approval request. */
+export function parseApproveCallback(data: unknown): { lockId: string; tag: string } | null {
+  if (typeof data !== "string") return null;
+  const match =
+    /^a:([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}):([A-Za-z0-9_-]{22})$/.exec(
+      data,
+    );
+  return match ? { lockId: match[1], tag: match[2] } : null;
+}
+
+export function verifyApproveCallback(
+  approval: { lockId: string; tag: string },
+  chatId: string,
+  secret: string,
+): boolean {
+  const expected = Buffer.from(approvalTag(approval.lockId, chatId, secret));
+  const received = Buffer.from(approval.tag);
+  return received.length === expected.length && timingSafeEqual(received, expected);
 }
 
 /**

@@ -410,6 +410,7 @@ export interface IDataRepository {
     workflowId: string;
     /** Version read for this submission. A direct claim otherwise uses the presented version. */
     expectedWorkflowVersion?: string;
+    expectedWorkflowRevision?: number;
     /** Replace an open presentation only as part of a successful internal claim. */
     replacement?: PresentedExecutionAttempt;
     continuationDigest: string;
@@ -417,6 +418,8 @@ export interface IDataRepository {
     ownerId: string;
     now: number;
     leaseMs: number;
+    /** Context used to render the approved question, only for a lock step. */
+    gate?: { context: WorkflowExecution["globalContext"]; lockId?: string };
     /** Engine proof permits retry only for this exact unknown attempt and execution snapshot. */
     retryUnknown?: { workflowDigest: string; fence: number; expectedExecution: WorkflowExecution };
   }): Promise<ExecutionAttemptClaimResult>;

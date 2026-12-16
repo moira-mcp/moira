@@ -48,6 +48,37 @@ function isValidSubprocessState(obj: unknown): obj is SubprocessState {
   );
 }
 
+/** A paused inline child runs against its saved graph and isolated context. */
+function activeSubprocess(context: ExecutionContext, nodeId: string) {
+  const state = context.variables._activeSubprocess;
+  return isValidSubprocessState(state) && state.subgraphNodeId === nodeId ? state : undefined;
+}
+
+/** Follow saved waits only. An error pause need not be an instruction awaiting an answer. */
+export function inlineWait(context: ExecutionContext, nodeId: string) {
+  if (context.variables._activeSubprocess == null) return undefined;
+
+  for (;;) {
+    const child = activeSubprocess(context, nodeId);
+    const waitingId = child?.waitingNodeId;
+    const graph = child?.targetWorkflow;
+    const node = graph?.nodes?.find((entry) => entry.id === waitingId);
+    if (child?.childContext?.variables && graph && node) {
+      context = child.childContext;
+      if (node.type === "subgraph") {
+        nodeId = node.id;
+        continue;
+      }
+      // Only instructions can be shown from the saved state alone. File grants and
+      // approval requests require an execution record that inline children don't have.
+      if (node.type === "agent-directive" || node.type === "teleport") {
+        return { kind: "waiting" as const, graph, node, context };
+      }
+    }
+    return { kind: "unsafe" as const, nodeId: waitingId || nodeId };
+  }
+}
+
 export class SubgraphNodeHandler implements INodeHandler {
   private logger = createLogger({ component: "SubgraphNodeHandler" });
 
@@ -215,31 +246,18 @@ export class SubgraphNodeHandler implements INodeHandler {
       hasInput: !!input,
     });
 
-    // Direct messageQueue access - no context casting needed
-
-    // Check if we have an active subprocess with type validation
-    const rawSubprocess = context.variables._activeSubprocess;
-    const activeSubprocess = isValidSubprocessState(rawSubprocess) ? rawSubprocess : undefined;
-
-    this.logger.info("SubgraphHandler execution check", {
-      nodeId: subgraphNode.id,
-      hasActiveSubprocess: !!activeSubprocess,
-      activeSubprocessNodeId: activeSubprocess?.subgraphNodeId,
-      matchesCurrentNode: activeSubprocess?.subgraphNodeId === subgraphNode.id,
-      allContextVariables: Object.keys(context.variables),
-    });
-
-    if (activeSubprocess && activeSubprocess.subgraphNodeId === subgraphNode.id) {
+    const child = activeSubprocess(context, subgraphNode.id);
+    if (child) {
       this.logger.info("CONTINUING EXISTING SUBPROCESS", {
         nodeId: subgraphNode.id,
-        childExecutionId: activeSubprocess.childExecutionId,
+        childExecutionId: child.childExecutionId,
       });
       // Continue existing subprocess
       return this.continueSubprocess(
         subgraphNode,
         context,
         messageQueue,
-        activeSubprocess,
+        child,
         input,
         repository,
         engine,

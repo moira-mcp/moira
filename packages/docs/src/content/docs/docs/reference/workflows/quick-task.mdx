@@ -30,11 +30,13 @@ At `get-task`, check the ID and read `guides/intake.md`, `guides/decisions.md` a
 
 Set `operating_mode` once. Use the stated mode or infer it when unambiguous, including from an autonomous parent. Otherwise ask once. In `interactive` you approve the reviewed plan and decide on the reviewed result. In `autonomous` the agent delivers the reviewed result without asking for acceptance.
 
-Save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title` before submitting intake. Return the exact `task_file` and `execution_file` paths, mode and `progress_scope_outcome` summarizing the task, limits, authority and mode. The optional `execution_note` (1–120 characters) stays separate from the name.
+Save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title` before submitting intake. Obtain missing revisions with `execution({ action: "execution_context", executionId, metadataOnly: true })`. Return the exact `task_file` and `execution_file` paths, mode and `progress_scope_outcome` summarizing the task, limits, authority and mode. The optional `execution_note` (1–120 characters) stays separate from the name.
 
 ## Planning and approval
 
 Read `decisions.md` and `retry.md` in `guides/` for decisions and safe resumption. For every plan edition also read `units.md` and `plans.md`. Check the task against the originals. Separate results that can be accepted or returned independently unless that breaks a required guarantee. Order 1–10 units by dependency. Each must stand alone, leaving the actual work and any choice of method to the executor. Retain mandatory procedures.
+
+For a rule spanning units, state its source, meaning, scope and exceptions once under “Cross-cutting requirements” in the plan. Separate explicit decisions, project rules and inferences. Check inferences against comparable cases and counterexamples. Give each affected unit, delegate and correction a concrete consequence to verify. If delivery dates use the buyer’s time zone, apply it both to the comparison and to dates in the report.
 
 “Check delivery for 73” could send an agent looking for the wrong number. A clearer assignment is “Use order number 73 to find the shipment code. Compare the carrier's delivery date for that code with the delivery date promised in the order. Flag any discrepancy in a report for the buyer. Keep the report local.”
 
@@ -42,19 +44,21 @@ Prepare the complete `plan.md` in a nonnumeric directory. Publish it under `plan
 
 ### Independent review
 
-Read `guides/review.md` and `guides/retry.md` before assigning either review. Choose a reviewer who neither wrote nor repaired the edition. Keep it fixed. For plan review, first give the reviewer `guides/units.md` and each assignment alone, without hints. Two plausible readings that change the input or result are a finding. Equivalent methods are fine.
+Read `guides/decisions.md`, `guides/review.md` and `guides/retry.md` before assigning either review. Choose a reviewer who neither wrote nor repaired the edition. Keep it fixed. For plan review, first give the reviewer `guides/units.md` and each assignment alone, without hints. Two plausible readings that change the input or result are a finding. Equivalent methods are fine.
 
-Then the reviewer reads `review.md`, `decisions.md` and `retry.md` in `guides/`, reconstructs obligations from the originals and checks the complete plan, task, decisions and completed work. Author and reviewer independently challenge assumptions, missing outcomes and unnecessary constraints. If independent confirmation is required, rereading the same source cannot supply it.
+Then the reviewer reads `plans.md`, `review.md`, `decisions.md` and `retry.md` in `guides/`, reconstructs obligations from the originals and checks the complete plan, task, decisions and completed work. Author and reviewer independently challenge assumptions, missing outcomes and unnecessary constraints. If independent confirmation is required, rereading the same source cannot supply it.
 
 Record the reviewer, edition, criteria, evidence, limits and reproducible blocking findings in `review.md` beside the plan. Return `review_file`, the exact `issues_count` (including zero) and the verdict in the plan summary. At `repair-plan` the author verifies the findings and corrects the plan in a new edition with a linked `change.md`. Every changed plan returns to independent review.
 
-In interactive mode present the complete plan and clean review. Save the exact response in `decision.md` beside that plan. Return `decision_file`, `progress_plan_outcome` and `approval`. Only explicit current approval means `yes`. Refusal or changed terms mean `no` and lead to revision. Wait on ambiguity.
+In interactive mode check for an existing decision before presenting the full plan and its clean review. Preserve the original reply in `decision.md` beside the plan. Return that `decision_file`, `progress_plan_outcome` and `approval`. Only explicit current approval of the reviewed plan means `yes`. For refusal or changed terms return `no` and revise, even if the change invalidates the review. Never present a superseded edition again. Wait on ambiguity.
 
 ## Execution and evidence
 
-Before a new assignment, review, return or retry, compare earlier attempts at the same obligation across related runs. Resolve uncertain operations first. Reuse verified work. A retry needs a new fact, decision, fix or distinguishing check. Changing agents alone gives no reason to repeat work. Preserve required independent checks.
+Before a new assignment, review, return or retry, use the available decisions and evidence to compare earlier attempts at the same obligation across related runs. Resolve uncertain operations first. Reuse verified work. A retry needs a new fact, decision, fix or distinguishing check. Changing agents alone gives no reason to repeat work. Preserve required independent checks. Work from the presented step without polling runs or loading history on each visit.
 
-At `execute-step` read `guides/decisions.md`, `guides/retry.md`, the task, current plan and linked decisions. Match the zero-based position to `execution.md` and the actual result, including effects before an interruption. If delegating, verify that the executor received the full unit and authorized inputs. Complete and verify only the current remainder. Keep one entry of up to 500 characters per position with the outcome, distinguishing observation and result location. Return `progress_execution_outcome`.
+At `execute-step` read `guides/units.md`, `guides/decisions.md`, `guides/retry.md`, the task, current plan and linked decisions. Match the zero-based position to `execution.md` and the actual result, including effects before an interruption. Treat a prior outcome or revision notice as orientation only. If delegating, verify that the executor received the full unit and authorized inputs, then verify the returned work. Complete and verify only the current remainder. Keep one entry of up to 500 characters per position with the outcome, distinguishing observation and result location. Return a safe summary in `progress_execution_outcome` without copying the entry.
+
+For claims about discovery or comprehension, give a fresh participant only the goal and working product. Preserve their first actions and observations before disclosing criteria. Repeat a compromised trial with a new participant or leave the claim open. A separate informed reviewer evaluates that evidence. An agent trial cannot establish user preference.
 
 A valid summary can advance the step even if the agent checked only that a report exists. For order 73 verify the shipment code and both dates in the sources. If blocked, withhold the answer and dependent delivery. State what holds, what remains, who can resolve it and how.
 
@@ -66,20 +70,23 @@ Improve tactics within scope. Use the current attempt without `input` to return 
 - At `plan-review` a confirmed amendment supersedes a written review before submission. Preserve both.
 - At `repair-plan` the assignment or its scope is wrong. Preserve all findings.
 - At `fix-issues` any finding concerns the interpretation, criterion or plan. Record all findings in `change.md` beside the result review and leave the result untouched.
+- At `final-review` or `present-autonomous-result` a confirmed change invalidates the plan before submission. Preserve the evidence and any actual delivery.
 
 ```js
 mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-replan" })
 ```
 
-At `teleport-replan` record the cause, edition, sources, outstanding findings, valid work and next open position beside the plan. Return the reason and valid outcomes in `progress_plan_outcome`. If the work cannot fit within ten positions, preserve the remainder and wait for an authorized decision. Difficulty alone cannot justify a jump.
+At `teleport-replan` keep the cause, edition, sources, effects, open findings, valid work and next position in `replan.md` beside the plan. Link a newer unsubmitted review separately from the last submitted one. Resolve uncertain effects before another action. Return the reason and valid outcomes in `progress_plan_outcome`. If the work cannot fit within ten positions, preserve the remainder and wait for an authorized decision. Difficulty alone cannot justify a jump.
 
-At `revise-plan` match the incoming visit in `execution({ action: "progress", executionId })` to that record, the plan refusal or the result decision and changes. Resolve a disputed premise with its authorized owner. Preserve completed positions, titles and evidence. Put invalidated conclusions, new work and rechecks in the revised plan and link the source in `change.md` alongside it.
+At `revise-plan` use the incoming decision. For a plan refusal read its `decision.md`. For a result return read `decision.md` and `change.md` beside the relevant result review. After a jump read `replan.md` and its sources. Reuse a verified earlier record under its original name. Use `progress` only if the route is unclear. Resolve disputed premises with their authorized owner.
+
+Keep completed positions, titles and journal entries. Reassess affected past results, assignments, permissions and messages. Put corrections and rechecks before dependent work. Link the source and changes in `change.md` beside the new plan.
 
 Return the usual plan fields **plus** `progress_scope_outcome` even when only tactics change. Keep the mode. Update the task name for an authorized scope change or a mistaken identity. For example, if weekly totals replace monthly totals, preserve the completed monthly item, add the weekly check and update the scope to weekly totals for the same period. Obtain a fresh review and any required approval.
 
 ## Result review and acceptance
 
-At `final-review` the independent reviewer reads `review.md`, `retry.md` and `decisions.md` in `guides/`, then checks the whole result against the originals, including omissions shared by task and plan. Locate the edition through the journal and latest applicable changes. Trace a return to planning to actual subsequent work. Reuse a verdict only while the edition, decisions, criteria and evidence still hold.
+At `final-review` a fresh independent reviewer without the working conversation reads `units.md`, `review.md`, `retry.md` and `decisions.md` in `guides/`. Check the actual result and interactions against the originals, including shared rules and obligations missing from both task and plan. Locate the edition through the journal. After a local correction follow the supplied review address and adjacent `change.md`, even without user feedback. Recover a missing link from the original records or hold. After replanning trace the change to subsequent work. Reuse a verdict only while the edition, decisions, criteria and evidence still hold.
 
 Write each fresh `review.md` under `result-reviews/<number>/`. For an inline result preserve the exact passage there. Even with findings, return `review_file`, `issues_count`, `progress_review_outcome` with verdict and count, `result_ref` identifying the inspected edition and a safe one-sentence `result_summary` for notifications.
 
@@ -88,7 +95,7 @@ At `fix-issues` reproduce all findings before editing. Under a sound plan preser
 Before delivery verify the clean review still applies. Give the exact reference, outcome, evidence, reasons, risks, limitations and any excluded or unfinished work. Return `progress_result_outcome`.
 
 - **Autonomous.** Deliver once. After interruption check whether delivery already occurred. Never infer acceptance.
-- **Interactive.** Save the exact response in `decision.md` beside the review. Return `decision_file` and `decision`. Use `accept` only for explicit acceptance of that edition. Requested changes mean `rework` even alongside praise.
+- **Interactive.** Save the exact response in `decision.md` beside the review. Return `decision_file` and `decision`. Use `accept` only for explicit acceptance of that edition. Requested changes mean `rework` even alongside praise. Apply later amendments before answering. If changes are already requested, return `rework` with the original decision path even if the review no longer applies. Do not ask again.
 
 At `rework` check the decision and replies before editing. Record the outcome in `change.md` beside the review. Return `progress_result_outcome` and `rework_outcome`.
 
@@ -97,15 +104,17 @@ At `rework` check the decision and replies before editing. Record the outcome in
 
 ## Clarifications and authority
 
-Read `guides/questions.md` for a necessary choice. Outside approval gates, save the question, basis, edition and open work in `clarifications/<number>/question.md`. Only the responsible run calls `await-user` and asks once in chat. Save the exact reply in `answer.md` before acting. Read applicable pairs in order after a pause. Keep earlier changes and place any superseding `change.md` beside the reply.
+Read `guides/questions.md` for a necessary choice. Use any applicable decision or open question. For a new user question outside an approval step, save the question, basis, edition and open work in `clarifications/<number>/question.md`. Ask once in chat. Only if external notification is authorized, call `await-user` once on the responsible run. Append the exact reply and later changes to the same record before acting.
+
+Keep the original `decision.md` at each approval. Link a later amendment to that exact decision and edition in a numbered clarification. After a pause follow applicable clarifications in order, including existing `answer.md` and `change.md` alongside earlier questions. Preserve those files.
 
 For a useful prototype explain the choice, demonstration, stopping point, cost and reusable work. Even in autonomous mode wait for explicit consent before creating it or starting dependent work. Refusal leaves the main task intact.
 
-Recheck decisions after waiting. Apply only explicit changes and withdrawals. Check reminders and authority before changing scope, acting externally or finishing. On cancellation preserve the reason and use `stop-execution` with the current revision.
+Recheck decisions after waiting. Apply only authorized changes and withdrawals. Record follow-ups on the awaited run when requested and update them as requests change. Before changing scope, sending a message or finishing, check current authority. Moira returns active reminders at completion. Skip routine lookups and verify permission before acting on them. On cancellation preserve the reason in the execution note, use `stop-execution` with the current revision and verify the stop.
 
 ## Reading a child result
 
-Read `execution({ action: "execution_context", executionId })`. Verify normal completion without a stop or failure. From `context.variables` select `operating_mode`, `current_plan_file`, `result_ref` and `final-review.review_file`. Check the edition, evidence, limits and zero blocking findings. Interactive acceptance requires `present-to-user.decision` equal to `accept` and a matching `present-to-user.decision_file`. Neither delivery nor acceptance grants publication rights. The empty `finalOutput` retains internal variables under `end`. Never forward the entire context.
+Use the delivered result. For missing execution details read `execution({ action: "execution_context", executionId })`. Verify normal completion without a stop or failure. From `context.variables` select `operating_mode`, `current_plan_file`, `result_ref` and `final-review.review_file`. Check the edition, evidence, limits and zero blocking findings. Interactive acceptance requires `present-to-user.decision` equal to `accept` and a matching `present-to-user.decision_file` checked against all applicable amendments. Neither delivery nor acceptance grants publication rights. The empty `finalOutput` retains internal variables under `end`. Never forward the entire context.
 
 ## Resuming after a definition change
 
@@ -117,7 +126,7 @@ On `GUIDANCE_UPDATE_REQUIRED`, resolve uncertain operations first. An ordinary p
 
 ## Execution progress
 
-The [run page and progress image](/docs/concepts/process-view/) show the current role, plan and latest outcomes. Revision resets execution, review and result summaries. Progress cannot establish completion or authority. Keep private material out of summaries, titles, notes and notifications.
+The [run page and progress image](/docs/concepts/process-view/) show the current role, plan and latest outcomes. Revision replaces the execution, review and result summaries with pending work and clears the link to the prior result review. Earlier records remain available. Progress cannot establish completion or authority. Keep private material out of summaries, titles, notes and notifications.
 
 ## Notifications
 
@@ -125,7 +134,7 @@ Configured channels receive notifications with a link to the run. Fixed text is 
 
 Interactive runs announce the reviewed plan with approval/revision choices, then the reviewed result with acceptance/rework choices. Autonomous runs announce that the reviewed plan goes ahead. Both announce the final result and completed units.
 
-A revised plan is announced again with completed positions marked. The next result message follows a clean review. Final messages distinguish **Accepted** from **Delivered**. If no channel is configured, a new preparation with `skipNotificationCheck: true` skips only the initial check. Notifications can still be sent.
+A revised plan is announced again with completed positions marked. After correction the result and finish messages use the new clean review’s summary. Final messages distinguish **Accepted** from **Delivered**. If no channel is configured, a new preparation with `skipNotificationCheck: true` skips only the initial check. Notifications can still be sent.
 
 ### Waiting for you
 

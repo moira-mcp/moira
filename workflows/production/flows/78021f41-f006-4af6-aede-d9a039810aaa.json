@@ -2,7 +2,7 @@
   "id": "78021f41-f006-4af6-aede-d9a039810aaa",
   "metadata": {
     "name": "Test Generation",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "description": "Adds or updates executable test code for one authorized target in an existing project. Captures repository, target behavior, test levels and VCS authority; materializes a durable workspace; analyzes production behavior and existing project test patterns; designs behavior/risk/boundary cases; writes the complete authorized test, fixture, configuration and coverage-record change to real project paths; performs a fresh producer completion pass before targeted and broader deterministic commands; and requires independent semantic review. Test, target/design and evidence defects have cause-owned repair; production-code requirements end in a durable Software Development Flow handoff. Autonomous mode skips human waits only, and VCS effects require separate originating authority. The workflow never modifies production code, publishes, notifies, releases or deploys. Choose Test Planning for strategy without code, Test Suite Audit for an existing-suite audit, or Software Development Flow for production implementation with tests and documentation.",
     "tags": [
       "тесты",
@@ -206,7 +206,7 @@
     {
       "id": "plan-change",
       "type": "agent-directive",
-      "directive": "Verify workspace correlation. Inspect repository instructions, actual target behavior and public surface, existing tests, fixtures, helpers, framework/configuration, commands, coverage conventions, dependencies and VCS state. Write immutable test-contract.md and concise plan.md with behavioral/risk/boundary cases, intended test levels, authorized files and observable acceptance. Return eligible, handoff when production code or full SDF is required, or blocked. Do not mutate the repository.",
+      "directive": "Verify workspace correlation at {{workspace_path}}. Check the task summary “{{task_summary}}” against the original request and applicable project rules. Carry shared requirements into each affected case and identify which realistic failure its assertions should detect. Inspect repository instructions, actual target behavior and public surface, existing tests, fixtures, helpers, framework/configuration, commands, coverage conventions, dependencies and VCS state. Write immutable test-contract.md and concise plan.md with behavioral/risk/boundary cases, intended test levels, authorized files and observable acceptance. Return eligible, handoff when production code or full SDF is required, or blocked. Do not mutate the repository.",
       "completionCondition": "Canonical task and proportionate plan are durable and actual project evidence either confirms test-only scope eligibility or truthfully produces handoff or blocked",
       "inputSchema": {
         "type": "object",
@@ -364,7 +364,7 @@
     {
       "id": "repair-plan",
       "type": "agent-directive",
-      "directive": "Read plan-review.md, immutable test-contract.md, accepted corrected-contract.md when present, plan.md and relevant repository sources. Reproduce every current plan/design-owned blocker under the complete effective contract. If all are reproducible and upstream authority remains valid, change only derived plan.md coherently without embedding implementation or weakening acceptance, and record root class plus changed relevant knowledge in repair-account.md. Return changed. Return reassess without plan mutation for unreproduced, upstream, evidence-model, mixed, proof-only or same-root-without-stronger-knowledge causes. Do not rewrite test-contract.md or mutate repository files.",
+      "directive": "Read plan-review.md, immutable test-contract.md, accepted corrected-contract.md when present, plan.md and relevant repository sources. Reproduce every current plan/design-owned blocker under the complete effective contract. If all are reproducible and upstream authority remains valid, change only derived plan.md coherently without embedding implementation or weakening acceptance, and record root class plus changed relevant knowledge in repair-account.md. Return changed. For reassess, record the current cause and its source in repair-account.md. Return reassess without plan mutation for unreproduced, upstream, evidence-model, mixed, proof-only or same-root-without-stronger-knowledge causes. Do not rewrite test-contract.md or mutate repository files.",
       "completionCondition": "Plan-owned defects are materially repaired for the same independent review or the exact cause is sent to contract reassessment",
       "inputSchema": {
         "type": "object",
@@ -444,7 +444,7 @@
     {
       "id": "reassess-contract",
       "type": "agent-directive",
-      "directive": "Reassess the active process or review cause against immutable test-contract.md, original repository scope, production-code prohibition and commit/push authority. Read corrected-contract-findings.md when the cause came from correction review. Rewrite corrected-contract.md as the complete cumulative supplement, preserving every still-valid correction and recording explicit supersession. Never alter originating authority. Return corrected with earliest reentry_owner target|design|tests|evidence|completion, handoff when production code/full SDF is required, or blocked.",
+      "directive": "Reassess the active process or review cause against immutable test-contract.md, original repository scope, production-code prohibition and commit/push authority. Use the cause of this return. For a review, read its current findings in plan-review.md, semantic-review.md or corrected-contract-findings.md. For validation use validation-evidence.md. For a repair, producer completion, user rework or process revision use the corresponding entry in repair-account.md. Verify the cause at its source. Rewrite corrected-contract.md as the complete cumulative supplement, preserving every still-valid correction and recording explicit supersession. Never alter originating authority or resubmit an unchanged correction without new evidence. Return corrected with earliest reentry_owner target|design|tests|evidence|completion, handoff when production code/full SDF is required, or blocked.",
       "completionCondition": "The earliest invalid contract is materially corrected for plan rereview, or the Test Generation workflow truthfully ends in handoff or blocked without an unchanged loop",
       "inputSchema": {
         "type": "object",
@@ -646,7 +646,7 @@
     {
       "id": "producer-completion",
       "type": "agent-directive",
-      "directive": "Before gates, perform a fresh producer completion pass over immutable test-contract.md, accepted corrected-contract.md when present, accepted plan, actual repository diff, target behavior, tests, fixtures/configuration and evidence. Close ordinary test-side omissions and refresh implementation-evidence.md. It may change only authorized tests, test fixtures/configuration and coverage records. Return ready when complete, handoff only when production/testability implementation is required, replan for an invalid contract/evidence model including any proof-only or non-discriminating evidence request, or blocked for an irreducible prerequisite.",
+      "directive": "Before gates, perform a fresh producer completion pass over immutable test-contract.md, accepted corrected-contract.md when present, accepted plan, actual repository diff, target behavior, tests, fixtures/configuration and evidence. Close ordinary test-side omissions and refresh implementation-evidence.md. Limit project changes to authorized tests, test fixtures/configuration and coverage records. For replan, identify the invalid assumption and its source in repair-account.md. Return ready when complete, handoff only when production/testability implementation is required, replan for an invalid contract/evidence model including any proof-only or non-discriminating evidence request, or blocked for an irreducible prerequisite.",
       "completionCondition": "A fresh whole-diff pass closes ordinary omissions and produces producer-ready bytes, or truthfully routes handoff, contract reassessment or blocked",
       "inputSchema": {
         "type": "object",
@@ -876,7 +876,7 @@
     {
       "id": "repair-tests",
       "type": "agent-directive",
-      "directive": "Read the exact current validation or semantic report, test-contract.md, accepted corrected-contract.md, actual tests and target public behavior. Reproduce every test-owned blocker and repair only authorized tests, fixtures/configuration or coverage records. Never modify production code or create a proof-only proxy, guard, adapter, metatest or mutation harness. Return changed for producer completion, reassess for invalid/mixed/unreproduced causes, or blocked; production/testability changes require reassess for SDF handoff. Read accepted corrected-contract.md as part of the effective contract when present.",
+      "directive": "Read the exact current validation or semantic report, test-contract.md, accepted corrected-contract.md when present, actual tests and target public behavior. Reproduce every test-owned blocker and repair only authorized tests, fixtures/configuration or coverage records. Never modify production code or create a proof-only proxy, guard, adapter, metatest or mutation harness. Return changed for producer completion, reassess for invalid/mixed/unreproduced causes, or blocked; production/testability changes require reassess for SDF handoff. For reassess, record the current cause and its source in repair-account.md.",
       "completionCondition": "Confirmed test-side defects change for producer completion, while production or non-local causes do not mutate here",
       "inputSchema": {
         "type": "object",
@@ -1010,7 +1010,7 @@
     {
       "id": "repair-verification",
       "type": "agent-directive",
-      "directive": "Read the exact current validation or semantic report and reproduce evidence/command-owned defects. Change only command evidence or contained validation artifacts without changing tests, fixtures, configuration, target analysis or case design; return changed to the deterministic gate. If stronger evidence exposes a test-code defect, return test_required with changed knowledge; if it exposes a production defect, return reassess for handoff classification. Do not build proof-only machinery. Read accepted corrected-contract.md as part of the effective contract when present.",
+      "directive": "Read the exact current validation or semantic report and reproduce evidence/command-owned defects. Change only command evidence or contained validation artifacts without changing tests, fixtures, configuration, target analysis or case design; return changed to the deterministic gate. If stronger evidence exposes a test-code defect, return test_required with changed knowledge; if it exposes a production defect, return reassess for handoff classification. For reassess, record the current cause and its source in repair-account.md. Do not build proof-only machinery. Read accepted corrected-contract.md as part of the effective contract when present.",
       "completionCondition": "Contained evidence defects are changed, newly exposed product defects return to product ownership, and invalid or irreducible causes do not loop unchanged",
       "inputSchema": {
         "type": "object",
@@ -1166,7 +1166,7 @@
     {
       "id": "semantic-review",
       "type": "agent-directive",
-      "directive": "Delegate one genuinely independent whole-result review. Read original authority, test-contract.md, accepted plan, actual diff, target behavior, tests, fixtures/configuration, implementation and validation evidence. Judge realistic failure sensitivity from a reproduced regression or existing authorized mutation facility when available, otherwise from target behavior, assertion path and concrete plausible wrong state. Absence of mutation tooling is not a defect. Overwrite semantic-review.md. Return pass only at zero blockers; repair with owner tests or verification; replan for production/upstream/mixed/criterion causes; blocked when independence is unavailable. Read accepted corrected-contract.md as part of the effective contract when present.",
+      "directive": "Delegate the whole-result review to a fresh independent reviewer without the working conversation. Read original authority, test-contract.md, accepted plan, actual diff, target behavior, tests, fixtures/configuration, implementation and validation evidence. Judge realistic failure sensitivity from a reproduced regression or existing authorized mutation facility when available, otherwise from target behavior, assertion path and concrete plausible wrong state. Absence of mutation tooling is not a defect. Overwrite semantic-review.md. Return pass only at zero blockers; repair with owner tests or verification; replan for production/upstream/mixed/criterion causes; blocked when independence is unavailable. Read accepted corrected-contract.md as part of the effective contract when present.",
       "completionCondition": "For pass, repair or replan, the complete independent whole-result review is durable and matches the earliest cause and repair ownership; for blocked, a factual durable inability record exists and no semantic-review claim is made",
       "inputSchema": {
         "type": "object",
@@ -1414,7 +1414,7 @@
     {
       "id": "rework-result",
       "type": "agent-directive",
-      "directive": "Read {{present-result.feedback}}, immutable test-contract.md, accepted corrected-contract.md, plan.md, semantic-review.md and the actual accepted tests. Reproduce the requested reach. Return tests_changed only after bounded authorized test-side feedback and update implementation-evidence.md. Return reassess for task/criterion/evidence changes, including any proof-only or non-discriminating evidence request. Return handoff only when feedback requires production/testability implementation; never mutate production code. Return blocked for an irreducible test-side prerequisite.",
+      "directive": "Read {{present-result.feedback}}, immutable test-contract.md, accepted corrected-contract.md when present, plan.md, semantic-review.md and the actual accepted tests. Reproduce the requested reach. Return tests_changed only after bounded authorized test-side feedback and update implementation-evidence.md. Return reassess for task/criterion/evidence changes, including any proof-only or non-discriminating evidence request. For reassess, preserve the applicable feedback and its effect in repair-account.md. Return handoff only when feedback requires production/testability implementation; never mutate production code. Return blocked for an irreducible test-side prerequisite.",
       "completionCondition": "Feedback is implemented at its real owner or truthfully routes contract reassessment, handoff or blocked",
       "inputSchema": {
         "type": "object",
@@ -1530,7 +1530,7 @@
     {
       "id": "close-result",
       "type": "agent-directive",
-      "directive": "Close only independently accepted test bytes. commit_authorized={{commit_authorized}} and push_authorized={{push_authorized}} come only from the originating request. Run repository-required pre-commit checks. Commit only when authorized under project authorship/sign-off policy; push only when separately authorized and a valid accepted commit exists. Otherwise skip each effect without asking in autonomous mode. Record independent commit_status and push_status plus factual failures in final-report.md. VCS failure must not be reported as successful generation or product handoff. Never open PR, publish, notify, release or deploy. Read accepted corrected-contract.md as part of the effective contract when present.",
+      "directive": "Close only independently accepted test bytes. commit_authorized={{commit_authorized}} and push_authorized={{push_authorized}} come only from the originating request. Before each effect, check that its original permission still applies to this exact result. Honor later restrictions and revocations. Run repository-required pre-commit checks. Commit only when authorized under project authorship/sign-off policy; push only when separately authorized and a valid accepted commit exists. Otherwise skip each effect without asking in autonomous mode. Record independent commit_status and push_status plus factual failures in final-report.md. VCS failure must not be reported as successful generation or product handoff. Never open PR, publish, notify, release or deploy. Read accepted corrected-contract.md as part of the effective contract when present.",
       "completionCondition": "Accepted bytes are truthfully closed under originating VCS authority and final-report.md records the complete local result without broader side effects",
       "inputSchema": {
         "type": "object",
@@ -1882,8 +1882,8 @@
     {
       "id": "corrected-contract-review",
       "type": "agent-directive",
-      "directive": "Delegate independent review of corrected-contract.md against immutable test-contract.md, repository scope, production-code prohibition, VCS authority, prior accepted corrections and actual proposed reentry_owner {{reentry_owner}}. Overwrite corrected-contract-findings.md with all current blockers or zero findings. Return pass only when both cumulative correction and route-driving owner are coherent; return replan or blocked otherwise; do not repair.",
-      "completionCondition": "The cumulative correction and earliest re-entry are independently accepted",
+      "directive": "Delegate independent review of corrected-contract.md against immutable test-contract.md, repository scope, production-code prohibition, VCS authority, prior accepted corrections and actual proposed reentry_owner {{reentry_owner}}. Check the affected repository sources directly. Overwrite corrected-contract-findings.md with all current blockers or zero findings. If independent review is unavailable, record the obstacle and return blocked. Return pass only when both cumulative correction and route-driving owner are coherent; return replan or blocked otherwise; do not repair.",
+      "completionCondition": "The independent review accepts both the cumulative correction and earliest re-entry, identifies what still needs revision, or records why review or correction is blocked.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

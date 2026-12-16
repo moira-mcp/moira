@@ -4,7 +4,7 @@
  * Tests cover:
  * - InlineKeyboardButton structure
  * - InlineKeyboardMarkup serialization
- * - buildApproveRejectKeyboard utility
+ * - Signed approval keyboard
  * - ReplyMarkup in SendMessageParams
  * - buildRequestBody with reply_markup
  */
@@ -97,92 +97,34 @@ describe("Telegram Inline Keyboard", () => {
     });
   });
 
-  describe("buildApproveKeyboard", () => {
-    it("creates single-button keyboard with approve only", () => {
-      const keyboard = buildApproveKeyboard("exec-123", "node-456");
+  describe("approval callback", () => {
+    const lockId = "550e8400-e29b-41d4-a716-446655440000";
 
-      expect(keyboard.inline_keyboard).toHaveLength(1);
-      expect(keyboard.inline_keyboard[0]).toHaveLength(1);
-
-      const approveBtn = keyboard.inline_keyboard[0][0];
-      expect(approveBtn.text).toContain("Approve");
+    it("fits the complete request identity in one Telegram button", () => {
+      const keyboard = buildApproveKeyboard(lockId, "42", "test-secret")!;
+      expect(keyboard.inline_keyboard).toEqual([
+        [
+          {
+            text: expect.stringContaining("Approve"),
+            callback_data: expect.any(String),
+          },
+        ],
+      ]);
+      const data = keyboard.inline_keyboard[0][0].callback_data!;
+      expect(Buffer.byteLength(data)).toBeLessThanOrEqual(TELEGRAM_CALLBACK_DATA_MAX_BYTES);
+      expect(parseApproveCallback(data)?.lockId).toBe(lockId);
     });
 
-    it("uses compact encoding with execution and node ID prefixes", () => {
-      const keyboard = buildApproveKeyboard("exec-abc-full-id", "node-xyz-full-id");
-      const approveData = keyboard.inline_keyboard[0][0].callback_data!;
-
-      expect(approveData).toBe("a:exec-abc:node-xyz-ful");
-    });
-
-    it("callback_data is within 64-byte limit with short IDs", () => {
-      const keyboard = buildApproveKeyboard("short-id", "node-1");
-      for (const row of keyboard.inline_keyboard) {
-        for (const btn of row) {
-          const bytes = Buffer.byteLength(btn.callback_data!, "utf-8");
-          expect(bytes).toBeLessThanOrEqual(TELEGRAM_CALLBACK_DATA_MAX_BYTES);
-        }
-      }
-    });
-
-    it("callback_data stays within 64-byte limit with real UUIDs", () => {
-      const keyboard = buildApproveKeyboard(
-        "550e8400-e29b-41d4-a716-446655440000",
-        "lock-verify-pin-node",
-      );
-      for (const row of keyboard.inline_keyboard) {
-        for (const btn of row) {
-          const bytes = Buffer.byteLength(btn.callback_data!, "utf-8");
-          expect(bytes).toBeLessThanOrEqual(TELEGRAM_CALLBACK_DATA_MAX_BYTES);
-        }
-      }
-    });
-
-    it("callback_data stays within 64-byte limit with maximum-length inputs", () => {
-      const longExecId = "a".repeat(100);
-      const longNodeId = "b".repeat(100);
-      const keyboard = buildApproveKeyboard(longExecId, longNodeId);
-      for (const row of keyboard.inline_keyboard) {
-        for (const btn of row) {
-          const bytes = Buffer.byteLength(btn.callback_data!, "utf-8");
-          expect(bytes).toBeLessThanOrEqual(TELEGRAM_CALLBACK_DATA_MAX_BYTES);
-        }
-      }
-    });
-  });
-
-  describe("parseApproveCallback", () => {
-    it("parses approve callback", () => {
-      const result = parseApproveCallback("a:550e8400:lock-verify");
-      expect(result).toEqual({
-        action: "approve",
-        executionIdPrefix: "550e8400",
-        nodeIdPrefix: "lock-verify",
-      });
-    });
-
-    it("returns null for reject prefix (no longer supported)", () => {
-      const result = parseApproveCallback("r:550e8400:lock-verify");
-      expect(result).toBeNull();
-    });
-
-    it("returns null for invalid format", () => {
-      expect(parseApproveCallback("invalid")).toBeNull();
-      expect(parseApproveCallback("x:a:b")).toBeNull();
-      expect(parseApproveCallback("a:b")).toBeNull();
-    });
-
-    it("roundtrips with buildApproveKeyboard", () => {
-      const keyboard = buildApproveKeyboard(
-        "550e8400-e29b-41d4-a716-446655440000",
-        "lock-verify-pin",
-      );
-      const approveData = keyboard.inline_keyboard[0][0].callback_data!;
-
-      const approve = parseApproveCallback(approveData);
-      expect(approve).not.toBeNull();
-      expect(approve!.executionIdPrefix).toBe("550e8400");
-    });
+    it.each([
+      "a:550e8400:lock-verify",
+      "a:%:node",
+      "a:________:node",
+      `a:${lockId}`,
+      `r:${lockId}:${"x".repeat(22)}`,
+      42,
+    ])("ignores ambiguous or malformed callbacks (%s)", (data) =>
+      expect(parseApproveCallback(data)).toBeNull(),
+    );
   });
 
   describe("SendMessageParams with replyMarkup", () => {

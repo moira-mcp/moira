@@ -10,7 +10,13 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import path from "path";
 
 import * as schema from "../../../packages/shared/src/database/schema.js";
-import { LockService, LockNotFoundError, AuditAction, isHashedPin } from "@mcp-moira/shared";
+import {
+  LockService,
+  LockNotFoundError,
+  LockNotActiveError,
+  AuditAction,
+  isHashedPin,
+} from "@mcp-moira/shared";
 import { LockRepository } from "../../../packages/shared/src/database/repositories/lock-repository.js";
 import { AuditRepository } from "../../../packages/shared/src/database/repositories/audit-repository.js";
 
@@ -105,6 +111,58 @@ describe("LockService", () => {
 
     beforeEach(() => {
       lockService = new LockService(lockRepo, auditRepo, () => DELIVERED_PIN);
+    });
+
+    const gate = {
+      executionId: TEST_EXECUTION_ID,
+      nodeId: TEST_NODE_ID,
+      reason: "Release",
+      lockedBy: TEST_USER_ID,
+    };
+
+    it("keeps the owner's hold when it arrives during delivery of the gate PIN", async () => {
+      const owner = new LockService(lockRepo, auditRepo, () => "123456");
+      let gateId = "";
+      let holdId = "";
+      const delivery = lockService.createLockWithDelivery(gate, async ({ lockId }) => {
+        gateId = lockId;
+        expect(sqlite.inTransaction).toBe(false);
+        const hold = await owner.createLock({ ...gate, reason: "Stop for review" });
+        holdId = hold.lockId;
+      });
+
+      await expect(delivery).rejects.toThrow(/active lock/i);
+      expect(await lockService.validatePin(gateId, DELIVERED_PIN)).toEqual({
+        valid: false,
+        lockStatus: "delivery_failed",
+      });
+      expect(await lockService.listLocks(TEST_EXECUTION_ID)).toMatchObject([
+        { id: holdId, status: "active" },
+      ]);
+      await owner.ownerUnlock(holdId, TEST_USER_ID);
+      expect(await lockService.getActiveLock(TEST_EXECUTION_ID)).toBeNull();
+    });
+
+    it.each(["manual", "delivered"])("admits only one of two competing %s locks", async (kind) => {
+      const create = () =>
+        kind === "manual"
+          ? lockService.createLock(gate)
+          : lockService.createLockWithDelivery(gate, async () => {});
+      const results = await Promise.allSettled([create(), create()]);
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      expect(await lockService.listLocks(TEST_EXECUTION_ID)).toMatchObject([{ status: "active" }]);
+    });
+
+    it("avoids sending another code for an already locked execution", async () => {
+      const hold = await lockService.createLock(gate);
+      const received: string[] = [];
+      await expect(
+        lockService.createLockWithDelivery(gate, async ({ lockId }) => {
+          received.push(lockId);
+        }),
+      ).rejects.toThrow(/active lock/i);
+      expect(received).toEqual([]);
+      expect((await lockService.getActiveLock(TEST_EXECUTION_ID))?.id).toBe(hold.lockId);
     });
 
     it("activates only after trusted delivery and returns no plaintext PIN", async () => {
@@ -209,6 +267,24 @@ describe("LockService", () => {
       const lock = await lockService.getLock(lockId);
       expect(lock!.status).toBe("unlocked");
       expect(lock!.unlockedAt).toBeInstanceOf(Date);
+    });
+
+    it("records only one decision when two callers validate the same PIN at once", async () => {
+      const { lockId, pin } = await lockService.createLock({
+        executionId: TEST_EXECUTION_ID,
+        nodeId: TEST_NODE_ID,
+        reason: "Review",
+        lockedBy: TEST_USER_ID,
+      });
+
+      const decisions = await Promise.all([
+        lockService.validatePin(lockId, pin),
+        lockService.validatePin(lockId, pin),
+      ]);
+
+      expect(decisions.filter(({ valid }) => valid)).toHaveLength(1);
+      expect(decisions).toContainEqual({ valid: false, lockStatus: "unlocked" });
+      expect(await auditRepo.list({ action: AuditAction.LOCK_UNLOCK })).toHaveLength(1);
     });
 
     it("should return active status with wrong PIN", async () => {
@@ -361,80 +437,39 @@ describe("LockService", () => {
   });
 
   describe("unlockByApproval", () => {
-    it("should unlock a lock by execution ID prefix", async () => {
+    it("records one decision when Telegram approval races with an owner unlock", async () => {
       const { lockId } = await lockService.createLock({
         executionId: TEST_EXECUTION_ID,
         nodeId: TEST_NODE_ID,
         reason: "Needs approval",
         lockedBy: TEST_USER_ID,
       });
-
-      // Use first 8 chars as prefix (matching Telegram callback format)
-      const prefix = TEST_EXECUTION_ID.substring(0, 8);
-      const nodePrefix = TEST_NODE_ID.substring(0, 12);
-
-      const result = await lockService.unlockByApproval(prefix, nodePrefix);
-
-      expect(result.lock.id).toBe(lockId);
-      expect(result.lock.executionId).toBe(TEST_EXECUTION_ID);
-
-      // Verify lock is unlocked
-      const lock = await lockService.getLock(lockId);
-      expect(lock!.status).toBe("unlocked");
-      expect(lock!.unlockedAt).toBeDefined();
+      const decisions = await Promise.allSettled([
+        lockService.unlockByApproval(lockId),
+        lockService.ownerUnlock(lockId, TEST_USER_ID),
+      ]);
+      expect(decisions.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      expect(decisions).toContainEqual({
+        status: "rejected",
+        reason: expect.any(LockNotActiveError),
+      });
+      expect(await auditRepo.list({ action: AuditAction.LOCK_UNLOCK })).toHaveLength(1);
     });
 
-    it("should throw LockNotFoundError for non-matching prefix", async () => {
-      await lockService.createLock({
-        executionId: TEST_EXECUTION_ID,
-        nodeId: TEST_NODE_ID,
-        reason: "Needs approval",
-        lockedBy: TEST_USER_ID,
-      });
-
-      await expect(
-        lockService.unlockByApproval("nonexist", TEST_NODE_ID.substring(0, 12)),
-      ).rejects.toThrow(LockNotFoundError);
-    });
-
-    it("should throw LockNotFoundError for mismatched node prefix", async () => {
-      await lockService.createLock({
-        executionId: TEST_EXECUTION_ID,
-        nodeId: TEST_NODE_ID,
-        reason: "Needs approval",
-        lockedBy: TEST_USER_ID,
-      });
-
-      const prefix = TEST_EXECUTION_ID.substring(0, 8);
-
-      await expect(lockService.unlockByApproval(prefix, "wrong-node-pr")).rejects.toThrow(
-        LockNotFoundError,
+    it("refuses an unknown request and a request still awaiting delivery", async () => {
+      await expect(lockService.unlockByApproval("nonexistent")).rejects.toThrow(LockNotFoundError);
+      await lockService.createLockWithDelivery(
+        {
+          executionId: TEST_EXECUTION_ID,
+          nodeId: TEST_NODE_ID,
+          reason: "Needs approval",
+          lockedBy: TEST_USER_ID,
+        },
+        async ({ lockId }) => {
+          await expect(lockService.unlockByApproval(lockId)).rejects.toThrow(LockNotActiveError);
+        },
       );
-    });
-
-    it("should create audit log with telegram_approval method", async () => {
-      await lockService.createLock({
-        executionId: TEST_EXECUTION_ID,
-        nodeId: TEST_NODE_ID,
-        reason: "Needs approval",
-        lockedBy: TEST_USER_ID,
-      });
-
-      const prefix = TEST_EXECUTION_ID.substring(0, 8);
-      const nodePrefix = TEST_NODE_ID.substring(0, 12);
-      await lockService.unlockByApproval(prefix, nodePrefix);
-
-      // Find the unlock audit entry
-      const auditLogs = await auditRepo.list({
-        action: AuditAction.LOCK_UNLOCK,
-        resourceId: TEST_EXECUTION_ID,
-      });
-      expect(auditLogs.length).toBeGreaterThanOrEqual(1);
-      const unlockLog = auditLogs[0];
-      expect(unlockLog).toBeDefined();
-
-      const metadata = JSON.parse(unlockLog!.metadata || "{}");
-      expect(metadata.method).toBe("telegram_approval");
+      expect(await auditRepo.list({ action: AuditAction.LOCK_UNLOCK })).toHaveLength(0);
     });
   });
 });

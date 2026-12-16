@@ -247,7 +247,7 @@ export class ExecutionRepository {
       .where(inArray(workflowExecution.executionId, executionIds));
   }
 
-  /** Scalar management facts in one batch; no context, visit or attempt response is transferred. */
+  /** Management metadata in one batch without context, visits or attempt responses. */
   async getManyManagementHeaders(executionIds: string[]): Promise<ExecutionManagementHeader[]> {
     if (!executionIds.length) return [];
     const rows = await this.db
@@ -256,12 +256,17 @@ export class ExecutionRepository {
         workflowId: workflowExecution.workflowId,
         userId: workflowExecution.userId,
         status: workflowExecution.state,
+        currentNodeId: workflowExecution.currentNodeId,
+        parentExecutionId: workflowExecution.parentExecutionId,
+        taskIdentity: workflowExecution.taskIdentity,
         revision: workflowExecution.revision,
         stopReason: workflowExecution.stopReason,
+        // Drizzle strips column qualifiers in a single-table projection. Keep the
+        // outer table explicit so these predicates cannot match the inner row itself.
         hasExecutingAttempt: sql<number>`EXISTS (SELECT 1 FROM executionMutationAttempt a
-        WHERE a.executionId = ${workflowExecution.executionId} AND a.userId = ${workflowExecution.userId} AND a.state = 'executing')`,
+        WHERE a.executionId = ${workflowExecution}.executionId AND a.userId = ${workflowExecution}.userId AND a.state = 'executing')`,
         hasActiveLock: sql<number>`EXISTS (SELECT 1 FROM executionLock l
-        WHERE l.executionId = ${workflowExecution.executionId} AND l.status = 'active')`,
+        WHERE l.executionId = ${workflowExecution}.executionId AND l.status = 'active')`,
         gateWaiting: workflowExecution.gateWaiting,
         awaitingUser: sql<number>`${workflowExecution.awaitingUser} IS NOT NULL`,
         createdAt: workflowExecution.createdAt,
@@ -271,6 +276,7 @@ export class ExecutionRepository {
       .where(inArray(workflowExecution.executionId, [...new Set(executionIds)]));
     return rows.map((row) => ({
       ...row,
+      taskIdentity: parseExecutionTaskIdentity(row.taskIdentity),
       hasExecutingAttempt: Boolean(row.hasExecutingAttempt),
       hasActiveLock: Boolean(row.hasActiveLock),
       awaitingUser: Boolean(row.awaitingUser),

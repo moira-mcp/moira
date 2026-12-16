@@ -31,10 +31,10 @@ engine sets `projection_index = current_task - 1`. That index also counts the co
 
 A `teleport` node has no ordinary incoming connections, so no route walks into it: an agent reaches
 it only with `execution({ action: "step", processId, attemptId, teleportTo: "..." })`, using the attempt ID from the
-current presentation. Its `hint` is appended to every step of the
-run, which makes the hint the place to state both when the jump is legitimate and when it is abuse.
-The abuse boundary is the important half — a failing check, a flaky test, an unwelcome review
-finding or a task that is merely hard belong to their repair owners, not to a process change.
+current presentation. Check the available jumps. An active lock still requires approval.
+Use `hint` to say which premise must change. A check or review can invalidate that premise.
+Use its [replan route](/docs/patterns/replan/) when available. If the plan still holds, leave
+the correction with its owner.
 
 ```json
 {
@@ -124,6 +124,24 @@ The platform supports policy-controlled `execution` (`set-variable`): it require
 A workflow needs the pattern when it carries a contract for its own process that the agent can
 discover to be wrong while executing it. A workflow whose only state is the current step does not.
 
+## Cross-cutting requirements
+
+When an example may apply to several outcomes, check the original request, later decisions,
+project rules and comparable behavior, including contrary cases. Distinguish a user decision
+from a project obligation and your own inference. Resolve material conflicts before acting.
+
+Record the source, meaning, scope and exceptions once under **Cross-cutting requirements**
+in the current plan. Without a plan, use the task or step input. Keep stable guidance separate.
+Give each affected worker the local consequence, how to observe it and access to the source.
+One sentence can suffice.
+
+Suppose the owner changes the definition of an active customer to exclude trial accounts.
+Recheck the accepted selection, the calculation in progress and the planned chart. Preserve
+valid work, correct affected results and remove superseded instructions before the next action.
+After a pause, repair or replan, check the actual assignment a new worker receives. Have the
+independent reviewer compare the original decisions and project sources with the selected rows,
+total and chart label together. A correct total under an obsolete label can still mislead.
+
 ## Splitting a program into independent parts
 
 A request to add invitations might grow to include importing an organization and managing
@@ -131,6 +149,29 @@ roles. Could the owner accept one outcome and send another back? If so, consider
 parts. Keep changes together if separating them would expose another organization's data or
 restore revoked access. Use the same criterion when revising a plan. File counts and elapsed time
 tell you little about this boundary.
+
+### When the plan controls the work
+
+A loop revisits a decision. A displayed list can describe one build. Use a program when
+several results need separate acceptance and coordination. Research or a design decision
+can be an outcome in its own right. One small result needs no program.
+
+Use the same current plan to select the next eligible part, bind its assignment to the
+executor and result, and determine what remains. Count each acceptance once. A completed
+child, supporting study or repeated visit cannot close a larger assignment on its own.
+Block final acceptance while required work remains or the plan is unknown. Once complete,
+assess the whole against the original goal, including the connections between parts.
+
+Bind progress and authorized notices to that same state. Check the plan, current part,
+accepted work, remainder and whose answer is needed during a long wait, after a return
+and on resumption. For example, if the owner declines a proposed prototype after accepting
+a study, keep the study accepted. Drop the prototype without starting or counting it.
+The next required part must still be visible and govern what starts.
+
+Choose events the owner needs, such as plan readiness, a change of part with the remaining
+work, a decision, a blocker and the outcome. Check the first authorized notice on each
+applicable route. Give each question one owner across runs and keep private details out of
+messages. Verify delivery separately when it matters.
 
 ### Starting with one development run
 
@@ -150,9 +191,11 @@ for product decisions. Check the available definitions and follow their actual g
 link records a relationship. It cannot change an installed workflow's contract.
 
 When linking a standalone run, check that the intended parent is active, belongs to the same
-owner and would not create a cycle. Read the child's current `execution_context`. If it already
-has a parent, preserve that relationship and resolve any conflict before changing it.
-For an unlinked child, let `child` be the returned context and pass its current revisions.
+owner and would not create a cycle. To get the child's current link and revisions, call
+`execution({ action: "execution_context", executionId: childId, metadataOnly: true })`.
+Use the result as `child`. If `child.parentExecutionId` already names a parent, preserve the
+link and resolve any conflict before changing it. For an unlinked child, pass both revisions
+from that same read.
 
 ```js
 execution({
@@ -164,14 +207,15 @@ execution({
 });
 ```
 
-Read the relationship back. After a conflict or lost response, establish what happened before
-acting again. If a required revision is unavailable, keep the affected work open.
+Check `parentExecutionId` in the `set-parent` result. After a conflict or lost response,
+repeat the child's metadata read and establish what happened before acting again.
+If a required revision is unavailable, keep the affected work open.
 
 ### Designing a handoff
 
 When designing a program with product acceptance between development cycles, give the developer one
 useful outcome at a time. A coordinator such as Product Orchestrator retains the full request.
-For each part, it waits for one SDF to finish, judges the result and decides what can proceed.
+For each development outcome, it waits for one SDF to finish, judges the result and decides what can proceed.
 The first assignment should make sense on its own.
 
 > An invited teammate can open one email link, join the intended organization as a reader
@@ -192,7 +236,9 @@ Retry handling may need none. To assess a swipe gesture, propose one working int
 its stopping point, extra effort and what will carry forward. Wait for explicit user consent
 even in autonomous mode. Respect a decision already made for this demonstration. Refusal
 leaves the main task intact. Consent does not extend to another prototype or release.
-Show the agreed result. Reuse an accepted screen or interaction directly.
+Show the agreed result. Reuse an accepted screen or interaction directly. To assess discovery,
+give a fresh participant only the goal and product. Preserve their first observations before
+sharing any hints. Have a separate reviewer inspect the full interaction with its requirements.
 
 ### Continuing without duplicating work
 

@@ -99,6 +99,45 @@ const stoppedHandoff = {
   result_ref: "./moira-ws/example/stop.md",
 };
 
+const cheapPass = { issues_count: 0, observation: "The export test returned only selected rows." };
+const cheapFailure = { issues_count: 1, observation: "The export test included a hidden row." };
+const runtimePass = {
+  validation_outcome: "pass",
+  observation: "The selected row appeared once in the downloaded sheet.",
+};
+const visualPass = {
+  validation_outcome: "pass",
+  observation: "The export control is visible in both widths in captures/export-1/",
+};
+const runtimeFailure = {
+  validation_outcome: "repository_failure",
+  observation: "The browser downloaded an empty sheet after selecting a row.",
+};
+const broadPass = {
+  validation_outcome: "pass",
+  observation: "The packaged client exported the complete filtered dataset.",
+};
+const broadFailure = {
+  validation_outcome: "repository_failure",
+  observation: "The packaged client exported only the first page.",
+};
+const combinedPass = {
+  validation_outcome: "pass",
+  observation: "The settings page exported the chosen columns through the new endpoint.",
+};
+const blockedCheck = {
+  validation_outcome: "external_blocker",
+  observation: "The export fixture service refused the connection before the check could run.",
+};
+const combinedDiagnosis =
+  "The endpoint drops column selection. Revise the API contract and repeat the settings export.";
+const runnerFailure = {
+  validation_outcome: "repository_failure",
+  observation: "The combined export check failed to find the packaged client.",
+};
+const runnerDiagnosis =
+  "Corrected the runner working directory. Repeat the same export check with the packaged client.";
+
 function ordinaryInputs(): Record<string, MockInput> {
   return {
     "capture-task-and-context": {
@@ -126,7 +165,7 @@ function ordinaryInputs(): Record<string, MockInput> {
     },
     "implement-plan-unit": {},
     "complete-plan-unit": { completion_outcome: "ready" },
-    "validate-cheap": { issues_count: 0 },
+    "validate-cheap": cheapPass,
     "repair-cheap-validation": { repair_outcome: "changed", mutation_scope: "product" },
     "review-test-adequacy": { review_outcome: "pass" },
     "repair-test-adequacy": { repair_outcome: "changed", mutation_scope: "product" },
@@ -137,10 +176,13 @@ function ordinaryInputs(): Record<string, MockInput> {
     "approve-current-unit-closure": { closure_decision: "approved" },
     "revise-plan-for-replan": {},
     "revise-plan-for-teleport": {},
-    "validate-runtime": { validation_outcome: "not_applicable" },
+    "validate-runtime": runtimePass,
     "repair-runtime": { repair_outcome: "changed", mutation_scope: "product" },
     "wait-for-runtime-state-change": { blocker_decision: "retry" },
-    "validate-expensive": { validation_outcome: "not_applicable" },
+    "validate-expensive": {
+      validation_outcome: "not_applicable",
+      observation: "This export-only change has no separate packaging target.",
+    },
     "repair-expensive": { repair_outcome: "changed", mutation_scope: "product" },
     "wait-for-expensive-state-change": { blocker_decision: "retry" },
     "review-plan-unit-with-user": { acceptance_decision: "accepted" },
@@ -148,8 +190,7 @@ function ordinaryInputs(): Record<string, MockInput> {
     "checkpoint-plan-unit": {},
     "repair-user-feedback": { resolution: "in_plan" },
     "update-unit-documentation": { documentation_outcome: "ready" },
-    "validate-feature-wide": { validation_outcome: "not_applicable" },
-    "repair-feature-validation": { repair_outcome: "gate_local" },
+    "validate-feature-wide": combinedPass,
     "wait-for-feature-state-change": { blocker_decision: "retry" },
     "review-final-semantics": {
       review_outcome: "pass",
@@ -461,12 +502,14 @@ const scenarios: TestScenario[] = [
     blockerRoute,
     autonomousInputs({
       "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
-      ...Object.fromEntries(
-        blockers.map(([, source]) => {
-          const [field, blocked] = BLOCKER_OUTCOMES[source];
-          return [source, [{ [field]: blocked }, { [field]: "pass" }]];
-        }),
-      ),
+      "assess-project-health": [{ health_outcome: "external_blocker" }, { health_outcome: "pass" }],
+      "validate-runtime": [blockedCheck, runtimePass],
+      "validate-expensive": [blockedCheck, broadPass],
+      "validate-feature-wide": [blockedCheck, combinedPass],
+      "finalize-feature": [
+        { finalization_outcome: "external_blocker" },
+        { finalization_outcome: "pass" },
+      ],
     }),
     [...blockers.map(([id]) => `notify-${id}-retry`), "end"],
     blockers.map(([id]) => `notify-${id}-blocker`),
@@ -522,7 +565,16 @@ const scenarios: TestScenario[] = [
   ),
   flow(
     "ordinary code task without VCS side effects",
-    {},
+    {
+      "validate-runtime": {
+        validation_outcome: "not_applicable",
+        observation: "Only the formatter changed. There is no running application or visual step.",
+      },
+      "validate-feature-wide": {
+        validation_outcome: "not_applicable",
+        observation: "The formatter has no other integration or packaging target.",
+      },
+    },
     [
       "prepare-plan-unit-implementation",
       "implement-plan-unit",
@@ -537,6 +589,12 @@ const scenarios: TestScenario[] = [
   flow(
     "html report reuses visual evidence and notifies without unit approval",
     {
+      "validate-runtime": visualPass,
+      "create-and-upload-step-report": ({ directive }) => {
+        expect(directive).toContain(visualPass.observation);
+        expect(directive).toContain("plans/1/step-1/iteration-1/completeness-review.md");
+        return { report_url: "https://report.example/unit.html" };
+      },
       "prepare-plan-unit-implementation": {
         preparation_outcome: "ready",
         visual_mode: "html_report",
@@ -571,6 +629,7 @@ const scenarios: TestScenario[] = [
   flow(
     "a unit with both a report and an approval sends one message with the report link",
     {
+      "validate-runtime": visualPass,
       "prepare-plan-unit-implementation": {
         preparation_outcome: "ready",
         visual_mode: "html_report",
@@ -588,6 +647,7 @@ const scenarios: TestScenario[] = [
   flow(
     "screenshot validation runs without an HTML report or unit approval",
     {
+      "validate-runtime": visualPass,
       "prepare-plan-unit-implementation": {
         preparation_outcome: "ready",
         visual_mode: "screenshots",
@@ -680,13 +740,11 @@ const scenarios: TestScenario[] = [
   flow(
     "cheap test and architecture repairs invalidate all later evidence",
     {
-      "validate-cheap": [
-        { issues_count: 1 },
-        { issues_count: 0 },
-        { issues_count: 0 },
-        { issues_count: 0 },
-      ],
-      "repair-cheap-validation": { repair_outcome: "changed", mutation_scope: "product" },
+      "validate-cheap": [cheapFailure, cheapPass, cheapPass, cheapPass],
+      "repair-cheap-validation": ({ directive }) => {
+        expect(directive).toContain(cheapFailure.observation);
+        return { repair_outcome: "changed", mutation_scope: "product" };
+      },
       "review-test-adequacy": [
         { review_outcome: "repair" },
         { review_outcome: "pass" },
@@ -765,19 +823,18 @@ const scenarios: TestScenario[] = [
   flow(
     "runtime repository failure repairs and runtime external blocker retries",
     {
-      "validate-runtime": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "external_blocker" },
-        { validation_outcome: "pass" },
-      ],
-      "repair-runtime": { repair_outcome: "changed", mutation_scope: "product" },
+      "validate-runtime": [runtimeFailure, blockedCheck, runtimePass],
+      "repair-runtime": ({ directive }) => {
+        expect(directive).toContain(runtimeFailure.observation);
+        return { repair_outcome: "changed", mutation_scope: "product" };
+      },
     },
     ["repair-runtime", "wait-for-runtime-state-change", "end"],
   ),
   flow(
     "runtime external blocker can end the workflow",
     {
-      "validate-runtime": { validation_outcome: "external_blocker" },
+      "validate-runtime": blockedCheck,
       "wait-for-runtime-state-change": { blocker_decision: "end_workflow" },
     },
     ["wait-for-runtime-state-change", "end-aborted"],
@@ -786,19 +843,27 @@ const scenarios: TestScenario[] = [
   flow(
     "expensive repository failure repairs and external blocker retries",
     {
-      "validate-expensive": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "external_blocker" },
-        { validation_outcome: "pass" },
-      ],
-      "repair-expensive": { repair_outcome: "changed", mutation_scope: "product" },
+      "validate-expensive": [broadFailure, blockedCheck, broadPass],
+      "repair-expensive": ({ directive }) => {
+        expect(directive).toContain(broadFailure.observation);
+        return { repair_outcome: "changed", mutation_scope: "product" };
+      },
+      "review-unit-completeness": ({ directive }) => {
+        expect(directive).toContain(cheapPass.observation);
+        expect(directive).toContain(runtimePass.observation);
+        expect(directive).toContain(broadPass.observation);
+        expect(directive).not.toContain(broadFailure.observation);
+        expect(directive).not.toContain(blockedCheck.observation);
+        expect(directive).toContain("plans/1/step-1/iteration-2/completeness-review.md");
+        return { review_outcome: "pass" };
+      },
     },
     ["repair-expensive", "wait-for-expensive-state-change", "end"],
   ),
   flow(
     "expensive external blocker can end the workflow",
     {
-      "validate-expensive": { validation_outcome: "external_blocker" },
+      "validate-expensive": blockedCheck,
       "wait-for-expensive-state-change": { blocker_decision: "end_workflow" },
     },
     ["wait-for-expensive-state-change", "end-aborted"],
@@ -865,18 +930,27 @@ const scenarios: TestScenario[] = [
   flow(
     "feature-wide and final semantic defects repair through stale gates",
     {
-      "revise-plan-for-replan": [
-        { plan_units: TWO_UNITS },
-        { plan_units: [...TWO_UNITS, { title: "Handle the missing export format" }] },
-      ],
+      "revise-plan-for-replan": ({ directive, visitCount }) => {
+        expect(directive).toContain(
+          [combinedDiagnosis, "final-reviews/001/reassessment.md"][visitCount],
+        );
+        return {
+          plan_units: [TWO_UNITS, [...TWO_UNITS, { title: "Handle the missing export format" }]][
+            visitCount
+          ],
+        };
+      },
       "activate-reviewed-plan": [1, 2, 3].map((current_step_index) => ({
         ...activatedPlan,
         current_step_index,
       })),
       "validate-feature-wide": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "pass" },
-        { validation_outcome: "pass" },
+        {
+          validation_outcome: "repository_failure",
+          observation: "The endpoint exported every column even when only one was selected.",
+        },
+        combinedPass,
+        combinedPass,
       ],
       "review-final-semantics": [
         {
@@ -891,7 +965,7 @@ const scenarios: TestScenario[] = [
         },
       ],
       "reconcile-completion": revisedHandoff,
-      "repair-feature-validation": { repair_outcome: "replan" },
+      "repair-feature-validation": { repair_outcome: "replan", diagnosis: combinedDiagnosis },
       "repair-final-semantics": {
         repair_outcome: "replan",
         result_file: "./moira-ws/example/final-reviews/001/reassessment.md",
@@ -902,17 +976,14 @@ const scenarios: TestScenario[] = [
   flow(
     "feature-wide external blocker retries or aborts without repository repair",
     {
-      "validate-feature-wide": [
-        { validation_outcome: "external_blocker" },
-        { validation_outcome: "pass" },
-      ],
+      "validate-feature-wide": [blockedCheck, combinedPass],
     },
     ["wait-for-feature-state-change", "review-final-semantics", "end"],
   ),
   flow(
     "feature-wide external blocker can end the workflow",
     {
-      "validate-feature-wide": { validation_outcome: "external_blocker" },
+      "validate-feature-wide": blockedCheck,
       "wait-for-feature-state-change": { blocker_decision: "end_workflow" },
     },
     ["wait-for-feature-state-change", "end-aborted"],
@@ -996,6 +1067,7 @@ const scenarios: TestScenario[] = [
         review_file: `./moira-ws/example/final-reviews/${edition}/review.md`,
       })),
       "create-final-report": ({ directive, visitCount }) => {
+        expect(directive).toContain(combinedPass.observation);
         expect(directive).toContain(
           ["final-reviews/001/review.md", "final-reviews/002/review.md"][visitCount],
         );
@@ -1024,24 +1096,37 @@ const scenarios: TestScenario[] = [
   flow(
     "contained feature-wide and final-semantic repairs return to their own gates",
     {
-      "validate-feature-wide": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "pass" },
-      ],
-      "review-final-semantics": [
-        {
-          review_outcome: "repair",
-          gaps_count: 1,
-          review_file: "./moira-ws/example/final-reviews/001/review.md",
-        },
-        {
-          review_outcome: "pass",
-          gaps_count: 0,
-          review_file: "./moira-ws/example/final-reviews/002/review.md",
-        },
-      ],
+      "validate-feature-wide": ({ directive, visitCount }) => {
+        expect(directive).toContain(
+          ["current assignment", runnerDiagnosis, "final-reviews/001/repair.md"][visitCount],
+        );
+        expect(directive).not.toContain(
+          [runnerDiagnosis, "final-reviews/001/repair.md", runnerDiagnosis][visitCount],
+        );
+        return [runnerFailure, combinedPass, combinedPass][visitCount];
+      },
+      "review-final-semantics": ({ directive, visitCount }) => {
+        expect(directive).toContain(combinedPass.observation);
+        expect(directive).not.toContain(runnerFailure.observation);
+        expect(directive?.includes("final-reviews/001/repair.md")).toBe(visitCount === 1);
+        return [
+          {
+            review_outcome: "repair",
+            gaps_count: 1,
+            review_file: "./moira-ws/example/final-reviews/001/review.md",
+          },
+          {
+            review_outcome: "pass",
+            gaps_count: 0,
+            review_file: "./moira-ws/example/final-reviews/002/review.md",
+          },
+        ][visitCount];
+      },
       "reconcile-completion": revisedHandoff,
-      "repair-feature-validation": { repair_outcome: "gate_local" },
+      "repair-feature-validation": ({ directive }) => {
+        expect(directive).toContain(runnerFailure.observation);
+        return { repair_outcome: "gate_local", diagnosis: runnerDiagnosis };
+      },
       "repair-final-semantics": {
         repair_outcome: "gate_local",
         result_file: "./moira-ws/example/final-reviews/001/repair.md",
@@ -1076,7 +1161,7 @@ const scenarios: TestScenario[] = [
   flow(
     "cheap verification-only repair restarts verification without a new product iteration",
     {
-      "validate-cheap": [{ issues_count: 1 }, { issues_count: 0 }, { issues_count: 0 }],
+      "validate-cheap": [cheapFailure, cheapPass, cheapPass],
       "repair-cheap-validation": {
         repair_outcome: "changed",
         mutation_scope: "verification_only",
@@ -1087,7 +1172,7 @@ const scenarios: TestScenario[] = [
   flow(
     "cheap repair can require replanning",
     {
-      "validate-cheap": [{ issues_count: 1 }, { issues_count: 0 }],
+      "validate-cheap": [cheapFailure, cheapPass],
       "repair-cheap-validation": { repair_outcome: "replan" },
       "approve-plan": [approvedPlan, approvedPlan],
     },
@@ -1122,11 +1207,7 @@ const scenarios: TestScenario[] = [
   flow(
     "runtime verification-only repair reruns downstream gates without architecture",
     {
-      "validate-runtime": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "pass" },
-        { validation_outcome: "pass" },
-      ],
+      "validate-runtime": [runtimeFailure, runtimePass, runtimePass],
       "repair-runtime": { repair_outcome: "changed", mutation_scope: "verification_only" },
     },
     ["repair-runtime", "mark-verification-only-iteration", "validate-expensive", "end"],
@@ -1134,10 +1215,7 @@ const scenarios: TestScenario[] = [
   flow(
     "runtime repair can require replanning",
     {
-      "validate-runtime": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "pass" },
-      ],
+      "validate-runtime": [runtimeFailure, runtimePass],
       "repair-runtime": { repair_outcome: "replan" },
       "approve-plan": [approvedPlan, approvedPlan],
     },
@@ -1146,11 +1224,7 @@ const scenarios: TestScenario[] = [
   flow(
     "expensive verification-only repair reruns runtime and expensive validation",
     {
-      "validate-expensive": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "pass" },
-        { validation_outcome: "pass" },
-      ],
+      "validate-expensive": [broadFailure, broadPass, broadPass],
       "repair-expensive": { repair_outcome: "changed", mutation_scope: "verification_only" },
     },
     ["repair-expensive", "mark-verification-only-iteration", "validate-runtime", "end"],
@@ -1158,10 +1232,7 @@ const scenarios: TestScenario[] = [
   flow(
     "expensive repair can require replanning",
     {
-      "validate-expensive": [
-        { validation_outcome: "repository_failure" },
-        { validation_outcome: "pass" },
-      ],
+      "validate-expensive": [broadFailure, broadPass],
       "repair-expensive": { repair_outcome: "replan" },
       "approve-plan": [approvedPlan, approvedPlan],
     },
@@ -1481,9 +1552,10 @@ describe("software-development-flow", () => {
     });
 
     const completion = presentingNode(workflow, "complete-plan-unit");
-    expect(completion.directive).toContain(
-      "Finish every reproducible producer-owned executable omission",
-    );
+    expect(completion.directive).toContain("later decisions and the whole current unit");
+    expect(completion.directive).toContain("Which promised outcomes are missing or partial?");
+    expect(completion.directive).toContain("Finish them without repeating the later reviews");
+    expect(completion.directive).toContain("Keep unit-report.md current");
     expect(completion.directive).toContain("Do not mutate permanent project documentation");
     const implementation = presentingNode(workflow, "implement-plan-unit");
     expect(implementation.completionCondition).toContain(
@@ -1734,8 +1806,8 @@ describe("software-development-flow", () => {
 
     const runtime = presentingNode(workflow, "validate-runtime");
     expect(runtime.directive).toContain("unit's current `visual_mode`");
-    expect(runtime.directive).toContain("create and inspect one set");
-    expect(runtime.directive).toContain("HTML reporting reuses that exact set");
+    expect(runtime.directive).toContain("pass requires one inspected set. Reuse it for HTML");
+    expect(runtime.directive).toContain("Never return not_applicable while a capture is required");
     const unitReview = presentingNode(workflow, "review-plan-unit-with-user");
     expect(unitReview.directive).toContain("do not decide materiality again");
     expect(unitReview.directive).toContain("Do not create or upload reports");
@@ -2160,11 +2232,7 @@ describe("software-development-flow", () => {
         name: "runtime verification repair keeps current architecture evidence",
         mockInputs: {
           ...ordinaryInputs(),
-          "validate-runtime": [
-            { validation_outcome: "repository_failure" },
-            { validation_outcome: "pass" },
-            { validation_outcome: "pass" },
-          ],
+          "validate-runtime": [runtimeFailure, runtimePass, runtimePass],
           "repair-runtime": { repair_outcome: "changed", mutation_scope: "verification_only" },
         },
         expect: { status: "completed", maxSteps: 220 },
@@ -2188,10 +2256,7 @@ describe("software-development-flow", () => {
         name: "runtime product repair invalidates architecture evidence",
         mockInputs: {
           ...ordinaryInputs(),
-          "validate-runtime": [
-            { validation_outcome: "repository_failure" },
-            { validation_outcome: "pass" },
-          ],
+          "validate-runtime": [runtimeFailure, runtimePass],
           "repair-runtime": { repair_outcome: "changed", mutation_scope: "product" },
         },
         expect: { status: "completed", maxSteps: 220 },

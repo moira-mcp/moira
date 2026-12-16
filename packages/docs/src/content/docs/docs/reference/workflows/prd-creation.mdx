@@ -78,7 +78,11 @@ flowchart TD
 
 Inspect the available evidence. Never invent sources, quotations, measurements, targets or competitor behavior. If essential evidence or authority is missing, return `author_outcome: "source_gap"` with only `source_issue` explaining the affected decision. A gap that limits implementation can be documented in an otherwise complete PRD.
 
+If an owner can answer a reserved question, keep the step open even in autonomous mode. Reuse any applicable answer or wait. Ask once in private chat without polling. For a shared decision use the authorized parent when available, otherwise this run. Check permission to send the title and run link to this recipient over the configured channel. Only then use `await-user` once on that run with a neutral prompt to reply in chat and no options.
+
 Write one readable `prd.md` with a title and summary. Preserve the original wording or an authorized reference. Identify who decided what, which decisions belong together, what changed and how withdrawals affect other requirements.
+
+Record each shared condition once under “Cross-cutting requirements” with its source, scope, effect and exceptions. Show its consequence in every affected requirement and criterion. For example, a measure and its label must refer to the same population and period. Recheck earlier eligibility decisions when that condition changes. For a claim about first use, verify that a fresh participant saw only the goal and product before observations were recorded and that a separate evaluator interpreted them.
 
 - Describe the problem, users, context, urgency and cost of inaction. Link claims to sources and findings. Explain how each gap affects a decision and what would resolve it.
 - Explain the selected approach, scope and exclusions, constraints, dependencies, alternatives and lessons from previous attempts. Distinguish binding decisions from suggestions.
@@ -92,13 +96,13 @@ At `author`, submit `author_outcome: "draft"` with the actual `prd_path`, `readi
 
 ## Review and correction
 
-Give an independent reviewer in a separate context direct authorized access to the guides, run identity, actual PRD, prior decisions and primary evidence. Keep the PRD unchanged during review. The reviewer checks each requirement separately, reconstructs the agreed scope from the originals, then checks the whole document. Check every reference, withdrawal, dependency and readiness decision against the actual author or repair visit in `progress` and `execution_context`.
+For review of the whole PRD, give a fresh independent reviewer direct authorized access to the guides, run identity, actual PRD, prior decisions and primary evidence. Choose someone separate from any first-use participant and leave out the working conversation. Keep the PRD unchanged during review. The reviewer checks each requirement separately, reconstructs the agreed scope from the originals, then checks the whole document. Verify the current references, withdrawals, dependencies and readiness against the PRD. After a correction, compare the cause and change with the original finding.
 
 The reviewer records the assignment, exact edition, scope, sources, evidence, findings, limits and decision in `review.md`. Unsupported claims, broken links, duplicate IDs, omissions, unmeasurable goals and vague criteria block acceptance. Return `pass` only with zero blocking findings. The decision covers the reviewed evidence and edition. Future implementation still requires its own verification.
 
 - A confirmed local defect goes to `repair`. Correct a wrong path or summary of eligibility in the answer alone if the document is accurate. For a document defect, correct every affected part. Return `repair_outcome: "changed"`, `root_cause_class`, `changed_knowledge` and the current path, readiness and handoff for fresh independent review.
 - A disputed basis or unavailable independent review calls for `replan` at review. If the repairer finds faulty rules or an uncertain cause, return `reassess` without changing the rules or document. After a clean review, recheck the edition and authority at `present`. A change or discrepancy requires `stale`. For the unchanged accepted edition return `current` with `result_summary` only. For `replan`, `reassess` or `stale`, include `source_issue` and send the question to the requirements owner.
-- At `resolve-source`, inspect the issue from the actual incoming visit. Return `resolved` with `changed_knowledge` only for a new fact, corrected interpretation or better check. The author rechecks dependent work and submits a fresh edition. Otherwise return `blocked` with the reason, next action and owner. Reassigning the task alone gives no grounds for another attempt.
+- At `resolve-source`, use only the incoming `source_issue`. For example, if the owner reopens a decision at presentation, resolving an earlier missing source cannot settle that objection. Return `resolved` with `changed_knowledge` only for a new fact, corrected interpretation or better check. Include the precise authorized reference and affected obligations. Before returning another gap, the author preserves applicable decisions and their sources in the same `prd.md`, marked as a draft. Recheck dependent work before submitting a fresh edition. If the prerequisite is unobtainable or no new basis exists, return `blocked` with the reason, next action and owner. Reassigning the task alone gives no grounds for another attempt.
 
 ## Read the result
 
@@ -137,11 +141,11 @@ The same principle applies to pickup locations. A PRD can describe the location 
 
 ## Authority
 
-PRD Creation may inspect authorized sources and write only in its local workspace. Record any prototype proposal and its approval, refusal or pending decision. A refusal leaves the goal intact. This workflow cannot commission or create a prototype, implement the product, edit project files, run tests, use version control, upload or publish artifacts, send notifications, deploy or administer systems. Check separate authority before assigning even eligible work to another workflow.
+PRD Creation may inspect authorized sources and write only in its local workspace. Record any prototype proposal and its approval, refusal or pending decision. A refusal leaves the goal intact. This workflow cannot commission or create a prototype, implement the product, edit project files, run tests, use version control, upload or publish artifacts, send independent messages, deploy or administer systems. Check separate authority before assigning even eligible work to another workflow.
 
 ## Resume after a change
 
-Resolve uncertain operations first. Read `current_step` and use `diagnose` to identify any blocking incompatibility.
+Resolve uncertain operations first. Read `current_step` and use `diagnose` to identify any blocking incompatibility. If an older pause lacks the source of the issue or a reliable draft, recover the specific decision from primary records or the relevant visit. Hold on unresolved discrepancies.
 
 1. On `GUIDANCE_UPDATE_REQUIRED`, [refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change), including newly listed files. Preserve prior work, source access restrictions and local edits. Read the guidance needed now.
 2. Only after a successful refresh, call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` separately with the active version from the notice. Reconnect the MCP client if the action is missing.

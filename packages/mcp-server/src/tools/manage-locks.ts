@@ -19,7 +19,11 @@ import {
   getAuthorizationService,
   RESOURCE_TYPES,
 } from "@mcp-moira/shared";
-import { createTrustedExecutionLock, DatabaseRepository } from "@mcp-moira/workflow-engine";
+import {
+  createTrustedExecutionLock,
+  DatabaseRepository,
+  LockHandler,
+} from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "ManageLocks" });
 
@@ -77,7 +81,7 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
 
     switch (action) {
       case "status": {
-        const activeLock = await lockService.getActiveLock(executionId);
+        const activeLock = await LockHandler.activeRequest(execution.globalContext);
 
         await logAuditEventDirect(repository, {
           userId,
@@ -149,7 +153,7 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
           };
         }
 
-        const activeLock = await lockService.getActiveLock(executionId);
+        const activeLock = await LockHandler.activeRequest(execution.globalContext);
         if (!activeLock) {
           return {
             success: false,
@@ -190,7 +194,7 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
         }
 
         // Check if already locked
-        const existingLock = await lockService.getActiveLock(executionId);
+        const existingLock = await LockHandler.activeRequest(execution.globalContext);
         if (existingLock) {
           return {
             success: false,

@@ -9,6 +9,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { readWorkflowCatalog } from "@mcp-moira/shared";
 import {
+  ConditionBuilder,
   GraphValidator,
   isAgentDirectiveNode,
   type AgentDirectiveNode,
@@ -25,12 +26,26 @@ const INTERACTIVE: StructuredCondition = {
   right: "autonomous",
 };
 
-function unresolved(contextPath: string, ...checks: StructuredCondition[]): StructuredCondition {
-  return {
-    operator: "and",
-    conditions: [INTERACTIVE, { operator: "neq", left: { contextPath }, right: true }, ...checks],
-  };
-}
+const { and, or, equals, not, exists } = ConditionBuilder;
+
+// An explicit false reopens the choice. Only a run without the current decision
+// falls back to the evidence used to calculate a 7.3.1 wait.
+const OPEN_AUDIT_CHOICE = and(
+  INTERACTIVE,
+  or(
+    equals({ contextPath: "audit_predecided" }, false),
+    and(
+      not(exists("audit_predecided")),
+      {
+        operator: "neq",
+        left: { contextPath: "gather-edit-requirements.audit_predecided" },
+        right: true,
+      },
+      not(exists("ask-full-antipattern-audit.full_antipattern_audit")),
+      { operator: "neq", left: { contextPath: "revision_base" }, right: "audit" },
+    ),
+  ),
+);
 
 type Gate = [nodeId: string, notify: "auto" | "off", when: StructuredCondition | "always"];
 
@@ -66,22 +81,16 @@ const APPROVED: Record<string, Gate[]> = {
     ["approve-structure", "off", "always"],
     ["present-edit-plan", "off", "always"],
     ["user-final-review", "off", "always"],
+    ["ask-full-antipattern-audit", "off", OPEN_AUDIT_CHOICE],
     [
-      "ask-full-antipattern-audit",
+      "ask-upload",
       "off",
-      unresolved(
-        "gather-edit-requirements.audit_predecided",
-        {
-          operator: "not",
-          condition: {
-            operator: "exists",
-            value: { contextPath: "ask-full-antipattern-audit.full_antipattern_audit" },
-          },
-        },
-        { operator: "neq", left: { contextPath: "revision_base" }, right: "audit" },
-      ),
+      and(INTERACTIVE, {
+        operator: "neq",
+        left: { contextPath: "user-final-review.delivery_predecided" },
+        right: true,
+      }),
     ],
-    ["ask-upload", "off", unresolved("user-final-review.delivery_predecided")],
     ["handle-upload-error", "off", INTERACTIVE],
   ],
   // The checklist runs its items without asking anyone.
@@ -104,14 +113,16 @@ describe("the standard flows' human gates", () => {
     expect(byId(gatesOf(systemCatalogGraph(slug)))).toEqual(byId(APPROVED[slug]));
   });
 
-  test("the full audit asks at the end of its own work, so it raises the question instead of a mark", () => {
+  test("the audit asks about repairs only after its own work and a check of contact authority", () => {
     // Marked, the step would read «waiting for you» through the whole audit; its directive has the
-    // agent raise `execution await-user` when it asks, which shows the wait and tells the person.
+    // agent check authority before raising a wait at the end of the audit.
     const audit = systemCatalogGraph("workflow-management-flow").nodes.find(
       (node) => node.id === "audit-complete-workflow",
     ) as AgentDirectiveNode;
     expect(audit.humanGate).toBeUndefined();
-    expect(audit.directive).toContain('execution({ action: "await-user"');
+    expect(audit.directive).toContain(
+      'apply the authorized waiting rule in waiting.md before using `execution({ action: "await-user"',
+    );
   });
 
   test("no bundled flow tells the person twice about one wait", async () => {

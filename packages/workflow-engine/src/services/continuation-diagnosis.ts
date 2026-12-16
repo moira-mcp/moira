@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { LockHandler } from "../handlers/lock-handler.js";
+import { inlineWait } from "../handlers/subgraph-handler.js";
+import type { WorkflowGraph } from "../interfaces/core-interfaces.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { ExecutionAttempt, WorkflowExecution } from "../types/index.js";
 import type { GraphNode, VariableRegistry } from "../types/graph-nodes.js";
@@ -22,7 +26,8 @@ import {
  * Not every cause blocks. Each carries `blocks`, which separates the two kinds:
  *
  * - **Blocking** means the run cannot reach its next `step()` without repair. These are what make
- *   a run eligible for recovery.
+ *   a run eligible for recovery unless only the approval question changed in its data.
+ *   Restoring that question is a prerequisite, not permission to move the run.
  * - **Non-blocking** means the run can still get there — either on its own (`step()` simply works)
  *   or after an ordinary `current_step` refresh, which rebinds a revision-stale presentation and
  *   installs a missing one. These are reported because they explain what an agent is seeing, not
@@ -44,6 +49,7 @@ export type ContinuationCause = { blocks: boolean } &
     | { kind: "workflow_unavailable"; workflowId: string }
     /** The run is paused but carries no step attempt; `current_step` installs one. Does not block. */
     | { kind: "no_presented_attempt" }
+    | { kind: "approval_changed"; nodeId: string; message: string }
     /**
      * An attempt exists but is not presented. `executing` means another caller owns it and the run
      * is healthy; `outcome_unknown` means its effect could not be proven and it will never be
@@ -137,54 +143,76 @@ function presentedTexts(node: GraphNode): string[] {
 }
 
 /**
- * References the paused step would present unresolved.
- *
- * The references are read off everything the node presents through, which is not the same set of
- * fields for every type that can pause: an `agent-directive` presents its directive and completion
- * condition, a `materialize` node its base path and the paths of its files, and a
- * `lock` node its reason. Reading only the first two would let a run be recovered to a target whose
- * text still carries a reference nothing can resolve. Whether
- * each one resolves is decided by rendering it through the engine's own template processor against
- * the run's context: an unresolved reference renders to the processor's undefined placeholder. That
- * keeps one owner for what a reference means — a second resolver here would drift from the one that
- * actually presents the step — while still being able to name which references are missing, which
- * the rendered text alone cannot say, because the placeholder carries no name.
- *
- * The fragment-variable set is recomputed from the registry before rendering, as every other place
- * that renders a stored context does. A context read back from storage carries that set as plain
- * JSON rather than a Set, and the processor treats the resulting failure as an unresolved variable —
- * so rendering a stored context without recomputing it reports every reference as missing.
+ * A fragment or loop may substitute a value before an enclosing conditional discards it.
+ * Keep only missing slots that survive the complete render. A per-probe prefix keeps
+ * literal placeholder text in the directive or its data distinct from a missing value.
+ * Read authored text with the same access rules, without recording a presentation.
  */
+class ReferenceProbe extends GraphTemplateProcessor {
+  private readonly prefix = randomUUID();
+
+  protected override missingValue(reference: string): string {
+    return `${this.prefix}:${reference};`;
+  }
+
+  async inspect(node: GraphNode, context: WorkflowExecution["globalContext"]): Promise<string[]> {
+    const missing = new Set<string>();
+    const pattern = new RegExp(`${this.prefix}:([^;]+);`, "gu");
+    for (const text of presentedTexts(node)) {
+      if (!text.includes("{{")) continue;
+      const rendered =
+        node.type === "lock"
+          ? this.processDirective(text, context)
+          : await this.processDirectiveAsyncInternal(text, context, [], "inspect");
+      for (const match of rendered.matchAll(pattern)) missing.add(match[1]);
+    }
+    return [...missing].sort();
+  }
+}
+
+/** Inspect the actual wait. An embedded child keeps its own inputs even after a parent edit. */
+export async function inspectContinuationInputs(
+  node: GraphNode,
+  execution: WorkflowExecution,
+  registry: VariableRegistry | undefined,
+) {
+  let context = execution.globalContext;
+  const child = node.type === "subgraph" ? inlineWait(context, node.id) : undefined;
+  if (child?.kind === "unsafe") {
+    return { references: [], expressionVariables: [], unsafeChild: child.nodeId };
+  }
+  if (child) {
+    node = child.node;
+    registry = child.graph.variableRegistry;
+    context = child.context;
+  }
+
+  const presentationContext = {
+    ...context,
+    userId: execution.userId,
+    _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(registry),
+  };
+  const existingLock =
+    node.type === "lock" ? await LockHandler.getExistingLock(presentationContext, node) : null;
+  const references = await new ReferenceProbe().inspect(node, presentationContext);
+  return {
+    references,
+    expressionVariables: missingExpressionVariables(node, context.variables, registry),
+    inSubgraph: !!child,
+    presentationOnly: !!child || node.type === "materialize" || !!existingLock,
+    lockGate:
+      node.type === "lock"
+        ? { context, nodeId: node.id, changed: existingLock?.status === "changed" }
+        : undefined,
+  };
+}
+
 export async function unresolvedReferences(
   node: GraphNode,
   execution: WorkflowExecution,
   registry: VariableRegistry | undefined,
 ): Promise<string[]> {
-  const references = new Set<string>();
-  for (const text of presentedTexts(node)) {
-    // The body is captured whole and trimmed here rather than by padding the pattern with `\s*`
-    // around a lazy quantifier: that shape lets the engine split leading spaces between two parts of
-    // the pattern, which is quadratic on adversarial text, and this text comes from a workflow
-    // definition that a user authored.
-    for (const match of text.matchAll(/\{\{([^{}]*)\}\}/g)) {
-      const reference = match[1].trim();
-      if (reference.length > 0) references.add(reference);
-    }
-  }
-  if (references.size === 0) return [];
-
-  const processor = new GraphTemplateProcessor();
-  const unresolved: string[] = [];
-  for (const reference of references) {
-    const rendered = await processor.processDirectiveAsync(`{{${reference}}}`, {
-      ...execution.globalContext,
-      _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(registry),
-    });
-    if (rendered.includes(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER)) {
-      unresolved.push(reference);
-    }
-  }
-  return unresolved.sort();
+  return (await inspectContinuationInputs(node, execution, registry)).references;
 }
 
 function collectMissingExpressionReads(
@@ -495,9 +523,13 @@ export async function diagnoseContinuation(
   repository: IDataRepository,
   execution: WorkflowExecution,
   attempt: ExecutionAttempt | null,
+  snapshot?: WorkflowGraph | null,
 ): Promise<ContinuationDiagnosis> {
   const causes: ContinuationCause[] = [];
-  const graph = await repository.getWorkflowGraph(execution.workflowId, execution.userId);
+  const graph =
+    snapshot === undefined
+      ? await repository.getWorkflowGraph(execution.workflowId, execution.userId)
+      : snapshot;
   const currentNodeId = execution.currentNodeId ?? null;
   const node = currentNodeId
     ? (graph?.nodes.find((candidate) => candidate.id === currentNodeId) ?? null)
@@ -523,21 +555,27 @@ export async function diagnoseContinuation(
     causes.push({ kind: "node_missing", nodeId: currentNodeId, blocks: true });
   }
 
-  if (node) {
-    const unresolved = await unresolvedReferences(node, execution, graph?.variableRegistry);
-    if (unresolved.length > 0) {
-      causes.push({ kind: "unresolved_references", references: unresolved, blocks: false });
+  if (node && graph) {
+    const { references, expressionVariables, inSubgraph, lockGate } =
+      await inspectContinuationInputs(node, execution, graph.variableRegistry);
+    if (lockGate?.changed) {
+      causes.push({
+        kind: "approval_changed",
+        nodeId: node.id,
+        message: LockHandler.changedRequest,
+        blocks: true,
+      });
     }
-    const missing = missingExpressionVariables(
-      node,
-      execution.globalContext.variables,
-      graph?.variableRegistry,
-    );
-    if (missing.length > 0) {
+    if (references.length > 0) {
+      causes.push({ kind: "unresolved_references", references, blocks: false });
+    }
+    // Missing child state prevents recovering to that child, but cannot authorize
+    // moving a healthy parent to another node or supplying parent variables.
+    if (!inSubgraph && expressionVariables.length > 0) {
       causes.push({
         kind: "missing_expression_variables",
         nodeId: node.id,
-        variables: missing,
+        variables: expressionVariables,
         blocks: true,
       });
     }

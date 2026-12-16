@@ -190,8 +190,7 @@ export class DatabaseRepository implements IDataRepository {
   }
 
   async getWorkflow(workflowId: string, userId: string): Promise<WorkflowInfo | null> {
-    const workflows = await this.workflowRepo.list(userId);
-    return workflows.find((w) => w.id === workflowId) || null;
+    return this.workflowRepo.getFullInfo(workflowId, userId);
   }
 
   async saveWorkflow(

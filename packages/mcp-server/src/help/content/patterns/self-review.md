@@ -3,21 +3,29 @@ title: Completeness Self-Review
 description: Verify every requirement against the real artifact before delivery
 ---
 
-A workflow that produces a deliverable from explicit requirements should verify the finished artifact before delivery. The workflow that owns the domain also owns this review: it reads the frozen requirements, inspects the real implementation, writes a durable report, and returns the report path and counts in one schema-validated response.
+Before handing work to the next stage, compare the actual result with the original request,
+accepted changes and the current unit. Check what each shared requirement means here.
+Look for missing or partial work. For example, an export might quote commas but omit the
+agreed handling of line breaks. Complete the missing behavior within the plan. If the model
+cannot represent the required result, return the decision to its owner for revision.
 
 ## Rules
 
-1. **Use the frozen requirements as the source of truth.** Do not substitute the current plan or the agent's memory.
-2. **Inspect the real artifact.** For each requirement, cite concrete code, files, test output, or another reproducible observation.
-3. **Write one durable report.** Record one ordered entry per requirement and classify it `COVERED` only when evidence proves it; otherwise use `GAP`.
-4. **Return the complete summary atomically.** The same action returns `coverage_report_path`, `total_requirements`, and `requirements_gaps_count`. JSON Schema validates their shape; another agent or graph recount does not repeat the domain judgment.
-5. **Route gaps back to implementation.** Zero gaps proceeds to delivery. A nonzero count enters the workflow's fix or replan branch.
+Use primary evidence for each applicable requirement. Finish the current task without running
+later checks early or attempting a second full review. The workflow still owns mandatory
+checks, repeats, independent review and final acceptance.
+
+Return a short conclusion in the step answer. Update an existing record when a future reader
+needs the details. [Software Development Flow](/docs/reference/workflows/software-development-flow/)
+keeps the unit report for this purpose. Self-review alone cannot authorize delivery.
 
 Todo List manages an ordered checklist. Its internal end record may contain context variables. It provides no coverage report. Do not use it as a transport for coverage classifications, outcomes, or counters.
 
 ## Variable registry
 
-Declare coverage values without defaults so an execution that has not completed the review cannot fabricate a zero-gap result:
+The example below applies when an independent reader needs a detailed coverage report and the
+workflow uses totals to track gaps. Keep the report in one place and pass its address and the
+counts together. Omit these fields for a simple handoff. Declare no default counts.
 
 ```json
 {
@@ -41,7 +49,7 @@ Declare coverage values without defaults so an execution that has not completed 
 
 ## Coverage action
 
-The producing `agent-directive` writes a versioned report such as `requirements-coverage-report-v{attempt}.md` and returns all three globals together:
+The producing `agent-directive` records the reviewed edition in the report and returns the values together.
 
 ```json
 {
@@ -55,7 +63,9 @@ The producing `agent-directive` writes a versioned report such as `requirements-
 
 The report may use domain terms such as `COVERED` and `GAP`; those classifications remain inside the owning workflow. JSON Schema proves only the returned types and bounds. The agent remains responsible for reading every requirement and making an evidence-based classification.
 
-Record the completed pass immediately after this response, before any gap decision or agent-visible pause. This gives later abort and replan paths an unambiguous distinction between “coverage never ran” and “a complete prior report exists.”
+Use the result only for the edition it covers. After a change, a count from an earlier visit
+cannot establish current coverage. A gap returns to its owner. With zero gaps the next
+required check can begin.
 
 ## Gap check
 
@@ -74,7 +84,7 @@ Record the completed pass immediately after this response, before any gap decisi
     }
   ],
   "connections": {
-    "complete": "deliver",
+    "complete": "independent-review",
     "default": "fix-gaps"
   }
 }

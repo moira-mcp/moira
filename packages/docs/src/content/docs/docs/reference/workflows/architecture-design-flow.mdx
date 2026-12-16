@@ -25,25 +25,31 @@ Give the agent the original request, amendments, withdrawals and constraints. Ex
 
 The agent asks about consequential gaps it cannot resolve, including an unclear choice of mode. Interactive mode waits for your decision on the reviewed edition. Autonomous mode skips only that approval. Both require independent review. The default destination is the execution workspace. A project copy requires separate permission for the exact source and destination (`delivery_target`).
 
+Clarification and acceptance use chat alone. The agent reuses applicable answers, refusals and open questions, and waits without polling. For a new decision outside these steps, only the responsible run may use `await-user` once, with separate permission for the recipient, channel, title and run link. Use the authorized parent for a shared decision when available. Keep the question and options private and send only a neutral prompt to reply in chat.
+
 ## Evaluate the proposal
 
 Open `package/INDEX.md`. Follow the design in `architecture.md` to the rationale in `decisions.md` and check `limitations.md` before relying on it. Each proposal should explain the affected consumer, simpler alternatives, the consequences of the choice and how to tell whether it works. Trace a future rule change to the maintainer responsible for it.
+
+Record a shared condition once in `architecture-contract.md` with its source, effect, scope and exceptions. Check its consequences in each affected proposal, across interfaces and during recovery. If it changes, apply the approved amendment to dependent decisions and keep unaffected ones.
 
 For an agent calling a tool, check what it knows before the call, what it can infer from the response and how it can recover after a failure. For example, a caller with only an order number cannot pick a command that depends on a status it has yet to discover. Check whether an existing response supplies the status. Keep separate operations when combining them would lose a required capability or protection.
 
 ## Review and revise
 
-Moira checks the structure of the answers. The agent records the supported scope and risks in `completion.md` and the mechanical checks in `package-validation.md`. Opening a link in an isolated copy can establish that it works there. An independent reviewer who neither wrote nor repaired the package checks the original evidence, each proposal, the complete package and the outgoing summaries. The reviewer records the decision in `semantic-review.md`. Approval requires no outstanding blockers.
+Moira checks the structure of the answers. The agent records the supported scope and risks in `completion.md` and the mechanical checks in `package-validation.md`. Opening a link in an isolated copy can establish that it works there. A fresh independent reviewer without the working conversation, separate from authors, repairers and first-use participants, checks the original evidence, each proposal, the complete package and the outgoing summaries. The reviewer records the decision in `semantic-review.md`. Approval requires no outstanding blockers.
 
 In interactive mode, accept the reviewed edition, cancel or request changes. If the diagrams changed after review or the agent cannot establish which edition you saw, the agent must withhold delivery and report the blocker. Earlier approval cannot override a later objection.
 
 For rework the agent preserves the previous edition, records your exact request once and passes a safe reference in `revision_request`. Each affected agent follows it through `repair-account.md` to the actual decision. For example, if a fresh link check resolves a reported limitation, the agent updates the conclusion, repeats validation and submits the whole package for review. Only a passing independent review clears the reference. You then decide on the revised edition.
 
+Use the finding or request that triggered the current return. Compare the correction with `repair-account.md` and the work itself. For example, if validation found a broken link and the subsequent review challenged a system boundary, check the revised boundary at completion. Keep the link repair in the record without reopening it.
+
 A faulty check under an agreed criterion goes back for correction and another check. If the agreement prescribes a faulty method or criterion, an independent reviewer must approve the proposed supplement to the original agreement and the point of return. Resume where work first became incomplete or invalid. Preserve valid work and stay within the original authority.
 
 ## Resume safely
 
-Check `process-id.txt` against the execution and read `workspace.md` and the guides named by the current step. Reconcile the latest decision, any corrections and earlier transfers with the saved files. If continuity is uncertain, compare the files and their contents directly with the preserved reviewed edition. For older work, reconcile any design, decisions and limitations at the workspace root with `package/`. Preserve both versions and resolve conflicts with the owner before proceeding.
+Check `process-id.txt` against the execution and read `workspace.md` and the guides named by the current step. Reconcile the latest decision, any corrections and earlier transfers with the saved files. If continuity is uncertain, compare the files and their contents directly with the preserved reviewed edition. For older work, reconcile any design, decisions and limitations at the workspace root with `package/`. Preserve both versions and resolve conflicts with the owner before proceeding. If a prior pause lacks a clear reason for a return, recover the specific decision from the primary record and consult the relevant visit only as needed. On a direct user return use the actual request even if an older issue is still visible.
 
 Ordinary resumption needs no guide refresh. On a version notice, resolve uncertain operations first. [Refresh the guides](/docs/reference/materialize/) from the active definition in a separate directory, preserving working files. Read the applicable guidance, then separately confirm the requested `guidanceVersion` with `execution` action `acknowledge-guidance`. Read `current_step` again and check compatibility with the saved work before answering. Hold incompatible steps for diagnosis and authorized recovery. Never replay setup over existing work.
 
@@ -55,4 +61,4 @@ Read `terminal_status` and `delivery_status` separately.
 - `blocked` or `aborted` gives a `terminal_reason` and no usable package. Early failures may have no workspace or delivery status. A report path is present only when a report was saved.
 - `workspace` denotes local scope. For a project copy, `delivered` confirms that the set of relative paths matched and file contents were identical byte for byte at the authorized destination. With `unconfirmed`, reconcile `delivery-evidence.md` with the actual destination before any retry. Leave a matching copy in place. If writing the report fails after verified delivery, the run can be `blocked` while delivery remains `delivered`. Never repeat the transfer to repair a report.
 
-The workflow does not implement product changes, modify tests or infrastructure, use version control, publish, notify, release or deploy. A prototype requires a separate assignment and explicit owner consent.
+The workflow does not implement product changes, modify tests or infrastructure, use version control, publish, send independent messages, release or deploy. A prototype requires a separate assignment and explicit owner consent.

@@ -166,14 +166,68 @@ or healthy runs, executing/unknown attempts and concurrent execution changes. Th
 pause-capable agent directive, teleport, materialize, lock or subgraph; recovery is not an arbitrary
 forward execution from a condition or expression.
 
+Both actions evaluate the complete text presented by the target. Only missing substitutions
+in the selected branches count, including those in expanded notes and the owner's playbooks.
+Text from another owner's playbook stays literal. A diagnostic read does not record delivery
+of a note. The source can change before presentation. Missing expression inputs are checked
+separately. When resuming at the original node is appropriate, supply only the values it
+actually needs. Leave absent results of inactive branches alone.
+
+For an existing inline subgraph, the child's visible instruction uses its saved graph and
+variables. Changing a parent variable cannot fill a missing value in that child. Check the
+child's instructions and data source before continuing. Recovery also checks expression inputs
+against the child's stored values and answer schema. An input the answer cannot supply must
+already be available. Its absence precludes recovery to that child without authorizing a move
+of the parent. Leave the internal lock and subprocess state out of `variableValues`.
+
+An inline child can present a saved `agent-directive` or `teleport` without traversing the
+graph. Recovery follows the saved chain to the actual wait. If that position is missing or
+requires running an operation, issuing a file grant or requesting approval, recovery refuses
+before replacing the attempt. Inline children have no independent execution record for those
+grants or locks. Resolve an unknown operation outcome with its provider before proceeding.
+
 The guarded write merges supplied values, installs a fresh current-definition-bound attempt and
-places the run at the target. The run does not advance beyond that target. Its ordinary presentation
-still executes: lock presentation can dispatch approval and subgraph presentation can enter a child.
-Choose those effects explicitly. Re-presenting materialize issues delivery again; it does not
-rewrite files already present on the caller's computer. If recovery persisted the new position
-before the presentation was available, read `current_step` before attempting another recovery.
-That read can show a missing directive or teleport on the same attempt. For a lock or subgraph
-it warns about possible effects without triggering them.
+places the run at the target. For an existing lock on this node, the run waits for an explicit
+step even when approval has already arrived. It sends no second code. A new lock can dispatch
+approval and a subgraph can enter a child. Choose those effects explicitly. Re-presenting
+materialize issues delivery again and leaves existing local files alone.
+
+Moira checks the revision of the workflow read for the operation when claiming a step or
+saving a recovery. An edit during that interval can cause `ATTEMPT_STALE` or a recovery
+refusal even if the published version stays the same. Read `current_step` after a stale
+attempt. If recovery was refused because the run changed, diagnose the current wait again.
+
+On the same visit, Moira compares the rendered question with the request sent to the recipient.
+If it changed, `diagnose` reports `approval_changed` and recovery refuses to reuse the decision.
+A change in values alone cannot authorize moving the run to another node. Restore the
+original question and values only if they still apply, or ask the workflow owner for a separate
+approval step. A return to the gate after leaving it requires a fresh request. For the same
+question, `current_step` shows the request and its live status. An approval received separately
+lets the agent answer with `{}` without requesting another PIN.
+
+When a question renders `{{context.variables}}`, Moira excludes the internal `_lockId`
+reference. Recovery values under the gate's own name are inputs too. A waiting gate
+preserves those values and writes its node result after approval. A previous visit's output
+cannot establish current approval. Read `current_step` for the question and `lock_status`
+for the active lock. A waiting lock step permits a teleport and shows its hints only for
+the current approved request. A failed delivery leaves the attempt available for a retry
+without `teleportTo` once the delivery problem is resolved.
+
+An active lock permits recovery at its own gate and an answer to that request. A separate
+lock on the run holds recovery and new steps, including teleports, even when the same node
+already received approval. Wait for that request to be resolved before continuing. An exact
+retry of a completed step still returns the original receipt. That receipt cannot authorize
+a new action.
+
+If another lock becomes active during delivery, the pending request cannot become active
+alongside it. A message may already have arrived. Use `lock_status` to identify the request
+before relying on its PIN. Where earlier requests overlap, `unlock` addresses the separate
+hold first. The gate still needs its own decision.
+
+If recovery persisted the new position before the presentation was available, read `current_step`
+before attempting another recovery. It can show the missing directive or teleport on the same
+attempt, or the status of an existing lock. It warns before a new lock or subgraph effect and
+does not trigger one.
 
 Do not use recovery to resurrect a completed/stopped execution, bypass a valid gate, or assert that
 an unknown provider operation failed. Use its original operation receipt and the
@@ -209,7 +263,9 @@ Delivered messages retain their historical title. The common
 [notification frame](../../packages/workflow-engine/src/services/notification-frame.ts) owns this composition.
 
 Trusted lock admission is separate: a notification-skip option does not waive required trusted
-PIN delivery. A lock becomes usable only after delivery; generated PINs are not exposed in ordinary
+PIN delivery. A Telegram button applies only to the signed request in its configured chat.
+For earlier messages use the PIN from that message. A lock becomes usable only after delivery.
+Generated PINs are not exposed in ordinary
 MCP/workflow reads. HTTP owner-created locks return their creation PIN once. Lost-PIN recovery uses
 the explicit owner/admin unlock surfaces, not redisclosure.
 
@@ -226,14 +282,27 @@ and task identity have separate revision tokens. Metadata edits check the step g
 read against but do not consume an otherwise compatible presented step. Preserve null/absence and
 idempotency contracts instead of replacing these guards with an unconditional whole-run save.
 
+For a rename, parent change or stop, `execution({ action: "execution_context", executionId,
+metadataOnly: true })` reads a management header. It returns the execution, workflow, current
+node and parent IDs, explicit `taskIdentity` (possibly null), management status, stop reason
+and capability, `revision` and the `parent` and `taskIdentity` entries of `metadataRevisions`.
+The database query omits context, history and attempt responses. The ordinary access check
+and audit still apply. Omit the option to inspect the full context, including the resolved
+title and any open user question. The `reminders` action already returns `revision` and
+`remindersRevision` for reminder changes.
+
 - A parent must be same-owner, running and acyclic. Linking does not copy variables or authority,
-  wait for a child automatically, or complete the parent. Child completion gives continuation
-  guidance; the caller reads the parent's current step. Retention preserves a completed parent
-  while it has a running child.
+  wait for a child automatically, or complete the parent. A linked parent can finish or stop while
+  its child runs. Leave a closed parent alone. For an unknown status use `metadataOnly: true`.
+  Resume an active parent with its current instruction and attempt. Read `current_step` if either
+  is missing or uncertain. A saved list of children reflects the time of presentation. Reuse a
+  verified child result when available.
+  Retention preserves a completed parent while it has a running child.
 - Reminders are requested follow-up actions. Add/update/cancel uses the reminder-set revision;
-  an add's idempotency key distinguishes retry from another reminder. Active reminders appear on
-  completion; cancellation is preserved as state rather than silently deleting the action.
-- Runtime variable writes use declared schema and write policy. A per-path edit validates the
+  an add's idempotency key distinguishes retry from another reminder. Completion returns active
+  reminders automatically. No routine lookup is needed before completion. Cancellation preserves
+  the record. Verify the current request and authority before acting.
+- Runtime variable writes use declared schema and write policy. The gate owns `_lockId` even if a workflow declares an editable variable of that name. A per-path edit validates the
   resulting root value and preserves unrelated fields. Context, adjustment visit and derived activity
   commit together. Arbitrary `variables`/`nodeStates` replacement is not a supported HTTP edit.
 
@@ -259,6 +328,21 @@ The stateless engine returns raw chronological `EngineVisit` observations for ea
 stateful executor numbers them and folds a resumed open wait into its existing visit. Teleport
 closes the old wait with a teleport exit before recording the target. Accepted outside answers and
 runtime variable edits create actor adjustments; they are not another working pass.
+
+The step presentation can include an `Incoming route` line for a branch, join, loop, teleport
+or labelled handoff. It identifies the last answered step and selected routing exits from the
+recorded path, skipping adjustments. Short connection labels can explain a fresh transition.
+Replaying a saved response preserves its wording. Reconstructing a presentation uses recorded
+keys without attaching a later label. The line can be absent for a plain handoff, an unverified
+path or an inline child's instruction. It carries no submitted answers. An explicit
+jump identifies the node that initiated it with the `teleport` exit. For a sequence of ordinary
+transitions longer than 500 characters, the executor omits the labels first. If the remaining
+keys still exceed the limit, it omits the line.
+
+Put the data the next step needs in its directive through explicit template references.
+Require the producer to write current values on the applicable path or explicitly clear them.
+A repeated answer can yield no variable change. Omitting a field can leave an earlier value
+in scope.
 
 The saved route projects onto authored progress blocks. Block status comes from visits and actual
 work: an unvisited block is never done merely because an earlier/later block was reached. A routing

@@ -676,7 +676,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     expect(diagnosis.data).toMatchObject(
       changedQuickStep(
         ["node.completionCondition", "node.directive", "node.inputSchema"],
-        ["registry.result_ref"],
+        ["node.expressions", "registry.result_ref"],
       ),
     );
     const answer = {
@@ -732,6 +732,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
           current_step: 1,
           "present-to-user": { decision: "rework", decision_file: decision },
           "final-review": { review_file: answer.review_file, issues_count: 0 },
+          active_result_review: answer.review_file,
           result_ref: result,
         },
       },
@@ -938,6 +939,8 @@ afterEach(() => {
 describe("workflow-management-flow persisted naming and complete earlier-definition compatibility", () => {
   const create = {
     ...INTAKE,
+    request_basis:
+      "Create a private release checklist workflow autonomously. Keep it local. Do not publish it.",
     workspace_path: "./moira-ws/workflow-management-flow-release-checklist-create-20261003-1420",
     progress_source_outcome: "Selected a private workspace for the new release checklist",
   };
@@ -951,6 +954,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     // This is the delivered intake instruction, before any guide file can exist.
     expect(run.presentation).toContain("update-task-title");
     expect(run.presentation).toContain("expectedTaskIdentityRevision");
+    expect(run.presentation).toContain("metadataOnly: true");
     expect(run.presentation).not.toContain("reference/");
     expect(existsSync(join(run.callerRoot, create.workspace_path))).toBe(false);
     const firstAttempt = await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID);
@@ -968,6 +972,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
       "update-task-title",
     );
     const requirements = await run.advance();
+    expect(requirements).toContain(create.request_basis);
     expect(requirements).toContain(create.workspace_path + "/reference/identity.md");
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
       "gather-workflow-requirements",
@@ -1014,10 +1019,16 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
       paused,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
-    expect(diagnosis.continuable).toBe(false);
-    expect(
-      diagnosis.causes.filter((cause) => cause.blocks).map((cause) => JSON.stringify(cause)),
-    ).toEqual(expect.arrayContaining([expect.stringContaining("node.directive")]));
+    expect(diagnosis).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.directive", "node.inputSchema"]),
+        }),
+      ]),
+    });
     const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(legacyIntake)).rejects.toThrow("ATTEMPT_STALE");
     expect(await run.repository.getExecution(run.executionId)).toEqual(confirmed);
@@ -1031,6 +1042,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     expect(recovered.outcome).toBe("recovered");
     if (recovered.outcome !== "recovered") throw new Error("Recovery failed");
     expect(recovered.result.presentation).toContain("update-task-title");
+    expect(recovered.result.presentation).toContain("request_basis");
     await rename(run.executionId, "Create a release checklist workflow");
     await run.engine.executor.executeStep(run.executionId, create, undefined, {
       userId: USER_ID,
@@ -1039,13 +1051,20 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
     expect(continued.currentNodeId).toBe("materialize-workspace-bootstrap");
+    expect(continued.workflowVersion).toBe("6.18.0");
+    expect(continued.globalContext.variables["get-action-type"]).toEqual(create);
   });
 
   test("a 6.18 bootstrap requires recovery after guide delivery changes and keeps the saved defaults", async () => {
     const run = await start(earlierGraph());
+    const request = record(run.callerRoot, "request.md", create.request_basis);
     await run.advance(legacyIntake);
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("materialize-workspace-bootstrap");
+    expect(paused.workflowVersion).toBe("6.18.0");
+    const intake = paused.globalContext.variables["get-action-type"];
+    expect(intake).toEqual(legacyIntake);
+    if (!intake || typeof intake !== "object") throw new Error("Missing original intake");
     const copiedGuide = paused.globalContext.variables.workflow_reference_progress;
     expect(copiedGuide).toBe(run.stored.variableRegistry!.workflow_reference_progress.default);
     const current = currentGraph();
@@ -1069,14 +1088,19 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance()).rejects.toThrow("ATTEMPT_STALE");
     expect(await run.repository.getExecution(run.executionId)).toEqual(confirmed);
+    // The new requirements owner needs the original request. Recovery replaces the whole
+    // intake object, so retain the actual workspace, mode and note selected on 6.18.
+    const restoredIntake = { ...intake, request_basis: readFileSync(request, "utf8") };
     const recovery = await session({
       action: "recover",
       executionId: run.executionId,
       nodeId: "materialize-workspace-bootstrap",
+      variableValues: { "get-action-type": restoredIntake },
     });
     expect(recovery.data).toMatchObject({
       executionId: run.executionId,
       nodeId: "materialize-workspace-bootstrap",
+      appliedVariables: ["get-action-type"],
     });
     const { presentation } = recovery.data as { presentation: string };
     const requirements = await run.engine.executor.executeStep(run.executionId, {}, undefined, {
@@ -1084,9 +1108,12 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
       attemptId: attemptId(presentation),
     });
     expect(requirements).toContain(INTAKE.workspace_path + "/reference/identity.md");
+    expect(requirements).toContain(create.request_basis);
+    expect(requirements).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
     expect(continued.currentNodeId).toBe("gather-workflow-requirements");
+    expect(continued.globalContext.variables["get-action-type"]).toEqual(restoredIntake);
     expect(continued.note).toBe(paused.note);
     expect(continued.globalContext.variables.workflow_reference_progress).toBe(copiedGuide);
   });
@@ -2718,7 +2745,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     return reviewPath;
   }
 
-  async function completeFirstUnit(
+  async function checkFirstEncoder(
     run: Awaited<ReturnType<typeof capture>>,
     step: Step,
     earlier = false,
@@ -2777,12 +2804,48 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("complete-plan-unit", { completion_outcome: "ready" });
     expect(existsSync(docPath)).toBe(false);
     execFileSync(process.execPath, ["--check", productPath], { encoding: "utf8" });
-    const cheap = record(
-      run.callerRoot,
-      unitRoot + "iteration-1/cheap-validation.md",
-      "Native syntax check and direct assertions pass on the exact encoder; no mechanical issue.\n",
+    return {
+      unitRoot,
+      productPath,
+      docPath,
+      sample,
+      sources: [
+        run.requestPath,
+        run.requirementsPath,
+        run.processPath,
+        run.baselinePath,
+        run.contextPath,
+        run.planningPath,
+        planPath,
+        reviewPath,
+        preparation,
+        productPath,
+        testPath,
+        reportPath,
+      ],
+    };
+  }
+
+  const encoderCheck = "The encoder passed Node syntax and CSV quoting assertions.";
+
+  async function completeFirstUnit(
+    run: Awaited<ReturnType<typeof capture>>,
+    step: Step,
+    earlier = false,
+  ) {
+    const { unitRoot, productPath, docPath, sample, sources } = await checkFirstEncoder(
+      run,
+      step,
+      earlier,
     );
-    await step("validate-cheap", { issues_count: 0 });
+    // In the 16.x runs the original records must still be available after recovery.
+    function evidence(check: string, observation: string) {
+      if (!earlier) return { observation };
+      const path = `${unitRoot}iteration-1/${check}-validation.md`;
+      sources.push(record(run.callerRoot, path, observation + "\n"));
+      return {};
+    }
+    await step("validate-cheap", { issues_count: 0, ...evidence("cheap", encoderCheck) });
     const adequacy = record(
       run.callerRoot,
       unitRoot + "iteration-1/test-adequacy-review.md",
@@ -2798,20 +2861,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(execFileSync(process.execPath, [productPath, "sample"], { encoding: "utf8" })).toBe(
       sample,
     );
-    const runtime = record(
-      run.callerRoot,
-      unitRoot + "iteration-1/runtime-validation.md",
-      "The actual native sample output is:\n" +
-        sample +
-        "\nIts punctuation is correctly quoted. Visual evidence is inapplicable under the approved disabled policy.\n",
-    );
-    await step("validate-runtime", { validation_outcome: "pass" });
-    const broad = record(
-      run.callerRoot,
-      unitRoot + "iteration-1/expensive-validation.md",
-      "No packaging, integration service, browser or broad suite exists in this isolated native module; focused syntax/assertion/sample evidence covers this unit. No mutation after that evidence.\n",
-    );
-    await step("validate-expensive", { validation_outcome: "not_applicable" });
+    await step("validate-runtime", {
+      validation_outcome: "pass",
+      ...evidence("runtime", `The native encoder quoted the sample feature name:\n${sample}`),
+    });
+    await step("validate-expensive", {
+      validation_outcome: "not_applicable",
+      ...evidence("expensive", "The isolated encoder has no package build or integration suite."),
+    });
     expect(existsSync(docPath)).toBe(false);
     record(
       run.callerRoot,
@@ -2845,27 +2902,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       visual_mode: "disabled",
       approval_required: false,
     });
-    return snapshot([
-      run.requestPath,
-      run.requirementsPath,
-      run.processPath,
-      run.baselinePath,
-      run.contextPath,
-      run.planningPath,
-      planPath,
-      reviewPath,
-      preparation,
-      productPath,
-      testPath,
-      reportPath,
-      cheap,
-      adequacy,
-      architecture,
-      runtime,
-      broad,
-      docPath,
-      completeness,
-    ]);
+    return snapshot([...sources, adequacy, architecture, docPath, completeness]);
   }
 
   function authorizedChange(
@@ -3079,6 +3116,72 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
   }
 
+  test("a paused 18.0.0 review can use its original check record without a fabricated observation", async () => {
+    const run = await capture(earlierGraph("software-development-flow", "18.0.0"));
+    const { executionId, repository, notifications } = run;
+    const step = ordinaryStep(run);
+    await rename(executionId, "Implement quoted CSV export");
+    await step("capture-task-and-context", intake());
+    await run.deliverFiles();
+    await run.advance();
+    await baseline(run, step);
+    const { unitRoot, sources } = await checkFirstEncoder(run, step);
+    const checkPath = unitRoot + "iteration-1/cheap-validation.md";
+    const check = record(run.callerRoot, checkPath, encoderCheck);
+    const original = await step("validate-cheap", { issues_count: 0 });
+    expect(original).toContain(checkPath);
+    const nodeId = "review-test-adequacy";
+    const paused = (await repository.getExecution(executionId))!;
+    expect(paused.currentNodeId).toBe(nodeId);
+    expect(paused.globalContext.variables["validate-cheap"]).not.toHaveProperty("observation");
+    const files = snapshot([...sources, check]);
+    const sent = [...notifications];
+    const current = currentGraph("software-development-flow");
+    await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
+    const diagnosis = await session({ action: "diagnose", executionId });
+    expect(diagnosis.data).toMatchObject({
+      continuable: false,
+      causes: [
+        {
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining(["node.directive"]),
+        },
+      ],
+    });
+    await refreshStandards(run, paused, current, files);
+    const confirmed = await run.acknowledgeGuidance(paused);
+    const verdict = { review_outcome: "pass" };
+    await expect(step(nodeId, verdict)).rejects.toThrow("ATTEMPT_STALE");
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
+    const recovery = await session({ action: "recover", executionId, nodeId });
+    expect(recovery.data).toMatchObject({ executionId, nodeId, appliedVariables: [] });
+    const { presentation } = recovery.data as { presentation: string };
+    expect(presentation).toContain("No observation was supplied");
+    expect(presentation).toContain("standards/evidence.md");
+    expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
+    const guidance = join(run.callerRoot, workspace, "standards/evidence.md");
+    expect(readFileSync(guidance, "utf8")).toContain(
+      "original material or the earlier check record",
+    );
+    expect(readFileSync(check, "utf8")).toBe(encoderCheck);
+    record(
+      run.callerRoot,
+      unitRoot + "iteration-1/test-adequacy-review.md",
+      `The check in ${checkPath} applies to the unchanged encoder. The assertions distinguish naive joining from escaping quotes and commas.\n`,
+    );
+    await recoveredStep(run, presentation)(nodeId, verdict);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "18.0.0",
+      currentNodeId: "review-architecture",
+      taskIdentity: paused.taskIdentity,
+      globalContext: { variables: { [nodeId]: verdict } },
+    });
+    retained(files);
+    expect(notifications).toEqual(sent);
+  });
+
   test("a 16.3.11 replan with a stale goal blocks until recovery and a fresh review on the same execution", async () => {
     const run = await capture(earlierGraph("software-development-flow", "16.3.11"));
     const { executionId, repository, notifications } = run;
@@ -3195,17 +3298,29 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     expect(sample).toBe('version,feature\nv1.0,"CSV, export"');
     await step("complete-plan-unit", { completion_outcome: "ready" });
-    await step("validate-cheap", { issues_count: 0 });
+    const cheap = "The CSV consumer sample has the expected header and one quoted field.";
+    const adequacy = await step("validate-cheap", { issues_count: 0, observation: cheap });
+    expect(adequacy).toContain(cheap);
+    expect(adequacy).not.toContain(encoderCheck);
     await step("review-test-adequacy", { review_outcome: "pass" });
     await step("review-architecture", { review_outcome: "pass" });
-    await step("validate-runtime", { validation_outcome: "pass" });
-    await step("validate-expensive", { validation_outcome: "not_applicable" });
-    await step("update-unit-documentation", { documentation_outcome: "ready" });
+    const runtime = `Running the sample produced the two CSV rows:\n${sample}`;
+    const broad = "There is no separate application or integration suite for this consumer.";
+    await step("validate-runtime", { validation_outcome: "pass", observation: runtime });
+    await step("validate-expensive", { validation_outcome: "not_applicable", observation: broad });
+    const review = await step("update-unit-documentation", { documentation_outcome: "ready" });
+    for (const observation of [cheap, runtime, broad]) expect(review).toContain(observation);
     await step("review-unit-completeness", {
       review_outcome: "pass",
       unit_result_summary: "The consumer receives the quoted feature name",
     });
-    await step("validate-feature-wide", { validation_outcome: "pass" });
+    expect(readFileSync(join(run.callerRoot, "csv-project/README.md"), "utf8")).toContain(sample);
+    const feature = "The documented CSV example matches the complete output from the encoder.";
+    const final = await step("validate-feature-wide", {
+      validation_outcome: "pass",
+      observation: feature,
+    });
+    expect(final).toContain(feature);
     record(
       run.callerRoot,
       finalReview,

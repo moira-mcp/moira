@@ -16,12 +16,14 @@ For a child run, replace `"none"` with the running parent's Process ID. Use the 
 
 At intake, read `workflow-guide.md` and `authority.md`. Keep the original request or an authorized reference. Check amendments and withdrawals. Preserve complete, current items verbatim. Restore omitted conditions, explain corrections and resolve conflicts with the decision owner.
 
+If a requirement spans items, record its meaning, source, scope and exceptions once under “Cross-cutting requirements” in the assignment or plan. Distinguish user decisions and project rules from inferences. Check a proposed rule against comparable cases and exceptions. In each affected item and child assignment, state what must change and how to observe it. In the example below, excluding cancelled orders affects both the CSV and the imported rows.
+
 Order the 1–100 tasks by dependency, respecting required sequences. Explain any reordering before work starts. Report a dependency cycle to the author and wait for resolution. Each task has two nonempty strings of up to 1,000 characters each.
 
 - `action` gives a new executor the goal, relevant dependencies and constraints. Leave the method open where possible.
 - `expected_result` describes what the executor can observe to distinguish completion from a plausible mistake.
 
-Position identifies the task. Moira maintains the position and total. Check that the title, tasks, summaries and notifications are safe to display. Before submitting the list, save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title`. Update it before a revision that changes scope. Reordering alone keeps the name. The optional `execution_note` takes 1–120 characters and never supplies a heading.
+Position identifies the task. Moira maintains the position and total. Check that the title, tasks, summaries and notifications are safe to display. Before submitting the list, save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title`. If you lack the revisions for the name, use `execution({ action: "execution_context", executionId, metadataOnly: true })`. Update the name before a revision that changes scope. Reordering alone keeps the name. The optional `execution_note` takes 1–120 characters and never supplies a heading.
 
 ## Supplying an existing checklist
 
@@ -50,6 +52,8 @@ There is no pre-start mapping. The caller keeps domain results, such as a requir
 
 Read `execution.md` and `authority.md`. Start with item one. Report blockers and keep incomplete items open. Even while waiting, work only within the current item and your authority.
 
+Use the action and expected result in the current instruction. It also shows the checklist decision and any retained outcome. Check relevant dependencies at their source. A prior summary cannot verify this item. Fix local defects here while the assignment holds. Use the step as presented without polling this run or its children.
+
 After verifying the export above, call `execution` with `action: "step"`, the current `processId` and `attemptId`, and this `input` for the first item.
 
 ```json
@@ -63,7 +67,7 @@ Both strings take 1–500 characters. A valid response advances one position. Ev
 
 ### Checking a child result
 
-Read `coordination.md` whenever another run contributes, including at intake and revision. Before preparing a child, check existing assignments, links and results. Record the execution ID, purpose and target revision. If the start reply is lost, repeat `execute` with the same `startAttemptId`. Check `execution_context` and the last confirmed transition. Never start a replacement while the original outcome is uncertain.
+Read `coordination.md` whenever another run contributes, including at intake and revision. Before preparing a child, check existing assignments, links and results. Record the execution ID, purpose and target revision. If the start reply is lost, repeat `execute` with the same `startAttemptId`. Use the delivered result. If its origin or outcome is uncertain, check the last confirmed transition and relevant `execution_context` records. Never start a replacement while the original outcome is uncertain.
 
 Give one executor one independently useful result, its limits, safeguards, stopping point and acceptance criteria. Development completes the part locally, including engineering checks, without requiring the caller's internal plan or mid-run approval.
 
@@ -75,19 +79,23 @@ Before a retry, compare the cause, method and observation across related attempt
 
 ### Checking the whole result
 
-Before answering the last item or submitting a revision that leaves only completed items, reconcile open obligations and reminders. Read `acceptance.md`. Both answers can trigger the finish notification immediately.
+Read `acceptance.md` before answering the last item or submitting a revision that leaves only completed items. Either answer can trigger the finish message immediately. Check permission for that message, resolve open obligations and identify who owns each follow-up.
 
-Give a reviewer who neither produced nor repaired the work the original decisions, amendments, proposed scope, fixed revision and evidence. The reviewer reads `acceptance.md`, `authority.md` and, for delegated work, `coordination.md`. They derive the obligations from the originals, check the list for omissions and unjustified withdrawals, and judge the combined result, including interactions and limits.
+Choose a fresh reviewer who neither produced nor repaired the work. Keep the working conversation out of their context. Provide the original decisions, amendments, project sources, proposed scope, fixed revision and evidence. The reviewer reads `acceptance.md`, `authority.md` and, for delegated work, `coordination.md`. They derive the obligations from the originals, check the list for omissions and unjustified withdrawals, and judge the combined result, including interactions and limits. Check how shared requirements affect later items. For example, does the importer preserve the identifiers in the actual export?
+
+For a claim about first use, give a separate fresh participant only the goal and working product. Preserve their first actions and observations before revealing criteria. Replace a compromised observation or leave the claim open. The informed reviewer evaluates that evidence separately. An agent trial cannot establish user preference.
 
 Keep the verdict and reasons with the evidence. Finish only with a positive independent verdict covering the same obligations, decisions, revision and evidence. If review is unavailable, negative or inconclusive, hold both completion and delivery. Resolve the cause and obtain a fresh decision. The engine cannot verify the verdict.
 
 ### Checking authority for an action
 
-Use an existing decision within its scope. Refer only the disputed point to its authorized owner. If the user must decide, check the related runs for an existing question. One responsible agent uses `await-user` on one run and asks once in chat, explaining options, consequences and a recommendation. Leave the other run on its step.
+Apply an existing decision only within its scope. Refer the disputed point to its authorized owner. If the user must decide, reuse an open question for that decision. For a new question ask once in chat with options, consequences and a recommendation. Only if external notification is authorized, call `await-user` once on the responsible run. Leave the other run on its step.
 
 - **Splitting development.** Even in autonomous mode, get the user's decision on the split and coordination. On refusal keep the assignment together. On agreement keep the active run on the agreed part, preserve completed work and retain the rest in the list. Preserve existing links. For an authorized attachment, call `set-parent` with the unlinked child's current `expectedRevision` and `expectedParentRevision` and verify the link.
 - **Prototypes.** When choosing or materially changing a part, consider whether a demonstration would resolve uncertainty, especially for interaction or appearance. Use existing work first. If useful, propose the question, demonstration, stopping point, cost and reusable result. Wait for explicit user consent before creating it or starting dependent work. Show the agreed result. Declining keeps the main task intact. Consent leaves direction, expansion and release undecided.
-- **External actions.** Check instructions, reminders, destination, prior operations and permission for every direct or delegated effect, including automatic publication. Hold even a pull request if a required product decision is missing, disputed or limited. Approval alone grants no release authority.
+- **External actions.** Check current instructions, withdrawals, destination, prior operations and permission for every direct or delegated effect, including automatic publication. Hold even a pull request if a required product decision is missing, disputed or limited. Approval alone grants no release authority.
+
+Record follow-ups on the awaited run when requested. Update or remove them when the request changes. Moira returns active reminders at completion. Skip routine lookups before finishing and recheck authority before acting on any reminder.
 
 ## Execution progress
 
@@ -101,9 +109,9 @@ Correct initial mistakes at intake. After intake, use the revision jump if work 
 mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-revise-tasks" })
 ```
 
-Use the current attempt ID and omit `input`. Check that Moira presents the revision step. Inspect the list and position through `execution_context`. On an unexpected reply establish the original operation's outcome first. At revision, send `{}` to abandon the change. An accidental jump before intake returns to guide delivery and intake this way.
+Use the current attempt ID and omit `input`. Check that Moira presents the revision step. Use the supplied position. If both the list and position are missing, call `execution({ action: "variables", executionId, names: ["tasks", "current_task"] })`. Omit known names. On an unexpected reply establish the original operation's outcome first. At revision, send `{}` to abandon the change. An accidental jump before intake returns to guide delivery and intake this way.
 
-Read `workflow-guide.md`, `revision.md`, `authority.md` and, for assigned work, `coordination.md`. Check authority for each withdrawal or replacement. An edit cannot stop a child or undo an earlier action. Reconcile reminders and effects. If a prerequisite must come first, keep the paused assignment and its link in the open work.
+Read `workflow-guide.md`, `revision.md`, `authority.md` and, for assigned work, `coordination.md`. Check authority for each withdrawal or replacement. An edit cannot stop a child or undo an earlier action. Trace changed requirements to affected completed, active and future work. Reconcile changed follow-ups and effects. Give each affected executor the correction and its source. If a prerequisite must come first, keep the paused assignment and its link in the open work.
 
 Submit the full list and both summaries together. Explain the change in `progress_checklist_outcome`. In `progress_execution_outcome` give the latest completed result still true or `Pending`. Each summary takes 1–500 characters. Here the first item repeats the completed task exactly.
 
@@ -118,7 +126,7 @@ Submit the full list and both summaries together. Explain the change in `progres
 }
 ```
 
-Moira protects completed actions and expected results in their original positions. Add any recheck to the open work. Moira recalculates the total and resumes at item two here. Omit the legacy `resume_from_task` field. Its value cannot change the position.
+Moira protects completed actions and expected results in their original positions. If a prior conclusion no longer holds, explain why and put the correction or recheck before dependent work in the open list. A completed position preserves history even when its evidence no longer applies. Moira recalculates the total and resumes at item two here. Omit the legacy `resume_from_task` field. Its value cannot change the position.
 
 If the owner withdraws item two instead, obtain independent approval of the remaining assignment and submit only the unchanged first item. The run finishes normally. If the user cancels the whole run, record the reason in its note, call `stop-execution` with the current revision and reason, and verify the stop. An empty list is invalid.
 
@@ -128,14 +136,14 @@ On `GUIDANCE_UPDATE_REQUIRED`, Moira blocks new steps and jumps. Resolve uncerta
 
 1. [Refresh the guides](/docs/reference/materialize/#refresh-guidance-after-a-version-change) for this run, including newly listed files. Preserve working documents and local edits. Read the guidance for the current task.
 2. Only after successful refresh, call `execution({ action: "acknowledge-guidance", executionId, guidanceVersion })` separately with the active version from the notice. Reconnect the MCP client if the action is missing.
-3. Read `current_step` again. Confirmation leaves the step unanswered and compatibility checks in place. For an incompatible pause, use `diagnose` before any authorized `recover` on the same run. Recheck the list and position. Answer the current instruction with its own attempt ID. Never carry an old answer into a new attempt.
+3. Read `current_step` again. Confirmation leaves the step unanswered and compatibility checks in place. For an incompatible pause, use `diagnose` before any authorized `recover` on the same run. Verify the list and position. For example, recover an incompatible `execute-task` at that same item once you establish what was already done. Answer the current instruction with its own attempt ID. Never carry an old answer into a new attempt.
 
 ## Notifications
 
 Todo List sends two notifications to configured channels with a link to the run.
 
 - **Checklist ready** marks the first task with `▶` and the others with `○` before work starts.
-- **All tasks done** marks completed tasks in the current checklist with `✓` before the run ends.
+- **All tasks done** marks completed tasks in the current checklist with `✓` before the run ends. A revision alone sends no separate announcement. Withdrawn items do not count as completed.
 
 Labels are in English. Task text keeps the author's language. Message limits can shorten actions and fold parts of the list. Read the current task directive for the full action and expected result.
 

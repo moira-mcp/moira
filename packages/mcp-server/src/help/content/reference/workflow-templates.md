@@ -34,7 +34,7 @@ Before investigating causes, examining task materials or planning, compare plaus
 
 Start [Software Development Flow](/docs/reference/workflows/software-development-flow/) before analyzing requirements. Keep implementation, tests, documentation, review and authorized local commits for one coherent result in the same run. A small change can stand alone.
 
-If planning reveals independent outcomes, propose a split and wait for the user's decision. The caller may create a parent or use the existing one. Keep the current run for the first part. [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) is an option when the caller needs to judge the product between completed parts. The caller checks authority for release and deployment.
+Keep related units in one run. If independently useful outcomes warrant separate development cycles, explain the split and wait for the user's decision. On refusal keep the full task in this run. With consent, keep the current run for the first part and give the remaining work a home in a new or existing parent. [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) can assess the product between completed parts. The caller checks authority for release and deployment.
 
 ## Start the selected workflow
 
@@ -49,7 +49,7 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-Use the actual parent Process ID for child work. For a workflow with optional notifications such as Smart Purchase Assistant, an unconfigured channel can block startup. When appropriate, pass `skipNotificationCheck: true` to skip this preliminary check. Sending a notification still requires authority.
+Use the actual parent Process ID for child work. Data Analysis, Content Creation and Smart Purchase Assistant include optional notifications. Without a configured channel, pass `skipNotificationCheck: true` at preparation if the task can proceed without one, even in autonomous mode. The startup check runs before the workflow selects its route. Sending still requires permission.
 
 ```bash
 mcp__moira__execution({

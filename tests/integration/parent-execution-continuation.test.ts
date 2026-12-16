@@ -140,8 +140,10 @@ describe("Parent Execution Continuation", () => {
 
     // Verify continuation reminder is in response
     expect(completionResponse).toContain("CONTINUATION REMINDER");
-    expect(completionResponse).toContain("Parent execution awaits continuation");
-    expect(completionResponse).toContain(parentId);
+    expect(completionResponse).toContain(`Parent execution ID: ${parentId}`);
+    expect(completionResponse).toContain(
+      `execution({ action: "execution_context", executionId: "${parentId}", metadataOnly: true })`,
+    );
     expect(completionResponse).toContain(
       `execution({ action: "current_step", executionId: "${parentId}" })`,
     );

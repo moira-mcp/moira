@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import {
+  diagnoseContinuation,
   InMemoryRepository,
   recoverContinuation,
   UniversalGraphExecutor,
@@ -86,6 +87,86 @@ async function breakRun(): Promise<void> {
   );
 }
 
+async function pauseInChild(retry: boolean, expressions?: string[]) {
+  const executor = new UniversalGraphExecutor(repository);
+  const child = graph();
+  child.id = "nested-review";
+  const task = child.nodes.find((node) => node.id === "task");
+  if (task?.type !== "agent-directive") throw new Error("Missing task");
+  task.directive = "Review {{executionId}}{{#if retry}} after {{repair.reason}}{{/if}}";
+  task.expressions = expressions;
+  await repository.saveWorkflow(child, USER_ID);
+  const parent = graph();
+  parent.id = "parent-review";
+  const nested = {
+    type: "subgraph" as const,
+    id: "task",
+    graphId: child.id,
+    inputMapping: { childRetry: "retry" },
+    outputMapping: {},
+    connections: { success: "end" },
+  };
+  parent.nodes = parent.nodes.map((node) => (node.id === "task" ? nested : node));
+  await repository.saveWorkflow(parent, USER_ID);
+  const id = await executor.startWorkflow(
+    parent,
+    { childRetry: retry, retry: !retry, repair: { reason: "parent only" } },
+    USER_ID,
+  );
+  const first = await present(id);
+  const paused = (await repository.getExecution(id))!;
+  const attempt = await repository.getCurrentExecutionAttempt(id, USER_ID);
+  const changeParent = async () => {
+    nested.connections.success = "review";
+    await repository.saveWorkflow(parent, USER_ID);
+  };
+  return { id, first, paused, attempt, changeParent };
+}
+
+test("a missing input for a child expression does not authorize moving its parent", async () => {
+  const { id, paused, attempt, changeParent } = await pauseInChild(false, [
+    "title = plan_units[0].title",
+  ]);
+  expect(
+    await recoverContinuation(repository, paused, "review", { target: "other" }, present),
+  ).toMatchObject({ outcome: "refused", refusal: { kind: "run_not_broken" } });
+
+  await changeParent();
+  expect(await recoverContinuation(repository, paused, "task", {}, present)).toMatchObject({
+    outcome: "refused",
+    refusal: { kind: "missing_variables", inSubgraph: true, references: ["plan_units"] },
+  });
+  expect(await repository.getCurrentExecutionAttempt(id, USER_ID)).toEqual(attempt);
+});
+
+test("a parent cannot supply a required value missing inside a paused child", async () => {
+  const { id, paused, attempt, first, changeParent } = await pauseInChild(true);
+  await changeParent();
+  expect(first).toContain("after [[UNDEFINED_VARIABLE]]");
+  expect((await diagnoseContinuation(repository, paused, attempt)).causes).toContainEqual({
+    kind: "unresolved_references",
+    references: ["repair.reason"],
+    blocks: false,
+  });
+  expect(await recoverContinuation(repository, paused, "task", {}, present)).toMatchObject({
+    outcome: "refused",
+    refusal: { kind: "missing_variables", inSubgraph: true, references: ["repair.reason"] },
+  });
+  expect(await repository.getCurrentExecutionAttempt(id, USER_ID)).toEqual(attempt);
+});
+
+test("a hidden reference leaves the same child ready after parent recovery", async () => {
+  const { paused, first, changeParent } = await pauseInChild(false);
+  await changeParent();
+  const childId = first.match(/Review ([a-f0-9-]+)/i)?.[1];
+  expect(childId).toBeDefined();
+  const recovered = await recoverContinuation(repository, paused, "task", {}, present);
+  expect(recovered).toMatchObject({
+    outcome: "recovered",
+    result: { presentation: expect.stringContaining(`Review ${childId}`) },
+  });
+});
+
 describe("refusing to recover a run that does not need it", () => {
   test("a run that can continue is refused and left untouched", async () => {
     const before = await repository.getExecution(execution.executionId);
@@ -103,6 +184,25 @@ describe("refusing to recover a run that does not need it", () => {
       beforeAttempt,
     );
   });
+
+  test.each(["_activeSubprocess", "_lockId"])(
+    "recovery cannot overwrite %s while filling missing inputs",
+    async (key) => {
+      await breakRun();
+      const result = await recoverContinuation(
+        repository,
+        execution,
+        "task",
+        { [key]: null },
+        present,
+      );
+      expect(result).toMatchObject({
+        outcome: "refused",
+        refusal: { kind: "invalid_variable_values" },
+      });
+      expect(await repository.getExecution(execution.executionId)).toEqual(execution);
+    },
+  );
 
   test("an unknown node is refused, naming the nodes that exist", async () => {
     await breakRun();
@@ -129,6 +229,40 @@ describe("refusing to recover a run that does not need it", () => {
     const refusal = outcome.outcome === "refused" ? outcome.refusal : null;
     expect(refusal?.kind).toBe("missing_variables");
     expect(refusal && "references" in refusal ? refusal.references : []).toEqual(["target"]);
+  });
+
+  test("recovery requires only the selected fragment branch before replacing the attempt", async () => {
+    const changed = graph();
+    await repository.saveWorkflow(
+      {
+        ...changed,
+        nodes: changed.nodes.map((node) =>
+          node.id === "task" ? { ...node, directive: "Review {{review_prompt}}" } : node,
+        ),
+      },
+      USER_ID,
+    );
+    const values = {
+      review_prompt: "{{#if retry}}{{repair.reason}}{{else}}{{comment}}{{/if}}",
+      comment: "Explain [[UNDEFINED_VARIABLE]]",
+    };
+    const before = await repository.getCurrentExecutionAttempt(execution.executionId, USER_ID);
+    const recover = (retry: boolean) =>
+      recoverContinuation(repository, execution, "task", { ...values, retry }, present);
+
+    expect(await recover(true)).toEqual({
+      outcome: "refused",
+      refusal: { kind: "missing_variables", nodeId: "task", references: ["repair.reason"] },
+    });
+    expect(await repository.getExecution(execution.executionId)).toEqual(execution);
+    expect(await repository.getCurrentExecutionAttempt(execution.executionId, USER_ID)).toEqual(
+      before,
+    );
+
+    expect(await recover(false)).toMatchObject({
+      outcome: "recovered",
+      result: { presentation: expect.stringContaining("Review Explain [[UNDEFINED_VARIABLE]]") },
+    });
   });
 
   test.each([

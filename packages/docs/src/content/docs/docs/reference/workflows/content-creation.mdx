@@ -1,20 +1,24 @@
 ---
 title: Content Creation
-description: One reviewed text deliverable with durable evidence, cause-owned repair, and separately authorized delivery effects.
+description: Create and review one text, correct its sources or brief and control publication and notification separately
 ---
 
-Content Creation produces one bounded text deliverable—article, post, documentation, script, email, landing copy, or another requested format—from an authorized brief.
+Use Content Creation for one text such as an article, post, document, script, email or landing page.
 
-```bash
+```js
 mcp__moira__execution({ action: "prepare", workflowId: "moira/content-creation", parentExecutionId: "none" })
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-Use it when the result is the text itself. Use [Marketing Campaign](/docs/reference/workflows/marketing-campaign/) for campaign positioning and multi-channel materials, a research workflow when evidence discovery is the result, or Software Development Flow for repository implementation.
+If no channel is configured, add `skipNotificationCheck: true` to `prepare` even in autonomous mode. After a refusal for this reason, prepare again and use the new start attempt ID. The flag skips only the startup check. It neither grants permission nor disables delivery.
 
-## Durable process
+Use [Marketing Campaign](/docs/reference/workflows/marketing-campaign/) for campaign positioning and multi-channel materials, a research workflow for evidence discovery or Software Development Flow for repository implementation.
 
-The workflow creates an execution-correlated workspace with an immutable content contract, cumulative independently reviewed corrections, content brief, evidence register, structure, draft, final content, limitations, validation observations, independent findings, repair account, and final report.
+## Assignment and evidence
+
+Set a neutral task name with `update-task-title`. Capture the goal, audience, use, format, language, tone, constraints and authorized originals. Record permission for a neutral acceptance notice and its basis in `content_scope`, separate from `publication_authority`, the authorized `publication_target` and `notification_authority`.
+
+Verify that `./moira-ws/content-creation-<executionId>/` is safe and free. Preserve occupied paths. If intake or workspace creation fails, report the blocker and recovery action without claiming a report path. Keep `content-contract.md` unchanged. Apply approved corrections from `corrected-contract.md` and current decisions in `final-report.md` to each affected part. State the source, reach and exceptions of shared requirements.
 
 ```mermaid
 flowchart LR
@@ -27,12 +31,26 @@ flowchart LR
   G --> H[Complete or limited local result]
 ```
 
-Evidence distinguishes sourced facts and quotations, supplied assertions, inference, assumptions, creative invention, and unavailable material. Fixed source, section, word, score, issue, or retry quotas do not determine semantic quality.
+In `evidence-register.md` distinguish sourced facts and quotes, supplied claims, inferences, assumptions, creative invention and missing evidence. On completion read the brief, evidence, guidance, structure, draft, `final-content.md` and `limitations.md` together. Return `result_status` (`complete` or `limited`), `content_summary` and `limitation_summary`. After file and reference checks, a fresh reviewer without the working conversation assesses the whole package against the original brief, authorized sources, decisions and constraints. Check factual support, audience fit, coherence, tone, originality, usefulness and legal or brand risks.
 
-Content, evidence, and brief findings have source-specific repair owners and repeat every stale downstream responsibility. Invalid criteria use cumulative corrected-contract review. Autonomous mode skips only final user acceptance; interactive mode supports accept, abort, or one concrete brief/evidence/content/contract rework request.
+## Corrections and acceptance
 
-## Optional effects
+For a failed check or review name one `repair_owner`. Reproduce the finding and record the cause, change and affected work in `repair-account.md` and the effect in `changed_knowledge`. A brief repair reopens evidence, an evidence repair reopens writing and a content repair returns to completion. Repeat affected checks and independent review. Hold a recurring failure until there is a new basis.
 
-Local delivery is sufficient. Publication requires originating authority for a concrete destination and uses the exact accepted revision. Telegram requires separate originating authority. Outcomes remain `not_requested`, `declined`, `succeeded`/`sent`, or `failed`, and never reclassify complete versus reviewed-limited content.
+If the criteria themselves are wrong, preserve valid corrections in a cumulative proposal. Explain the change in `changed_knowledge` and select the earliest affected `reentry_owner` (`brief`, `evidence`, `content` or `completion`). A separate reviewer checks the whole proposal and return point before use. For a changed assignment use `revise-process` only after the contract exists and before external actions. Never bypass an unresolved refusal, wait or operation.
 
-The workflow does not commit, release, deploy, mutate product code, contact customers, or infer source/effect authority.
+Autonomous work skips routine final acceptance. Reserved decisions still require the user. On every semantic review return `question_notice`. Use true only when passing to a new interactive decision with current permission for the recipient, channel, neutral title, question label and run link. Otherwise use false, including on repair, withdrawal, uncertainty or an existing answer or wait. The question remains open in private even if the notice fails or is skipped. Never add `await-user` or repeat the notice here.
+
+Return `user_decision` as `accept`, `abort` or `rework`. Only `rework` needs an active `revision_request` and one `rework_owner` (`brief`, `evidence`, `content` or `contract`). Apply the request before clearing it. Present the revised, reviewed package with current limitations. Record simultaneous permission changes even on acceptance. Aborting stops further delivery.
+
+## Publication and disclosure
+
+Local delivery suffices. Acceptance grants no external rights. Before each action check the accepted edition, audience, destination and latest decisions within the original grant. Record the start and actual outcome separately in `final-report.md`. Publication and a completion message through `communication` with `action: "send"` are independent.
+
+- Withdrawn publication yields `publication_status: "declined"` with a reason and no URL. A separately allowed message can still go out. Only confirmed publication yields `succeeded` and `public_url`.
+- Withdrawing the message after publication leaves publication intact. Use `notification_status: "declined"` for withdrawal before sending or no configured channels. Only full delivery is `sent`. Report partial delivery as `failed` with the actual portion and reason. An unrequested action remains `not_requested`.
+- Check disclosure separately before messaging and at finalization. Set `disclose_url` to true only for confirmed publication and current permission. If disclosure is withdrawn after publication, omit the URL even in reasons, summaries and the recipient's report. The result contains only `terminal_status`, `artifact_path`, `publication_status` and `notification_status`. Hold if the report cannot be shared safely. Delivery failures do not change the reviewed quality.
+
+## Resume a paused request
+
+On `GUIDANCE_UPDATE_REQUIRED` preserve working files, refresh and read the guides, then call `acknowledge-guidance` with `executionId` and the indicated `guidanceVersion`. Check `current_step` and use authorized `recover` on the same run only if `diagnose` confirms a blocking incompatibility. Follow the current instruction and attempt ID. Reuse an applicable decision or open wait without a new notice. Resolve uncertain actions from original evidence, even if the log is missing. Never repeat an uncertain upload or send.

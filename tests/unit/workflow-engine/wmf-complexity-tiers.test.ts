@@ -155,7 +155,7 @@ describe("the catalogues split by tier", () => {
       expect(Object.keys(sections)).toEqual([tier]);
       return sections[tier];
     });
-    expect(entries).toHaveLength(49);
+    expect(entries).toHaveLength(54);
     expect(new Set(entries).size).toBe(entries.length);
   });
 
@@ -168,9 +168,14 @@ describe("the catalogues split by tier", () => {
         "Decorative flags, statuses, result codes, and evidence",
         "Unauthorized side effects",
         "A bare question or an unargued proposal",
+        "Reconstructing routine work from history",
+        "Requirements that disappear after the first item",
+        "Paperwork and shortcuts",
       ]),
     );
     const state = tierSections(files.get("reference/state.md")!).standard;
+    const handoffs = tierSections(files.get("reference/handoffs.md")!).standard;
+    expect(handoffs).toContain("Losing the reason for an amendment");
     const evidence = tierSections(files.get("reference/evidence.md")!).complex;
     expect(state).toEqual(
       expect.arrayContaining([
@@ -188,6 +193,7 @@ describe("the catalogues split by tier", () => {
         "Non-discriminating evidence",
         "Evidence modality mismatch",
         "Changed bytes without changed knowledge",
+        "Review that expands without a decision",
       ]),
     );
   });
@@ -231,10 +237,13 @@ describe("the level only rises during a create run", () => {
         ...RESETS,
         progress_review_outcome: "Level raised",
       });
-      expect(acceptsAnswer(id, escalate("standard"))).toBe(true);
+      const standard = { ...escalate("standard"), audit_predecided: false };
+      expect(acceptsAnswer(id, standard)).toBe(true);
+      expect(acceptsAnswer(id, escalate("standard"))).toBe(false);
       expect(acceptsAnswer(id, escalate("complex"))).toBe(true);
+      expect(acceptsAnswer(id, { ...escalate("complex"), audit_predecided: false })).toBe(false);
       expect(acceptsAnswer(id, escalate("simple"))).toBe(false);
-      const stale = { ...escalate("standard"), light_repair_pending: "yes" };
+      const stale = { ...standard, light_repair_pending: "yes" };
       expect(acceptsAnswer(id, stale)).toBe(false);
     },
   );
@@ -337,10 +346,11 @@ describe("the create owners carry the level", () => {
       expect(create).toContain("workflow-requirements.md");
       expect(create).not.toContain("edit-requirements.md");
       expect(create).not.toContain("Explain the raise");
-      // No additional repairs is a possible audit result, even after an initial refusal.
+      // A raise can require an assessment after an earlier refusal. The repair list
+      // does not tell us how much of the workflow was examined.
       const completedAudit = render(id, {
         action_type: "edit",
-        complexity_tier: "standard",
+        complexity_tier: "complex",
         "ask-full-antipattern-audit": { full_antipattern_audit: "no" },
         "audit-complete-workflow": { additional_edit_scope: "none" },
       });
@@ -357,8 +367,11 @@ describe("the create owners carry the level", () => {
     expect(report).toMatch(/simple build.*independent plan review.*light review/u);
     expect(report).toMatch(/standard build.*complex rules/u);
     expect(report).toMatch(/even before a raise.*workflow-light-review\.md.*still open/u);
-    expect(report).toMatch(/audit ran for this edition.*superseded by a mandatory audit/u);
-    expect(report).toMatch(/edit mode.*request the full path/u);
+    expect(report).toContain("On an edit state the actual coverage and its basis");
+    expect(report).toContain(
+      "Distinguish a local impact assessment from a full antipattern audit or a skipped audit",
+    );
+    expect(report).toMatch(/edit mode.*request a full audit/u);
     expect(report).toContain("cannot establish the prior review history");
   });
 
@@ -441,6 +454,7 @@ describe("an edit starts from the level recorded on the flow", () => {
     acceptsAnswer("gather-edit-requirements", {
       progress_requirements_outcome: "Requirements captured",
       planned_changes: [{ title: "Rename the step" }],
+      audit_predecided: false,
       ...answer,
     });
 
@@ -483,11 +497,97 @@ describe("an edit starts from the level recorded on the flow", () => {
       "Go below the recorded level only when the person explicitly asks for it in an interactive run: record the request in their words and the resulting level in `edit-requirements.md` before it takes effect",
     );
     expect(text).toContain("In `autonomous` mode never go below the recorded level.");
+    expect(text).toContain(
+      "On a full audit request or an unbounded change, choose at least standard",
+    );
+    expect(text).toContain("Preserve a late request on return from revision");
+  });
+
+  test("an existing choice about a full audit cannot bypass the complex edit audit", () => {
+    const intake = wmf.nodes.find((node) => node.id === "gather-edit-requirements");
+    if (intake?.type !== "agent-directive") throw new Error("Expected edit intake");
+    const answer = {
+      recorded_tier: "complex",
+      complexity_tier: "complex",
+      audit_predecided: true,
+      progress_requirements_outcome: "Fix the approval reminder and keep the agreed audit scope",
+    };
+    expect(acceptsAnswer(intake.id, answer)).toBe(true);
+    const { output } = selectOutput(intake.cases, "success", {
+      executionId: "wmf-tier-check",
+      workflowId: wmf.id ?? "workflow-management-flow",
+      variables: {
+        [intake.id]: answer,
+        operating_mode: "interactive",
+        complexity_tier: answer.complexity_tier,
+        audit_predecided: answer.audit_predecided,
+      },
+    });
+    expect(intake.connections[output]).toBe("audit-complete-workflow");
+  });
+
+  test("complex edits require impact assessment and selected standard audits are full", () => {
+    const audit = (complexity_tier: string) =>
+      render("audit-complete-workflow", {
+        complexity_tier,
+        operating_mode: "interactive",
+        workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
+        additional_edit_scope: "none",
+      });
+    const complex = audit("complex");
+    const full = "The selected full audit covers the whole workflow";
+    expect(audit("standard")).toContain(full);
+    expect(complex).not.toContain(full);
+    expect(complex).toContain("At complex the impact assessment is required");
+    expect(complex).toContain("trace the affected paths and indirect effects");
+    expect(complex).toContain("Expand for systemic findings or unclear reach");
+    expect(complex).toContain("Honor a requested full audit");
+    expect(complex).toContain(
+      "before examining ./moira-ws/tier-check/workflow.json with the current workspace/workflow-schema.txt",
+    );
+    expect(complex).toContain(
+      "For a bounded assessment record the basis, consequences and findings directly in `./moira-ws/tier-check/edit-requirements.md`",
+    );
+  });
+
+  test("both independent reviews check audit coverage after a change of decision", async () => {
+    for (const id of ["review-workflow-design", "review-workflow-quality"]) {
+      expect(directive(id)).toContain(
+        "For edits check coverage against handoffs.md, including changes to the audit decision",
+      );
+    }
+    const guide = (await materialized()).get("reference/handoffs.md")!.replace(/\s+/gu, " ");
+    expect(guide).toContain(
+      "include existing pauses and any notification sent before the question",
+    );
+    expect(guide).toContain(
+      "Run the full audit when requested, required by an applicable contract, or when the impact cannot be bounded",
+    );
+    expect(guide).toContain("A local audit never lowers the level or waives independent review");
   });
 
   test("a raised edit plans over the whole flow", () => {
     expect(directive("create-edit-plan")).toContain(
       "the responsibilities the recorded level skipped run over the whole flow, not only the changed part",
+    );
+  });
+
+  test("a renewed audit choice uses the amendment without presenting the previous answer", () => {
+    const current = {
+      operating_mode: "interactive",
+      revision_base: "audit",
+      audit_predecided: true,
+    };
+    const text = render("ask-full-antipattern-audit", {
+      ...current,
+      "ask-full-antipattern-audit": {
+        full_antipattern_audit: "no",
+        decision_summary: "The previous edition was recently audited.",
+      },
+    });
+    expect(text).toBe(render("ask-full-antipattern-audit", current));
+    expect(text).toContain(
+      "The latest applicable choice in the current edit requirements supersedes any answer on an earlier visit",
     );
   });
 
@@ -623,20 +723,37 @@ describe("the person can ask for a simpler process where they are present", () =
   });
 
   test.each([
-    ["revise-create-requirements", "approve-structure", "structure_feedback"],
-    ["revise-edit-requirements", "present-edit-plan", "user_feedback"],
+    ["create", "approve-structure", "structure_feedback", "workflow-requirements.md"],
+    ["edit", "present-edit-plan", "user_feedback", "edit-requirements.md"],
   ])(
-    "%s requests the incoming decision without replaying stale or private feedback",
-    (id, gate, field) => {
-      const text = render(id, {
+    "%s keeps the current rejection at the same address from either gate through revision",
+    (action_type, gate, field, file) => {
+      const requirements = `./moira-ws/tier-check/${file}`;
+      const variables = {
+        action_type,
+        operating_mode: "interactive",
+        workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
+      };
+      for (const owner of [gate, "user-final-review"]) {
+        expect(render(owner, { ...variables, complexity_tier: "standard" })).toContain(
+          `keep the current decision, the affected edition and its authorized source or applicable terms in ${requirements}`,
+        );
+      }
+      const text = render(`revise-${action_type}-requirements`, {
+        ...variables,
         complexity_tier: "simple",
         [gate]: { [field]: "Remove the optional report" },
         "user-final-review": { final_feedback: "Add the optional report" },
       });
+      expect(text).toContain(requirements);
+      expect(text).toContain("Read the current rejection recorded in the requirements file");
+      expect(text).toContain(
+        "incoming route to distinguish proposal feedback from a final rejection",
+      );
+      expect(text).toContain("Only if recovering missing or conflicting evidence");
+      expect(text).not.toContain("execution_context");
       expect(text).not.toContain("Remove the optional report");
       expect(text).not.toContain("Add the optional report");
-      expect(text).toMatch(/recorded route and execution_context.*actual incoming answer/u);
-      expect(text).toMatch(/proposal feedback.*user-final-review\.final_feedback/u);
     },
   );
 
@@ -658,7 +775,11 @@ describe("the flow's own texts agree with its routes on every level", () => {
       .completionCondition;
 
   test.each([
-    ["audit-complete-workflow", "complete current workflow and projection"],
+    [
+      "audit-complete-workflow",
+      "assessment covers the actual effects and applicable authoring rules",
+    ],
+    ["audit-complete-workflow", "requested or necessary full audit covers the complete workflow"],
     ["review-workflow-quality", "escalate"],
     ["create-workflow-json", "exactly one `complexity:` tag"],
     ["create-workflow-json", "no unreachable node"],

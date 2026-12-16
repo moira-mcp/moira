@@ -273,10 +273,19 @@ export class ExecutionMutationCoordinator {
     authenticatedUserId = execution.userId,
     canRetryUnknown?: () => Promise<boolean>,
     replacement?: PresentedExecutionAttempt,
+    expectedWorkflowRevision?: number,
   ): Promise<StepAttemptOutcome> {
     if (!execution.currentNodeId) throw new ValidationError("Execution has no current step");
     const inputFingerprint = stepMutationFingerprint(input, teleportTo);
+    const gate = graph.nodes.find((node) => node.id === execution.currentNodeId)?.type === "lock";
+    const lockId = execution.globalContext.variables._lockId;
     const claimInput = {
+      ...(gate && {
+        gate: {
+          context: execution.globalContext,
+          lockId: !replacement && !teleportTo && typeof lockId === "string" ? lockId : undefined,
+        },
+      }),
       attemptId,
       userId: authenticatedUserId,
       executionId: execution.executionId,
@@ -284,6 +293,7 @@ export class ExecutionMutationCoordinator {
       nodeId: execution.currentNodeId,
       workflowId: execution.workflowId,
       expectedWorkflowVersion: graph.metadata.version,
+      expectedWorkflowRevision,
       replacement,
       continuationDigest: continuationSurfaceDigest(graph, execution.currentNodeId),
       inputFingerprint,

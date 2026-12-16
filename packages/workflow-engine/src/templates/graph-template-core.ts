@@ -752,14 +752,14 @@ export class GraphTemplateProcessor {
       if (typeof item === "object" && item !== null) {
         // For objects, serialize the whole object
         itemResult = itemResult.replace(/\{\{this\}\}/g, () =>
-          this.encodeValue(this.safeSerialize(item)),
+          this.encodeValue(this.safeSerialize(item, "this")),
         );
 
         // Replace {{this.fieldName}} and {{this.nested.path}} with item field access
         const thisFieldPattern = /\{\{this\.([a-zA-Z_][a-zA-Z0-9_.-]*)\}\}/g;
         itemResult = itemResult.replace(thisFieldPattern, (_match, fieldPath: string) => {
           const value = this.getNestedValue(item, fieldPath);
-          return this.encodeValue(this.safeSerialize(value));
+          return this.encodeValue(this.safeSerialize(value, `this.${fieldPath}`));
         });
 
         // Process conditionals with item context merged into variables
@@ -800,14 +800,14 @@ export class GraphTemplateProcessor {
 
           const fieldValue = (item as Record<string, unknown>)[fieldName];
           if (fieldValue !== undefined) {
-            return this.encodeValue(this.safeSerialize(fieldValue));
+            return this.encodeValue(this.safeSerialize(fieldValue, fieldName));
           }
           return match; // Keep original if field not found in item
         });
       } else {
         // For primitives, this is the value itself
         itemResult = itemResult.replace(/\{\{this\}\}/g, () =>
-          this.encodeValue(this.safeSerialize(item)),
+          this.encodeValue(this.safeSerialize(item, "this")),
         );
       }
 
@@ -875,7 +875,7 @@ export class GraphTemplateProcessor {
         if (system !== undefined) return system;
         const value = context.variables[varName];
 
-        const serialized = this.safeSerialize(value);
+        const serialized = this.safeSerialize(value, varName);
 
         this.logger?.debug("Replaced simple variable template", {
           varName,
@@ -894,7 +894,7 @@ export class GraphTemplateProcessor {
           varName,
           error: error instanceof Error ? error.message : String(error),
         });
-        return GraphTemplateProcessor.UNDEFINED_PLACEHOLDER;
+        return this.missingValue(varName);
       }
     });
   }
@@ -907,7 +907,7 @@ export class GraphTemplateProcessor {
 
     return directive.replace(contextPattern, () => {
       try {
-        const serialized = this.safeSerialize(context.variables);
+        const serialized = this.safeSerialize(context.variables, "context.variables");
 
         this.logger?.debug("Replaced context.variables template", {
           variableCount: Object.keys(context.variables).length,
@@ -953,7 +953,7 @@ export class GraphTemplateProcessor {
         const system = GraphTemplateProcessor.systemValue(path, context, true, this.resolveRunUrl);
         if (system !== undefined) return system;
         const value = this.getNestedValue(context.variables, path, context.variables);
-        const serialized = this.safeSerialize(value);
+        const serialized = this.safeSerialize(value, path);
 
         this.logger?.debug("Replaced nested path template", {
           path,
@@ -969,7 +969,7 @@ export class GraphTemplateProcessor {
           path,
           error: error instanceof Error ? error.message : String(error),
         });
-        return GraphTemplateProcessor.UNDEFINED_PLACEHOLDER;
+        return this.missingValue(path);
       }
     });
   }
@@ -1112,16 +1112,21 @@ export class GraphTemplateProcessor {
    */
   static readonly UNDEFINED_PLACEHOLDER = "[[UNDEFINED_VARIABLE]]";
 
+  /** A diagnostic render can retain the slot name until all conditionals have been evaluated. */
+  protected missingValue(_reference: string): string {
+    return GraphTemplateProcessor.UNDEFINED_PLACEHOLDER;
+  }
+
   /**
    * Safely serialize values for template substitution
    * Avoids adding quotes to simple strings (fixes telegram message formatting)
    * Returns UNDEFINED_PLACEHOLDER for null/undefined to make missing variables detectable
    */
-  private safeSerialize(value: unknown, depth: number = 0): string {
+  private safeSerialize(value: unknown, reference: string, depth: number = 0): string {
     if (depth > 10) return "[Circular]"; // Prevent infinite recursion
 
     if (value === null || value === undefined) {
-      return GraphTemplateProcessor.UNDEFINED_PLACEHOLDER;
+      return this.missingValue(reference);
     }
 
     // Handle primitive types without JSON.stringify quotes
@@ -1137,7 +1142,7 @@ export class GraphTemplateProcessor {
     if (Array.isArray(value)) {
       try {
         const items = value.map((item) =>
-          typeof item === "string" ? item : this.safeSerialize(item, depth + 1),
+          typeof item === "string" ? item : this.safeSerialize(item, reference, depth + 1),
         );
         return `[${items.join(",")}]`;
       } catch {
@@ -1150,7 +1155,7 @@ export class GraphTemplateProcessor {
       try {
         const entries = Object.entries(value).map(([key, val]) => {
           const serializedVal =
-            typeof val === "string" ? `"${val}"` : this.safeSerialize(val, depth + 1);
+            typeof val === "string" ? `"${val}"` : this.safeSerialize(val, reference, depth + 1);
           return `"${key}":${serializedVal}`;
         });
         return `{${entries.join(",")}}`;

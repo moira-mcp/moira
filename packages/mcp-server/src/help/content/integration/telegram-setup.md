@@ -5,13 +5,16 @@ sidebar:
   order: 5
 ---
 
-Moira workflows send ordinary notifications through `user-notification`, and Moira itself tells you
-when a run starts waiting for you (a step marked `humanGate`, or the agent's question) and, for a
-marked step that sets `remindAfter`, reminds you once — also when the workflow sent the first message
-about that step itself (`notify: "off"`); when Telegram is enabled, its built-in adapter uses the current user's configured bot and chat
-ID for both. The deprecated
-`telegram-notification` node keeps Telegram-only compatibility, while `lock` uses a separate trusted
-Telegram path for approval PINs.
+Workflows send ordinary notifications through `user-notification`. Moira also queues a message
+when a step marked `humanGate` starts waiting for you or an agent opens a question with
+`await-user`. A [question asked only in chat](/docs/integration/agent-guide/#waiting-for-the-user)
+does not trigger a Moira notification. With `notify: "off"` the workflow handles the first
+message for the marked step. With either setting, `remindAfter` schedules one reminder if
+the step is still waiting.
+
+When Telegram is enabled, both kinds of notification use your configured bot and chat ID.
+The deprecated `telegram-notification` node sends only to Telegram. The `lock` node uses a
+separate trusted delivery mechanism in Telegram for approval PINs.
 
 Telegram requires text messages to fit its 4096-character payload limit. Workflow notification
 formatting fits the selected Telegram delivery; other text channels receive their own full message
@@ -35,13 +38,19 @@ Telegram accepted the message.
 
 ### 2. Get Your Chat ID
 
-**Method A — @userinfobot:**
+**Private chat**
 
 1. Search for `@userinfobot` in Telegram
 2. Send any message
-3. The bot replies with your user ID — that is your chat ID
+3. Use the numeric user ID it returns as your private chat ID
 
-Do not put the bot token into a browser URL. URLs can be retained in browser history, screenshots, proxies, and logs. Use `@userinfobot` or the guided workflow instead.
+**Group or supergroup**
+
+Add the bot to the group and use the group's numeric chat ID, including the minus sign.
+Everyone who can see the request there can read the PIN and approve the action. Choose a
+private chat if only you should decide.
+
+Do not put the bot token into a browser URL. URLs can be retained in browser history, screenshots, proxies, and logs.
 
 ### 3. Save Settings
 
@@ -59,7 +68,7 @@ the saved settings; the browser does not resend the bot token or chat ID. You sh
 message from your bot in Telegram.
 
 :::caution[Important]
-You must send at least one message to your bot in Telegram before testing. The Telegram API requires this before the bot can message you.
+For a private chat, send at least one message to your bot before testing.
 :::
 
 ## Administrator registration notifications
@@ -97,7 +106,11 @@ execution({
 execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-Set `skipNotificationCheck: true` while preparing this bootstrap workflow when Telegram is not configured; otherwise execute returns a stable `START_PRECONDITION_CHANGED` receipt because of its legacy `telegram-notification` test node. The flag bypasses only optional ordinary-notification preflight. `skipTelegramCheck` remains a deprecated alias with the same behavior. Neither field can bypass trusted PIN delivery for a `lock` node.
+Set `skipNotificationCheck: true` when preparing this workflow if Telegram is not configured.
+Otherwise `execute` returns a stable `START_PRECONDITION_CHANGED` receipt because of the
+`telegram-notification` test node. The flag and its deprecated alias `skipTelegramCheck` skip
+only the optional check for ordinary notifications. They do not disable or authorize sends
+or bypass trusted PIN delivery for a `lock` node.
 
 The workflow inspects masked existing settings, lets you test or explicitly replace them, keeps credentials out of workflow output, verifies persisted settings, sends a secret-free test, and confirms actual receipt.
 
@@ -105,13 +118,28 @@ The workflow inspects masked existing settings, lets you test or explicitly repl
 
 A workflow containing a `lock` node starts only when the current user has a valid bot token and chat ID. Execute checks that configuration before creating the execution and stores a `START_PRECONDITION_CHANGED` receipt when it is unavailable. When execution reaches the node, Moira sends the generated PIN only to that configured chat and activates the lock after the send succeeds. A later send failure leaves no usable lock from that attempt; retry the same node after delivery is available.
 
-MCP and workflow responses do not reveal the generated PIN. Unlock by entering a PIN provided by the user or by using the Approve button in Telegram.
+Read the question before approving it. Moira accepts the signed **Approve** button only for
+that active request in the configured chat. In a private chat only the recipient can approve.
+In a group or supergroup, members can approve on the group's behalf. Pressing the same button
+again cannot approve a later request.
+
+When you save the bot token, Moira tries to register a webhook, the address where Telegram sends
+button presses. The token can be saved even if registration fails. **Send test** checks
+outgoing messages only. Without a signing secret, Moira sends just the question and PIN.
+
+If the button is missing or does not work, check whether the request is still pending.
+To approve it, give the agent the PIN from that exact message. Older unsigned buttons are
+ignored. Use the original PIN to approve from an older message. The owner can also unlock
+from the run page. MCP and workflow responses
+do not reveal it. Save the bot token again to retry registration only with the owner's permission.
+Replacing the signing secret invalidates earlier buttons.
 
 ## Troubleshooting
 
 ### "Chat not found" Error
 
-The bot cannot send messages until you send it a message first. Open Telegram, find your bot, send any text (e.g., "hello"), then retry.
+For a private chat, open the bot and send it a message. For a group, check that the bot is
+a member and the saved ID belongs to that group.
 
 ### "Invalid token" Error
 
@@ -130,7 +158,7 @@ for a `lock` node.
 
 ### Notification Not Received
 
-1. Verify you sent a message to the bot (required by Telegram API)
-2. Check your chat ID is correct (use @userinfobot to confirm)
+1. Check that you messaged the bot privately or added it to the chosen group.
+2. Verify the saved chat ID. Use @userinfobot only for your private chat ID.
 3. Verify the Telegram card is enabled and shows **Ready** under Settings > Notifications
 4. Check the bot token has not been revoked

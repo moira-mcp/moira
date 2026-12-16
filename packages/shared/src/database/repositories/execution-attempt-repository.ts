@@ -10,6 +10,7 @@ import {
 } from "../../errors/index.js";
 import { executionStopCapability } from "../../types/execution-management.js";
 import type {
+  IDataRepository,
   ClaimStartExecutionAttemptInput,
   CompleteExecutionAttemptInput,
   ExecutionAttempt,
@@ -35,6 +36,14 @@ import { recordExecutionChange, trackExecutionChange } from "../execution-change
 import { executionActivity, parseStoredVisits } from "../execution-activity.js";
 
 import * as schema from "../schema.js";
+
+// Both admission paths must observe holds committed before the write. Only the
+// request belonging to this exact waiting gate can remain active during admission.
+const NO_OTHER_HOLD = `NOT EXISTS (
+  SELECT 1 FROM executionLock l WHERE l.executionId = workflowExecution.executionId
+    AND l.status = 'active'
+    AND (l.id IS NOT ? OR l.nodeId IS NOT ? OR l.lockedBy IS NOT workflowExecution.userId)
+)`;
 
 type AttemptRow = {
   attemptId: string;
@@ -577,12 +586,14 @@ export class ExecutionAttemptRepository {
       );
   }
 
-  private definitionIsCurrent(workflowId: string, version: string): boolean {
-    return Boolean(
-      this.sqlite
-        .prepare("SELECT 1 FROM workflow WHERE id = ? AND version = ? AND coalesce(deleted, 0) = 0")
-        .get(workflowId, version),
-    );
+  private definitionIsCurrent(workflowId: string, version: string, revision?: number): boolean {
+    // Editors can change a question without bumping the published version.
+    const row = this.sqlite
+      .prepare(
+        "SELECT revision FROM workflow WHERE id = ? AND version = ? AND coalesce(deleted, 0) = 0",
+      )
+      .get(workflowId, version) as { revision: number } | undefined;
+    return row !== undefined && (revision === undefined || row.revision === revision);
   }
 
   /**
@@ -688,26 +699,9 @@ export class ExecutionAttemptRepository {
     return row ? asAttempt(row) : null;
   }
 
-  claim(input: {
-    attemptId: string;
-    userId: string;
-    executionId: string;
-    executionRevision: number;
-    nodeId: string;
-    workflowId: string;
-    expectedWorkflowVersion?: string;
-    replacement?: PresentedExecutionAttempt;
-    continuationDigest: string;
-    inputFingerprint: string;
-    ownerId: string;
-    now: number;
-    leaseMs: number;
-    retryUnknown?: {
-      workflowDigest: string;
-      fence: number;
-      expectedExecution: WorkflowExecution;
-    };
-  }): ExecutionAttemptClaimResult {
+  claim(
+    input: Parameters<IDataRepository["claimExecutionAttempt"]>[0],
+  ): ExecutionAttemptClaimResult {
     return this.sqlite
       .transaction((): ExecutionAttemptClaimResult => {
         const row = input.replacement
@@ -747,9 +741,18 @@ export class ExecutionAttemptRepository {
         const execution = this.sqlite
           .prepare(
             `SELECT 1 FROM workflowExecution WHERE executionId = ? AND userId = ?
-           AND state IN ('running', 'waiting') AND revision = ? AND currentNodeId = ?`,
+           AND state IN ('running', 'waiting') AND revision = ? AND currentNodeId = ?
+           AND ${NO_OTHER_HOLD}${input.gate ? " AND context = ?" : ""}`,
           )
-          .get(input.executionId, input.userId, input.executionRevision, input.nodeId);
+          .get(
+            input.executionId,
+            input.userId,
+            input.executionRevision,
+            input.nodeId,
+            input.gate?.lockId ?? null,
+            input.nodeId,
+            ...(input.gate ? [JSON.stringify(input.gate.context)] : []),
+          );
         // Validate the definition read by the executor at admission. An earlier presentation
         // can still be compatible after a version change and acknowledgement.
         if (
@@ -757,6 +760,7 @@ export class ExecutionAttemptRepository {
           !this.definitionIsCurrent(
             input.workflowId,
             input.expectedWorkflowVersion ?? row.workflowVersion,
+            input.expectedWorkflowRevision,
           )
         )
           return { kind: "stale" };
@@ -875,7 +879,11 @@ export class ExecutionAttemptRepository {
         const current = this.getCurrent(input.execution.executionId, input.execution.userId);
         if (current && current.state !== "presented") return "attempt_in_progress";
         if (
-          !this.definitionIsCurrent(input.nextAttempt.workflowId, input.nextAttempt.workflowVersion)
+          !this.definitionIsCurrent(
+            input.nextAttempt.workflowId,
+            input.nextAttempt.workflowVersion,
+            input.expectedWorkflowRevision,
+          )
         )
           return "execution_changed";
 
@@ -889,7 +897,7 @@ export class ExecutionAttemptRepository {
                context = ?, visits = ?, gateWaiting = ?, awaitingUser = NULL, updatedAt = ?,
                lastActivityAt = ${STORED_TASK_ACTIVITY_SQL}, revision = revision + 1
              WHERE executionId = ? AND revision = ? AND state = ?
-               AND currentNodeId IS ? AND waitingForInputNodeId IS ? AND context = ?`,
+               AND currentNodeId IS ? AND waitingForInputNodeId IS ? AND context = ? AND ${NO_OTHER_HOLD}`,
             )
             .run(
               execution.state,
@@ -907,6 +915,8 @@ export class ExecutionAttemptRepository {
               expected.currentNodeId,
               expected.waitingForInputNodeId,
               expected.context,
+              input.gateLockId ?? null,
+              execution.currentNodeId,
             ),
         );
         if (update.changes !== 1) return "execution_changed";

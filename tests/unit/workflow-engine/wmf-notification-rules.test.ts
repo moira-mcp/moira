@@ -88,7 +88,10 @@ describe("Workflow Management Flow teaches the notification content rules", () =
 
   test("the identity guide names the guarded API and keeps notes independent", () => {
     const text = references.get("reference/identity.md");
-    expect(text).toContain('Read execution({ action: "execution_context", executionId })');
+    expect(text).toContain(
+      'Use current execution and task identity revisions if available. For missing revisions request execution({ action: "execution_context", executionId, metadataOnly: true })',
+    );
+    expect(text).not.toContain('execution({ action: "execution_context", executionId })');
     expect(text).toContain(
       'execution({ action: "update-task-title", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision })',
     );
@@ -111,17 +114,30 @@ describe("Workflow Management Flow teaches the notification content rules", () =
     expect(review.completionCondition).toContain("notification content");
   });
 
-  test("the full review on the standard and complex levels checks every notification against the reference it reads", () => {
-    const text = rendered("review-workflow-quality", { complexity_tier: "standard" });
-    expect(text).toContain(`${WORKSPACE}/reference/`);
-    expect(text).toContain("identity.md, authority.md, validation.md and engine.md");
-    expect(text).toContain("waiting.md for decisions or notifications");
-    expect(references.get("reference/waiting.md")).toContain(
-      "Never mark the same question in both parent and child",
-    );
-    expect(text).toContain(
-      "every notification's message following the notification content rules of `reference/engine.md`",
-    );
+  test.each(["standard", "complex"])(
+    "the %s edit review checks every notification even when the audit found no extra repairs",
+    (complexity_tier) => {
+      const text = rendered("review-workflow-quality", {
+        action_type: "edit",
+        complexity_tier,
+        operating_mode: "interactive",
+        workflow_artifact_path: `${WORKSPACE}/workflow.json`,
+        additional_edit_scope: "none",
+      });
+      expect(text).toContain(`${WORKSPACE}/reference/`);
+      expect(text).toContain("identity.md, authority.md, validation.md and engine.md");
+      expect(text).toContain("waiting.md for decisions or notifications");
+      expect(text).toContain(
+        "every notification's message following the notification content rules of `reference/engine.md`",
+      );
+    },
+  );
+
+  test("only one run signals an authorized wait and restricted questions stay in chat", () => {
+    const waiting = references.get("reference/waiting.md");
+    expect(waiting).toContain("Never mark the same question in both parent and child");
+    expect(waiting).toContain("use execution action await-user once on the responsible run");
+    expect(waiting).toContain("If an external signal is prohibited, ask in the conversation only");
   });
 
   test("an autonomous upload-error decision never picks a non-standard method on its own", () => {

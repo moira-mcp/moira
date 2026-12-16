@@ -20,7 +20,7 @@ mcp__moira__execution({
 mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID from prepare>" })
 ```
 
-The caller should identify the project and desired audit boundary. The workflow discovers applicable project instructions, languages, frameworks, runners, source and test roots, exclusions, dirty-work boundaries, available commands, and permitted operations. It asks only for a material fact or decision that cannot be discovered safely.
+Identify the project and audit boundary. Set a neutral name with `update-task-title`. Return `scope_basis` with the authorized original or self-contained assignment, observable goal, project rules, decisions, exclusions, permitted commands, unrelated work and limits. Check that the execution workspace is free. Verify the initial assignment against the originals when populating `scope.md`. On return use the corrected scope and current restrictions.
 
 ## When to choose this workflow
 
@@ -46,17 +46,25 @@ flowchart TD
     D --> E[Map every test in reviewed batches]
     E --> F[Analyze suite and independently review recommendations]
     F --> G{User decision}
-    G -->|Analysis only| H[Write and review reports]
+    G -->|Analysis only| P[Resolve any remaining audit edits]
+    P -->|No audit edits remain| H[Write and review reports]
+    P -->|Clean return blocked| Q[Report recovery blocker]
     G -->|Revise| F
-    G -->|Abort| I[End without later mutation]
+    G -->|Abort| I[Resolve any remaining audit edits and stop]
     G -->|Apply exact set| J[Record baseline and recovery contract]
-    J --> K[Apply one logical mutation class]
-    K --> L[Run immediate targeted checks]
-    L --> M[Review complete delta and run broader gates]
+    J --> K[Apply one authorized change class]
+    K --> L[Run targeted checks]
+    L -->|More classes| K
+    L -->|All classes verified| M[Review all changes and run broader checks]
+    L -->|Repair| R[Repair within authority and rerun affected checks]
+    M -->|Repair| R
+    R -->|Current class| L
+    R -->|Complete set| M
     M -->|Pass| H
-    M -->|Repair| K
-    M -->|Revert| N[Restore and verify audit-owned changes]
-    N --> H
+    L -->|Revert| N[Restore only audit changes]
+    M -->|Revert| N
+    N -->|Verified| H
+    N -->|Unverified| Q
     H --> O{Local, publish, or publish and notify}
 ```
 
@@ -69,27 +77,35 @@ The analysis phase does not mutate the audited repository:
 - `mappings.md` records assertion-level links from each test or case to production behavior and limitations;
 - `analysis.md` contains reviewed findings and an ordered, exact recommendation set.
 
-Taxonomy, every mapping batch, analysis, the actual changed delta, and the final report have independent review-and-repair gates. A nonzero review cannot flow directly to success. If a correction changes scope or taxonomy, every stale downstream artifact is regenerated instead of preserving invalid evidence.
+Review the taxonomy, every batch, analysis, actual changes and reports independently against primary sources. Use a fresh reviewer without the working conversation for the whole result. Include the effect of shared constraints on each assignment. Check who could encounter each regression and what protection a proposed deletion would retain. A reviewer diagnoses without editing the work. Only `issues_count` of zero permits advancement. Repair the earliest confirmed cause, repeat affected checks and preserve valid evidence. If the same cause persists without progress, explain the remaining work and what would allow it to resume.
 
 ## User decisions and authority
 
-The workflow requires explicit closed decisions at material boundaries:
+Reuse an explicit current decision for the exact edition. Record its source and limits in `scope.md`, except during cancellation. For an unresolved decision explain consequences and a recommendation in chat and wait even in autonomous mode. In local mode or without permission, keep the question in chat only. Otherwise use `await-user` once on the responsible run with permission for the neutral signal, channels, recipient, title and link. Never repeat an open question.
 
-- accept or correct the resolved scope and taxonomy; a correction names `scope` or `taxonomy` and includes feedback;
-- choose `analysis_only`, `apply`, `revise`, or `abort` for the current zero-reviewed recommendations;
-- when evidence or a safe baseline is irreducibly incomplete, choose a limited non-mutating report or abort;
-- after an audit-caused test failure, choose contained repair or scoped revert;
-- after the local reports pass independent review, choose local delivery, static publication, or publication followed by a configured user notification.
+- Accept the scope and taxonomy or return `correct` with `feedback` and `correction_target`. A `scope` change restarts discovery. A `taxonomy` change revisits the classification and affected mappings. Reset `batch_cursor` to zero and update `batch_total`, using zero pending rediscovery.
+- Choose `analysis_only`, `apply`, `revise` with feedback, or `abort`. Only `apply` permits the exact reviewed set. If evidence or a safe baseline is unavailable, choose `limited_report` or `abort`.
+- After a test failure caused by the audit, choose `repair` within authority or `revert`. Decide on delivery separately after report review.
 
-Silence is never acceptance or mutation authority. `apply` authorizes only the exact current reviewed set. It does not authorize credentials, a wider project scope, destructive unrelated work, deployment, or external delivery that was not separately selected.
+Before external delivery, `revise-scope` reopens discovery for an approved change to the same project after `scope.md` exists. After recommendations have been presented, `revise-decision` revisits the choice on that same reviewed set. Return the confirmed `change` with its source. Both require no pending operation or remaining audit edits. Neither can bypass review, cancellation, repair or recovery.
 
 ## Optional changes, tests, and recovery
 
-Before any repository mutation, the workflow records the exact dirty state, unrelated changes, relevant existing test results, approved files and logical mutation classes, and a recovery method. If audit-caused effects cannot be distinguished or safely restored, mutation is closed and only a limited report may be selected.
+Before editing, record the exact working state, unrelated changes, relevant test results, approved files and change classes, and a recovery method. If audit effects cannot be distinguished or safely restored, stop before editing. The user may select a limited report or abort.
 
 Authorized work proceeds one logical mutation class at a time. The workflow runs the relevant targeted checks immediately after each class, before advancing the cursor. After all classes, an independent reviewer checks the complete actual delta against the authorized recommendation set, project instructions, documentation and coverage obligations, and preserved unrelated work. It then runs every applicable broader affected, package, integration, browser, or full-project gate in project and risk order.
 
 An unresolved targeted or broader failure cannot be reported as success. The user may authorize a contained repair, which returns through review and verification, or a scoped revert. Revert is successful only after project-native diff, status, and relevant checks prove that audit-owned changes are absent and unrelated work remains intact. Failed recovery ends with `recovery_blocked`.
+
+## Remaining changes and returns
+
+Before returning to analysis, narrowing scope, cancelling or recording a new baseline, resolve uncertain operations. If edits began, compare actual changes with the original `baseline.md` and `changes.md`, including interrupted work. Never absorb audit edits into a new baseline. If none remain, skip the rollback question.
+
+If edits remain, show exactly what would be restored and what keeping them leaves unverified. Ask once whether to restore just those edits or keep them. Wait for an explicit answer, reusing a current one for the same remainder. Cancellation, narrower scope and silence grant no rollback rights. Preserve unrelated edits even in the same files. On refusal keep the edits and disclose them. If separation is unsafe, stop without overwriting anything. Verify authorized restoration against the original baseline.
+
+Cancellation stops ordinary work immediately. Keep the decision and any restoration evidence in the authorized conversation only. Explain the actual remainder or unverified restoration and end as `aborted` without reports, publication or a separate notice. When a clean return is required but impossible, including deliberate retention, use `blocked` where available. It records `recovery_blocked` and is outside the user's recommendation choices.
+
+After a verified clean return, changed recommendations go through independent analysis review (`repair_reach: "scope_changing"` at change repair). At report repair a switch to analysis only returns to `analysis` or earlier to `scope` for inventory or partition changes, or `taxonomy` for classification or mapping. Reapply the current decision before rewriting reports. Use `report` for reporting alone and `work_applied` or `work_reverted` only for defects in the corresponding actual outcome.
 
 ## Artifacts and outcomes
 
@@ -103,21 +119,21 @@ The directory contains the immutable registry-backed audit standard, intermediat
 
 Report-producing outcomes are distinct:
 
-- `analysis_only` — reviewed analysis with no repository mutation;
-- `limited_analysis` — explicitly incomplete non-mutating analysis with unsupported conclusions excluded;
-- `no_changes` — the reviewed set contains no logical mutation class;
-- `changes_applied` — the exact authorized delta passed targeted and broader verification;
-- `changes_reverted` — audit-owned changes were restored and the restoration was verified.
-
-`aborted` ends without later file, repository, publication, or notification work. `recovery_blocked` is a separate terminal failure and is not a report-success outcome.
+- `analysis_only` — reviewed analysis with no remaining audit changes
+- `limited_analysis` — explicitly incomplete analysis without unsupported conclusions or further edits
+- `no_changes` — the reviewed set contains no change classes
+- `changes_applied` — the exact authorized changes passed targeted and broader verification
+- `changes_reverted` — restoration of audit edits was verified
 
 ## Publication and privacy
 
-Local delivery has no external side effect. Publication uploads only the independently reviewed self-contained `report.html` through the authorized Moira static-artifact file/archive API. Raw source files, workspace evidence, and sensitive records are not uploaded. The workflow returns a URL only after observing a real successful upload; upload failure leaves an empty URL and remains visible.
+Select `local` for no external action. For `publish` or `publish_notify` check permission for the reviewed edition and link disclosure. Anyone with the link can read it. Upload only the independently reviewed, self-contained `report.html` through the authorized Moira static artifact API. Exclude raw sources, workspace evidence and sensitive data. Record the operation and receipt in `verification.md`. If permission is withdrawn before upload, return `upload_state: "declined"`, empty `report_url` and `notification_state: "declined"`. A confirmed upload failure leaves the URL empty and sets `notification_state` to `upload_failed`.
 
-A user notification is attempted through the authenticated `communication` (`action: "send"`) tool only after explicit `publish_notify` selection and a real report URL. The message states the factual outcome, limitations, and exact test summary. Notification failure does not invalidate the reviewed local report or successful upload, but remains visible in `notification_state`.
+Only `publish_notify` with a confirmed, shareable URL permits a single `communication` call with `action: "send"` through configured channels. Recheck permission for the audience, outcome, limitations and test summary. Report `sent`, `partial` or `failed` as observed. Use `declined` for withdrawal before sending or no channels. Cancelling the message preserves publication. Set `disclose_url` separately according to current rights. If disclosure is withdrawn, omit the address from messages and the final result, which retains `outcome`, `report_path` and `notification_state`.
 
-The final review checks privacy, licensing, minimization, publication safety, stale evidence, and unsupported success language. The workflow never discovers credentials or broadens access.
+## Resume a paused audit
+
+On `GUIDANCE_UPDATE_REQUIRED` preserve working files, refresh and read `audit-standard.md`, then call `acknowledge-guidance` with `executionId` and the indicated `guidanceVersion`. Check `current_step`. Use authorized `recover` on the same run only if `diagnose` confirms a blocking incompatibility. Follow the current instruction and attempt ID. At discovery without `scope_basis` verify the original request, project rules and later decisions. Hold if scope is uncertain. Before messaging without a delivery record, reconcile the original receipt and saved `report_url` privately. Never repeat an uncertain upload or send.
 
 ## Related
 

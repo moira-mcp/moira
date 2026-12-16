@@ -163,9 +163,8 @@ const executionBranches = [
   step.extend({ teleportTo: stepSchema.shape.teleportTo.unwrap() }),
   e("user"),
   e("executions", [], ["status", "workflowId", "search", "sort", "sortOrder", "limit", "offset"]),
-  ...["execution_context", "current_step", "diagnose", "materialize"].map((action) =>
-    e(action, ["executionId"]),
-  ),
+  e("execution_context", ["executionId"], ["metadataOnly"]),
+  ...["current_step", "diagnose", "materialize"].map((action) => e(action, ["executionId"])),
   e("acknowledge-guidance", ["executionId"], [], {
     guidanceVersion: getSessionInfoSchema.shape.guidanceVersion.unwrap(),
   }),

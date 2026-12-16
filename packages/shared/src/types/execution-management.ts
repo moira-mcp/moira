@@ -1,4 +1,5 @@
 import { isRefusal } from "./execution-error.js";
+import type { ExecutionTaskIdentity } from "./execution-task-identity.js";
 
 /** Reader state; the execution engine's stored status is unchanged. */
 export type OverviewStatus = "waiting-user" | "waiting-agent" | "locked" | "completed" | "stopped";
@@ -54,6 +55,9 @@ export interface ExecutionManagementHeader {
   workflowId: string;
   userId: string;
   status: string;
+  currentNodeId: string | null;
+  parentExecutionId: string | null;
+  taskIdentity: ExecutionTaskIdentity | null;
   revision: number | null;
   stopReason: string | null;
   hasExecutingAttempt: boolean;

@@ -33,6 +33,8 @@ Workflow and delivery tools include:
 
 Check for an existing run first. For new work, start the selected workflow before substantive
 analysis. Limit preparation to choosing a suitable workflow and checking that it can start safely.
+Check permission for any messages the workflow can send. It can send a notification during
+`execute`, even before you receive your first instruction.
 
 ```js
 execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" });
@@ -49,9 +51,8 @@ On success, read the Process ID, Step attempt ID and first instruction in the re
 During `execute`, a generic notification workflow with no configured user channel returns a stable
 `START_PRECONDITION_CHANGED` receipt containing Settings > Notifications guidance and creates no
 execution. Legacy Telegram-notification workflows return Telegram setup guidance. Set
-`skipNotificationCheck: true` during prepare only to bypass optional ordinary-notification preflight
-at execute; it never authorizes a send or bypasses mandatory Telegram configuration for a `lock`
-node.
+`skipNotificationCheck: true` during `prepare` only to skip the optional check for ordinary
+notifications. It neither disables nor authorizes delivery. A `lock` node still requires Telegram.
 
 Repeat `execute` with the same Start attempt ID when its response is lost: a completed attempt
 returns the stored result with the current common language instruction and cannot create a second execution. Preparing again is an
@@ -59,7 +60,13 @@ intentional request for a separate execution.
 
 ### 2. Execute Step
 
-Complete the current instruction and check its success criteria. Pass the Process ID as `processId`, the Step attempt ID as `attemptId` and the answer matching the current schema as `input`.
+Work from the returned instruction, agreed assignment and relevant materials, including on a
+return for corrections. Skip routine reads of `execution_context`, `reminders`, `progress` and
+`current_step`. Do not poll related runs. Read only what you need to meet a step requirement,
+answer a user question, resolve uncertainty, manage the run or recover from a failure.
+
+Complete the instruction and check each success criterion. Pass the Process ID as `processId`,
+the Step attempt ID as `attemptId` and the answer matching the current schema as `input`.
 
 ```js
 execution({ action: "step", processId, attemptId, input });
@@ -75,9 +82,17 @@ you can parallelize independent work allowed within this stage. Researching or d
 item already starts it. Overlap stages only with explicit workflow permission. If the order needs
 to change, use the workflow's revision path.
 
-Choose how to investigate the current task. During implementation, run only checks needed to
-decide, diagnose or proceed now. For example, reproduce a failing case now, but leave a full build
-for its assigned step unless you need it to investigate that failure. When a check is due, cover
+Apply the user's requirements and relevant project principles to each affected task. Keep your
+inferences distinct from the user's decisions and check them against comparable cases and
+exceptions. Tell the next agent and reviewer how each shared requirement affects their work.
+If a decision changes, revisit affected work, including accepted results and pending actions.
+Check the combined result against the current requirements.
+
+Look for omissions and unnecessary complexity. If the evidence already answers the question,
+move on. Weigh uncertainty, the likelihood of error and its consequences when choosing extra
+checks. During implementation, run only checks needed to decide, diagnose or proceed now.
+For example, reproduce a failing case now, but leave a full build for its assigned step
+unless you need it to investigate that failure. When a check is due, cover
 its full scope, including required repeats and independent reviews. Reuse evidence where allowed.
 
 Use the current Step attempt ID even for a step with empty input. Each new step uses its own
@@ -94,6 +109,23 @@ only when the particular schema requires text.
 ## Response Format
 
 Read the labels in the presented text. The identifiers belong to the run and its current attempt. The instruction (`directive`) explains what to do. The success criteria (`completionCondition`) tell you what to check. When present, the input schema (`inputSchema`) describes the answer. A completion message has no next step.
+
+The optional `Incoming route` line shows which exits led here. For example,
+`task.success → decision.repair (Revise the draft)` means the run took the `success` exit from
+`task`, then the `decision` node automatically sent the draft back for revision. If the route
+and instruction explain the work, continue without polling the run or loading its history.
+The route contains no previous answers and grants no permission.
+
+A new transition can include a short label. Reading a saved instruction preserves its route.
+When Moira rebuilds an instruction after recovery, it can show recorded node IDs and exits
+without labels. A simple sequence or an unverified route may have no line. An embedded child
+does not inherit the parent's route.
+If the sequence of transitions exceeds 500 characters, Moira drops the labels and omits the
+line if the node IDs and exits alone still exceed the limit.
+
+Workflow authors can insert the relevant result directly into the instruction, for example
+`{{task.report}}` for a report path. An omitted field can retain a value from an earlier visit.
+Require the field on every pass or explicitly clear it when it no longer applies.
 
 ## Understanding Directives vs Conditions
 
@@ -167,9 +199,19 @@ Returns the current agent-facing step presentation without advancing the workflo
 Process ID, Step attempt ID, directive, success criteria, and input schema when present. Applicable child-workflow,
 system-reminder, and teleport context is included as well.
 
+For an unchanged `lock` request, `current_step` shows the original question and its current
+status without sending another message. If you see `Approved request` and may proceed, use the
+displayed Step attempt ID with `input: {}`. An exact replay of a completed `step` still returns
+its saved result, which may show the earlier wait.
+
 The child list reflects the time the step was presented. A listed child may already have finished.
-Before waiting or assigning work again, use the child's Process ID with `execution_context`.
-Check its parent, status, stop reason and actual result. Recover any unrecorded result on that same run.
+Reuse a verified result. If you only need the child's status or parent, use `execution_context`
+with its Process ID and `metadataOnly: true`. Check `displayStatus`, `stopReason` or
+`parentExecutionId` as needed. Status alone cannot establish the outcome. If it is unknown,
+recover the actual result from that run before assigning the work again.
+
+When a child finishes, resume the active parent with its current instruction and Step attempt ID.
+Read the parent's `current_step` if either is missing or uncertain.
 
 ### Get Full Context
 
@@ -177,14 +219,45 @@ Check its parent, status, stop reason and actual result. Recover any unrecorded 
 execution({ action: "execution_context", executionId: "abc-123" });
 ```
 
-Returns execution state including context variables, the workflow-step `revision`, and
-independent task-identity, parent, context, and reminder revisions. Supply the matching target revision together
-with `expectedRevision` when changing that metadata; successful writes return the next target
-revision without changing the step revision. Use `progress` for the recorded route and `reminders` for current requests.
+By default, `execution_context` returns the full context. Use it to check `awaitingUser`,
+inspect variables and node states, or investigate an error or interrupted operation.
+It includes the execution `revision` and separate revisions for the task name, parent link,
+context and reminders. Use `progress` for the recorded route.
+
+### Read revisions for a change
+
+When you know which run to rename, link to a parent or stop and have authority to do so,
+you can get the revisions without loading variables or node states.
+
+```js
+execution({ action: "execution_context", executionId, metadataOnly: true });
+```
+
+Check the run and pass its `revision` as `expectedRevision`. For `update-task-title`, also pass
+`metadataRevisions.taskIdentity` as `expectedTaskIdentityRevision`. For `set-parent`, read the
+child's metadata and pass `metadataRevisions.parent` as `expectedParentRevision`. Set
+`parentExecutionId` to the Process ID of another running workflow you own or `"none"` to detach.
+
+Successful changes to the name, parent link or reminders return the updated target revision
+and preserve the step revision.
+
+### Follow-up reminders
+
+If the user asks you to act when a running workflow finishes, use `add-reminder` on that run.
+If the user revises or withdraws the request, use `update-reminder` or `remove-reminder`
+with the reminder ID.
+Take both current revisions from `execution({ action: "reminders", executionId })` or a
+successful reminder change. Pass `revision` as `expectedRevision` and `remindersRevision` as
+`expectedRemindersRevision`. No separate context read is needed.
+
+Moira lists active reminders automatically under **NEXT REQUESTED ACTIONS** on successful
+completion. Skip the routine lookup before finishing. Before taking an external action, verify
+that the request still applies and you have permission to act. A saved reminder grants no authority.
 
 ## Naming the task
 
-At intake, read execution context and persist the actual name before submitting the step:
+At intake, save the actual task name before submitting the step. If you lack the current
+revisions for this change, read `execution_context` with `metadataOnly: true`.
 
 ```javascript
 execution({
@@ -228,14 +301,21 @@ prototype, do not ask again. Declining the prototype leaves the main task in pla
 
 ## Waiting for the User
 
-When you need the user to clarify a requirement, grant access or make a decision, check the
-relevant runs first. Read `awaitingUser` in each `execution_context` response. If an open question
-or a step already waiting for the user (`humanGate`) covers the decision, use that existing wait
-without calling `await-user` again.
+Use the current instructions and any answer that still applies. If you still need the user's
+decision, ask once in chat, where the user answers. If an open question or a step waiting for
+the user (`humanGate`) already covers the decision, keep that wait. Read `awaitingUser` in the
+relevant run's `execution_context` only if you're unsure whether a question is open.
 
-Call `await-user` once on one run. For a decision shared by a parent and child, use the
-responsible parent unless the workflow assigns the question to the child. Without an available
-parent authorized to ask, use the current run. Leave the other run on its step. For example,
+Opening a question with `await-user` queues a notification.
+Check that the audience and configured channels are authorized
+for the question, choices, title and run link. If the user prohibited external messages or
+you lack permission, ask only in chat. For example, if the user requested a local review
+without notifications, clarify the scope in chat and leave the dependent work on hold.
+
+For a new, authorized notification, call `await-user` once on one run. For a decision shared
+by a parent and child, use the parent unless the workflow assigns the question to the child.
+Without an available parent authorized to ask, use the current run.
+Leave the other run on its step. For example,
 if both runs need the same release target and the parent handles the question, use its Process ID.
 
 ```js
@@ -253,8 +333,8 @@ channels. Calling `await-user` on both runs queues two notifications, even with 
 channel. The ten-minute pause between notifications about agent questions applies only
 within the same run.
 
-Ask each question once in chat, where the user answers. Ask separately for independent
-decisions, even if the wording matches. Wait for the first answer before asking another question
+Ask separately for independent decisions, even if the wording matches.
+Wait for the first answer before asking another question
 on that run because a new question replaces the open one. `question` accepts up to 500 characters
 and `options` up to four choices.
 
@@ -267,13 +347,14 @@ the current Step attempt.
 ## Stopping a Workflow
 
 When the user cancels the run or asks to continue outside it, read its `revision` with
-`execution({ action: "execution_context", executionId })`, then stop that owned run:
+`execution({ action: "execution_context", executionId, metadataOnly: true })`. Use that response
+as `current` to stop the run you own.
 
 ```js
 execution({
   action: "stop-execution",
-  executionId: "abc-123",
-  expectedRevision: 4,
+  executionId,
+  expectedRevision: current.revision,
   reason: "The user cancelled this workflow and asked to continue directly.",
 });
 ```
@@ -338,10 +419,15 @@ other users. Database secrets return `[encrypted]`; extension secrets return a d
 the last four characters. A mask is not a value to write back.
 
 Writing requires an existing definition and obeys its type, JSON Schema and built-in numeric bounds,
-administrator restrictions and encryption policy. Saving a Telegram bot token registers its webhook.
+administrator restrictions and encryption policy.
 Structured JSON must survive serialization and reading without data loss or coercion. Extension
 defaults pass the same type/schema checks before a manifest is accepted. Removing an extension
 hides its definitions but retains user values for reinstallation.
+
+When you save a Telegram bot token, Moira tries to register the webhook that receives approval
+button presses. A successful save does not confirm registration. Use the PIN supplied by the
+user for the pending request if the button is unavailable. Get the owner's permission before
+saving the token again to retry registration.
 
 For workflow JSON import/export use `workflow` actions `upload` and `download` for short-lived
 grants; upload uses multipart field `workflow`. Ordinary definition reads and mutations use the
@@ -351,13 +437,14 @@ other `workflow` actions.
 
 ### Resume After Interruption
 
-Find the original Process ID with `executions` and use it as `executionId`.
+Resolve outstanding operations first. If the current instruction or attempt is missing or
+uncertain, request it on the original run. Use `executions` to find its Process ID if needed.
 
 ```js
 execution({ action: "current_step", executionId });
 ```
 
-Check completed work and outstanding effects before answering. For routine continuation, use
+Check completed work before answering. For routine continuation, use
 the current step, agreed assignment and relevant materials. At intake, planning, revision or
 independent review, and whenever evidence is missing or contradictory, return to the original
 request and later decisions. Keep obligations that a summary omitted.
@@ -401,7 +488,8 @@ execution({ action: "acknowledge-guidance", executionId, guidanceVersion: "2.0.0
 If the action is missing, [reconnect the MCP client](/docs/integration/mcp-clients/#static-catalog-refresh)
 and reload the tools. If the reply is lost, repeat the same acknowledgement. A successful
 `changed: false` means that version is already current for this run. Acknowledgement preserves
-the launch version and leaves the step unanswered. Never add `guidanceVersion` to `step`.
+the launch version and leaves the step unanswered. Read `current_step` again to continue.
+Never add `guidanceVersion` to `step`.
 
 Moira rejects a stale version. Read `current_step` again. If the version changed, refresh the guides and acknowledge
 the version from the latest notice. Otherwise follow the returned instruction or
@@ -422,7 +510,7 @@ If `execution({ action: "step", processId, attemptId, input })` returns validati
 After a lost step response, repeat the complete original request at most once. Keep `processId`, `attemptId`,
 `input` and `teleportTo` exactly as sent, leaving omitted fields absent. If you lack the full
 request, inspect the run without guessing or redoing the work. A stored result can predate a
-version change. Read `current_step` for the live instruction on a running workflow.
+version change. If you need the live instruction after replay, read `current_step`.
 
 - `ATTEMPT_PROCESSING` means the request is still in progress. Repeat that exact request. For
   `execute`, use the original `startAttemptId`.

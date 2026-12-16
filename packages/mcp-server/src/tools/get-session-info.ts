@@ -9,7 +9,11 @@ import { z } from "zod";
 import { getSessionInfoHandlerSchema, getSessionInfoSchema } from "./tool-schemas.js";
 export { getSessionInfoSchema };
 import { ToolResult } from "./interfaces/tool-interface.js";
-import type { ExecutionManagementFields } from "@mcp-moira/shared/execution-management";
+import {
+  executionManagementFields,
+  type ExecutionManagementFields,
+  type ExecutionManagementHeader,
+} from "@mcp-moira/shared/execution-management";
 import { getUserContext } from "../core/request-context.js";
 import {
   getDatabase,
@@ -35,6 +39,7 @@ import {
 } from "@mcp-moira/shared";
 import {
   DatabaseRepository,
+  LockHandler,
   adjustmentVisit,
   diagnoseContinuation,
   recoverContinuation,
@@ -141,6 +146,14 @@ interface ExecutionContextData extends ExecutionManagementFields {
   blockingAttempt?: { operation: "start"; state: "outcome_unknown" };
 }
 
+type ExecutionContextMetadata = ExecutionManagementFields &
+  Pick<
+    ExecutionManagementHeader,
+    "executionId" | "workflowId" | "currentNodeId" | "parentExecutionId" | "taskIdentity"
+  > & {
+    metadataRevisions: Pick<ExecutionContextData["metadataRevisions"], "parent" | "taskIdentity">;
+  };
+
 interface NoteUpdateResult {
   executionId: string;
   note: string;
@@ -164,6 +177,7 @@ type SessionInfoData =
   | UserInfo
   | ExecutionsResponse
   | ExecutionContextData
+  | ExecutionContextMetadata
   | NoteUpdateResult
   | AwaitUserResult
   | ParentUpdateResult
@@ -203,6 +217,10 @@ function describeRecoveryRefusal(
   switch (refusal.kind) {
     case "guidance_update_required":
       return refusal.message;
+    case "approval_changed":
+      return `RECOVERY_REFUSED: ${refusal.message} Nothing was changed.`;
+    case "active_lock_conflict":
+      return "RECOVERY_REFUSED: the previous lock is still active. Nothing was changed. Use the unlock action with the user's PIN or the current approval button if available. Retry recovery only after the previous lock is resolved.";
     case "execution_terminal":
       return `RECOVERY_REFUSED: this run is already over (status '${refusal.status}'), so there is nothing to repair. Nothing was changed. Recovery repairs a run that is trying to continue and cannot; a finished or cancelled run stays finished. Start a new run instead.`;
     case "run_not_broken":
@@ -211,9 +229,14 @@ function describeRecoveryRefusal(
       return `RECOVERY_REFUSED: workflow ${refusal.workflowId} is no longer available, so there is no node to resume from. Nothing was changed.`;
     case "unknown_node":
       return `RECOVERY_REFUSED: node '${refusal.nodeId}' is not in the current workflow. Nothing was changed. Nodes available now: ${refusal.availableNodeIds.join(", ")}.`;
+    case "child_not_resumable":
+      return `RECOVERY_REFUSED: child node '${refusal.nodeId}' cannot be presented safely. Nothing was changed. Verify the original operation's outcome before continuing.`;
     case "node_not_resumable":
       return `RECOVERY_REFUSED: node '${refusal.nodeId}' is a '${refusal.nodeType}' node, which a run never waits on, so resuming there would run the workflow forward instead of repairing it. Nothing was changed. Resume at one of: ${refusal.resumableNodeIds.join(", ")}.`;
     case "missing_variables":
+      if (refusal.inSubgraph) {
+        return `RECOVERY_REFUSED: the open child step in subgraph '${refusal.nodeId}' has unresolved references: ${refusal.references.join(", ")}. Nothing was changed. Parent variable values cannot replace the child's saved state. Check the saved child instructions and their data source before continuing.`;
+      }
       return `RECOVERY_REFUSED: node '${refusal.nodeId}' still needs values for unresolved references or expressions. Nothing was changed. Supply these in variableValues: ${refusal.references.join(", ")}.`;
     case "invalid_variable_values":
       return `RECOVERY_REFUSED: ${refusal.message}. Nothing was changed. Read the declared schema with execution({ action: "variables", executionId: "<Process ID>" }) and supply a matching value.`;
@@ -413,7 +436,16 @@ export async function getSessionInfo(
         }
 
         const repository = MCPEngine.getInstance().repository;
-        const execution = await repository.getExecution(executionId);
+        const { metadataOnly, execution } =
+          params.metadataOnly === true
+            ? {
+                metadataOnly: true as const,
+                execution: (await repository.getExecutionManagementHeaders([executionId]))[0],
+              }
+            : {
+                metadataOnly: false as const,
+                execution: await repository.getExecution(executionId),
+              };
 
         if (!execution) {
           return {
@@ -427,6 +459,36 @@ export async function getSessionInfo(
             success: false,
             error: ERRORS.execution_access_denied,
           };
+        }
+
+        const auditRead = () =>
+          logAuditEventDirect(repository as DatabaseRepository, {
+            userId,
+            action: AuditAction.MCP_SESSION_INFO,
+            resource: "execution",
+            resourceId: executionId,
+            source: "mcp",
+            metadata: {
+              action: "execution_context",
+              ...(metadataOnly ? { metadataOnly } : { variablesFilter: params.variables }),
+            },
+          });
+        const metadataRevisions = {
+          parent: metadataRevision(execution.parentExecutionId ?? null),
+          taskIdentity: metadataRevision(execution.taskIdentity ?? null),
+        };
+        if (metadataOnly) {
+          const data: ExecutionContextMetadata = {
+            executionId: execution.executionId,
+            workflowId: execution.workflowId,
+            currentNodeId: execution.currentNodeId,
+            parentExecutionId: execution.parentExecutionId,
+            taskIdentity: execution.taskIdentity,
+            metadataRevisions,
+            ...executionManagementFields(execution, userId),
+          };
+          await auditRead();
+          return { success: true, data };
         }
 
         // Filter variables if specified
@@ -444,8 +506,7 @@ export async function getSessionInfo(
         const workflowInfo = await repository.getWorkflow(execution.workflowId, userId);
 
         // Check if execution is locked
-        const lockServiceCtx = getLockService();
-        const activeLockCtx = await lockServiceCtx.getActiveLock(execution.executionId);
+        const activeLockCtx = await LockHandler.activeRequest(execution.globalContext);
         const isLockedCtx = execution.status === "running" && activeLockCtx !== null;
         const management = await readExecutionManagement(
           repository,
@@ -476,10 +537,10 @@ export async function getSessionInfo(
           parentExecutionId: execution.parentExecutionId,
           awaitingUser: execution.awaitingUser ?? null,
           metadataRevisions: {
-            parent: metadataRevision(execution.parentExecutionId ?? null),
+            parent: metadataRevisions.parent,
             context: metadataRevision(execution.globalContext),
             reminders: metadataRevision(execution.reminders ?? []),
-            taskIdentity: metadataRevision(execution.taskIdentity ?? null),
+            taskIdentity: metadataRevisions.taskIdentity,
           },
           context: {
             variables: filteredVariables,
@@ -507,18 +568,7 @@ export async function getSessionInfo(
             : {}),
         };
 
-        // Audit log for execution context read
-        await logAuditEventDirect(repository as DatabaseRepository, {
-          userId,
-          action: AuditAction.MCP_SESSION_INFO,
-          resource: "execution",
-          resourceId: executionId,
-          source: "mcp",
-          metadata: {
-            action: "execution_context",
-            variablesFilter: params.variables,
-          },
-        });
+        await auditRead();
 
         return {
           success: true,
@@ -673,13 +723,11 @@ export async function getSessionInfo(
           execution,
           params.nodeId,
           (params.variableValues ?? {}) as Record<string, unknown>,
-          async (id) => {
-            const graph = await repository.getWorkflowGraph(execution.workflowId, userId);
-            if (graph?.nodes.find((node) => node.id === params.nodeId)?.type === "materialize") {
-              // An empty materialize completion advances the run; recovery must only show it.
+          async (id, presentationOnly) => {
+            if (presentationOnly) {
               const presentation = await engine.executor.presentCurrentStep(id);
               if (presentation === null)
-                throw new ValidationError("Recovered materialize step could not be presented");
+                throw new ValidationError("Recovered step could not be presented");
               return presentation;
             }
             return engine.executor.executeStep(id, undefined, undefined, {
@@ -707,7 +755,13 @@ export async function getSessionInfo(
             },
           });
           const message = describeRecoveryRefusal(recovery.refusal);
-          if (recovery.refusal.kind === "guidance_update_required") {
+          if (
+            recovery.refusal.kind === "guidance_update_required" ||
+            recovery.refusal.kind === "active_lock_conflict" ||
+            recovery.refusal.kind === "approval_changed" ||
+            recovery.refusal.kind === "child_not_resumable" ||
+            (recovery.refusal.kind === "missing_variables" && recovery.refusal.inSubgraph)
+          ) {
             return { success: false, code: "RECOVERY_REFUSED", error: message };
           }
           return { success: false, error: formatError(message, undefined, "recovery_refused") };

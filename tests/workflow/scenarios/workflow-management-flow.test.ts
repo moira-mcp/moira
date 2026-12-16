@@ -40,6 +40,8 @@ const NO_UPLOAD = { upload_confirmed: false, upload_method: "none", upload_succe
 const UPLOAD = { upload_confirmed: true, upload_method: "standard", upload_success: "pending" };
 const NO_SYNC = { sync_authorized: false, repository_result: "not_requested" };
 const SYNC = { sync_authorized: true, repository_result: "authorized" };
+const CREATE_REQUEST = "Create a release checklist that checks each item before sign-off.";
+const EDIT_REQUEST = "Check each release item before sign-off. Preserve the existing refusal path.";
 
 function deliveryInputs(): Record<string, MockInput> {
   return {
@@ -56,10 +58,14 @@ function createInputs(name: string): Record<string, MockInput> {
   return {
     "get-action-type": {
       action_type: "create",
+      request_basis: CREATE_REQUEST,
       operating_mode: "interactive",
       workspace_path: workspace,
     },
-    "gather-workflow-requirements": { complexity_tier: "standard" },
+    "gather-workflow-requirements": ({ directive }) => {
+      expect(directive).toContain(CREATE_REQUEST);
+      return { complexity_tier: "standard" };
+    },
     "design-workflow-structure": {},
     "review-workflow-design": { design_review_outcome: "pass" },
     "fix-create-design": {
@@ -87,17 +93,24 @@ function editInputs(name: string, localPath = `workflows/${name}.json`): Record<
   return {
     "get-action-type": {
       action_type: "edit",
+      request_basis: EDIT_REQUEST,
       workflow_identity: name,
       offline_mode: false,
       operating_mode: "interactive",
       workspace_path: workspace,
     },
-    "prepare-edit-workflow": {
-      local_workflow_path: localPath,
-      workflow_artifact_path: `${workspace}/workflow.json`,
-      escalation_reason: "",
+    "prepare-edit-workflow": ({ directive }) => {
+      expect(directive).toContain(EDIT_REQUEST);
+      return {
+        local_workflow_path: localPath,
+        workflow_artifact_path: `${workspace}/workflow.json`,
+        escalation_reason: "",
+      };
     },
-    "gather-edit-requirements": { recorded_tier: "none", complexity_tier: "standard" },
+    "gather-edit-requirements": ({ directive }) => {
+      expect(directive).toContain(EDIT_REQUEST);
+      return { recorded_tier: "none", complexity_tier: "standard", audit_predecided: false };
+    },
     "ask-full-antipattern-audit": { full_antipattern_audit: "no" },
     "audit-complete-workflow": { additional_edit_scope: "none" },
     "create-edit-plan": {},
@@ -153,7 +166,7 @@ function progressOutputsFor(
           ];
         }
         if (nodeId === "save-workflow-to-target" || nodeId === "reconcile-upload") {
-          return [name, `Server upload confirmed: ${String(input.upload_success)}`];
+          return [name, `Server upload outcome: ${String(input.upload_success)}`];
         }
         if (nodeId === "handle-upload-error") {
           return [name, `Upload recovery selected: ${String(input.error_action)}`];
@@ -305,7 +318,11 @@ function simpleInputs(name: string): Record<string, MockInput> {
 function simpleEditInputs(name: string): Record<string, MockInput> {
   return {
     ...editInputs(name),
-    "gather-edit-requirements": { recorded_tier: "simple", complexity_tier: "simple" },
+    "gather-edit-requirements": {
+      recorded_tier: "simple",
+      complexity_tier: "simple",
+      audit_predecided: false,
+    },
     "review-workflow-minimum": { light_repair_pending: "", light_review_outcome: "pass" },
     "fix-light-review-findings": { repair_outcome: "changed", light_repair_pending: "yes" },
   };
@@ -389,8 +406,8 @@ const earlyRevisions: Array<{
       ...editInputs("correct-source"),
       "prepare-edit-workflow": replacementSources,
       "gather-edit-requirements": [
-        { recorded_tier: "standard", complexity_tier: "standard" },
-        { recorded_tier: "complex", complexity_tier: "complex" },
+        { recorded_tier: "standard", complexity_tier: "standard", audit_predecided: false },
+        { recorded_tier: "complex", complexity_tier: "complex", audit_predecided: false },
       ],
       "review-workflow-design": [
         { design_review_outcome: "replan" },
@@ -446,7 +463,11 @@ const earlyRevisions: Array<{
     pause: "audit-complete-workflow",
     inputs: {
       ...editInputs("audit-mandatory"),
-      "gather-edit-requirements": { recorded_tier: "complex", complexity_tier: "complex" },
+      "gather-edit-requirements": {
+        recorded_tier: "complex",
+        complexity_tier: "complex",
+        audit_predecided: false,
+      },
     },
     resume: ["audit-complete-workflow", "create-edit-plan"],
   },
@@ -498,6 +519,7 @@ function withdrawalScenario(owner: string): TestScenario {
       "gather-edit-requirements": {
         recorded_tier: "standard",
         complexity_tier: "standard",
+        audit_predecided: false,
         planned_changes: both.planned_changes,
       },
       "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
@@ -641,6 +663,27 @@ const confirmedFailure = {
   failure_summary: "Someone saved a newer revision",
 };
 
+const withdrawnSaves = ["withheld", "retry_withheld"].map((outcome) => {
+  const retry = outcome === "retry_withheld";
+  const withdrawal = { upload_confirmed: false, upload_success: outcome };
+  const item = scenario(
+    `server permission withdrawn before the ${retry ? "retry" : "first save"}`,
+    {
+      ...editInputs("checklist"),
+      "ask-upload": { ...UPLOAD, ...(retry ? NO_SYNC : SYNC) },
+      "save-workflow-to-target": retry ? [initialFailure, withdrawal] : withdrawal,
+      "sync-local-file": ({ variables, directive }) => {
+        expect(variables).toMatchObject({ ...withdrawal, ...SYNC });
+        expect(directive).toContain(`server outcome (${outcome})`);
+        return { repository_result: "synced" };
+      },
+    },
+    ["save-workflow-to-target", "route-local-sync", "end"],
+    ["reconcile-upload", ...(retry ? ["sync-local-file"] : ["handle-upload-error"])],
+  );
+  return { item, retry, withdrawal };
+});
+
 function reconciledRefusal(mode: "interactive" | "autonomous") {
   const inputs = editInputs("checklist");
   return scenario(
@@ -676,7 +719,11 @@ const changedAuditChoices = [
         { full_antipattern_audit: after },
       ],
       "audit-complete-workflow": { additional_edit_scope: "Verify the release window" },
-      "teleport-revise-process": { ...NO_EXTRA_SCOPE, revision_base: "audit" },
+      "teleport-revise-process": {
+        ...NO_EXTRA_SCOPE,
+        revision_base: "audit",
+        audit_predecided: true,
+      },
       "create-edit-plan": ({ variables, directive, visitCount }) => {
         const choice = [before, after][visitCount];
         expect(variables["ask-full-antipattern-audit"]).toMatchObject({
@@ -697,11 +744,51 @@ const changedAuditChoices = [
   ),
 );
 
+const lateAuditRequest = "Please audit the whole workflow before revising the release checklist.";
+const lateAudit = scenario(
+  "a full audit requested at final review reopens the level decision on the same source",
+  {
+    ...simpleEditInputs("late-audit"),
+    "gather-edit-requirements": [
+      { recorded_tier: "simple", complexity_tier: "simple", audit_predecided: false },
+      { recorded_tier: "simple", complexity_tier: "standard", audit_predecided: true },
+    ],
+    "user-final-review": [{ work_approved: "no", final_feedback: lateAuditRequest }, APPROVED],
+    "teleport-revise-process": ({ variables }) => {
+      expect(variables["user-final-review"]).toMatchObject({ final_feedback: lateAuditRequest });
+      expect(variables.complexity_tier).toBe("simple");
+      return { ...NO_EXTRA_SCOPE, revision_base: "audit", audit_predecided: true };
+    },
+    "ask-full-antipattern-audit": ({ variables }) => {
+      expect(variables).toMatchObject({ complexity_tier: "standard", audit_predecided: true });
+      return { full_antipattern_audit: "yes", decision_summary: lateAuditRequest };
+    },
+    "audit-complete-workflow": ({ directive }) => {
+      expect(directive).toContain(
+        "./moira-ws/workflow-management-flow-late-audit-edit/workflow.json",
+      );
+      expect(directive).toContain("The selected full audit covers the whole workflow.");
+      return NO_EXTRA_SCOPE;
+    },
+  },
+  ["review-workflow-minimum", "teleport-revise-process", "review-workflow-quality", "end"],
+  ["notify-audit-question", "notify-audit-chosen", "route-after-level-raise"],
+  {
+    teleportAfter: { afterNode: "revise-edit-requirements", teleportTo: "teleport-revise-process" },
+    contextContains: {
+      complexity_tier: "standard",
+      local_workflow_path: "workflows/late-audit.json",
+    },
+  },
+);
+
 const scenarios: TestScenario[] = [
   ...earlyScenarios,
+  lateAudit,
   ...changedAuditChoices,
   ...withdrawalRoutes.map(withdrawalScenario),
   ...deliveryCases.map(({ item }) => item),
+  ...withdrawnSaves.map(({ item }) => item),
   reconciledRefusal("interactive"),
   reconciledRefusal("autonomous"),
   scenario(
@@ -755,6 +842,7 @@ const scenarios: TestScenario[] = [
         light_repair_pending: "",
         light_review_outcome: "escalate",
         complexity_tier: "standard",
+        audit_predecided: false,
         escalation_reason:
           "The check must be redone until it passes, which is a review-and-redo loop",
       },
@@ -863,12 +951,28 @@ const scenarios: TestScenario[] = [
     { contextContains: { complexity_tier: "simple" } },
   ),
   scenario(
-    "complex edit runs the full antipattern audit without asking",
+    "complex edit reaches the mandatory audit without asking about its scope",
     {
       ...editInputs("complex-edit"),
-      "gather-edit-requirements": { recorded_tier: "complex", complexity_tier: "complex" },
+      "gather-edit-requirements": {
+        recorded_tier: "complex",
+        complexity_tier: "complex",
+        audit_predecided: false,
+      },
+      "audit-complete-workflow": ({ directive }) => {
+        expect(directive).toContain("For a bounded edit trace the affected paths");
+        expect(directive).toContain("Honor a requested full audit.");
+        expect(directive).not.toContain("The selected full audit covers the whole workflow.");
+        return NO_EXTRA_SCOPE;
+      },
     },
-    ["audit-complete-workflow", "create-edit-plan", "review-workflow-quality", "end"],
+    [
+      "audit-complete-workflow",
+      "create-edit-plan",
+      "review-workflow-design",
+      "review-workflow-quality",
+      "end",
+    ],
     ["ask-full-antipattern-audit", "review-workflow-minimum"],
     { contextContains: { complexity_tier: "complex" } },
   ),
@@ -893,6 +997,7 @@ const scenarios: TestScenario[] = [
         light_repair_pending: "",
         light_review_outcome: "escalate",
         complexity_tier: "standard",
+        audit_predecided: false,
         escalation_reason: "The change adds a review-and-redo loop",
       },
     },
@@ -910,7 +1015,7 @@ const scenarios: TestScenario[] = [
     { contextContains: { complexity_tier: "standard" } },
   ),
   scenario(
-    "a standard edit raised from simple uses the audit decision supplied with the request",
+    "a standard edit raised from simple honors a reversal of the initial audit refusal",
     {
       ...simpleEditInputs("simple-edit-predecided"),
       "gather-edit-requirements": {
@@ -922,9 +1027,13 @@ const scenarios: TestScenario[] = [
         light_repair_pending: "",
         light_review_outcome: "escalate",
         complexity_tier: "standard",
+        audit_predecided: true,
         escalation_reason: "The change adds a review-and-redo loop",
       },
-      "ask-full-antipattern-audit": { full_antipattern_audit: "yes" },
+      "ask-full-antipattern-audit": {
+        full_antipattern_audit: "yes",
+        decision_summary: "The owner now wants the approval loop audited with the entire workflow",
+      },
     },
     [
       "route-after-level-raise",
@@ -942,6 +1051,7 @@ const scenarios: TestScenario[] = [
         light_repair_pending: "",
         light_review_outcome: "escalate",
         complexity_tier: "standard",
+        audit_predecided: false,
         escalation_reason: "The change adds a review-and-redo loop",
       },
     },
@@ -957,7 +1067,7 @@ const scenarios: TestScenario[] = [
     { contextContains: { complexity_tier: "standard" } },
   ),
   scenario(
-    "a simple edit raised to complex runs the full antipattern audit before the edit plan",
+    "a simple edit raised to complex runs the mandatory audit before the edit plan",
     {
       ...simpleEditInputs("simple-edit-raised-complex"),
       "review-workflow-minimum": [{ light_repair_pending: "", light_review_outcome: "repair" }],
@@ -1246,7 +1356,12 @@ const scenarios: TestScenario[] = [
         { design_review_outcome: "repair" },
         { design_review_outcome: "pass" },
       ],
-      "fix-create-design": { repair_outcome: "reassess" },
+      "fix-create-design": {
+        repair_outcome: "reassess",
+        root_cause_class: "Invalid sign-off criterion",
+        changed_knowledge:
+          "A token survives rejection. The requirements must specify when a release is ready.",
+      },
     },
     ["fix-create-design", "reassess-design-contract", "design-workflow-structure", "end"],
   ),
@@ -1258,7 +1373,12 @@ const scenarios: TestScenario[] = [
         { design_review_outcome: "repair" },
         { design_review_outcome: "pass" },
       ],
-      "fix-edit-plan": { repair_outcome: "reassess" },
+      "fix-edit-plan": {
+        repair_outcome: "reassess",
+        root_cause_class: "The acceptance test cannot detect a missing refusal path",
+        changed_knowledge:
+          "The test checks a label shared by both exits. Revisit the required refusal outcome.",
+      },
     },
     ["fix-edit-plan", "reassess-design-contract", "create-edit-plan", "end"],
   ),
@@ -1286,7 +1406,12 @@ const scenarios: TestScenario[] = [
         { quality_review_outcome: "repair" },
         { quality_review_outcome: "pass" },
       ],
-      "fix-quality-issues": { repair_outcome: "reassess" },
+      "fix-quality-issues": {
+        repair_outcome: "reassess",
+        root_cause_class: "Repeated guard cannot establish approval",
+        changed_knowledge:
+          "Both guards accept the same stale answer. The design must bind approval to the edition.",
+      },
     },
     ["fix-quality-issues", "reassess-design-contract", "end"],
   ),
@@ -1417,7 +1542,11 @@ const scenarios: TestScenario[] = [
         { design_review_outcome: "replan" },
         { design_review_outcome: "pass" },
       ],
-      "reassess-design-contract": { ...NO_EXTRA_SCOPE, revision_base: "audit" },
+      "reassess-design-contract": {
+        ...NO_EXTRA_SCOPE,
+        revision_base: "audit",
+        audit_predecided: true,
+      },
     },
     ["reassess-design-contract", "audit-complete-workflow", "create-edit-plan", "end"],
     [],
@@ -1433,6 +1562,7 @@ const scenarios: TestScenario[] = [
           light_repair_pending: "",
           light_review_outcome: "escalate",
           complexity_tier: "standard",
+          audit_predecided: false,
           escalation_reason: OLD_ESCALATION,
         },
         { light_repair_pending: "", light_review_outcome: "pass" },
@@ -1529,7 +1659,7 @@ describe("workflow-management-flow", () => {
   });
 
   test("keeps shared gates and routes each local answer on its owning directive", () => {
-    expect(workflow.metadata.version).toBe("7.3.1");
+    expect(workflow.metadata.version).toBe("8.1.0");
     expect(
       workflow.nodes.filter((node) => node.type === "condition").map((node) => node.id),
     ).toEqual([
@@ -1552,6 +1682,10 @@ describe("workflow-management-flow", () => {
     // An autonomous decision routes to its own "decided for you" message from the deciding node,
     // so the message is sent after the decision and before the route acts on it.
     const autonomous = eq("operating_mode", "autonomous", "autonomous").when;
+    const skipAuditQuestion = {
+      when: { operator: "or", conditions: [autonomous, eq("audit_predecided", true, "").when] },
+      output: "autonomous",
+    };
     const inAutonomous = (condition: { when: unknown; output: string }, output: string) => ({
       when: { operator: "and", conditions: [autonomous, condition.when] },
       output,
@@ -1605,7 +1739,7 @@ describe("workflow-management-flow", () => {
         [
           eq("gather-edit-requirements.complexity_tier", "simple", "simple"),
           eq("gather-edit-requirements.complexity_tier", "complex", "complex"),
-          { output: "autonomous" },
+          skipAuditQuestion,
         ],
         {
           success: "notify-audit-question",
@@ -1738,12 +1872,23 @@ describe("workflow-management-flow", () => {
       [
         "save-workflow-to-target",
         [
-          { output: "unknown" },
+          {
+            when: {
+              operator: "or",
+              conditions: [
+                eq("upload_success", "withheld", "").when,
+                eq("upload_success", "retry_withheld", "").when,
+              ],
+            },
+            output: "withheld",
+          },
+          eq("upload_success", "unknown", "unknown"),
           eq("save-workflow-to-target.upload_success", "yes", "uploaded"),
           { when: autonomous, output: "autonomous" },
         ],
         {
           success: "notify-upload-error",
+          withheld: "route-local-sync",
           unknown: "reconcile-upload",
           uploaded: "route-local-sync",
           autonomous: "handle-upload-error",
@@ -1783,13 +1928,13 @@ describe("workflow-management-flow", () => {
       });
     }
     // A raise continues by action and level: a new workflow is designed again, an edit raised to
-    // complex is audited in full, and standard edits use the current audit decision.
+    // complex requires an audit, and standard edits use the current audit decision.
     expect(workflow.nodes.find((node) => node.id === "route-after-level-raise")).toMatchObject({
       type: "condition",
       cases: [
         eq("get-action-type.action_type", "create", "true"),
         eq("complexity_tier", "complex", "audit"),
-        { output: "autonomous" },
+        skipAuditQuestion,
       ],
       connections: {
         true: "design-workflow-structure",
@@ -1854,6 +1999,35 @@ describe("workflow-management-flow", () => {
       complexity_tier: "simple",
       repository_result: "synced",
     });
+    const revisedEdit = resultFor(lateAudit.name);
+    expect(revisedEdit.inputSubmissionCounts).toMatchObject({
+      "prepare-edit-workflow": 1,
+      "gather-edit-requirements": 2,
+      "apply-workflow-changes": 2,
+      "user-final-review": 2,
+    });
+    const revision = revisedEdit.visits.filter(
+      ({ nodeId, waited }) => nodeId === "route-action-after-reassessment" && !waited,
+    );
+    expect(revision.map(({ exitKey }) => exitKey)).toEqual(["requirements-edit"]);
+    const revisedPath = routeVisits(revisedEdit);
+    expect(
+      revisedPath.slice(
+        revisedPath.indexOf("route-action-after-reassessment") + 1,
+        revisedPath.lastIndexOf("apply-workflow-changes") + 1,
+      ),
+    ).toEqual([
+      "gather-edit-requirements",
+      "ask-full-antipattern-audit",
+      "audit-complete-workflow",
+      "create-edit-plan",
+      "review-workflow-design",
+      "route-action-after-design-review",
+      "route-operating-mode-plan",
+      "notify-edit-plan-approval",
+      "present-edit-plan",
+      "apply-workflow-changes",
+    ]);
     const repeatedAudit = resultFor(
       "a stale audit is repeated before the replacement plan is written",
     );
@@ -1945,6 +2119,19 @@ describe("workflow-management-flow", () => {
       expect(result.inputSubmissionCounts["save-workflow-to-target"] ?? 0).toBe(
         outcome.upload_confirmed ? 1 : 0,
       );
+    }
+    for (const { item, retry, withdrawal } of withdrawnSaves) {
+      const result = resultFor(item.name);
+      expect(
+        result.visits
+          .filter(({ nodeId, waited }) => nodeId === "save-workflow-to-target" && !waited)
+          .map(({ exitKey }) => exitKey),
+      ).toEqual(retry ? ["success", "withheld"] : ["withheld"]);
+      expect(result.finalContext.end).toMatchObject({
+        ...withdrawal,
+        sync_authorized: !retry,
+        repository_result: retry ? "not_requested" : "synced",
+      });
     }
     for (const mode of ["interactive", "autonomous"]) {
       const result = resultFor(`${mode} recovery sees the fresh refusal after a lost reply`);
