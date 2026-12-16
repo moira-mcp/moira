@@ -178,7 +178,7 @@ describe("recovering a run that cannot continue", () => {
     const task = await requestContext.run({ userId: USER_ID }, () =>
       engine.getCurrentStep(executionId),
     );
-    expect(task).toContain("GUIDANCE_UPDATE_REQUIRED");
+    expect(task).toMatch(/^GUIDANCE_UPDATE_REQUIRED:/m);
     await repository.acknowledgeGuidance(executionId, USER_ID, "2.0.0");
     const review = await requestContext.run({ userId: USER_ID }, () =>
       engine.executeStep(executionId, {}, undefined, attemptIdOf(task)),

@@ -82,6 +82,9 @@ async function pausedOnCurrentDefinition(changedTask: boolean) {
   return { service, repository, engine, old, current, executionId, presentation, stored };
 }
 
+// A normal step reminder can mention the code without presenting a blocking notice.
+const updateNotice = /^GUIDANCE_UPDATE_REQUIRED:/m;
+
 describe("continuing existing runs after restoring workflow content history", () => {
   beforeAll(async () => {
     const now = new Date().toISOString();
@@ -178,7 +181,7 @@ describe("continuing existing runs after restoring workflow content history", ()
     expect(await read()).toContain("1.0.0 to 2.0.0");
     expect((await confirm("2.0.0", "other")).isError).toBe(true);
     expect((await confirm("1.0.0")).isError).toBe(true);
-    expect(await read()).toContain("GUIDANCE_UPDATE_REQUIRED");
+    expect(await read()).toMatch(updateNotice);
     expect(await f.repository.getExecution(f.executionId)).toEqual(before);
     expect((await confirm("2.0.0")).isError).not.toBe(true);
     const confirmed = await f.repository.getExecution(f.executionId);
@@ -186,7 +189,7 @@ describe("continuing existing runs after restoring workflow content history", ()
     expect((await confirm("2.0.0")).isError).not.toBe(true);
     expect(await f.repository.getExecution(f.executionId)).toEqual(confirmed);
     const current = await read();
-    expect(current).not.toContain("GUIDANCE_UPDATE_REQUIRED");
+    expect(current).not.toMatch(updateNotice);
     expect(attempt(current)).toBe(attempt(f.presentation));
     const receipt = await submit();
     const next = receipt.content.find((part) => part.type === "text");
@@ -228,9 +231,9 @@ describe("continuing existing runs after restoring workflow content history", ()
       authorized: true,
       files: [{ path: "review.md", content: "Revised review" }],
     });
-    expect(await read()).toContain("GUIDANCE_UPDATE_REQUIRED");
+    expect(await read()).toMatch(updateNotice);
     expect((await confirm("3.0.0")).isError).not.toBe(true);
-    expect(await read()).not.toContain("GUIDANCE_UPDATE_REQUIRED");
+    expect(await read()).not.toMatch(updateNotice);
   });
 
   test("acknowledgement cannot authorize an incompatible step or skip recovery", async () => {
@@ -297,9 +300,7 @@ describe("continuing existing runs after restoring workflow content history", ()
             ),
       ).rejects.toThrow(/ATTEMPT_STALE|CURRENT_PRESENTATION_STALE/);
       expect(await f.repository.getExecution(f.executionId)).toEqual(before);
-      expect(await asOwner(() => f.engine.getCurrentStep(f.executionId))).toContain(
-        "GUIDANCE_UPDATE_REQUIRED",
-      );
+      expect(await asOwner(() => f.engine.getCurrentStep(f.executionId))).toMatch(updateNotice);
       await f.repository.acknowledgeGuidance(f.executionId, OWNER, "2.0.0");
       expect(await asOwner(() => f.engine.getCurrentStep(f.executionId))).toBe(f.presentation);
     },

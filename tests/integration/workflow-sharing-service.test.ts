@@ -599,7 +599,7 @@ describe("WorkflowSharingService", () => {
         const notice = await requestContext.run(recipient, () =>
           engine.getCurrentStep(executionId),
         );
-        expect(notice).toContain("GUIDANCE_UPDATE_REQUIRED");
+        expect(notice).toMatch(/^GUIDANCE_UPDATE_REQUIRED:/m);
         const readGuidance = () =>
           requestContext.run(recipient, () =>
             Promise.all([

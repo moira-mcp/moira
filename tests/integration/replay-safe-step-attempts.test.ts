@@ -244,7 +244,7 @@ describe("replay-safe workflow step attempts", () => {
 
     const represented = await executor.presentCurrentStep(executionId);
     expect(attemptId(represented!)).toBe(staleAttemptId);
-    expect(represented).toContain("GUIDANCE_UPDATE_REQUIRED");
+    expect(represented).toMatch(/^GUIDANCE_UPDATE_REQUIRED:/m);
     await repository.acknowledgeGuidance(executionId, USER_ID, "9.4.0");
     expect((await repository.getExecutionAttempt(staleAttemptId))?.executionRevision).toBe(
       execution.revision,
