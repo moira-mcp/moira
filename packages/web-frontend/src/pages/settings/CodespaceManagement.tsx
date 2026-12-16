@@ -97,7 +97,47 @@ function retainedPhase(receipt?: WorkspaceOperationView) {
   const parsed = controllerOperationPhaseSchema.safeParse(
     original && typeof original === "object" && "phase" in original ? original.phase : undefined,
   );
-  return parsed.success ? parsed.data.name : undefined;
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Only the owner can classify a stop as historical. Check every retained request
+ * against this card before using the returned read-only address. */
+function supersedingStopTarget(card: ManagedWorkspaceView, unfinished: WorkspaceOperationView[]) {
+  const successor = retainedPhase(unfinished[0])?.superseded;
+  if (!successor || card.provider !== "local-sandboxes") return;
+  const identity = decodeReference(successor.identity, "workspace-identity");
+  if (
+    identity.provider !== card.provider ||
+    identity.resourceId !== card.codespace_id ||
+    !identity.deviceId ||
+    !isReference(card.controller, "controller")
+  )
+    return;
+  const controller = decodeReference(card.controller, "controller");
+  const previous = decodeReference(card.workspace, "workspace");
+  if (
+    controller.deviceId !== identity.deviceId ||
+    previous.deviceId !== identity.deviceId ||
+    previous.resourceId !== identity.resourceId ||
+    previous.provider !== identity.provider ||
+    previous.generation > successor.resourceGeneration
+  )
+    return;
+  for (const receipt of unfinished) {
+    const operation = decodeReference(receipt.operation, "operation");
+    const phase = retainedPhase(receipt);
+    if (
+      receipt.state !== "unconfirmed" ||
+      (operation.kind !== "unknown" && operation.kind !== "lifecycle") ||
+      operation.owner.kind !== "controller" ||
+      operation.owner.deviceId !== identity.deviceId ||
+      operation.owner.connectionId !== controller.connectionId ||
+      phase?.superseded?.identity !== successor.identity ||
+      phase.superseded.resourceGeneration !== successor.resourceGeneration
+    )
+      return;
+  }
+  return { ...successor, deviceId: identity.deviceId };
 }
 
 function errorStillCurrent(error: ResourceRequestError | undefined, current: ManagedWorkspaceView) {
@@ -211,6 +251,11 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
     Record<string, { operations: WorkspaceOperationView[]; nextCursor?: string }>
   >({});
   const [effectSnapshots, setEffectSnapshots] = useState<Record<string, ManagedWorkspaceView>>({});
+  const [earlierStops, setEarlierStops] = useState<Record<string, string>>({});
+  const currentView = useRef(view);
+  useEffect(() => {
+    currentView.current = view;
+  }, [view]);
   const clearEffectSnapshot = (id: string) =>
     setEffectSnapshots((previous) => {
       const next = { ...previous };
@@ -336,6 +381,37 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
       if (isWorkspaceObservation(result)) observation = result;
     }
     if (unfinished.length) {
+      const card = view?.codespaces.find((entry) => entry.codespace_id === target);
+      const successor =
+        card && (!retained.action || retained.action === "stop")
+          ? supersedingStopTarget(card, unfinished)
+          : undefined;
+      if (card && successor && successor.deviceId === computerId) {
+        const fresh = await apiClient.observeWorkspace(successor.identity);
+        if (!owned() || retainedRef.current[target] !== retained || currentView.current !== view)
+          return;
+        const actual = decodeReference(fresh.workspace, "workspace");
+        if (
+          actual.resourceId === target &&
+          actual.provider === "local-sandboxes" &&
+          fresh.provider === actual.provider &&
+          actual.deviceId === computerId &&
+          actual.generation === successor.resourceGeneration &&
+          fresh.controller === card.controller &&
+          fresh.codespace_id === target &&
+          fresh.observed_at !== null &&
+          fresh.pending_operations.length === 0 &&
+          fresh.lifecycle_error === null &&
+          fresh.desired_state === fresh.observed_state &&
+          ((fresh.state === "stopped" && fresh.observed_state === "stopped") ||
+            (fresh.state === "usable" && fresh.observed_state === "running"))
+        ) {
+          clearOperation(target);
+          replaceCodespace(fresh);
+          setEarlierStops((previous) => ({ ...previous, [target]: fresh.workspace }));
+          return;
+        }
+      }
       const receipt = unfinished[0];
       retainOperation(target, {
         ...retained,
@@ -1149,7 +1225,7 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
                   <p>
                     {t("localDevices.codespaces.lastStage", {
                       stage: t(
-                        `localDevices.codespaces.stages.${retainedPhase(unconfirmedOperations[target]?.receipt)}`,
+                        `localDevices.codespaces.stages.${retainedPhase(unconfirmedOperations[target]?.receipt)?.name}`,
                       ),
                     })}
                   </p>
@@ -1270,6 +1346,8 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
               {codespaces.map((codespace) => {
                 const setupIncomplete =
                   codespace.lifecycle_error === "CODESPACE_LOCAL_SETUP_INCOMPLETE";
+                const stopUnconfirmed =
+                  codespace.lifecycle_error === "CODESPACE_LOCAL_STOP_PENDING";
                 const busy =
                   needsObservation(codespace) ||
                   BUSY_STATES.has(codespace.state) ||
@@ -1373,9 +1451,17 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
                       <p className="mt-1 text-xs text-muted-foreground">
                         {codespace.observed_at === null
                           ? t("localDevices.codespaces.notObserved")
-                          : t("localDevices.codespaces.observed", {
-                              date: formatDate(codespace.observed_at),
-                            })}
+                          : t(
+                              stopUnconfirmed
+                                ? "localDevices.codespaces.lastCheck"
+                                : "localDevices.codespaces.observed",
+                              {
+                                date: formatDate(codespace.observed_at),
+                                state: t(
+                                  `pages.settings.codespaces.observed.${codespace.observed_state}`,
+                                ),
+                              },
+                            )}
                       </p>
                     )}
                     {errorMessage && (
@@ -1383,10 +1469,17 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
                         title={t(
                           actionError
                             ? "pages.settings.codespaces.requestFailed"
-                            : "localDevices.codespaces.observationFailed",
+                            : computer && !checkError && codespace.observed_at !== null
+                              ? "localDevices.codespaces.environmentProblem"
+                              : "localDevices.codespaces.observationFailed",
                         )}
                         message={errorMessage}
                       />
+                    )}
+                    {earlierStops[codespace.codespace_id] === codespace.workspace && (
+                      <p role="status" className="mt-2 text-sm text-muted-foreground">
+                        {t("localDevices.codespaces.earlierStop")}
+                      </p>
                     )}
                     {setupIncomplete && codespace.setup_failure && (
                       <p
@@ -1461,7 +1554,11 @@ export function CodespaceManagement({ scope }: { scope: CodespaceManagementScope
                               {checkingCodespaces.has(codespace.codespace_id) && (
                                 <Loader2 className="mr-1 size-4 animate-spin" />
                               )}
-                              {t("localDevices.codespaces.reconcile")}
+                              {t(
+                                stopUnconfirmed && outcomeUnconfirmed
+                                  ? "localDevices.codespaces.collectOriginal"
+                                  : "localDevices.codespaces.reconcile",
+                              )}
                             </Button>
                           )}
                           {codespace.state === "stopped" && (

@@ -13,7 +13,12 @@ export const LOCAL_CODESPACE_FAILURE_GUIDANCE: Readonly<
   CODESPACE_LOCAL_CREATION_UNKNOWN: {
     status: 409,
     message:
-      "The local computer cannot confirm creation of this codespace. Inspect this same retained codespace identity; do not create a replacement. The physical outcome is not confirmed.",
+      "The local computer cannot confirm creation of this codespace. Collect its original creation and inspect the retained manifest locally. Without a verified VM identity, do not create a replacement or adopt a same-name VM.",
+  },
+  CODESPACE_LOCAL_STOP_PENDING: {
+    status: 409,
+    message:
+      "Physical shutdown is unconfirmed. Collect the original stop. On the owning computer, run moira-local workspaces and follow the instructions for that exact operation.",
   },
   CODESPACE_LOCAL_SETUP_INCOMPLETE: {
     status: 409,

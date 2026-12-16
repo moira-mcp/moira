@@ -102,7 +102,7 @@ Preserve exact schema keys, identifiers, enum values, routing values, code, comm
 
 ## Waiting for the user
 
-When only the user can supply a needed decision, permission or fact, check related runs for an open question (`execution_context.awaitingUser`) or a human gate covering this decision. Use an existing wait for the same decision. For a new decision, call `execution({ action: "await-user", executionId, question, options })` once and ask once in chat. The user answers there.
+When only the user can supply a needed decision, permission or fact, check related runs for an open question (`execution_context.awaitingUser`) or a human gate covering this decision. Use an existing wait for the same decision. For a new decision, call `execution({ action: "await-user", executionId, question, options })` once and ask once in chat. Moira marks the selected run as waiting for the user. The user answers in chat.
 
 For a decision shared by parent and child, use the responsible parent unless the workflow assigns the question to the child. Without an available, authorized parent, ask on the current run. Leave the other run on its step. Calling on both sends duplicate notifications. Keep independent decisions separate even when phrased alike. A new question replaces the open one on that run. Wait for the first answer before raising another there. The next step on that run clears the wait, or use `resolve: true` once answered.
 

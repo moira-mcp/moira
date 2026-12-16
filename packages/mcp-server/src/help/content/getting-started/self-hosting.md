@@ -570,15 +570,18 @@ with the same name remain distinct, and one repository can have several separate
 computer storage is shown at the computer level; CPU and RAM belong to each VM. GitHub Codespaces
 has a separate subsection. Refresh and action errors stay with the affected section or codespace.
 Local cards show the last verified observation, or that none exists, and a localized lifecycle
-refusal. **Check state again** collects the original lifecycle receipt when its identity is
-known; otherwise it performs a read-only refresh. It never resubmits start, stop or delete.
+refusal. When shutdown is unconfirmed, the last check can still show a running VM.
+Use **Check original result** for the retained stop. **Check state again** collects a known
+request or refreshes the observation. Neither action resubmits start, stop or delete.
+If a later operation superseded the stop, the card can restore controls after verifying the
+newer state while the earlier outcome remains unknown.
 New explicit actions use the returned workspace observation unchanged.
 `created` does not certify shutdown: the native
 owner must confirm exact runtime and worker settlement. An unavailable observation preserves the
 last verified state and never becomes a successful stop.
 
-**Delete** remains available for pending creation, cleanup and uncertain local state, with explicit
-confirmation and the captured workspace reference. It targets the same owned VM and waits for confirmed
+**Delete** requires explicit confirmation and a current workspace reference. It stays disabled
+while an unresolved request blocks the card. It targets the same owned VM and waits for confirmed
 removal; a failed observation cannot remove the card as if the VM were absent. A failed card does
 not prevent healthy sibling codespaces from refreshing or running.
 
@@ -634,6 +637,10 @@ The host CLI supports `create OWNER/REPO --ref BRANCH`, `start WORKSPACE_REF`,
 `resume-setup WORKSPACE_REF`, `stop WORKSPACE_REF`, `remove WORKSPACE_REF --confirm`,
 `observe WORKSPACE_REF`, `collect OPERATION_REF` and
 `operations CONTROLLER_REF` through the running private controller.
+For an interrupted Local stop, check `workspaces` on the owning computer. Only a returned
+`interruptedStop` identifies the original for `finish-stop OPERATION_REF --confirm`.
+Follow the [shutdown recovery steps](/docs/integration/troubleshooting/#local-codespaces)
+before confirming. A new `stop` is a separate request.
 `observe` reads only the selected Local resource; for GitHub it reads the retained binding's
 management metadata, not live provider or guest readiness. Neither waits for full Local native
 inventory. Use `workspaces` when you deliberately need that inventory. Observation checks current

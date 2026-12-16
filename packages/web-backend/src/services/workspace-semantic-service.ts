@@ -475,21 +475,28 @@ export function createWorkspaceSemanticServices(dependencies: WorkspaceSemanticD
     const original = decodeReference(reference, "operation");
     const state = operationState(result);
     const phase = "phase" in result && result.phase ? { phase: result.phase } : {};
+    const superseded = state === "unconfirmed" && result.phase?.superseded;
     return {
       operation: reference,
       kind: original.kind,
       description: result.descriptor?.description ?? "Original controller operation",
       ...(result.descriptor ? { descriptor: result.descriptor } : {}),
       state,
-      ...(state === "pending" || state === "unconfirmed"
+      ...(superseded
         ? {
             instruction:
-              state === "pending"
-                ? "The owner durably accepted this operation and has not reported completion. Collect this same operation to see its result; do not submit a replacement."
-                : "The original outcome is not confirmed. Collect this same operation before choosing another action; do not submit a replacement.",
-            next: { purpose: "operation_get", reference },
+              "This older stop remains unconfirmed. Observe the current workspace before deciding on another action. Do not retry the historical stop.",
+            next: { purpose: "workspace_observe", workspace: superseded.identity },
           }
-        : {}),
+        : state === "pending" || state === "unconfirmed"
+          ? {
+              instruction:
+                state === "pending"
+                  ? "The owner durably accepted this operation and has not reported completion. Collect this same operation to see its result; do not submit a replacement."
+                  : "The original outcome is not confirmed. Collect this same operation before choosing another action; do not submit a replacement.",
+              next: { purpose: "operation_get", reference },
+            }
+          : {}),
       ...(state === "completed"
         ? { outcome: result.outcome }
         : state === "absent"

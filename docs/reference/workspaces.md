@@ -16,6 +16,8 @@ Device/settings reads and exact repository Git authorization use current owner p
 
 Repository/controller targets and resource inventory have independent reads, failures and refresh controls. Exact Local observation addresses only the selected resource and rechecks its binding after the asynchronous read; it does not wait for a full VM scan. A device-specific authority or response-schema failure leaves other registered computers visible with their own observations. The affected computer has an unavailable diagnostic, not trusted policy or physical state; an account-wide admission failure still refuses the request.
 
+Local inventory reads container identities concurrently under a shared observation deadline. If one read stalls, verified peers keep their results and the affected VM can report `unknown` with `LOCAL_OBSERVATION_UNKNOWN`. Neither a timeout nor a changed VM identity proves absence or shutdown. Failure of the shared inventory or ownership checks can still make the whole observation unavailable.
+
 ## Local runtime
 
 Physical Local VMs require the supported macOS Apple-silicon SDK, Node 24 and native build tools. The pinned SDK version is owned by [policy.ts](../../packages/local/src/policy.ts); Linux physical execution refuses without a host-shell/container fallback. A neutral paired controller can provide GitHub provisioning and communication without initializing Local storage or VM grants.
@@ -41,6 +43,8 @@ The default private state is `~/.moira-local`; use the same `--state PATH` on ev
 `approve OWNER/REPO` grants read access; private access, push, delete and pull requests require their explicit grant options. `enable` lasts until explicit disable, without a work-duration renewal deadline. Current grants and enabled permission remain required. `doctor` reports readiness/configuration; `liveVmIsolationVerified: false` is not a physical isolation pass.
 
 In Settings → Development → Local computers, create a pairing, enter the displayed `enroll` command's server/pairing ID, and supply the token on stdin. Verify and confirm the pending computer in the same user's browser. Never put pairing secrets in argv/history. The server URL must be trusted HTTPS without credentials, query or fragment. Run `npm run local -- run` and `service-status` to start/connect and inspect the persistent owner; client exit does not stop it or its VMs.
+
+`LOCAL_BROKER_PORT_IN_USE` means the broker tunnel could not bind its saved loopback port. Identify the listener and check for competing sandbox profiles before restarting the affected owner. The conflict identifies neither a particular profile nor a VM's shutdown state.
 
 ## Releases and physical custody
 
@@ -124,6 +128,24 @@ Each fixed bootstrap invocation retains its own setup attempt, including repeate
 Unix readiness is independent of cloud enrollment/CONTROL. Existing owner-admitted Local work can continue under current local grants while transport is unavailable; confirmed authority refusal permits no fallback. Fresh creation needs cloud route registration and initial Git authority. Optional enrollment runs outside local work/lifecycle lanes, with one active attempt per VM; a held attempt does not block another VM or its retry after a confirmed failure. It rechecks runtime, repository, generation, grant and connection before applying a response. Owner shutdown retires pending background admission. Later enrollment reloads the same owner without replaying commands; cold restart itself need not preserve processes.
 
 Credential children remain broker-private and separately settled. Record acquisition before I/O; collect the same security identity after uncertainty and retain ciphertext/recovery records until actual upstream closure. Parent expiry/revocation is not proof of child disposal. See [authentication custody](authentication.md#device-and-external-credential-custody) and [account deletion](../operator/accounts.md#account-deletion).
+
+### Interrupted Local shutdown
+
+A newly created VM can show `created` while its exact native worker is still present. A conflicting container identity makes the observation `unknown`. After a stop request, confirmation requires the native owner to verify that no worker remains for that VM and to report the same stop generation that the manager is checking.
+
+`desiredState: "stopped"` records intent. After an SDK refusal or controller interruption, `workspaces` can still show `state: "running"`, `nativeStopConfirmed: false` and `LOCAL_STOP_PENDING`. The public workspace then has `state: "stop_pending"`, `observed_state: "running"` and `CODESPACE_LOCAL_STOP_PENDING`. It cannot be used for work. A follow-up observation of an active VM contradicts shutdown. An unavailable read alone cannot overturn a previously confirmed effect.
+
+Collect the original stop to inspect the reason. Only the owning computer can explicitly finish an interrupted stop with `finish-stop OPERATION_REF --confirm`, using the returned `interruptedStop` reference. The controller checks the journal, current pairing, enabled permission, runtime profile, repository binding, resource and VM generations and exact VM identity. It preserves the disk and records success on the same operation only after physical confirmation. An already stopped VM needs verification without a second SDK stop. An active request, a record lacking the original target, a replacement VM or a newer intent cannot authorize this action.
+
+After a cold restart, a surviving worker can already be bound to the stop generation. A scan alone cannot terminate it in that generation. The owner requires the matching stop, current intent, full container identity and consistent shutdown evidence. A live worker bound to the VM prevents confirmation even if the SDK reports a different container. Preserve the records and follow the [operator procedure](../../packages/mcp-server/src/help/content/integration/troubleshooting.md#local-codespaces).
+
+A start or deletion refused before admission leaves the interrupted stop available. An ordinary new stop consumes a new generation. When the controller verifies a newer binding for the same resource, the earlier stop leaves the current pending list but remains discoverable and collectable as `unconfirmed`. Collection can return `original.phase.superseded` through MCP. Its identity permits observation only. Use a fresh observation for any new decision. A later confirmed state does not rewrite the earlier receipt.
+
+### Unconfirmed Local creation
+
+For `LOCAL_CREATE_UNKNOWN` without a runtime UUID, collect the original creation and inspect the saved manifest and SDK profile on that computer. Preserve the disk and journal. Never repeat creation or adopt, stop or remove a VM by name. Explicit owner cleanup of the pending manifest requires verified absence. A same-name VM or failed inventory leaves the creation unresolved.
+
+Use the [owner cleanup procedure](../../packages/mcp-server/src/help/content/integration/troubleshooting.md#local-codespaces) only for a retained, inactive creation. Observe its diagnostic identity to obtain a current workspace reference. Collect the separate removal operation through MCP to confirm retirement of the cloud binding.
 
 ## Streaming transport
 

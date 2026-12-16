@@ -45,7 +45,13 @@ import { canonicalJson } from "../../shared/src/utils/canonical-json.js";
 import { CODESPACE_IDLE_TIMEOUT_MINUTES } from "../../shared/src/codespaces/resource-types.js";
 import { workspaceRemoteObservationSchema } from "../../shared/src/codespaces/local-protocol.js";
 import { LocalWebControl, controlSettings } from "./web-control.js";
-import { LocalRefusal, requireLocalGrant, publicPolicy } from "./policy.js";
+import {
+  LocalRefusal,
+  localRuntimeProfileHash,
+  requireLocalGrant,
+  publicPolicy,
+} from "./policy.js";
+import { ownsStop, requireDeletionGrant, type LocalStop } from "./space-record.js";
 import {
   provisionGitHubWorkspace,
   resumeGitHubWorkspaceEnrollment,
@@ -184,6 +190,7 @@ export class LocalController {
   private settingsTail: Promise<unknown> = Promise.resolve();
   private resourceTails = new Map<string, Promise<unknown>>();
   private readonly physicalClosures = new Set<Promise<unknown>>();
+  private readonly finishingStops = new Map<string, ReturnType<LocalController["completeStop"]>>();
   private retiring = false;
   private githubEffects = new Map<
     string,
@@ -438,6 +445,9 @@ export class LocalController {
     // wait for that work to finish before an explicitly requested interruption.
     await Promise.allSettled([this.settingsTail, ...this.resourceTails.values()]);
     // A previously admitted user stop/delete is intent, not work to resurrect.
+    await this.waitForClosures();
+  }
+  async waitForClosures() {
     await Promise.allSettled([...this.physicalClosures]);
   }
   private requireAdmission(): void {
@@ -1547,7 +1557,8 @@ export class LocalController {
     const bindings = (await this.state.bindings(this.identity)).filter(
       (binding) => resourceId === undefined || binding.resourceId === resourceId,
     );
-    const pendingResources = await this.state.pendingResources(this.identity);
+    const stops = new Map<string, { resourceGeneration: number; target: LocalStop }>();
+    const pendingResources = await this.state.pendingResources(this.identity, stops);
     if (resourceId !== undefined && bindings.length !== 1 && !pendingResources.has(resourceId))
       throw new LocalRefusal(
         "LOCAL_IDENTITY_CHANGED",
@@ -1581,16 +1592,43 @@ export class LocalController {
         "LOCAL_GENERATION_CONFLICT",
         "The selected resource changed during observation.",
       );
-    const resources = bindings.map((binding) => ({
-      resourceId: binding.resourceId,
-      resourceGeneration: binding.resourceGeneration,
-      routeGeneration: binding.routeGeneration ?? binding.resourceGeneration,
-      repositoryId: binding.repositoryId,
-      profileId: "local-approved",
-      space: snapshot.spaces.find((space) => space.id === binding.localSpaceId) ?? null,
-      creationClosed: binding.creationClosed,
-      pendingRequestIds: pendingResources.get(binding.resourceId) ?? [],
-    }));
+    const resources = await Promise.all(
+      bindings.map(async (binding) => {
+        const space = snapshot.spaces.find((space) => space.id === binding.localSpaceId) ?? null;
+        const pendingRequestIds = pendingResources.get(binding.resourceId) ?? [];
+        const stop = pendingRequestIds
+          .map((id) => stops.get(id))
+          .find((entry) => entry?.resourceGeneration === binding.resourceGeneration);
+        const manifest = stop && space ? await this.manager.records.get(space.id) : null;
+        const finishable =
+          stop &&
+          !this.finishingStops.has(stop.target.requestId) &&
+          manifest &&
+          space &&
+          policy.enabled &&
+          binding.repositoryId === stop.target.repositoryId &&
+          binding.operationMarker === stop.target.operationMarker &&
+          (binding.localGeneration === stop.target.generation - 1 ||
+            binding.localGeneration === stop.target.generation) &&
+          (space.state === "running" ||
+            space.state === "stopped" ||
+            space.state === "created" ||
+            (space.state === "unknown" && space.failure === "LOCAL_STOP_PENDING")) &&
+          space.generation === stop.target.generation &&
+          localRuntimeProfileHash(policy) === stop.target.profile &&
+          ownsStop(manifest, stop.target);
+        return {
+          resourceId: binding.resourceId,
+          resourceGeneration: binding.resourceGeneration,
+          routeGeneration: binding.routeGeneration ?? binding.resourceGeneration,
+          repositoryId: binding.repositoryId,
+          profileId: "local-approved",
+          space: finishable ? { ...space, stopRequestId: stop.target.requestId } : space,
+          creationClosed: binding.creationClosed,
+          pendingRequestIds,
+        };
+      }),
+    );
     return {
       resources,
       pendingResourceOperations: [...pendingResources]
@@ -1928,17 +1966,26 @@ export class LocalController {
                 captureAdmission,
               );
             } else {
-              binding = await this.requireBinding(resourceId, value.expectedGeneration);
-              const space = await this.manager.require(binding.localSpaceId!);
+              const prior = await this.requireBinding(resourceId, value.expectedGeneration);
+              const space = await this.manager.require(prior.localSpaceId!);
               if (
                 (value.action === "start" || value.action === "resume_setup") &&
-                space.generation !== binding.localGeneration &&
+                space.generation !== prior.localGeneration &&
                 space.recoveryGeneration !== space.generation
               )
                 throw new LocalRefusal(
                   "LOCAL_GENERATION_CONFLICT",
                   "Native generation changed without confirmed owner recovery.",
                 );
+              if (value.action === "start" || value.action === "resume_setup") {
+                this.manager.requireActivation(
+                  space,
+                  await this.manager.records.policy(),
+                  value.action,
+                );
+              }
+              if (value.action === "delete" && !value.ownerConfirmed)
+                requireDeletionGrant(await this.manager.records.policy(), space);
               if (
                 value.action === "delete" &&
                 value.ownerConfirmed &&
@@ -1951,13 +1998,34 @@ export class LocalController {
                 );
               // The original native-effect admission consumes this CAS generation.
               // Uncertain effects cannot leave an old UI generation valid for another action.
+              binding = prior;
               binding.routeGeneration ??= binding.resourceGeneration;
               binding.resourceGeneration++;
               await this.state.putBinding(binding);
-              await this.state.recordPhase(value.requestId, this.identity, {
-                name: value.action === "resume_setup" ? "local_setup" : `local_${value.action}`,
-                resourceGeneration: binding.resourceGeneration,
-              });
+              const target =
+                value.action === "stop" && space.runtimeId
+                  ? {
+                      requestId: value.requestId,
+                      controller: this.identity,
+                      localOwner,
+                      name: space.name,
+                      runtimeId: space.runtimeId,
+                      spaceId: space.id,
+                      repositoryId: space.repositoryId,
+                      operationMarker: space.operationMarker,
+                      generation: space.generation + 1,
+                      profile: localRuntimeProfileHash(await this.manager.records.policy()),
+                    }
+                  : undefined;
+              await this.state.recordPhase(
+                value.requestId,
+                this.identity,
+                {
+                  name: value.action === "resume_setup" ? "local_setup" : `local_${value.action}`,
+                  resourceGeneration: binding.resourceGeneration,
+                },
+                target,
+              );
               if (value.action === "start" || value.action === "resume_setup") {
                 await this.manager.open();
                 effect =
@@ -1965,7 +2033,20 @@ export class LocalController {
                     ? this.manager.resumeSetup(space.id, captureAdmission)
                     : this.manager.start(space.id, captureAdmission);
               } else if (value.action === "stop")
-                effect = this.manager.stop(space.id, space.generation);
+                effect = this.manager
+                  .stop(space.id, space.generation, target)
+                  .catch(async (error: unknown) => {
+                    const current = await this.manager.records.get(space.id);
+                    if (!current || !target || !ownsStop(current, target)) throw error;
+                    const reason =
+                      error instanceof LocalRefusal && /^LOCAL_[A-Z_]+$/.test(error.code)
+                        ? error.code
+                        : "LOCAL_CONTROLLER_FAILED";
+                    throw new LocalRefusal(
+                      "LOCAL_STOP_PENDING",
+                      `Shutdown was not confirmed (${reason}). Run moira-local workspaces on this computer and follow the instructions for this original stop.`,
+                    );
+                  });
               else {
                 effect = this.manager.remove(space.id, space.generation, value.ownerConfirmed);
               }
@@ -2013,11 +2094,28 @@ export class LocalController {
             await this.state.putBinding(latest);
           });
         }
+        const snapshot = await this.resource(resourceId, {
+          ...value,
+          expectedGeneration: admitted.binding.resourceGeneration,
+        });
+        // An unavailable follow-up read does not undo native proof. An observed
+        // running VM, however, contradicts success for this very same stop.
+        if (
+          value.action === "stop" &&
+          snapshot.spaces.some(
+            (space) =>
+              space.id === admitted.binding.localSpaceId &&
+              (space.state === "running" ||
+                space.state === "starting" ||
+                space.state === "stopping"),
+          )
+        )
+          throw new LocalRefusal(
+            "LOCAL_STOP_PENDING",
+            "The VM was still active after shutdown. Inspect moira-local workspaces and collect the original stop.",
+          );
         return {
-          ...(await this.resource(resourceId, {
-            ...value,
-            expectedGeneration: admitted.binding.resourceGeneration,
-          })),
+          ...snapshot,
           // Retain the completed effect independently of snapshot setup diagnostics.
           lifecycleAction: value.action,
         };
@@ -2028,12 +2126,78 @@ export class LocalController {
       const completion = operation.then(() =>
         this.state.waitForOperation(value.requestId, this.identity),
       );
-      this.physicalClosures.add(completion);
-      void completion
-        .finally(() => this.physicalClosures.delete(completion))
-        .catch(() => undefined);
+      this.trackClosure(completion);
     }
     return operation;
+  }
+  private trackClosure<T>(completion: Promise<T>) {
+    this.physicalClosures.add(completion);
+    void completion.finally(() => this.physicalClosures.delete(completion)).catch(() => undefined);
+    return completion;
+  }
+  /** Local operator action only. Collection and replay never enter the native owner. */
+  finishStop(requestId: string) {
+    const active = this.finishingStops.get(requestId);
+    if (active) return active;
+    const work = this.completeStop(requestId).finally(() => this.finishingStops.delete(requestId));
+    this.finishingStops.set(requestId, work);
+    return this.trackClosure(work);
+  }
+  private async completeStop(requestId: string) {
+    this.requireAdmission();
+    const original = await this.state.originalLocalStop(requestId, this.identity);
+    const { resourceId, resourceGeneration, target } = original;
+    return this.resourceLane(resourceId, async () => {
+      const verify = async () => {
+        const current = await this.state.originalLocalStop(requestId, this.identity);
+        const binding = await this.requireBinding(resourceId, resourceGeneration);
+        const space = await this.manager.require(binding.localSpaceId!);
+        const connection = await this.manager.records.state.read(
+          "connection.json",
+          localConnectionSchema.parse,
+        );
+        const policy = await this.manager.records.policy();
+        if (
+          !connection ||
+          connection.authorityRefused ||
+          !identityKeys.every((key) => connection[key] === this.identity[key]) ||
+          !policy.enabled ||
+          policy.deviceId !== this.identity.deviceId ||
+          localRuntimeProfileHash(policy) !== target.profile ||
+          canonicalJson(current) !== canonicalJson(original) ||
+          binding.resourceId !== resourceId ||
+          (binding.localGeneration !== target.generation - 1 &&
+            binding.localGeneration !== target.generation) ||
+          !ownsStop(space, target)
+        )
+          throw new LocalRefusal(
+            "LOCAL_GENERATION_CONFLICT",
+            "The original stop authority or VM changed.",
+          );
+        return binding;
+      };
+      await verify();
+      this.requireAdmission();
+      // Reusing the fenced generation prevents a lost finish reply from advancing it again.
+      await this.manager.stop(target.spaceId, target.generation, target);
+      const snapshot = await this.resource(resourceId, {
+        action: "stop",
+        expectedGeneration: resourceGeneration,
+        requestId,
+      });
+      const binding = await verify();
+      const space = snapshot.spaces.find((row) => row.id === target.spaceId);
+      if (!space?.nativeStopConfirmed || space.generation !== target.generation)
+        throw new LocalRefusal(
+          "LOCAL_STOP_PENDING",
+          "The original VM's shutdown is still unconfirmed.",
+        );
+      await this.state.putBinding({ ...binding, localGeneration: target.generation });
+      return this.state.settleLocalStop(original, this.identity, {
+        ...snapshot,
+        lifecycleAction: "stop",
+      });
+    });
   }
   private async requireBinding(resourceId: string, expectedGeneration: number) {
     const binding = await this.state.binding(resourceId, this.identity);
@@ -2187,6 +2351,22 @@ export async function startLocalController(controller: LocalController) {
           result = await controller.resolveWorkspace(body);
         } else if (request.method === "POST" && path === "/v1/controller/operations/find") {
           result = await controller.findOperations(body);
+        } else if (
+          request.method === "POST" &&
+          path === "/v1/controller/operations/finish-stop" &&
+          localOwner
+        ) {
+          const confirmation = z
+            .object({
+              requestId: controllerRequestIdSchema,
+              confirm: z.literal(true),
+              deviceId: z.literal(controller.identity.deviceId),
+              connectionId: z.literal(controller.identity.connectionId),
+            })
+            .strict()
+            .parse(body);
+          dispatched = true;
+          result = await controller.finishStop(confirmation.requestId);
         } else if (request.method === "PUT" && path === "/v1/controller/settings") {
           dispatched = true;
           result = await controller.settings(body);
@@ -2301,6 +2481,7 @@ export async function startLocalController(controller: LocalController) {
         await controller.stopProvisioning();
         await controller.closeCommunication();
         await controller.state.drain();
+        await controller.waitForClosures();
       })()),
   };
 }

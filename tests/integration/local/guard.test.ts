@@ -245,6 +245,8 @@ int main(int argc,char **argv){
     }}close(c);
   }}}
   close(fd);unlink(path);if(vm)return 0;close(docker);unlink(engine);settle_guests(0);for(int i=0;i<worker_count;i++)if(workers[i]>0&&waitpid(workers[i],0,WNOHANG)==0){kill(workers[i],SIGTERM);while(waitpid(workers[i],0,0)<0){}}
+  // Both control sockets belong to this daemon. A second SIGTERM must leave final cleanup running.
+  signal(SIGTERM,SIG_IGN);
   char *args[]={argv[0],"daemon","stop",0};stopped=0;return command(3,args);
 }
 `,
@@ -1237,6 +1239,30 @@ supportedGuard("independent guard with a real subprocess SDK substitute", () => 
       await expect(
         readFile(join(local.policy.runtime.storageRoot, "runtime", "keychain-current.json")),
       ).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+  vmTest(
+    "created inventory stays uncertain while its held worker has a different full container ID",
+    async () => {
+      const local = await fixture();
+      await execute(process.execPath, [
+        "--input-type=module",
+        "-e",
+        `
+        import {startGuard} from ${JSON.stringify(`file://${join(root, "guard.js")}`)};
+        import f from 'node:fs/promises';
+        const device = await startGuard(${JSON.stringify(local.state.root)});
+        const path = ${JSON.stringify(local.observation)};
+        try {
+          await device.observe();
+          await f.writeFile(path, JSON.stringify({status:'created',keepWorker:true}));
+          await f.writeFile(path+'.container-id-name', ${JSON.stringify(local.space.name)});
+          if ((await device.observe())[0]?.status !== 'unknown') throw new Error('Conflicting CID was trusted');
+          await f.rm(path+'.container-id-name');
+          if ((await device.observe())[0]?.status !== 'created') throw new Error('Exact created VM was hidden');
+        } finally { await device.stop(); }
+      `,
+      ]);
     },
   );
   vmTest(

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { WORKSPACE_REQUEST_ID_PATTERN } from "./workspace-request-id.js";
-import { OPERATION_KINDS } from "./workspace-references.mjs";
+import { OPERATION_KINDS, isReference } from "./workspace-references.mjs";
 import { CODESPACE_IDLE_TIMEOUT_MINUTES } from "./resource-types.js";
 import { workspaceRemoteObservationSchema } from "./local-protocol.js";
 import {
@@ -218,8 +218,22 @@ export const controllerOperationPhaseSchema = z
       "local_setup",
     ]),
     resourceGeneration: generation,
+    /** Read-time evidence only. This address cannot authorize another lifecycle mutation. */
+    superseded: z
+      .object({
+        identity: z.string().refine((value) => isReference(value, "workspace-identity")),
+        resourceGeneration: generation,
+      })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (phase) =>
+      !phase.superseded ||
+      (phase.name === "local_stop" &&
+        phase.superseded.resourceGeneration > phase.resourceGeneration),
+  );
 
 export const controllerOperationSchema = z
   .object({

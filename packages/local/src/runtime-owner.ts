@@ -3,9 +3,13 @@ import {
   LocalRecords,
   spaceSchema,
   policyForSpace,
+  requireDeletionGrant,
   requireSpaceGrant,
   workspaceRemoteObservationSchema,
   requireSetupRecovery,
+  matchesStop,
+  ownsStop,
+  type LocalStop,
   type LocalSpace,
 } from "./space-record.js";
 import { LocalRelay, LocalDeviceAuthorityFailure, localConnectionSchema } from "./relay.js";
@@ -22,7 +26,7 @@ import type { LocalVmRuntime } from "./local-vm-runtime.js";
 import { createLocalVmRuntime } from "./local-vm-runtime-factory.js";
 import { runProcess, type RunProcess, type ProcessRequest, type ProcessResult } from "./process.js";
 import { guestAssets, installGuest, runtimeApiAsset, type GuestAssets } from "./assets.js";
-import { LocalRefusal, type LocalPolicy } from "./policy.js";
+import { LocalRefusal, localRuntimeProfileHash, type LocalPolicy } from "./policy.js";
 
 /** The independent guard owns every native call that can start this space. */
 export class RuntimeOwner {
@@ -103,7 +107,7 @@ export class RuntimeOwner {
   constructor(
     readonly records: LocalRecords,
     readonly id: string,
-    private readonly protectRuntime: (closure?: boolean) => Promise<void>,
+    private readonly protectRuntime: (closure?: boolean | { target?: LocalStop }) => Promise<void>,
     private readonly prepareCredentials: () => Promise<void>,
     private readonly loadAssets: typeof guestAssets = guestAssets,
     private readonly readRuntime?: (
@@ -203,6 +207,7 @@ export class RuntimeOwner {
       );
     requireSpaceGrant(this.policy, this.space);
     if (resume) {
+      delete this.space.stopRequestId;
       this.space = {
         ...this.space,
         desiredState: "running",
@@ -216,6 +221,7 @@ export class RuntimeOwner {
           "Inspect incomplete local initialization.",
         );
       if (this.space.desiredState !== "running") {
+        delete this.space.stopRequestId;
         this.space.desiredState = "running";
         this.space.generation++;
         await this.records.put(this.space);
@@ -805,7 +811,7 @@ export class RuntimeOwner {
     }
   }
 
-  quiesce(emergency = false): Promise<void> {
+  quiesce(emergency = false, target?: LocalStop): Promise<void> {
     this.stopping = true;
     this.controller.abort();
     if (emergency) this.cleanupController.abort();
@@ -817,11 +823,26 @@ export class RuntimeOwner {
       const space = this.space;
       const policy = this.policy;
       if (!space || !policy) return;
+      const current = await this.records.get(this.id);
+      if (
+        !current ||
+        current.generation !== space.generation ||
+        current.name !== space.name ||
+        current.runtimeId !== space.runtimeId ||
+        current.repositoryId !== space.repositoryId ||
+        current.operationMarker !== space.operationMarker ||
+        current.desiredState !== space.desiredState
+      )
+        throw new LocalRefusal(
+          "LOCAL_GENERATION_CONFLICT",
+          "An older owner cannot retire the current VM.",
+        );
       this.stopOrigin = { ...space };
       if (!space.runtimeId && this.createdRuntimeId) space.runtimeId = this.createdRuntimeId;
       if (space.desiredState === "running") {
         space.desiredState = "stopped";
         space.generation++;
+        space.stopRequestId = target?.requestId;
       }
       if (this.unknownGuest) {
         space.phase = "failed";
@@ -901,6 +922,16 @@ export class RuntimeOwner {
     await this.managementTail;
   }
 
+  /** A start must never turn a failed management request into another native stop. */
+  async requireRetired(): Promise<void> {
+    if (!this.closing)
+      throw new LocalRefusal(
+        "LOCAL_STOP_PENDING",
+        "Collect the original stop before starting this VM.",
+      );
+    await this.closing;
+  }
+
   /** Local acknowledgement rebinds a verified stopped VM, never retries retained work. */
   recover(generation: number): Promise<number> {
     const work = this.managementTail
@@ -965,13 +996,19 @@ export class RuntimeOwner {
         await this.records.put(recovered);
         this.space = recovered;
         this.stopping = true;
+        this.closing = Promise.resolve();
         return recovered.generation;
       });
     this.managementTail = work;
     return work;
   }
 
-  manage(generation: number, remove: boolean, localApproval = false): Promise<void> {
+  manage(
+    generation: number,
+    remove: boolean,
+    localApproval = false,
+    target?: LocalStop,
+  ): Promise<void> {
     let admitted = false;
     const work = this.managementTail
       .catch(() => undefined)
@@ -984,15 +1021,19 @@ export class RuntimeOwner {
             "LOCAL_GENERATION_CONFLICT",
             "The local sandbox generation changed.",
           );
-        if (remove && !localApproval) {
-          const repository = requireSpaceGrant(policy, space);
-          if (!repository.allowDelete)
-            throw new LocalRefusal(
-              "LOCAL_DELETE_APPROVAL_REQUIRED",
-              "Approve this sandbox deletion locally.",
-            );
-        }
+        const finishing = target && target.generation === generation;
+        if (
+          target &&
+          (remove ||
+            !matchesStop(space, target) ||
+            target.profile !== localRuntimeProfileHash(policy) ||
+            (finishing ? !ownsStop(space, target) : target.generation !== generation + 1))
+        )
+          throw new LocalRefusal("LOCAL_GENERATION_CONFLICT", "The original stop target changed.");
+        if (remove && !localApproval) requireDeletionGrant(policy, space);
         await this.protectRuntime(true);
+        if (finishing && JSON.stringify(await this.records.get(this.id)) !== JSON.stringify(space))
+          throw new LocalRefusal("LOCAL_GENERATION_CONFLICT", "The management admission changed.");
         // Preserve the active owner's captured create result until its calls have drained.
         this.space ??= space;
         this.policy = policy;
@@ -1016,16 +1057,25 @@ export class RuntimeOwner {
           return;
         }
         admitted = true;
-        if (space.desiredState !== "running") {
+        // A late checker or concurrent stop joins this attempt, including its refusal.
+        // Only a new explicit management admission can initiate another attempt.
+        this.closing = work;
+        if (!finishing && space.desiredState !== "running") {
           // An explicit management request is a new local stop intent even when an
           // older record already requested stop. Never authorize retirement from that old generation.
           space.generation++;
+          space.stopRequestId = target?.requestId;
           await this.records.put(space);
           this.space = space;
         }
-        await this.quiesce();
+        await this.quiesce(false, target);
         space = await this.records.get(this.id);
-        if (!space || !this.space || JSON.stringify(space) !== JSON.stringify(this.space))
+        if (
+          !space ||
+          !this.space ||
+          JSON.stringify(space) !== JSON.stringify(spaceSchema.parse(this.space)) ||
+          (target && !ownsStop(space, target))
+        )
           throw new LocalRefusal(
             "LOCAL_GENERATION_CONFLICT",
             "The local management target changed during settlement.",
@@ -1033,9 +1083,28 @@ export class RuntimeOwner {
         const runtime = this.cleanupRuntime;
         const identity = space.runtimeId ? { name: space.name, runtimeId: space.runtimeId } : null;
         if (identity) {
-          await runtime.stop(identity);
+          if (finishing) {
+            const observed = await runtime.inspectExact(identity);
+            if (!observed || !["running", "stopped", "created"].includes(observed.status))
+              throw new LocalRefusal(
+                "LOCAL_STOP_PENDING",
+                "Inspect this VM again before finishing its stop.",
+              );
+            const authority = await this.remoteAuthority();
+            if (
+              !authority.identity ||
+              authority.connection?.authorityRefused ||
+              JSON.stringify(authority.identity) !== JSON.stringify(target.controller) ||
+              JSON.stringify(await this.records.get(this.id)) !== JSON.stringify(space)
+            )
+              throw new LocalRefusal("LOCAL_GENERATION_CONFLICT", "The observed VM changed.");
+            if (observed.status === "running") await runtime.stop(identity);
+          } else await runtime.stop(identity);
           const current = await runtime.inspectExact(identity);
-          if (current && current.status !== "stopped" && current.status !== "created")
+          if (
+            (!current && finishing) ||
+            (current && current.status !== "stopped" && current.status !== "created")
+          )
             throw new LocalRefusal("LOCAL_STOP_PENDING", "The sandbox stop is not confirmed.");
         } else if ((await runtime.list()).some((item) => item.name === space!.name)) {
           // A same-name VM without our captured UUID cannot be adopted, stopped, or removed.
@@ -1050,7 +1119,7 @@ export class RuntimeOwner {
           await this.records.put(space);
           this.space = space;
         }
-        await this.protectRuntime();
+        await this.protectRuntime({ target });
         await this.confirmStopped();
         if (!remove) return;
         if (this.cleanupController.signal.aborted)
@@ -1123,7 +1192,7 @@ export class RuntimeOwner {
         const current = await runtime.inspectExact(identity);
         if (current && current.status !== "stopped" && current.status !== "created")
           throw new LocalRefusal("LOCAL_STOP_PENDING", "Native sandbox shutdown has not settled.");
-        await this.protectRuntime();
+        await this.protectRuntime({});
         await this.confirmStopped();
       }
     })();

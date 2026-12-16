@@ -6,7 +6,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { PrivateState } from "../../../packages/local/src/private-state.js";
 import { LocalRelay, relayOrigin } from "../../../packages/local/src/relay.js";
 import { LocalManager } from "../../../packages/local/src/manager.js";
-import { LocalController } from "../../../packages/local/src/controller.js";
+import { LocalController, startLocalController } from "../../../packages/local/src/controller.js";
+import { main as cli } from "../../../packages/local/src/cli.js";
+import { LocalRecords, type LocalStop } from "../../../packages/local/src/space-record.js";
+import { encodeReference } from "../../../packages/shared/src/codespaces/workspace-references.mjs";
 import { createWorkspaceRequestId } from "../../../packages/shared/src/codespaces/workspace-request-id.js";
 import { SbxRuntime } from "../../../packages/local/src/sbx-runtime.js";
 import { adaptSbxRuntime } from "../../../packages/local/src/local-vm-runtime-factory.js";
@@ -31,6 +34,556 @@ async function fixture() {
   return { ...local, state, manager: new LocalManager(local.records) };
 }
 describe("Native owner boundaries and device authority", () => {
+  async function interruptedStop(interruption: "sdk" | "restart", warm = false) {
+    const { state, space, records, policy } = await fixture();
+    const identity = {
+      userId: "owner",
+      deviceId: policy.deviceId,
+      deviceGeneration: 1,
+      connectionId: randomUUID(),
+    };
+    await state.write("connection.json", {
+      ...identity,
+      origin: "https://moira.example",
+      pairingId: randomUUID(),
+      credential: randomBytes(32).toString("base64url"),
+    });
+    const requestId = createWorkspaceRequestId();
+    const resourceId = randomUUID();
+    const operation = encodeReference("operation", {
+      owner: {
+        kind: "controller",
+        deviceId: identity.deviceId,
+        connectionId: identity.connectionId,
+      },
+      requestId,
+      kind: "lifecycle",
+    });
+    const vm = {
+      id: space.runtimeId!,
+      name: space.name,
+      status: "running" as "running" | "stopped",
+      agent: "shell",
+    };
+    const disk = new Map([[vm.id, "unpublished changes"]]);
+    jest.spyOn(SbxRuntime.prototype, "list").mockImplementation(async () => [{ ...vm }]);
+    jest.spyOn(SbxRuntime.prototype, "remove").mockImplementation(async (target) => {
+      disk.delete(target.runtimeId);
+    });
+    const restart = await PrivateState.open(join(directory, "restart"));
+    let stops = 0;
+    jest.spyOn(SbxRuntime.prototype, "call").mockImplementation(async (argv) => {
+      if (argv[0] !== "stop" || argv[1] !== vm.name) throw new Error("Unexpected SDK call");
+      if (++stops === 1) {
+        if (interruption === "restart") {
+          // Freeze the actual durable state before the SDK has returned anything.
+          for (const key of await state.keys(""))
+            await restart.write(key, await state.read(key, (value) => value));
+        }
+        throw new LocalRefusal("LOCAL_RUNTIME_FAILED", "Controlled SDK refusal");
+      }
+      vm.status = "stopped";
+      return Buffer.alloc(0);
+    });
+    function controllerFor(store: LocalRecords) {
+      const owner = new RuntimeOwner(
+        store,
+        space.id,
+        async () => {},
+        async () => {},
+      );
+      const manager = new LocalManager(store, {
+        storage: async () => {},
+        brokerPorts: { http: 0, tunnel: 0 },
+        guard: async () => ({
+          active: true,
+          observe: async () => [
+            {
+              ...vm,
+              settledStopGeneration:
+                vm.status === "stopped" ? (await store.get(space.id))?.generation : undefined,
+            },
+          ],
+          retire: (_id, generation, target) => owner.manage(generation, false, false, target),
+          stop: async () => {},
+          release: () => owner.release(),
+          remove: async () => {
+            throw new Error("Must preserve this VM");
+          },
+          space: async () => {
+            if (!warm) throw new Error("Must not start any VM");
+            await owner.admit(true);
+            return {
+              active: true,
+              prepare: async () => {},
+              validate: async () => {},
+              stop: () => owner.stop(),
+            };
+          },
+        }),
+      });
+      manager.holdRunnerLock = async () => undefined;
+      return new LocalController(manager, identity);
+    }
+    const original = controllerFor(records);
+    await original.state.putBinding({
+      ...identity,
+      resourceId,
+      resourceGeneration: 3,
+      repositoryId: space.repositoryId,
+      operationMarker: space.operationMarker,
+      localSpaceId: space.id,
+      localGeneration: 1,
+      creationClosed: false,
+    });
+    if (warm) {
+      await original.manager.open();
+      await original.manager.start(space.id);
+    }
+    const stop = { requestId, action: "stop", expectedGeneration: 3 };
+    await original.lifecycle(resourceId, stop, true);
+    const controller = interruption === "sdk" ? original : controllerFor(new LocalRecords(restart));
+    return {
+      controller,
+      vm,
+      space,
+      identity,
+      requestId,
+      operation,
+      resourceId,
+      stop,
+      disk,
+      stops: () => stops,
+    };
+  }
+  test.each(["finish", "fresh stop"] as const)(
+    "a refused start on a warm owner leaves the interrupted stop available for %s",
+    async (resolution) => {
+      const { controller, requestId, resourceId, identity, vm, stops } = await interruptedStop(
+        "sdk",
+        true,
+      );
+      try {
+        const blocked = createWorkspaceRequestId();
+        const before = await controller.state.binding(resourceId, identity);
+        const refusal = await controller.lifecycle(resourceId, {
+          action: "start",
+          expectedGeneration: 4,
+          requestId: blocked,
+        });
+        expect(refusal).toMatchObject({
+          state: "completed",
+          outcome: { ok: false, error: { code: "LOCAL_GENERATION_CONFLICT" } },
+        });
+        expect(await controller.state.binding(resourceId, identity)).toEqual(before);
+        expect(await controller.snapshot()).toMatchObject({
+          local: {
+            resources: [
+              {
+                resourceGeneration: 4,
+                space: { state: "running", stopRequestId: requestId },
+                pendingRequestIds: [requestId],
+              },
+            ],
+          },
+        });
+        expect(stops()).toBe(1);
+        const completion =
+          resolution === "finish"
+            ? await controller.finishStop(requestId)
+            : await controller.lifecycle(resourceId, {
+                action: "stop",
+                expectedGeneration: 4,
+                requestId: createWorkspaceRequestId(),
+              });
+        expect(completion).toMatchObject({ state: "completed", outcome: { ok: true } });
+        expect(vm.status).toBe("stopped");
+        expect(stops()).toBe(2);
+        expect(await controller.collectOperation(blocked)).toEqual(refusal);
+        expect((await controller.state.pendingResources(identity)).has(resourceId)).toBe(false);
+      } finally {
+        await controller.manager.release();
+      }
+    },
+  );
+  test("a failed native retirement without a warm guard also fences activation and setup", async () => {
+    const { controller, resourceId, identity, requestId, stops } = await interruptedStop("sdk");
+    for (const action of ["start", "resume_setup"]) {
+      const result = await controller.lifecycle(resourceId, {
+        requestId: createWorkspaceRequestId(),
+        expectedGeneration: 4,
+        action,
+      });
+      expect(result).toMatchObject({
+        state: "completed",
+        outcome: { ok: false, error: { code: "LOCAL_GENERATION_CONFLICT" } },
+      });
+    }
+    expect(await controller.state.binding(resourceId, identity)).toMatchObject({
+      resourceGeneration: 4,
+    });
+    expect((await controller.state.pendingResources(identity)).get(resourceId)).toEqual([
+      requestId,
+    ]);
+    expect(await controller.finishStop(requestId)).toMatchObject({ outcome: { ok: true } });
+    expect(stops()).toBe(2);
+  });
+  test("a denied deletion preserves the original interrupted stop and its disk", async () => {
+    const { controller, requestId, resourceId, identity, stops, disk, vm } =
+      await interruptedStop("sdk");
+    const before = await controller.state.binding(resourceId, identity);
+    const denied = await controller.lifecycle(resourceId, {
+      action: "delete",
+      requestId: createWorkspaceRequestId(),
+      expectedGeneration: 4,
+      ownerConfirmed: false,
+    });
+    expect(denied).toMatchObject({
+      state: "completed",
+      outcome: { ok: false, error: { code: "LOCAL_DELETE_APPROVAL_REQUIRED" } },
+    });
+    expect(await controller.state.binding(resourceId, identity)).toEqual(before);
+    expect((await controller.state.pendingResources(identity)).get(resourceId)).toEqual([
+      requestId,
+    ]);
+    expect(stops()).toBe(1);
+    expect(await controller.finishStop(requestId)).toMatchObject({ outcome: { ok: true } });
+    expect(stops()).toBe(2);
+    expect(disk.get(vm.id)).toBe("unpublished changes");
+  });
+  test("guest uncertainty after admission stays attached to the actual start", async () => {
+    const { controller, resourceId, identity, requestId: original } = await interruptedStop("sdk");
+    await controller.finishStop(original);
+    const requestId = createWorkspaceRequestId();
+    controller.manager.open = async () => {};
+    controller.manager.start = async (_id, admitted) => {
+      await admitted?.();
+      throw new LocalRefusal(
+        "LOCAL_STOP_PENDING",
+        "Guest settlement not confirmed after dispatch.",
+      );
+    };
+    const result = await controller.lifecycle(resourceId, {
+      action: "start",
+      expectedGeneration: 4,
+      requestId,
+    });
+    expect(result).toMatchObject({ outcome: { ok: false, error: { code: "LOCAL_STOP_PENDING" } } });
+    expect((await controller.state.pendingResources(identity)).get(resourceId)).toEqual([
+      requestId,
+    ]);
+    expect(await controller.state.binding(resourceId, identity)).toMatchObject({
+      resourceGeneration: 5,
+    });
+  });
+  test.each(["sdk", "restart"] as const)(
+    "a Local stop interrupted by %s stays visible until the owner finishes that exact operation",
+    async (interruption) => {
+      const { controller, vm, space, operation, resourceId, stop, disk, stops } =
+        await interruptedStop(interruption);
+      const endpoint = await startLocalController(controller);
+      const output = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+      const command = async (...args: string[]) => {
+        await cli([...args, "--state", controller.manager.records.state.root], {});
+        return JSON.parse(String(output.mock.calls.at(-1)![0]));
+      };
+      try {
+        expect(await command("workspaces")).toMatchObject({
+          workspaces: [
+            {
+              state: "running",
+              desiredState: "stopped",
+              nativeStopConfirmed: false,
+              failure: "LOCAL_STOP_PENDING",
+              pendingOperations: [operation],
+              interruptedStop: operation,
+              instruction: expect.stringContaining("finish-stop"),
+            },
+          ],
+        });
+        expect(await command("collect", operation)).toMatchObject({
+          state: "unconfirmed",
+          outcome: {
+            ok: false,
+            error: {
+              code: "LOCAL_STOP_PENDING",
+              message: expect.stringContaining(
+                interruption === "sdk" ? "LOCAL_RUNTIME_FAILED" : "interrupted",
+              ),
+            },
+          },
+        });
+        await controller.lifecycle(resourceId, stop, true);
+        await expect(command("finish-stop", operation)).rejects.toMatchObject({
+          code: "LOCAL_RECOVERY_CONFIRM",
+        });
+        expect(stops()).toBe(1);
+        expect(vm.status).toBe("running");
+        const finished = await command("finish-stop", operation, "--confirm");
+        expect(finished).toMatchObject({
+          operation,
+          state: "completed",
+          outcome: {
+            ok: true,
+            result: { resourceId, resourceGeneration: 4, lifecycleAction: "stop" },
+          },
+        });
+        expect(await command("collect", operation)).toEqual(finished);
+        expect(await command("workspaces")).toMatchObject({
+          workspaces: [{ state: "stopped", nativeStopConfirmed: true, pendingOperations: [] }],
+        });
+        expect(vm.status).toBe("stopped");
+        expect(stops()).toBe(2);
+        expect(disk.get(space.runtimeId!)).toBe("unpublished changes");
+        expect(await controller.manager.records.get(space.id)).toMatchObject({
+          generation: 2,
+          runtimeId: space.runtimeId,
+          brokerToken: space.brokerToken,
+        });
+      } finally {
+        output.mockRestore();
+        await endpoint.close();
+      }
+    },
+  );
+  test.each([
+    "replacement",
+    "new start",
+    "other stop",
+    "changed controller",
+    "older journal",
+  ] as const)(
+    "finishing an interrupted stop after %s refuses without changing the VM or its original",
+    async (change) => {
+      const { controller, vm, space, requestId, identity, resourceId, stops } =
+        await interruptedStop("restart");
+      const { records } = controller.manager;
+      const saved = (await records.get(space.id))!;
+      const key = `controller-operation-${requestId}.json`;
+      switch (change) {
+        case "replacement":
+          vm.id = randomUUID();
+          break;
+        case "new start": {
+          const binding = (await controller.state.binding(resourceId, identity))!;
+          await controller.state.putBinding({
+            ...binding,
+            resourceGeneration: 5,
+            localGeneration: 3,
+          });
+          await records.put({ ...saved, generation: 3, desiredState: "running" });
+          break;
+        }
+        case "other stop":
+          await records.put({ ...saved, stopRequestId: createWorkspaceRequestId() });
+          break;
+        case "changed controller":
+          await records.state.write("connection.json", {
+            ...(await records.state.read("connection.json", (value) => value as object)),
+            authorityRefused: true,
+          });
+          break;
+        case "older journal": {
+          const entry = (await records.state.read(
+            key,
+            (value) => value as Record<string, unknown>,
+          ))!;
+          delete entry.localStop;
+          await records.state.write(key, entry);
+          break;
+        }
+      }
+      const before = await records.get(space.id);
+      const receipt = await controller.collectOperation(requestId);
+      await expect(controller.finishStop(requestId)).rejects.toBeInstanceOf(LocalRefusal);
+      expect(await records.get(space.id)).toEqual(before);
+      expect(await controller.collectOperation(requestId)).toEqual(receipt);
+      expect(vm.status).toBe("running");
+      expect(stops()).toBe(1);
+    },
+  );
+  test("a lost finish publication permits confirmation without repeating the physical stop", async () => {
+    const { controller, requestId, vm, stops } = await interruptedStop("restart");
+    const { state } = controller.manager.records;
+    const write = state.write.bind(state);
+    const failure = jest.spyOn(state, "write").mockImplementation(async (key, value) => {
+      if (key === `controller-operation-${requestId}.json`)
+        throw new Error("Controlled publication failure");
+      await write(key, value);
+    });
+    await expect(controller.finishStop(requestId)).rejects.toThrow(
+      "Controlled publication failure",
+    );
+    failure.mockRestore();
+    expect(vm.status).toBe("stopped");
+    expect(await controller.collectOperation(requestId)).toMatchObject({ state: "unconfirmed" });
+    expect(await controller.finishStop(requestId)).toMatchObject({
+      state: "completed",
+      outcome: { ok: true },
+    });
+    expect(stops()).toBe(2);
+  });
+  test("a late health check joins an admitted stop and cannot retry its failed SDK call", async () => {
+    const { records, space } = await fixture();
+    const owner = new RuntimeOwner(
+      records,
+      space.id,
+      async () => {},
+      async () => {},
+    );
+    await owner.admit();
+    let checking!: () => void, releaseRead!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      checking = resolve;
+    });
+    const read = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    const get = records.get.bind(records);
+    jest.spyOn(records, "get").mockImplementationOnce(async (id) => {
+      checking();
+      await read;
+      return get(id);
+    });
+    let stopping!: () => void, releaseStop!: () => void;
+    const enteredStop = new Promise<void>((resolve) => {
+      stopping = resolve;
+    });
+    const heldStop = new Promise<void>((resolve) => {
+      releaseStop = resolve;
+    });
+    let attempts = 0;
+    jest.spyOn(SbxRuntime.prototype, "stop").mockImplementation(async () => {
+      attempts++;
+      stopping();
+      await heldStop;
+      throw new LocalRefusal("LOCAL_RUNTIME_FAILED", "Controlled SDK refusal");
+    });
+    const check = owner.check();
+    await entered;
+    const management = owner.manage(space.generation, false);
+    await Promise.race([enteredStop, management]);
+    releaseRead();
+    await expect(check).rejects.toMatchObject({ code: "LOCAL_NOT_RUNNING" });
+    const closing = owner.stop();
+    releaseStop();
+    expect(await Promise.allSettled([management, closing])).toMatchObject([
+      { status: "rejected", reason: { code: "LOCAL_RUNTIME_FAILED" } },
+      { status: "rejected", reason: { code: "LOCAL_RUNTIME_FAILED" } },
+    ]);
+    expect(attempts).toBe(1);
+    await expect(owner.requireRetired()).rejects.toBeInstanceOf(LocalRefusal);
+    expect(await records.get(space.id)).toMatchObject({ desiredState: "stopped", phase: "usable" });
+  });
+  test("a late running observation contradicts ordinary stop success and keeps its original open", async () => {
+    const { controller, vm, resourceId, identity } = await interruptedStop("sdk");
+    const snapshot = controller.manager.snapshot.bind(controller.manager);
+    const later = jest
+      .spyOn(controller.manager, "snapshot")
+      .mockImplementationOnce(async (...args) => {
+        vm.status = "running";
+        return snapshot(...args);
+      });
+    const requestId = createWorkspaceRequestId();
+    const stop = await controller.lifecycle(resourceId, {
+      action: "stop",
+      expectedGeneration: 4,
+      requestId,
+    });
+    later.mockRestore();
+    expect(stop).toMatchObject({ outcome: { ok: false, error: { code: "LOCAL_STOP_PENDING" } } });
+    expect((await controller.state.pendingResources(identity)).get(resourceId)).toEqual([
+      requestId,
+    ]);
+    expect(await controller.finishStop(requestId)).toMatchObject({ outcome: { ok: true } });
+    expect(vm.status).toBe("stopped");
+  });
+  test.each(["current", "legacy"] as const)(
+    "a newer confirmed stop unblocks the resource without rewriting its %s original",
+    async (edition) => {
+      const { controller, requestId, resourceId, identity, stops } =
+        await interruptedStop("restart");
+      const { state } = controller.manager.records;
+      const key = `controller-operation-${requestId}.json`;
+      if (edition === "legacy") {
+        const old = (await state.read(key, (value) => value as Record<string, unknown>))!;
+        delete old.localStop;
+        await state.write(key, old);
+      }
+      const journal = await state.read(key, (value) => value);
+      const before = await controller.collectOperation(requestId);
+      const current = await controller.lifecycle(resourceId, {
+        action: "stop",
+        expectedGeneration: 4,
+        requestId: createWorkspaceRequestId(),
+      });
+      expect(current).toMatchObject({ outcome: { ok: true, result: { resourceGeneration: 5 } } });
+      expect((await controller.state.pendingResources(identity)).has(resourceId)).toBe(false);
+      expect(await controller.snapshot()).toMatchObject({
+        local: { resources: [{ pendingRequestIds: [] }], pendingResourceOperations: [] },
+      });
+      expect(await controller.collectOperation(requestId)).toMatchObject({
+        ...before,
+        state: "unconfirmed",
+        phase: {
+          name: "local_stop",
+          resourceGeneration: 4,
+          superseded: {
+            identity: encodeReference("workspace-identity", {
+              resourceId,
+              provider: "local-sandboxes",
+              deviceId: identity.deviceId,
+            }),
+            resourceGeneration: 5,
+          },
+        },
+      });
+      expect(
+        (await controller.state.find(identity, { kind: "lifecycle" })).operations,
+      ).toContainEqual(expect.objectContaining({ requestId, state: "unconfirmed" }));
+      await expect(controller.finishStop(requestId)).rejects.toBeInstanceOf(LocalRefusal);
+      expect(await state.read(key, (value) => value)).toEqual(journal);
+      expect(stops()).toBe(2);
+    },
+  );
+  test("a created VM cannot prove a stop with another generation's observation", async () => {
+    const { controller, requestId, vm, space } = await interruptedStop("restart");
+    const open = controller.manager.dependencies.guard!;
+    controller.manager.dependencies.guard = async (...args) => {
+      const guard = await open(...args);
+      jest
+        .spyOn(guard, "observe")
+        .mockResolvedValue([{ ...vm, status: "created", settledStopGeneration: space.generation }]);
+      return guard;
+    };
+    await expect(controller.finishStop(requestId)).rejects.toMatchObject({
+      code: "LOCAL_STOP_PENDING",
+    });
+    expect((await controller.collectOperation(requestId)).state).toBe("unconfirmed");
+  });
+  test("cold observation of an unsettled worker still offers verification of its exact stop", async () => {
+    const { controller, requestId, vm, stops } = await interruptedStop("restart");
+    vm.status = "stopped";
+    const open = controller.manager.dependencies.guard!;
+    controller.manager.dependencies.guard = async (...args) => {
+      const guard = await open(...args);
+      jest
+        .spyOn(guard, "observe")
+        .mockResolvedValueOnce([
+          { ...vm, status: "unknown", failure: "LOCAL_OBSERVATION_UNKNOWN" },
+        ]);
+      return guard;
+    };
+    expect(await controller.snapshot()).toMatchObject({
+      local: {
+        resources: [
+          { space: { stopRequestId: requestId, state: "unknown", nativeStopConfirmed: false } },
+        ],
+      },
+    });
+    expect(await controller.finishStop(requestId)).toMatchObject({ outcome: { ok: true } });
+    expect(stops()).toBe(1);
+  });
   test("explicit setup recovery retains the known VM and failure while only its admitted preparation can use egress", async () => {
     const local = await fixture();
     Object.assign(local.space, {
@@ -186,8 +739,8 @@ describe("Native owner boundaries and device authority", () => {
         },
         async () => {},
       );
-      const retire = jest.fn(async (_id: string, generation: number) =>
-        owner.manage(generation, false),
+      const retire = jest.fn(async (_id: string, generation: number, target?: LocalStop) =>
+        owner.manage(generation, false, false, target),
       );
       const actualGet = local.records.get.bind(local.records);
       let reads = 0;
@@ -225,7 +778,7 @@ describe("Native owner boundaries and device authority", () => {
         phase: "usable",
       });
       if (boundary === "manager-read") expect(retire).not.toHaveBeenCalled();
-      else expect(retire).toHaveBeenCalledWith(local.space.id, 2);
+      else expect(retire).toHaveBeenCalledWith(local.space.id, 2, undefined);
     },
   );
   test.each([null, "LOCAL_NETWORK_CHANGED"] as const)(
@@ -447,7 +1000,7 @@ describe("Native owner boundaries and device authority", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const retire = jest.fn(async (id: string, generation: number) => {
+    const retire = jest.fn(async (id: string, generation: number, target?: LocalStop) => {
       const space = (await local.records.get(id))!;
       if (space.generation !== generation)
         throw new LocalRefusal(
@@ -457,6 +1010,7 @@ describe("Native owner boundaries and device authority", () => {
       await local.records.put({
         ...space,
         generation: generation + 1,
+        stopRequestId: target?.requestId,
         desiredState: "stopped",
         phase: "stopped",
       });
@@ -474,6 +1028,7 @@ describe("Native owner boundaries and device authority", () => {
             id: space.runtimeId!,
             name: space.name,
             status: space.desiredState === "running" ? "running" : "stopped",
+            settledStopGeneration: space.desiredState === "stopped" ? space.generation : undefined,
           })),
         space: async (id) => {
           const space = (await local.records.get(id))!;
@@ -533,7 +1088,11 @@ describe("Native owner boundaries and device authority", () => {
           result: { resourceGeneration: 5, spaces: [{ desiredState: "stopped" }] },
         },
       });
-      expect(retire).toHaveBeenCalledWith(local.space.id, 2);
+      expect(retire).toHaveBeenCalledWith(
+        local.space.id,
+        2,
+        expect.objectContaining({ generation: 3, runtimeId: local.space.runtimeId }),
+      );
       expect(await controller.state.inspect(startId, identity)).toMatchObject({
         state: "accepted",
       });
@@ -752,6 +1311,7 @@ describe("Native owner boundaries and device authority", () => {
       expect.objectContaining({
         id: local.space.id,
         state: "unknown",
+        failure: "LOCAL_CREATE_UNKNOWN",
         phase: "creating",
         nativeStopConfirmed: false,
       }),

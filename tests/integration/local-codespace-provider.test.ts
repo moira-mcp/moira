@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { main as cli } from "../../packages/local/src/cli.js";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
@@ -90,6 +91,158 @@ async function create(requestId = createWorkspaceRequestId()) {
 }
 
 describe("Local cloud facade routes to the authoritative owner", () => {
+  function localSemantics() {
+    const local = {
+      ...createLocalCodespaceServices({ sqlite: db, controller: owner!.client }),
+      provider: "local-sandboxes" as const,
+      resource,
+      guidance: () => ({
+        provider: "local-sandboxes",
+        situation: "ready" as const,
+        instruction: null,
+        links: [],
+      }),
+    };
+    return createWorkspaceSemanticServices({
+      providers: [local],
+      select: () => local,
+      devices,
+      workspace: owner!.client,
+      controller: owner!.client,
+      repositories: {} as never,
+      repositoryCreation: {} as never,
+    });
+  }
+  test("diagnostic identity leads to owner cleanup of an unresolved creation and cloud retirement", async () => {
+    const host = owner!;
+    const createId = createWorkspaceRequestId();
+    const createSpace = host.manager.create.bind(host.manager);
+    host.manager.create = async (...args) => {
+      const space = await createSpace(...args);
+      await host.records.put({
+        ...space,
+        runtimeId: null,
+        phase: "failed",
+        desiredState: "stopped",
+        failure: "LOCAL_CREATE_UNKNOWN",
+        lastStartedAt: null,
+      });
+      throw new LocalRefusal("LOCAL_CREATE_UNKNOWN", "No creation result");
+    };
+    await expect(create(createId)).rejects.toMatchObject({
+      code: "CODESPACE_LOCAL_CREATION_UNKNOWN",
+    });
+    const snapshot = host.manager.snapshot.bind(host.manager);
+    host.manager.snapshot = async (...args) => {
+      const view = await snapshot(...args);
+      for (const space of view.spaces) {
+        if (space.failure === "LOCAL_CREATE_UNKNOWN" && space.phase !== "deleted") {
+          space.state = "unknown";
+          space.nativeStopConfirmed = false;
+        }
+      }
+      return view;
+    };
+    const semantic = localSemantics();
+    const diagnostics = (await semantic.invoke("owner", "workspace_list", {
+      provider: "local-sandboxes",
+      view: "diagnostics",
+    })) as { unavailable: { identity: string }[] };
+    expect(diagnostics.unavailable).toHaveLength(1);
+    const view = (await semantic.invoke("owner", "workspace_observe", {
+      workspace: diagnostics.unavailable[0].identity,
+    })) as { workspace: string };
+    const out = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+    const err = jest.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      await cli(["observe", view.workspace, "--state", host.state.root], {});
+      expect(JSON.parse(String(out.mock.calls.at(-1)![0]))).toMatchObject({
+        workspaces: [{ state: "unknown", failure: "LOCAL_CREATE_UNKNOWN" }],
+      });
+      await cli(["remove", view.workspace, "--confirm", "--state", host.state.root], {});
+      const { operation } = JSON.parse(String(out.mock.calls.at(-1)![0]));
+      const removal = decodeReference(operation, "operation");
+      await host.controller.state.waitForOperation(removal.requestId, host.identity);
+      expect(
+        await semantic.invoke("owner", "operation_get", { reference: operation }),
+      ).toMatchObject({
+        state: "completed",
+        outcome: { ok: true, result: { state: "deleted" } },
+      });
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+  });
+  test("collect after a newer start directs the caller to fresh observation of that resource", async () => {
+    const created = await create();
+    const requestId = createWorkspaceRequestId();
+    const stop = owner!.manager.stop.bind(owner!.manager);
+    owner!.manager.stop = async (id, generation, target) => {
+      const saved = await stop(id, generation, target);
+      await owner!.records.put({ ...saved, stopRequestId: target?.requestId });
+      throw new LocalRefusal("LOCAL_STOP_PENDING", "Controlled loss of native proof.");
+    };
+    await expect(
+      resource.stopCodespace("owner", created.codespace_id, requestId, 1),
+    ).rejects.toMatchObject({ code: "CODESPACE_LOCAL_STOP_PENDING" });
+    await resource.startCodespace("owner", created.codespace_id, createWorkspaceRequestId(), 2);
+    const current = await resource.getCodespace("owner", created.codespace_id);
+    expect(current).toMatchObject({ state: "usable", generation: 3, pending_request_ids: [] });
+    const semantic = localSemantics();
+    const reference = encodeReference("operation", {
+      owner: { kind: "controller", deviceId, connectionId: owner!.identity.connectionId },
+      requestId,
+      kind: "lifecycle",
+    });
+    const identity = encodeReference("workspace-identity", {
+      provider: "local-sandboxes",
+      resourceId: created.codespace_id,
+      deviceId,
+    });
+    expect(await semantic.invoke("owner", "operation_get", { reference })).toMatchObject({
+      state: "unconfirmed",
+      original: {
+        outcome: { ok: false, error: { code: "LOCAL_STOP_PENDING" } },
+        phase: {
+          name: "local_stop",
+          resourceGeneration: 2,
+          superseded: { identity, resourceGeneration: 3 },
+        },
+      },
+      next: { purpose: "workspace_observe", workspace: identity },
+    });
+  });
+  test("a running VM with an interrupted stop stays visible for recovery without admitting work", async () => {
+    const created = await create();
+    const snapshot = owner!.manager.snapshot.bind(owner!.manager);
+    owner!.manager.snapshot = async (...args) => {
+      const current = await snapshot(...args);
+      return {
+        ...current,
+        spaces: current.spaces.map((space) => ({
+          ...space,
+          desiredState: "stopped" as const,
+          state: "running" as const,
+          nativeStopConfirmed: false,
+        })),
+      };
+    };
+    expect(await resource.listResources("owner")).toMatchObject({
+      codespaces: [
+        {
+          codespace_id: created.codespace_id,
+          state: "stop_pending",
+          desired_state: "stopped",
+          observed_state: "running",
+          lifecycle_error: "CODESPACE_LOCAL_STOP_PENDING",
+        },
+      ],
+    });
+    await expect(resource.ensureRunning("owner", created.codespace_id)).rejects.toMatchObject({
+      code: "CODESPACE_NOT_RUNNING",
+    });
+  });
   test.each([
     ["stop", "created"],
     ["stop", "absent"],
@@ -219,6 +372,14 @@ describe("Local cloud facade routes to the authoritative owner", () => {
     "REST returns pending during held %s and collects the original completion",
     async (action) => {
       const created = await create();
+      if (action === "resume_setup") {
+        const binding = (await owner!.controller.state.binding(
+          created.codespace_id,
+          owner!.identity,
+        ))!;
+        const space = (await owner!.records.get(binding.localSpaceId!))!;
+        await owner!.records.put({ ...space, phase: "creating", lastStartedAt: null });
+      }
       ownerOptions.waitForCompletion = false;
       let release!: () => void;
       const held = new Promise<void>((resolve) => {

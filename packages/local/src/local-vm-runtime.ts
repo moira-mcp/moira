@@ -9,6 +9,8 @@ export interface LocalVmObservation {
   id: string;
   name: string;
   status: "running" | "stopped" | "starting" | "stopping" | "created" | "error" | "unknown";
+  /** Only the native owner can attest that a stop generation has no surviving worker. */
+  settledStopGeneration?: number;
   failure?: string;
 }
 export type FixedGuestEntrypoint =

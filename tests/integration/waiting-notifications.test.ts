@@ -110,13 +110,31 @@ async function saveWorkflow(name: string, options?: GateOptions) {
   return { repository, stored, engine: MCPEngine.getInstance(repository) };
 }
 
-async function startRun(engine: Engine, stored: WorkflowGraph, note = "Release 4.2") {
-  const executionId = await engine.executor.startWorkflow(stored, {}, USER_ID, note);
+async function startRun(engine: Engine, stored: WorkflowGraph, parentExecutionId?: string) {
+  const executionId = await engine.executor.startWorkflow(
+    stored,
+    {},
+    USER_ID,
+    "Release 4.2",
+    parentExecutionId,
+  );
   const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
     createPresentation: true,
   });
   return { executionId, presentation };
+}
+
+async function linkedRuns(name: string) {
+  const { engine, stored } = await saveWorkflow(name, { gate: null });
+  const childFlow = await saveWorkflow(`${name}-child`, { gate: null });
+  const { executionId: parent } = await startRun(engine, stored);
+  const { executionId: child } = await startRun(engine, childFlow.stored, parent);
+  expect((await session({ action: "execution_context", executionId: child })).data).toMatchObject({
+    parentExecutionId: parent,
+    awaitingUser: null,
+  });
+  return { parent, child };
 }
 
 function agentStep(engine: Engine, executionId: string, presentation: string, input: unknown = {}) {
@@ -485,6 +503,56 @@ describe("waiting-for-you notifications", () => {
     );
     expect(deliveredFor(executionId)[0]).toContain("• Europe");
     expect(deliveredFor(executionId)[0]).toContain("• Asia");
+  });
+
+  test.each([
+    ["repeated", "Which region should go first?"],
+    ["independent", "Who should review the release?"],
+  ])("two explicit parent and child questions (%s) each notify once", async (kind, question) => {
+    const { parent, child } = await linkedRuns(`notify-linked-${kind}`);
+    const parentQuestion = "Which region should go first?";
+    await session({ action: "await-user", executionId: parent, question: parentQuestion });
+    expect(queue().currentWaitKey(parent)).toMatch(/^agent:/);
+    expect(queue().currentWaitKey(child)).toBeNull();
+    await session({ action: "await-user", executionId: child, question });
+    const childWait = queue().currentWaitKey(child);
+    expect(childWait).toMatch(/^agent:/);
+    expect(childWait).not.toBe(queue().currentWaitKey(parent));
+
+    at(0);
+    await sender().tick();
+    await session({ action: "await-user", executionId: parent, resolve: true });
+    expect(queue().currentWaitKey(parent)).toBeNull();
+    expect(queue().currentWaitKey(child)).toBe(childWait);
+    await sender().tick();
+    expect(deliveredFor(parent)).toEqual([expect.stringContaining(parentQuestion)]);
+    expect(deliveredFor(child)).toEqual([expect.stringContaining(question)]);
+    for (const id of [parent, child]) {
+      expect(rows(id)).toMatchObject([{ state: "sent", deliveredChannels: [channelId] }]);
+    }
+  });
+
+  test("a shared decision raised only on the parent leaves the child paused without a notification", async () => {
+    const { parent, child } = await linkedRuns("notify-linked-owner");
+    const question = "Which region should go first?";
+    await session({ action: "await-user", executionId: parent, question });
+    expect(queue().currentWaitKey(parent)).toMatch(/^agent:/);
+    const dependent = await session({ action: "execution_context", executionId: child });
+    expect(dependent.data).toMatchObject({
+      currentNodeId: "draft",
+      waitingForInputNodeId: "draft",
+      awaitingUser: null,
+    });
+
+    at(0);
+    await sender().tick();
+    await session({ action: "await-user", executionId: parent, resolve: true });
+    expect(queue().currentWaitKey(parent)).toBeNull();
+    await sender().tick();
+    expect(deliveredFor(parent)).toEqual([expect.stringContaining(question)]);
+    expect(rows(parent)).toMatchObject([{ state: "sent", deliveredChannels: [channelId] }]);
+    expect(deliveredFor(child)).toEqual([]);
+    expect(rows(child)).toEqual([]);
   });
 
   test("a second question sooner than ten minutes waits for its turn", async () => {
