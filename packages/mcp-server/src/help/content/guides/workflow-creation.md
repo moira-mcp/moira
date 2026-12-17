@@ -426,6 +426,8 @@ Registry defaults suit stable workflow-owned text. Read applicable project rules
 
 ## Validation Checklist
 
+For every step that can edit project files, put a short instruction in the step itself. Apply the project's formatting and static checks to the edits before handoff. Include test changes, configuration, documentation and repairs. Fix violations introduced by the change, inspect automatic edits and recheck affected results. If a required check cannot run, report why and withhold success. Preserve unrelated work, generation rules and exact restorations.
+
 Before saving, verify:
 
 1. **Structure**
