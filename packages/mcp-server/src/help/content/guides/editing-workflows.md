@@ -436,6 +436,8 @@ CLI's `delete` does this with you: it refuses until every incoming edge is retar
 
 ## Editing Without Extra Machinery
 
+Trace the edit through repair and return paths. A documentation step after a green build can still introduce a formatting error. Give the person or agent making that edit the applicable formatting and static checks in the same step. Review automatic fixes and repeat affected checks before handing off. Keep required repeats and independent review. A read-only review, delegation or exact rollback does not grant permission to reformat files.
+
 Make the change with the official MCP actions or the workflow CLI, and validate the real artifact
 before you finish. A one-off generator, a migration script, or an intermediate format written to make
 one edit becomes an undeclared dependency: the workflow then only round-trips correctly where that

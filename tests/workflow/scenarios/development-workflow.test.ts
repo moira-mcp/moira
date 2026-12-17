@@ -1094,6 +1094,43 @@ const scenarios: TestScenario[] = [
     ["advance-evidence-iteration"],
   ),
   flow(
+    "a formatting hook sends the recorded edition back through validation and independent review",
+    {
+      "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
+      "finalize-feature": [
+        { finalization_outcome: "repository_failure" },
+        { finalization_outcome: "pass" },
+      ],
+      "repair-finalization-repository": { repair_outcome: "format_only" },
+      "validate-feature-wide": ({ directive, visitCount }) => {
+        expect(directive?.includes("local finalization")).toBe(visitCount === 1);
+        return visitCount === 0
+          ? combinedPass
+          : { ...combinedPass, observation: "The recorded example kept its values and layout." };
+      },
+      "review-final-semantics": ({ directive, visitCount }) => {
+        if (visitCount === 1) {
+          expect(directive).toContain("The recorded example kept its values and layout.");
+          expect(directive).not.toContain(combinedPass.observation);
+        }
+        return {
+          review_outcome: "pass",
+          gaps_count: 0,
+          review_file: `./moira-ws/example/final-reviews/00${visitCount + 1}/review.md`,
+        };
+      },
+      "create-final-report": ({ visitCount }) => ({
+        final_report_url: `https://report.example/final-${visitCount + 1}.html`,
+      }),
+      "reconcile-completion": ({ directive }) => {
+        expect(directive).toContain("final-reviews/002/review.md");
+        return revisedHandoff;
+      },
+    },
+    ["repair-finalization-repository", "finalize-feature", "end"],
+    ["advance-plan-revision-for-replan", "advance-evidence-iteration"],
+  ),
+  flow(
     "contained feature-wide and final-semantic repairs return to their own gates",
     {
       "validate-feature-wide": ({ directive, visitCount }) => {

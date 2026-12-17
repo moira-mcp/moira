@@ -84,6 +84,8 @@ An interactive run confirms the level with you. An autonomous run chooses and re
 
 ## What each level runs
 
+When designing a workflow, ask what a reviewer could catch before a decision takes effect and what a miss would cost. One serious finding in ten reviews can justify all ten. Treat that as an example, never a target. Infrequent findings alone do not justify dropping a review, narrowing its scope, withholding context or asking the author to replace an independent reviewer. A review can legitimately find no defects.
+
 - **simple** builds or edits directly from the requirements and any selected template. It skips a separate design or edit plan, its review and approval, and the full audit. A light independent review checks the minimum below and four questions. Does the workflow fulfill the original request? Does each completion condition describe an observable result? Do questions explain the options and the reasons for the recommendation? Does every notification follow the [content rules](#notification-rules-for-authors)? After rejection the agent corrects the requirements and rebuilds directly if the work still fits this level.
 - **standard** and **complex** include design for creation or an edit plan for changes. An independent reviewer checks it before the build, and an interactive run also asks you to approve it. A full independent quality review follows the build.
 
@@ -109,7 +111,11 @@ At every level the agent traces the change from its inputs through direct and in
 
 The agent records a bounded assessment in `edit-requirements.md` and a full audit in `full-antipattern-audit.md`. You choose which confirmed fixes to include in interactive mode. In autonomous mode the agent includes authorized fixes for blockers and safe, directly related defects, and records the rest for later. To request a full audit after the run ends, start WMF in edit mode for that workflow.
 
+When a step edits a project, the author includes the project's applicable formatting and static checks in that step. Reviewers check this at every level, including simple. For instance, the executor who corrects a test inspects any automatic changes and rechecks affected results before handing it back.
+
 ## Publication and local synchronization
+
+Use the official CLI to sync the accepted file. Respect project exclusions and run applicable checks without auto-fixing the file. If a required check fails after a confirmed write, record the write and the failed check separately. Correct the source and obtain review before delivering a different edition.
 
 Approval alone authorizes neither write. Before writing, the agent records the reviewed edition, both decisions and their sources at `delivery_ref`. It rechecks the current request, file and targets after interruptions. In autonomous mode the file stays in the workspace unless a write was authorized.
 

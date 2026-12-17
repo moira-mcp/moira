@@ -146,7 +146,7 @@ function routeVisits(result: ScenarioResult): string[] {
 describe("architecture-design-flow", () => {
   test("validates the executable architecture workflow", async () => {
     const graph = workflow();
-    expect(graph.metadata.version).toBe("4.1.1");
+    expect(graph.metadata.version).toBe("4.1.2");
     expect(await new GraphValidator().validateWorkflow(graph)).toMatchObject({
       valid: true,
       errors: [],

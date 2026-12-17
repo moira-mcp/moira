@@ -40,6 +40,8 @@ For each unit the agent checks real consumers and implements the behavior and te
 
 Start with focused deterministic checks, then assess test adequacy and get an independent architecture review. Follow with runtime checks and broader validation. Browser, integration, performance and full-suite checks depend on the change and project rules. Update permanent documentation after validation and before independent review of the complete unit. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
 
+When a step edits code, tests, configuration or documentation, use the project's formatter and static checks on your changes before leaving that step. Inspect automatic edits and repeat affected checks. Keep the step open if a required check cannot run. Preserve unrelated work and exact restorations.
+
 ### Where to find the evidence
 
 Return the short result of each focused, runtime, broad and whole-change check in the step’s `observation`. State what you checked, how you checked it and what you observed. Include concrete failures, limits and outstanding work. If a check does not apply, explain why. Keep screenshots, traces and extended analysis that need separate inspection and reference them in the answer. A progress message cannot substitute for evidence.
@@ -81,7 +83,11 @@ In the relevant iteration’s `repair.md`, preserve the source, visit, cause and
 
 Repeat checks according to what the correction actually changed. A product change requires a fresh completion and full unit validation. A correction confined to verification can reuse a current architecture review only if product guarantees and test intent still hold. Preserve mandatory repeats and independent reviews. Judge the entire corrected unit against its baseline.
 
-Once units close, add focused corrective work through plan revision for required behavior changes. Combined validation permits only local build, packaging or invocation fixes that preserve the result and its evidence. Return the cause and disposition in `diagnosis`. Final review permits local corrections only to non-executable documentation, links or how evidence is presented. Pair the correction with that exact review, repeat combined validation and obtain a fresh verdict.
+Once units close, add focused corrective work through plan revision for required behavior changes. Combined validation allows a contained build, packaging or invocation fix that preserves the result and its evidence. Return the cause and disposition in `diagnosis`. Final review also permits local corrections to non-executable documentation, links or evidence presentation. Pair the correction with the exact review.
+
+Combined validation, final review and Git finalization each allow a narrow format-only correction. Compare the project formatter's actual edits against the consumer's use. For JSON in a guide, preserve parsed values, significant order and the rendered example. Changed commands, altered expectations or uncertain effects disqualify this route.
+
+If a hook changes the accepted edition, even in a successful commit, return `repository_failure` and preserve the actual commit. For a proven format-only correction return `format_only` at finalization repair. Here `gate_local` requires an unchanged edition. Repeat combined validation, independent review and required approval of the corrected edition. For an intermediate commit, recheck affected work and renew acceptance before crediting the unit. Never repeat a completed commit.
 
 ### Resuming after a workflow update
 

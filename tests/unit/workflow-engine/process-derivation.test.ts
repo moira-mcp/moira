@@ -120,8 +120,8 @@ describe("process derivation from the authored graph", () => {
   test("derives the annotated Software Development Flow in authored order with its hubs and no diagnostics", () => {
     const result = counts(bundled("software-development-flow"));
     expect(result.blocks).toBe(15);
-    expect(result.transitions).toBe(63);
-    expect(result.cycles).toBe(34);
+    expect(result.transitions).toBe(64);
+    expect(result.cycles).toBe(35);
     expect(result.diagnostics).toEqual([]);
     expect(result.order.slice(0, 4)).toEqual(["intake", "health", "plan", "plan-approval"]);
     expect(result.order.slice(-3)).toEqual(["replan", "finalize", "stopped"]);

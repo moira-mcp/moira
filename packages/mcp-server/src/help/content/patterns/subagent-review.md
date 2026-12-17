@@ -11,6 +11,8 @@ Use an independent reviewer when the workflow contract requires someone other th
 
 A producer may overlook assumptions in its own work. A separate role provides another assessment, not a guarantee of objectivity or completeness. Judge the review by its reasoning and primary evidence.
 
+A review can catch a mistake that passes every component check. For example, a delivery step may still use an approval the owner withdrew after the build. Before simplifying the review, identify who would still catch that mistake in time with the required independence. One such finding can justify ten reviews. Keep mandatory reviews and accept a well-supported clean verdict without asking for a quota of findings.
+
 ## Solution
 
 Use the host's available delegation mechanism, a child workflow, or another genuinely independent reviewing role. The reviewer must not have produced the artifact being judged.
