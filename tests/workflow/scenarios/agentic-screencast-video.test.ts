@@ -1,5 +1,13 @@
 import { describe, expect, test } from "@jest/globals";
-import { MaterializeHandler } from "@mcp-moira/workflow-engine";
+import { readFileSync } from "node:fs";
+import {
+  diagnoseContinuation,
+  InMemoryRepository,
+  MaterializeHandler,
+  recoverContinuation,
+  UniversalGraphExecutor,
+  type WorkflowGraph,
+} from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import { runNotificationScenario } from "../../helpers/notification-scenario.js";
@@ -11,6 +19,7 @@ import {
 
 const slug = "agentic-screencast-video";
 const commission = {
+  work_parts: [],
   readiness: "ready",
   workspace_path: "./moira-ws/film/",
   operating_mode: "autonomous",
@@ -26,26 +35,41 @@ const commission = {
   progress_result_outcome: "Pending",
 };
 const interactive = { ...commission, operating_mode: "interactive" };
+const narrative = {
+  work_parts: [{ title: "The turn" }],
+  story: "ready",
+  scope: "story",
+  progress_story_outcome: "The explanation follows the source",
+  progress_draft_outcome: "Pending",
+  progress_result_outcome: "Pending",
+};
 const accepted = {
   commission,
   guide: {},
-  narrative: {
-    story: "ready",
-    scope: "story",
-    progress_story_outcome: "The explanation follows the source",
-    progress_draft_outcome: "Pending",
-    progress_result_outcome: "Pending",
-  },
+  narrative: { ...narrative, onePartReason: "One change of direction answers the whole question" },
+  "study-part": { result: "grounded" },
+  "compose-part": { result: "ready" },
+  "author-part": { result: "written" },
+  "check-part": { result: "accepted" },
+  "integrate-parts": { result: "integrated", progress_story_outcome: "The turn is explained" },
   stage: {
     draft: "ready",
     progress_draft_outcome: "Preview ready",
     progress_result_outcome: "Pending",
   },
-  "read-draft": { verdict: "pass", progress_draft_outcome: "Causal link understood" },
+  "read-draft": {
+    verdict: "pass",
+    audienceEvidence: "The draft shows the water reverse against the same marker",
+    progress_draft_outcome: "Causal link understood",
+  },
   "approve-draft": { choice: "approve" },
   "authorize-sound": { audio: "recorded", allow_paid: false },
   produce: { result: "ready", progress_result_outcome: "Decoded the full export" },
-  watch: { verdict: "pass", progress_result_outcome: "Final cut reviewed" },
+  watch: {
+    verdict: "pass",
+    audienceEvidence: "The marker stays in view during the turn",
+    progress_result_outcome: "Final cut reviewed",
+  },
   "approve-film": { choice: "approve" },
   "commit-policy": { allow_commit: false, allow_delivery: false },
   commit: { file: "unchanged" },
@@ -88,18 +112,25 @@ const cases: TestScenario[] = [
     ["narrative", "stage", "authorize-sound", "produce", "watch", ...effects, "handoff"],
   ),
   scenario(
-    "one silent gesture needs no extra draft review",
+    "a new direct demonstration needs one reading before production",
     {
       commission: { ...commission, scope: "direct", goal: "Show how to turn a page" },
       "authorize-sound": { audio: "silent", allow_paid: false },
     },
-    ["stage", "produce", "watch", "handoff", "end"],
-    ["narrative", "read-draft", "approve-draft", "approve-film", "paid", ...effects],
+    ["stage", "read-draft", "produce", "watch", "handoff", "end"],
+    ["narrative", "approve-draft", "approve-film", "paid", ...effects],
+  ),
+  scenario(
+    "an edit without an accepted baseline must be read before recording",
+    { commission: { ...commission, scope: "edit", goal: "Change the explanation" } },
+    ["stage", "read-draft", "authorize-sound", "produce", "watch", "end"],
+    ["narrative", "paid", ...effects],
   ),
   scenario(
     "a caption move preserves the existing sound and may be committed locally",
     {
       commission: { ...commission, scope: "edit", goal: "Move the caption", allow_commit: true },
+      stage: { ...accepted.stage, draft: "reuse" },
       "commit-policy": { allow_commit: true, allow_delivery: false },
     },
     ["stage", "watch", "commit", "handoff", "end"],
@@ -207,6 +238,11 @@ const cases: TestScenario[] = [
 const blocked = [
   ["commission", "readiness", "blocked", "guide"],
   ["narrative", "story", "blocked", "stage"],
+  ["study-part", "result", "blocked", "compose-part"],
+  ["compose-part", "result", "blocked", "author-part"],
+  ["author-part", "result", "blocked", "check-part"],
+  ["check-part", "result", "blocked", "integrate-parts"],
+  ["integrate-parts", "result", "blocked", "stage"],
   ["stage", "draft", "blocked", "read-draft"],
   ["read-draft", "verdict", "blocked", "approve-draft"],
   ["approve-draft", "choice", "stop", "authorize-sound"],
@@ -224,7 +260,11 @@ for (const [node, field, value, next] of blocked) {
       `${node} cannot proceed after ${value}`,
       {
         commission: request,
-        [node]: { ...accepted[node], [field]: value },
+        [node]: {
+          ...(node === "narrative" ? narrative : accepted[node]),
+          [field]: value,
+          ...(node === "narrative" ? { work_parts: [] } : {}),
+        },
       },
       [node, "limit", "end-limited"],
       [next, "handoff", ...effects],
@@ -233,12 +273,23 @@ for (const [node, field, value, next] of blocked) {
 }
 
 const repairs = [
+  ["study-part", "result", "deepen", "study-part"],
+  ["study-part", "result", "replan", "narrative"],
+  ["compose-part", "result", "research", "study-part"],
+  ["compose-part", "result", "replan", "narrative"],
+  ["author-part", "result", "research", "study-part"],
+  ["author-part", "result", "replan", "narrative"],
+  ["check-part", "result", "repair", "compose-part"],
+  ["check-part", "result", "research", "study-part"],
+  ["check-part", "result", "replan", "narrative"],
+  ["integrate-parts", "result", "replan", "narrative"],
   ["stage", "draft", "story", "narrative"],
   ["read-draft", "verdict", "story", "narrative"],
   ["read-draft", "verdict", "stage", "stage"],
   ["approve-draft", "choice", "story", "narrative"],
   ["approve-draft", "choice", "stage", "stage"],
   ["authorize-sound", "audio", "story", "narrative"],
+  ["authorize-sound", "audio", "stage", "stage"],
   ...(["produce", "watch", "approve-film"] as const).flatMap((node) => {
     const field = { produce: "result", watch: "verdict", "approve-film": "choice" }[node];
     return [
@@ -250,14 +301,96 @@ const repairs = [
 ] as const;
 
 describe("Agentic Screencast Video", () => {
-  test("interactive decisions are real waits on the draft and the reviewed export", async () => {
+  test.each(["approve-draft", "approve-film"])(
+    "a 3.0.1 wait at %s survives the upgrade only for its open visit",
+    async (nodeId) => {
+      const earlier = JSON.parse(
+        readFileSync(
+          "tests/fixtures/task-identity-earlier/agentic-screencast-video-3.0.1.json.fixture",
+          "utf8",
+        ),
+      ) as WorkflowGraph;
+      const current = catalogGraph(slug);
+      const userId = "film-owner";
+      const repository = new InMemoryRepository();
+      const executor = new UniversalGraphExecutor(repository);
+      const { graphEngine } = executor as unknown as {
+        graphEngine: { nodeHandlers: Map<string, MaterializeHandler> };
+      };
+      graphEngine.nodeHandlers.set(
+        "materialize",
+        new MaterializeHandler(
+          { createMaterializeToken: () => "scenario-token" },
+          () => "https://moira.example",
+        ),
+      );
+      await repository.saveWorkflow(earlier, userId);
+      const executionId = await executor.startWorkflow(earlier, undefined, userId);
+      const present = (id: string) =>
+        executor.executeStep(id, undefined, undefined, { userId, createPresentation: true });
+      const step = async (answer: Record<string, unknown>) => {
+        const { attemptId } = (await repository.getCurrentExecutionAttempt(executionId, userId))!;
+        await executor.executeStep(executionId, answer, undefined, { userId, attemptId });
+      };
+      await present(executionId);
+      const { work_parts: _parts, ...oldRequest } = interactive;
+      const { work_parts: _queue, ...oldStory } = narrative;
+      const draft = nodeId === "approve-draft";
+      for (const answer of [
+        oldRequest,
+        {},
+        oldStory,
+        accepted.stage,
+        { verdict: "pass", progress_draft_outcome: "Reviewed draft" },
+        ...(draft
+          ? []
+          : [
+              accepted["approve-draft"],
+              accepted["authorize-sound"],
+              accepted.produce,
+              { verdict: "pass", progress_result_outcome: "Reviewed export" },
+            ]),
+      ])
+        await step(answer);
+      const wait = { executionId, currentNodeId: nodeId, gateWaiting: true };
+      expect(await repository.getExecution(executionId)).toMatchObject(wait);
+      const attempt = (await repository.getCurrentExecutionAttempt(executionId, userId))!;
+      await repository.saveWorkflow(current, userId);
+      await repository.acknowledgeGuidance(executionId, userId, current.metadata.version);
+      const confirmed = (await repository.getExecution(executionId))!;
+      expect(confirmed).toMatchObject(wait);
+      expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+        continuable: false,
+        causes: expect.arrayContaining([
+          expect.objectContaining({ kind: "continuation_changed", blocks: true }),
+        ]),
+      });
+      await expect(
+        executor.executeStep(executionId, { choice: "approve" }, undefined, {
+          userId,
+          attemptId: attempt.attemptId,
+        }),
+      ).rejects.toThrow("ATTEMPT_STALE");
+      const recovery = await recoverContinuation(repository, confirmed, nodeId, {}, present);
+      expect(recovery).toMatchObject({ outcome: "recovered" });
+      expect(await repository.getExecution(executionId)).toMatchObject(wait);
+      await step({ choice: draft ? "stage" : "sound" });
+      for (const answer of draft
+        ? [accepted.stage, accepted["read-draft"]]
+        : [accepted["authorize-sound"], accepted.produce, accepted.watch])
+        await step(answer);
+      expect(await repository.getExecution(executionId)).toMatchObject({
+        ...wait,
+        gateWaiting: false,
+      });
+    },
+  );
+
+  test("interactive approval first checks existing decisions without sending an automatic notice", async () => {
     const result = await runNotificationScenario(catalogGraph(slug), {
       mockInputs: { ...accepted, commission: interactive },
     });
-    expect(result.pauses.filter((p) => p.gateWaiting).map((p) => p.nodeId)).toEqual([
-      "approve-draft",
-      "approve-film",
-    ]);
+    expect(result.pauses.filter((p) => p.gateWaiting)).toEqual([]);
     expect(
       result.route.filter((node) =>
         ["read-draft", "approve-draft", "watch", "approve-film"].includes(node),
@@ -292,6 +425,147 @@ describe("Agentic Screencast Video", () => {
       return result;
     }
     for (const item of cases) await run(item);
+    await run(
+      scenario(
+        "a required commit failed without changing the file",
+        {
+          commission: { ...commission, ...both },
+          "commit-policy": both,
+          commit: { file: "blocked" },
+        },
+        ["commit", "limit", "end-limited"],
+        ["deliver", "handoff"],
+      ),
+    );
+    const repair = { ...accepted["integrate-parts"], result: "repair" };
+    const join = await run({
+      ...scenario(
+        "a lost transition reopens only its affected passage before checking the whole",
+        {
+          narrative: { ...narrative, work_parts: [{ title: "Cause" }, { title: "Effect" }] },
+          "integrate-parts": [
+            repair,
+            { ...repair, work_parts: [{ title: "Cause" }] },
+            accepted["integrate-parts"],
+          ],
+        },
+        ["reopen-parts", "read-draft", "end"],
+        effects,
+      ),
+      allowValidationErrorsAt: ["integrate-parts"],
+    });
+    expect(join.inputSubmissionCounts["integrate-parts"]).toBe(3);
+    expect(join.inputSubmissionCounts.narrative).toBe(1);
+    expect(join.inputSubmissionCounts["author-part"]).toBe(3);
+    expect(join.finalContext.work_parts).toEqual([{ title: "Cause" }]);
+    expect(join.finalContext.part_count).toBe(1);
+    expect(join.finalContext.part_title).toBe("Cause");
+    const reason = "The parent owns production and requested only one capture";
+    const limits: string[] = [];
+    const captureLimit = ({ directive }: { directive?: string }) => {
+      limits.push(directive ?? "");
+      return accepted.limit;
+    };
+    await run(
+      scenario(
+        "a tool-only assignment returns to the caller with the reason intact",
+        {
+          commission: { ...commission, readiness: "blocked", progress_result_outcome: reason },
+          limit: captureLimit,
+        },
+        ["limit", "end-limited"],
+        ["guide", "stage", "produce", ...effects],
+      ),
+    );
+    await run(
+      scenario(
+        "a later stop does not reuse an old intake summary",
+        {
+          narrative: {
+            ...narrative,
+            story: "blocked",
+            work_parts: [],
+            progress_result_outcome: reason,
+          },
+          limit: captureLimit,
+        },
+        ["narrative", "limit", "end-limited"],
+        ["produce", ...effects],
+      ),
+    );
+    expect(limits).toHaveLength(2);
+    expect(limits[0]).toContain(reason);
+    expect(limits[1]).toBeTruthy();
+    expect(limits[1]).not.toContain(reason);
+    const unsupported = await run({
+      ...scenario(
+        "one passage needs a reason and both acceptances need audience evidence",
+        {
+          narrative: [narrative, { ...narrative, onePartReason: " " }, accepted.narrative],
+          "read-draft": [
+            { verdict: "pass", progress_draft_outcome: "Text matches" },
+            accepted["read-draft"],
+          ],
+          watch: [
+            { verdict: "pass", audienceEvidence: " ", progress_result_outcome: "Ready" },
+            accepted.watch,
+          ],
+        },
+        ["read-draft", "watch", "handoff", "end"],
+        effects,
+      ),
+      allowValidationErrorsAt: ["narrative", "read-draft", "watch"],
+    });
+    expect(unsupported.inputSubmissionCounts.narrative).toBe(3);
+    expect(unsupported.inputSubmissionCounts["read-draft"]).toBe(2);
+    expect(unsupported.inputSubmissionCounts.watch).toBe(2);
+    const split = await run({
+      ...scenario(
+        "a question or local repair keeps the same passage until acceptance",
+        {
+          narrative: [
+            { ...narrative, work_parts: [] },
+            { ...narrative, work_parts: [{ title: "Cause" }, { title: "Effect" }] },
+          ],
+          "study-part": [{ result: "deepen" }, { result: "grounded" }, { result: "grounded" }],
+          "check-part": [{ result: "repair" }, { result: "accepted" }, { result: "accepted" }],
+        },
+        ["integrate-parts", "read-draft", "end"],
+      ),
+      allowValidationErrorsAt: ["narrative"],
+    });
+    expect(split.inputSubmissionCounts.narrative).toBe(2);
+    expect(split.finalContext.part_number).toBe(3);
+    expect(split.finalContext.part_title).toBe("Effect");
+    const finished = split.visits
+      .filter((visit) => visit.exitKey !== null)
+      .map((visit) => visit.nodeId);
+    expect(
+      finished.filter((id) =>
+        ["open-part", "compose-part", "check-part", "integrate-parts"].includes(id),
+      ),
+    ).toEqual([
+      "open-part",
+      "compose-part",
+      "check-part",
+      "compose-part",
+      "check-part",
+      "open-part",
+      "compose-part",
+      "check-part",
+      "integrate-parts",
+    ]);
+    const changed = await run({
+      ...scenario(
+        "an inspection after a changed brief has no previous work left in progress",
+        { commission: [commission, inspection] },
+        ["inspect-file", "end"],
+        ["stage", "produce"],
+      ),
+      teleportAfter: { afterNode: "author-part", teleportTo: "revise-film" },
+    });
+    expect(changed.finalContext.work_parts).toEqual([]);
+    expect(changed.finalContext.part_count).toBe(0);
     for (const scope of ["direct", "edit"]) {
       // A new claim in a short cut requires the full story review before any paid recording.
       const revised = await run({
