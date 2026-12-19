@@ -184,6 +184,31 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
   });
 });
 
+describe("Resumable work within one assignment", () => {
+  test("full reviews can follow the handoff reference even without a delegated program", () => {
+    const heading = "Work that exceeds one context";
+    expect(guide("programs")).toContain(`## ${heading}`);
+    for (const role of ["review-workflow-design", "review-workflow-quality"]) {
+      expect(directive(role)).toContain(`“${heading}” in programs.md`);
+    }
+  });
+
+  test.each([
+    "gather-workflow-requirements",
+    "gather-edit-requirements",
+    "design-workflow-structure",
+    "create-edit-plan",
+    "create-workflow-json",
+    "apply-workflow-changes",
+    "review-workflow-minimum",
+    "fix-quality-issues",
+    "revise-edit-requirements",
+  ])("%s covers large investigations even without delegated work", (id) => {
+    expect(directive(id)).toContain("programs.md");
+    expect(directive(id)).toContain("complex investigations");
+  });
+});
+
 describe("Response fields in design, review and repair", () => {
   test("each role points to the same delivered section for fields without a downstream reader", () => {
     const section = "Response fields and file paths";

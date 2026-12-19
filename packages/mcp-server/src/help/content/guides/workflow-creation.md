@@ -27,6 +27,59 @@ Avoid routine calls to `execution_context`, `reminders`, `progress` or `current_
 polling a child. Active reminders arrive at completion. Update affected follow-ups when
 the request changes.
 
+## Work in parts
+
+A five-line conclusion may require reading thousands of lines of code. Size the work by what
+an agent needs to understand, verify and remember. Keep a direct path when one pass is enough.
+One agent can complete several parts in a single run.
+
+**Map the question.** Locate the relevant systems, their boundaries and the open questions.
+Gather enough evidence to cover the scope. Save detailed investigation for the part that needs
+the answer. If the map itself is large, combine smaller surveys and check their boundaries.
+
+**Complete one useful part.** Suppose a customer asks why a parcel arrived late. Investigate
+dispatch, transfer and delivery. A heading called “Dispatch” cannot tell the next worker when
+the parcel left. Leave a finding they can use and check.
+
+> We need to locate the delay for order 17. The warehouse log, export A, event 42, records
+> a scan at 08:10 UTC. The carrier recorded receipt at 10:40 UTC. Determine what the first
+> scan means before attributing the interval to transit. Exclude test orders. Pass the earliest
+> confirmed departure and the gap in the evidence to the delivery analysis.
+
+**Give each check a job.** If the author overlooks the carrier, a second copy of the
+warehouse timeline will omit it too. An independent reviewer can compare the answer
+with the original question and notice the gap. Keep that judgment even if it rarely
+changes the result. Let the author choose how to reconstruct the timeline unless a
+particular method protects a requirement.
+
+**Resume without the chat.** Give the next part its purpose, applicable decisions and exceptions,
+the actual earlier finding, primary sources, remaining question and a way to check the answer.
+Repeat the decisive context where it changes the work. Keep one authoritative record of each
+finding. Reuse it while its source revision, assumptions and scope still apply. If the meaning
+of a scan needs a separate investigation, return with the answer to the waiting question.
+
+**Revisit the affected work.** Suppose the scanner manual identifies event 42 as label creation.
+The interval of two and a half hours no longer measures transit. Correct the earlier claim, the
+duration calculation and the recommendation that depended on it. Keep the verified receipt time.
+If no departure scan exists, say which interval remains unknown.
+
+**Combine the findings in stages.** If the evidence will not fit in one pass, build a timeline
+for each carrier first. Keep each handoff time, its source and any uncertainty. Join adjacent
+timelines at the shared receipt. If the two records disagree, resolve the discrepancy before
+using that interval. Repeat with groups of carriers until you have one account of the journey.
+
+**Check the whole.** Advance after checking each result. A local error goes back to that part.
+A changed premise can reopen earlier work. For a long review, check overlapping sections and
+then verify connections across distant parts. Can you answer the original question from the
+combined evidence? In this example you can establish the time of receipt, while the reason
+for the delay may still be open.
+
+In [Workflow Management Flow](/docs/reference/workflows/workflow-management-flow/), the author
+and reviewer use the section “Work that exceeds one context” in `reference/programs.md`.
+Test a second assignment without the conversation, a return after a changed premise and the
+last acceptance. If a list drives execution, check what the owner sees when the list is replaced.
+See [process revision](/docs/patterns/process-revision/) for changing an active plan.
+
 ## Workflow Structure
 
 The following outline omits the optional workflow ID. Let the server assign it on creation.
