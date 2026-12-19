@@ -87,7 +87,9 @@ On `rework` or a `corrected` reassessment, include `output_language` or `target_
 
 ## Evidence and outcome semantics
 
-`evidence_status` describes the evidence at collection. `ready` supports a full answer, `limited` a bounded conclusion, `replan` requires a new interpretation or method, and `blocked` identifies a missing prerequisite. Read the actual terminal record under `context.variables` via `execution_context`.
+A decision can depend on several questions. A log may show that nine teams completed setup. Did they finish without help? Keep the completion count and check the separate evidence for assistance. If an authorized source is missing from the plan, propose it for independent review before collection. Keep the useful findings. Compare populations, dates and definitions before resolving apparent disagreements. Explain how an open question limits the decision in the answer and both summaries.
+
+`evidence_status` describes the evidence at collection. `ready` supports a full answer, `limited` a bounded conclusion, `replan` calls for a revised interpretation, method, criterion or source plan, and `blocked` identifies a missing prerequisite. Read the actual terminal record under `context.variables` via `execution_context`.
 
 When reporting in a workspace, write and verify `final-report.md`, then return its path in `artifact_path`. A complete result requires a nonblank path. The recipient must open the report and check the evidence and limits. In memory give the report privately outside the step response and omit `artifact_path`. Even with `ready` evidence, an accepted answer in memory is `limited`.
 
