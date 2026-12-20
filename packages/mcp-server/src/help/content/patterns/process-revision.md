@@ -263,8 +263,10 @@ when someone retries an invitation after access is revoked. Use existing observa
 permitted. Honor required repeats and independent judgments.
 
 Even with a technical pass, an unresolved product limitation blocks dependent work and delivery.
-This includes opening a pull request in autonomous mode. Confirm acceptance of the whole and current permission for each
-external action before proceeding. An earlier receipt or reminder cannot authorize a release.
+This includes opening a pull request in autonomous mode. Before each external action, confirm
+acceptance and current permission for its exact scope. For a staged release, check the entire
+version intended for that audience, including how its parts work together. The final review
+still covers the whole program. An earlier receipt or reminder cannot authorize a release.
 
 ## Related
 

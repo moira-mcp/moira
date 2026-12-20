@@ -392,6 +392,164 @@ describe("product-orchestrator", () => {
     expect(r.notifications[2].text).toContain("✓ 2. Branch confirmation");
   });
 
+  const beta = { title: "Pilot for staff", kind: "release" };
+  const staged = {
+    ...frame,
+    delivery_request: "staged",
+    program_parts: [picker, beta, confirmation],
+  };
+  const pilot = {
+    state: "ready",
+    requirements: frame.requirements_ref,
+    for_part: 2,
+    decision_ref: "pilot-decision",
+    candidate: part.candidate_ref,
+    target: "staff",
+    summary: "The picker is ready for staff.",
+  };
+  const receipt = {
+    state: "delivered",
+    decision_ref: pilot.decision_ref,
+    candidate: pilot.candidate,
+    target: pilot.target,
+    receipt_ref: "staff-receipt",
+    summary: "Staff can use the picker.",
+  };
+  const pilotInputs = {
+    "frame-product": staged,
+    "choose-work": firstTask,
+    "link-work": firstChild,
+    "collect-result": part,
+    "review-product": usePart,
+    "review-release": pilot,
+  };
+
+  test("two deliveries in one run preserve the pilot and do not authorize a third dispatch", async () => {
+    const rollout = { title: "Public booking", kind: "release" };
+    const r = await runNotificationScenario(workflow, {
+      mockInputs: {
+        intake: ready,
+        ...twoParts,
+        "frame-product": { ...staged, program_parts: [...staged.program_parts, rollout] },
+        "choose-work": [firstTask, develop, develop],
+        "link-work": [firstChild, linked, linked],
+        "collect-result": [part, { ...whole, for_part: 3 }, { ...whole, for_part: 0 }],
+        "review-product": [usePart, { ...accepted, verdict: "accept_part" }, accepted],
+        "review-release": [
+          pilot,
+          {
+            ...pilot,
+            for_part: 4,
+            decision_ref: "public-decision",
+            candidate: whole.candidate_ref,
+            target: "public",
+            summary: "The booking is ready for all readers.",
+          },
+        ],
+        "deliver-release": [
+          receipt,
+          {
+            ...receipt,
+            decision_ref: "public-decision",
+            candidate: whole.candidate_ref,
+            target: "public",
+            receipt_ref: "public-receipt",
+            summary: "Readers can book.",
+          },
+        ],
+        "verify-outcome": verified,
+      },
+    });
+    expect(
+      r.route.filter((n) => ["deliver-release", "collect-result", "verify-outcome"].includes(n)),
+    ).toEqual([
+      "collect-result",
+      "deliver-release",
+      "collect-result",
+      "deliver-release",
+      "collect-result",
+      "verify-outcome",
+    ]);
+    expect(r.notifications.filter((n) => n.text.includes(receipt.summary))).toHaveLength(1);
+    expect(r.variables.accepted_parts).toBe(4);
+    expect(r.variables.end).toMatchObject({ product_status: "accepted", release_state: "held" });
+  });
+
+  test("withdrawal before dispatch removes the pending pilot without accepting or repeating it", async () => {
+    const remaining = {
+      ...twoParts["frame-product"],
+      delivery_request: "none",
+      requirements_ref: "requirements/002.md",
+    };
+    const r = await run("withdraw the pilot", {
+      ...twoParts,
+      "frame-product": [staged, remaining],
+      "review-release": pilot,
+      "deliver-release": { state: "revise", summary: "The owner cancelled the staff pilot." },
+      "collect-result": [
+        part,
+        { ...whole, for_part: 2, for_requirements: remaining.requirements_ref },
+      ],
+      "review-product": [
+        usePart,
+        { ...accepted, reviewed_requirements: remaining.requirements_ref },
+      ],
+      "verify-outcome": { ...verified, verified_requirements: remaining.requirements_ref },
+    });
+    expect(r.inputSubmissionCounts["deliver-release"]).toBe(1);
+    expect(r.inputSubmissionCounts["link-work"]).toBe(2);
+    expect(r.finalContext.program_parts).toEqual([picker, confirmation]);
+    expect(r.finalContext.end).toMatchObject({ product_status: "accepted", release_state: "held" });
+  });
+
+  test("feedback after the last delivery keeps the receipt and revises the open work", async () => {
+    const updated = { ...staged, requirements_ref: "requirements/002.md" };
+    const r = await run("staff need a clearer confirmation", {
+      ...twoParts,
+      "frame-product": ({ visitCount, directive }) => {
+        if (!visitCount) return { ...staged, program_parts: [picker, beta] };
+        expect(directive).toContain(receipt.receipt_ref);
+        return updated;
+      },
+      "review-release": pilot,
+      "deliver-release": { ...receipt, state: "feedback", summary: "Staff need branch names." },
+      "collect-result": [
+        part,
+        { ...whole, for_part: 3, for_requirements: updated.requirements_ref },
+      ],
+      "review-product": [usePart, { ...accepted, reviewed_requirements: updated.requirements_ref }],
+      "verify-outcome": { ...verified, verified_requirements: updated.requirements_ref },
+    });
+    expect(r.inputSubmissionCounts["deliver-release"]).toBe(1);
+    expect(r.finalContext.accepted_parts).toBe(3);
+    expect(r.finalContext.end).toMatchObject({ product_status: "accepted", release_state: "held" });
+  });
+
+  test.each([
+    ["no request", { "frame-product": { ...staged, delivery_request: "none" } }],
+    ["final only", { "frame-product": { ...staged, delivery_request: "requested" } }],
+    ["wrong position", { "review-release": { ...pilot, for_part: 3 } }],
+    ["superseded plan", { "review-release": { ...pilot, requirements: "old" } }],
+    ["unresolved scope", { "review-release": { state: "stop", summary: "Missing authority." } }],
+  ] as const)("%s cannot reach staged delivery", async (name, override) => {
+    const r = await run(name, { ...pilotInputs, ...override });
+    expect(r.visitedNodes).not.toContain("deliver-release");
+    expect(r.finalContext.accepted_parts).toBe(1);
+    expect(r.finalContext.end).toMatchObject({ product_status: "blocked", release_state: "held" });
+  });
+
+  test.each([
+    { ...receipt, target: "public" },
+    { ...receipt, candidate: "another build" },
+    { ...receipt, decision_ref: "earlier decision" },
+    { state: "stop", summary: "The pilot is only partly available." },
+  ])("an unverified receipt cannot advance: %j", async (result) => {
+    const r = await run("unverified delivery", { ...pilotInputs, "deliver-release": result });
+    expect(r.inputSubmissionCounts["choose-work"]).toBe(1);
+    expect(r.finalContext.accepted_parts).toBe(1);
+    expect(r.finalContext.end).toMatchObject({ product_status: "blocked", release_state: "held" });
+  });
+
   test("declining a preview preserves accepted research and leaves implementation open", async () => {
     const preview = { title: "Picker preview", kind: "other" };
     const revised = {

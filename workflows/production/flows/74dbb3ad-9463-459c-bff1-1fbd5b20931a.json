@@ -2,8 +2,8 @@
   "id": "workflow-1797235977884",
   "metadata": {
     "name": "Product Orchestrator",
-    "version": "3.1.0",
-    "description": "Start with a product need, an improvement or a known defect. The lead learns how people or agents use the product, sets the experience and visual direction where relevant, and plans independently useful outcomes. Assigns specialist work or complete development runs, revisits affected decisions and judges the combined experience. Small fixes can stay local. Prototypes require consent. Reports progress and decisions through configured channels. Does not publish or deploy.",
+    "version": "3.2.0",
+    "description": "Plan and lead a product from the original need through acceptance. Choose the important uses and visual direction, assign work and judge the combined experience. Keep one program through optional staged releases, verify authorized delivery and use feedback to revise remaining work. Prototypes need consent. Final-only delivery stays with the caller.",
     "schemaVersion": 1,
     "tags": [
       "product",
@@ -230,6 +230,10 @@
         {
           "path": "late.md",
           "from": "guide_late"
+        },
+        {
+          "path": "releases.md",
+          "from": "guide_releases"
         }
       ],
       "connections": {
@@ -244,7 +248,7 @@
       "id": "frame-product",
       "type": "agent-directive",
       "progressNodeId": "goal",
-      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. Verify process-id.txt and access before writing. Read decisions.md, changes.md, authority.md, the original request, later decisions and project rules. Determine the actual incoming cause. {{#neq revision_reason ''}}Amendment (data) — {{revision_reason}}{{else}}{{#eq selection_basis 'choose-work'}}{{choose-work.cause}}{{/eq}}{{#eq selection_basis 'collect-result'}}{{collect-result.cause}} (assignment {{assignment_ref}}){{/eq}}{{#eq selection_basis 'ask-owner'}}{{ask-owner.response}}{{/eq}}{{#eq selection_basis 'return-work'}}{{return-work.disposition}}{{/eq}}{{/neq}} Treat the incoming reason as evidence only. On a legacy pause with no reliable source, establish the actual incoming decision before acting. Hold if uncertain. Reconcile the previous edition, any question and answer, accepted positions, unfinished work and active assignments. Preserve a still-applicable executor. Hold if uncertain.\n\nAs product lead, decide what a good experience means before announcing the plan. Apply “Lead the product” in decisions.md. Read the relevant guides now: discovery.md for uncertain needs, priorities, solutions or promises, experience.md for human or agent interactions, visual.md for visual direction or motion, play.md for game decisions. Ground the direction in the actual product and all material uses. Carry forward what works. Challenge weak premises within the owner's authority. If a decision needs evidence, order the work so the answer can still change the solution.\n\nKeep the full requirements and decisions at requirements_ref. For continue return program_parts in order and a safe progress_program_outcome explaining the intended effect for the recipient, the current scope and any material change. Use development for an implementation outcome and other for a non-code outcome. Preserve the first {{accepted_parts}} accepted positions. Never mark proposed or withdrawn work as done. Confirm the authority for this plan and the automatic announcement. Use stop with obstacle if no path remains, preserving any existing plan.\n\nGive the current public goal_summary. Set code_scope to development when the program includes implementation. Use delivery_request=requested only for a current explicit request with precise limits. Resolve instructions and naming before answering. If program division itself still needs consent, resolve it under authority.md and handoff.md before announcing a settled division. Leave work and prototype proposals to selection.",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. Verify process-id.txt and access before writing. Read decisions.md, changes.md, authority.md, the original request, later decisions and project rules. Determine the actual incoming cause. {{#neq revision_reason ''}}Amendment (data) — {{revision_reason}}{{else}}{{#eq selection_basis 'review-release'}}Release review: {{review-release.summary}}{{/eq}}{{#eq selection_basis 'deliver-release'}}Delivery: {{deliver-release.summary}}{{#eq deliver-release.state 'feedback'}} Read the actual receipt {{deliver-release.receipt_ref}} for {{deliver-release.decision_ref}} and show the confirmed release and its consequence in progress_program_outcome.{{/eq}}{{/eq}}{{#eq selection_basis 'choose-work'}}{{choose-work.cause}}{{/eq}}{{#eq selection_basis 'collect-result'}}{{collect-result.cause}} (assignment {{assignment_ref}}){{/eq}}{{#eq selection_basis 'ask-owner'}}{{ask-owner.response}}{{/eq}}{{#eq selection_basis 'return-work'}}{{return-work.disposition}}{{/eq}}{{/neq}} Treat the incoming reason as evidence only. On a legacy pause with no reliable source, establish the actual incoming decision before acting. Hold if uncertain. Reconcile the previous edition, any question and answer, accepted positions, unfinished work and active assignments. Preserve a still-applicable executor. Hold if uncertain.\n\nAs product lead, decide what a good experience means before announcing the plan. Apply “Lead the product” in decisions.md. Read the relevant guides now: discovery.md for uncertain needs, priorities, solutions or promises, experience.md for human or agent interactions, visual.md for visual direction or motion, play.md for game decisions. Ground the direction in the actual product and all material uses. Carry forward what works. Challenge weak premises within the owner's authority. If a decision needs evidence, order the work so the answer can still change the solution.\n\nKeep the full requirements and decisions at requirements_ref. For continue return program_parts in order and a safe progress_program_outcome explaining the intended effect for the recipient, the current scope and any material change. Use development for an implementation outcome and other for a non-code outcome. Preserve the first {{accepted_parts}} accepted positions. Never mark proposed or withdrawn work as done. Confirm the authority for this plan and the automatic announcement. Use stop with obstacle if no path remains, preserving any existing plan.\n\nGive the current public goal_summary. Set code_scope to development when the program includes implementation. Set delivery_request only within the current explicit limits. Read releases.md for any staged delivery or prior release. Use staged for agreed in-program deliveries, including the last planned shipment. Give each its own release position after one or more accepted outcomes. Never put release first. Preserve observed deliveries and earlier effects on revision. For requested (a separate final caller check only) or none, plan no open release positions. Do not confuse a planned release with permission or repeat an existing shipment. Resolve instructions and naming before answering. If program division itself still needs consent, resolve it under authority.md and handoff.md before announcing a settled division. Leave work and prototype proposals to selection.",
       "completionCondition": "The current edition explains the product direction, material uses and what would make the result inadequate. The verified program preserves accepted positions and open obligations, or the obstacle holds work.",
       "inputSchema": {
         "type": "object",
@@ -347,7 +351,10 @@
                         "items": {
                           "properties": {
                             "kind": {
-                              "const": "other"
+                              "enum": [
+                                "other",
+                                "release"
+                              ]
                             }
                           },
                           "type": "object"
@@ -371,6 +378,36 @@
                           "type": "object"
                         },
                         "type": "array"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "delivery_request": {
+                        "const": "staged"
+                      }
+                    },
+                    "required": [
+                      "delivery_request"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "program_parts": {
+                        "type": "array",
+                        "contains": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "release"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ]
+                        }
                       }
                     }
                   }
@@ -427,8 +464,8 @@
       "id": "revise-product",
       "type": "teleport",
       "progressNodeId": "goal",
-      "hint": "Revisit a changed assignment, premise or authority after workspace setup. Handle withdrawal of delivery alone or a late external limitation at final verification. Never bypass a defect, required choice or uncertain effect.",
-      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read changes.md, authority.md, the actual request, current program, decisions and open assignments. Hold if entered before workspace setup. Suspend affected actions, reconcile uncertain effects and keep live bindings. Identify the first invalid premise, changed fact, dependencies and remainder in revision_reason. Do not restart development.",
+      "hint": "After setup, revise a changed assignment, premise or authority. If a planned release is cancelled, freeze it immediately and revise the remaining list before any affected action or notice. Preserve completed deliveries and active work. Only a final-only withdrawal with no plan change or a late external limitation belongs at final verification. Never bypass a defect, required choice or uncertain effect.",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read changes.md, authority.md, the actual request, current program, decisions and open assignments. Hold if entered before workspace setup. For a staged release read releases.md and resolve any outstanding operation first. Keep earlier deliveries and feedback. Remove withdrawn open releases without credit before the next dependent effect or announcement. Retain the current executor for unaffected work. Suspend affected actions, reconcile uncertain effects and keep live bindings. Identify the first invalid premise, changed fact, dependencies and remainder in revision_reason. Do not restart development.",
       "completionCondition": "A material change is established and affected work is held for revision.",
       "inputSchema": {
         "type": "object",
@@ -4149,7 +4186,7 @@
       "id": "verify-outcome",
       "type": "agent-directive",
       "progressNodeId": "verification",
-      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, {{assignment_ref}}, authority.md and late.md. Check the program against the original request, amendments and all applicable shared conditions. Accepted positions: {{accepted_parts}} of {{part_total}}. Current responsibility: {{part_title}}. For an old pause with no reliable plan hold for recovery. Never accept the whole with another required part open. Verify the whole program, actual obligations, decisions, omissions and joins against primary sources and {{collect-result.candidate_ref}}. For code read development.md and verify every required closure. For incomplete closure ignore any earlier review and allow only a limitation or barrier. Otherwise check the independent whole judgment and necessary owner answers. {{#eq collect-result.stage 'direct'}}Review: {{review-product.review_ref}}{{/eq}} {{#eq collect-result.stage 'development'}}{{#eq collect-result.local_closure 'settled'}}Review: {{review-product.review_ref}}{{/eq}}{{/eq}} Confirm the lead's own assessment covers the material uses across parts, including the impact of later changes. Reuse a still applicable judgment. For missing direction read decisions.md and reconcile the authorized sources. Never rely on references alone.\n\nFor a confirmed defect under valid requirements return repair with finding (observation, affected joins and scope), verified_ref and verified_requirements. For a changed premise use revise-product. Keep the step open for pending operations, missing observations or required decisions. Apply late.md for any new observation, loss of evidence or delivery withdrawal. For reassessment read assessment.md and the relevant guides for the changed use (discovery.md, experience.md, visual.md or play.md). Read trial.md before arranging any new first use. Do not repeat development for external evidence.\n\nBefore every automatic finish reconcile actual decisions, effects and the pending message under authority.md without routine queries. Record technical_status, decision_ref, reason and next_owner. Give verified_ref and verified_requirements for verified results. Use current only for accepted, unchanged whole work with all necessary approvals and delivery instructions still current (original request: {{delivery_request}}). Use delivery_withdrawn only for the same accepted whole after withdrawal alone. Neither can lift an earlier limitation. Use restored only after fresh independent reassessment on new observations for fully settled engineering with all necessary decisions. Give a distinct new_review_ref and delivery_current. Withdrawn delivery stays false.\n\nUse hold with passed only for verified complete engineering with incomplete local closure or a remaining external limitation. Keep delivery held. Otherwise use hold with the supported status or blocked, omitting unverified references. Never count a partial success as the whole. Use reason for a safe one-sentence outcome with limits and next_owner for a safe one-sentence next action. For a terminal decision only (never on repair or handoff to hold-work): Tell the user the outcome and limits here once under Decision for the user in authority.md. Only the caller can check delivery authority after the terminal decision.",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, {{assignment_ref}}, authority.md and late.md. For staged delivery read releases.md, verify delivery observations and feedback across the program, and account for outstanding actions in the decision. A receipt cannot replace a finished development binding or acceptance of the whole. Never authorize another dispatch here. Check the program against the original request, amendments and all applicable shared conditions. Accepted positions: {{accepted_parts}} of {{part_total}}. Current responsibility: {{part_title}}. For an old pause with no reliable plan hold for recovery. Never accept the whole with another required part open. Verify the whole program, actual obligations, decisions, omissions and joins against primary sources and {{collect-result.candidate_ref}}. For code read development.md and verify every required closure. For incomplete closure ignore any earlier review and allow only a limitation or barrier. Otherwise check the independent whole judgment and necessary owner answers. {{#eq collect-result.stage 'direct'}}Review: {{review-product.review_ref}}{{/eq}} {{#eq collect-result.stage 'development'}}{{#eq collect-result.local_closure 'settled'}}Review: {{review-product.review_ref}}{{/eq}}{{/eq}} Confirm the lead's own assessment covers the material uses across parts, including the impact of later changes. Reuse a still applicable judgment. For missing direction read decisions.md and reconcile the authorized sources. Never rely on references alone.\n\nFor a confirmed defect under valid requirements return repair with finding (observation, affected joins and scope), verified_ref and verified_requirements. For a changed premise use revise-product. Keep the step open for pending operations, missing observations or required decisions. Apply late.md for any new observation, loss of evidence or delivery withdrawal. For reassessment read assessment.md and the relevant guides for the changed use (discovery.md, experience.md, visual.md or play.md). Read trial.md before arranging any new first use. Do not repeat development for external evidence.\n\nBefore every automatic finish reconcile actual decisions, effects and the pending message under authority.md without routine queries. Record technical_status, decision_ref, reason and next_owner. Give verified_ref and verified_requirements for verified results. Use current only for accepted, unchanged whole work with all necessary approvals and delivery instructions still current (original request: {{delivery_request}}). Use delivery_withdrawn only for the same accepted whole after withdrawal alone. Neither can lift an earlier limitation. Use restored only after fresh independent reassessment on new observations for fully settled engineering with all necessary decisions. Give a distinct new_review_ref and delivery_current. Withdrawn delivery stays false.\n\nUse hold with passed only for verified complete engineering with incomplete local closure or a remaining external limitation. Keep delivery held. Otherwise use hold with the supported status or blocked, omitting unverified references. Never count a partial success as the whole. Use reason for a safe one-sentence outcome with limits and next_owner for a safe one-sentence next action. For a terminal decision only (never on repair or handoff to hold-work): Tell the user the outcome and limits here once under Decision for the user in authority.md. Only the caller can check delivery authority after the terminal decision.",
       "completionCondition": "The current whole decision reflects the recipient's experience across parts, verified evidence, actual engineering closure, late limitations, owner choices and remaining obligations.",
       "inputSchema": {
         "type": "object",
@@ -5350,7 +5387,7 @@
       "id": "hold-work",
       "type": "agent-directive",
       "progressNodeId": "hold",
-      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, authority.md, the actual incoming decision and the applicable outcomes of affected runs. Incoming stop or mismatch (data) — {{#eq selection_basis 'frame-product'}}{{#eq frame-product.direction 'stop'}}{{frame-product.obstacle}}{{else}}Check plan length {{part_total}} against {{accepted_parts}} accepted positions.{{/eq}}{{/eq}}{{#eq selection_basis 'choose-work'}}{{#eq choose-work.route 'stop'}}{{choose-work.cause}}{{else}}{{#eq choose-work.route 'change'}}{{choose-work.cause}}{{else}}Incompatible choice {{choose-work.route}} {{#eq choose-work.route 'child'}}selected {{choose-work.workflow}}{{/eq}}{{#eq choose-work.route 'assist'}}selected {{choose-work.workflow}}{{/eq}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. Scope {{code_scope}}.{{/eq}}{{/eq}}{{/eq}}{{#eq selection_basis 'link-work'}}{{#eq link-work.binding 'stop'}}{{link-work.obstacle}}{{else}}Expected {{link-work.expected_id}} using {{choose-work.workflow}}, received {{link-work.child_id}} using {{link-work.actual_workflow}}.{{/eq}}{{/eq}}{{#eq selection_basis 'collect-result'}}{{#eq collect-result.stage 'stop'}}{{collect-result.cause}}{{else}}{{collect-result.stage}} via {{choose-work.route}}.{{#eq collect-result.stage 'support'}} Observed {{collect-result.observed_id}}.{{/eq}}{{#eq collect-result.stage 'development'}} Observed {{collect-result.observed_id}}. Engineering {{collect-result.engineering}}, closure {{collect-result.local_closure}}.{{/eq}}{{#eq choose-work.route 'direct'}} Direct work has no child.{{else}} Expected {{link-work.child_id}} using {{choose-work.workflow}}.{{/eq}} Result {{collect-result.candidate_ref}} for {{collect-result.for_requirements}}, {{collect-result.for_assignment}}, position {{collect-result.for_part}}. Expected {{assignment_ref}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. {{collect-result.finding}}{{/eq}}{{/eq}}{{#eq selection_basis 'review-product'}}Verdict {{review-product.verdict}} on {{collect-result.stage}} via {{choose-work.route}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. Review {{review-product.review_ref}} for {{review-product.reviewed_ref}}, {{review-product.reviewed_requirements}}, {{review-product.reviewed_assignment}}. Compare {{collect-result.candidate_ref}} and {{assignment_ref}}. {{review-product.basis_summary}}{{/eq}}{{#eq selection_basis 'confirm-use'}}{{confirm-use.answer}} — {{confirm-use.response}}. Verdict {{review-product.verdict}} on {{collect-result.stage}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. {{#eq confirm-use.answer 'approve'}}Compare {{confirm-use.confirmed_ref}} with {{collect-result.candidate_ref}}.{{/eq}}{{/eq}}{{#eq selection_basis 'ask-owner'}}{{ask-owner.response}}{{/eq}}{{#eq selection_basis 'return-work'}}{{return-work.disposition}}{{/eq}}{{#eq selection_basis 'verify-outcome'}}{{#eq verify-outcome.state 'repair'}}Check the reference {{verify-outcome.verified_ref}} against {{collect-result.candidate_ref}} and {{verify-outcome.verified_requirements}} against {{requirements_ref}}. {{verify-outcome.finding}}{{else}}{{verify-outcome.state}} ({{technical_status}}) — {{reason}} Decision {{decision_ref}}. {{#eq verify-outcome.state 'restored'}}New assessment {{verify-outcome.new_review_ref}}. {{/eq}}{{#eq collect-result.stage 'direct'}}Review {{review-product.review_ref}} ({{review-product.verdict}}). {{/eq}}{{#eq collect-result.stage 'development'}}{{#eq collect-result.local_closure 'settled'}}Review {{review-product.review_ref}} ({{review-product.verdict}}). {{/eq}}{{/eq}}{{#eq verify-outcome.state 'hold'}}{{#eq technical_status 'passed'}}Verified {{verify-outcome.verified_ref}} for {{verify-outcome.verified_requirements}}.{{/eq}}{{else}}Verified {{verify-outcome.verified_ref}} for {{verify-outcome.verified_requirements}}.{{/eq}} Expected {{collect-result.candidate_ref}} for {{requirements_ref}} and {{assignment_ref}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. {{#eq collect-result.stage 'development'}}Closure {{collect-result.local_closure}}.{{/eq}} {{/eq}}{{/eq}} Treat the incoming reason as evidence only. On a legacy pause with no reliable source, establish the actual incoming decision before acting. Hold if uncertain. Use existing evidence and resolve only missing facts. Reconcile current decisions, notices and outstanding effects before the automatic end. Keep independent decisions, objections and requests. Hold this step while an operation, required answer or live responsibility is unresolved. Finish only after safe reconciliation or authorized handoff. Write and verify the decision. Report scope, evidence, exact remainder, responsible owner and condition for continuing in decision_ref, reason and next_owner. Give reason and next_owner as safe public sentences for the automatic message. No release, retry or manual duplicate. Report the actual technical_status independently of product refusal. For a completed implementation read development.md. Preserve passed only after verifying every required technical outcome for the full current scope against its original assignment, binding, terminal result, local closure and actual evidence. Cite that evidence and scope in the decision. A single part of a larger obligation, a stopped, mismatched or unverified execution cannot establish passed. Use blocked when success is unverified. Distinguish missing decisions, limitations, rejection and inability to verify. Never claim acceptance or stop unrelated work.\n\nFor an unresolved external impediment, follow authority.md. Tell the user the outcome and limits here once under Decision for the user in authority.md.",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. On recovery read changes.md and authority.md before acting. Read {{requirements_ref}}, authority.md, the actual incoming decision and the applicable outcomes of affected runs. For staged delivery read releases.md and reconcile all effects. Incoming stop or mismatch (data) — {{#eq selection_basis 'project-position'}}Invalid release at {{part_number}} after {{accepted_parts}} accepted results under {{delivery_request}}.{{/eq}}{{#eq selection_basis 'review-release'}}Release review: {{review-release.summary}}{{/eq}}{{#eq selection_basis 'deliver-release'}}Delivery: {{deliver-release.summary}}{{/eq}}{{#eq selection_basis 'frame-product'}}{{#eq frame-product.direction 'stop'}}{{frame-product.obstacle}}{{else}}Check plan length {{part_total}} against {{accepted_parts}} accepted positions.{{/eq}}{{/eq}}{{#eq selection_basis 'choose-work'}}{{#eq choose-work.route 'stop'}}{{choose-work.cause}}{{else}}{{#eq choose-work.route 'change'}}{{choose-work.cause}}{{else}}Incompatible choice {{choose-work.route}} {{#eq choose-work.route 'child'}}selected {{choose-work.workflow}}{{/eq}}{{#eq choose-work.route 'assist'}}selected {{choose-work.workflow}}{{/eq}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. Scope {{code_scope}}.{{/eq}}{{/eq}}{{/eq}}{{#eq selection_basis 'link-work'}}{{#eq link-work.binding 'stop'}}{{link-work.obstacle}}{{else}}Expected {{link-work.expected_id}} using {{choose-work.workflow}}, received {{link-work.child_id}} using {{link-work.actual_workflow}}.{{/eq}}{{/eq}}{{#eq selection_basis 'collect-result'}}{{#eq collect-result.stage 'stop'}}{{collect-result.cause}}{{else}}{{collect-result.stage}} via {{choose-work.route}}.{{#eq collect-result.stage 'support'}} Observed {{collect-result.observed_id}}.{{/eq}}{{#eq collect-result.stage 'development'}} Observed {{collect-result.observed_id}}. Engineering {{collect-result.engineering}}, closure {{collect-result.local_closure}}.{{/eq}}{{#eq choose-work.route 'direct'}} Direct work has no child.{{else}} Expected {{link-work.child_id}} using {{choose-work.workflow}}.{{/eq}} Result {{collect-result.candidate_ref}} for {{collect-result.for_requirements}}, {{collect-result.for_assignment}}, position {{collect-result.for_part}}. Expected {{assignment_ref}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. {{collect-result.finding}}{{/eq}}{{/eq}}{{#eq selection_basis 'review-product'}}Verdict {{review-product.verdict}} on {{collect-result.stage}} via {{choose-work.route}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. Review {{review-product.review_ref}} for {{review-product.reviewed_ref}}, {{review-product.reviewed_requirements}}, {{review-product.reviewed_assignment}}. Compare {{collect-result.candidate_ref}} and {{assignment_ref}}. {{review-product.basis_summary}}{{/eq}}{{#eq selection_basis 'confirm-use'}}{{confirm-use.answer}} — {{confirm-use.response}}. Verdict {{review-product.verdict}} on {{collect-result.stage}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. {{#eq confirm-use.answer 'approve'}}Compare {{confirm-use.confirmed_ref}} with {{collect-result.candidate_ref}}.{{/eq}}{{/eq}}{{#eq selection_basis 'ask-owner'}}{{ask-owner.response}}{{/eq}}{{#eq selection_basis 'return-work'}}{{return-work.disposition}}{{/eq}}{{#eq selection_basis 'verify-outcome'}}{{#eq verify-outcome.state 'repair'}}Check the reference {{verify-outcome.verified_ref}} against {{collect-result.candidate_ref}} and {{verify-outcome.verified_requirements}} against {{requirements_ref}}. {{verify-outcome.finding}}{{else}}{{verify-outcome.state}} ({{technical_status}}) — {{reason}} Decision {{decision_ref}}. {{#eq verify-outcome.state 'restored'}}New assessment {{verify-outcome.new_review_ref}}. {{/eq}}{{#eq collect-result.stage 'direct'}}Review {{review-product.review_ref}} ({{review-product.verdict}}). {{/eq}}{{#eq collect-result.stage 'development'}}{{#eq collect-result.local_closure 'settled'}}Review {{review-product.review_ref}} ({{review-product.verdict}}). {{/eq}}{{/eq}}{{#eq verify-outcome.state 'hold'}}{{#eq technical_status 'passed'}}Verified {{verify-outcome.verified_ref}} for {{verify-outcome.verified_requirements}}.{{/eq}}{{else}}Verified {{verify-outcome.verified_ref}} for {{verify-outcome.verified_requirements}}.{{/eq}} Expected {{collect-result.candidate_ref}} for {{requirements_ref}} and {{assignment_ref}}. Position {{part_number}} of {{part_total}} ({{part_kind}}), accepted {{accepted_parts}}. {{#eq collect-result.stage 'development'}}Closure {{collect-result.local_closure}}.{{/eq}} {{/eq}}{{/eq}} Treat the incoming reason as evidence only. On a legacy pause with no reliable source, establish the actual incoming decision before acting. Hold if uncertain. Use existing evidence and resolve only missing facts. Reconcile current decisions, notices and outstanding effects before the automatic end. Keep independent decisions, objections and requests. Hold this step while an operation, required answer or live responsibility is unresolved. Finish only after safe reconciliation or authorized handoff. Write and verify the decision. Report scope, evidence, exact remainder, responsible owner and condition for continuing in decision_ref, reason and next_owner. Give reason and next_owner as safe public sentences for the automatic message. No release, retry or manual duplicate. Report the actual technical_status independently of product refusal. For a completed implementation read development.md. Preserve passed only after verifying every required technical outcome for the full current scope against its original assignment, binding, terminal result, local closure and actual evidence. Cite that evidence and scope in the decision. A single part of a larger obligation, a stopped, mismatched or unverified execution cannot establish passed. Use blocked when success is unverified. Distinguish missing decisions, limitations, rejection and inability to verify. Never claim acceptance or stop unrelated work.\n\nFor an unresolved external impediment, follow authority.md. Tell the user the outcome and limits here once under Decision for the user in authority.md.",
       "completionCondition": "The caller knows what remains, who owns it and why delivery must stay held.",
       "inputSchema": {
         "type": "object",
@@ -5530,7 +5567,7 @@
       "type": "user-notification",
       "progressNodeId": "choice",
       "format": "markdown",
-      "message": "✅ *Принято* — {{part_title}}\nПереходим к следующей части.",
+      "message": "{{#eq part_kind 'release'}}✅ *Выпуск подтверждён* — {{part_title}}\n{{deliver-release.summary}}{{else}}✅ *Принято* — {{part_title}}\nПереходим к следующей части.{{/eq}}",
       "planList": "progress",
       "connections": {
         "default": "project-position"
@@ -5550,7 +5587,7 @@
       "type": "user-notification",
       "progressNodeId": "delivery",
       "format": "markdown",
-      "message": "{{#eq product_status 'accepted'}}🏁 *Программа принята*{{else}}⛔ *Работа завершена с ограничением*{{/eq}}\n{{reason}}\n{{next_owner}}\n{{#eq release_state 'eligible_for_caller_check'}}До выпуска нужна отдельная проверка полномочий.{{else}}Выпуск удержан.{{/eq}}",
+      "message": "{{#eq product_status 'accepted'}}🏁 *Программа принята*{{else}}⛔ *Работа завершена с ограничением*{{/eq}}\n{{reason}}\n{{next_owner}}\n{{#eq release_state 'eligible_for_caller_check'}}До выпуска нужна отдельная проверка полномочий.{{else}}{{#eq delivery_request 'staged'}}Дополнительный выпуск не разрешён.{{else}}Выпуск удержан.{{/eq}}{{/eq}}",
       "planList": "full",
       "connections": {
         "default": "end"
@@ -5609,15 +5646,71 @@
     },
     {
       "id": "project-position",
-      "type": "expression",
+      "type": "condition",
       "progressNodeId": "choice",
       "expressions": [
         "part_number = accepted_parts + 1",
         "part_title = program_parts[accepted_parts].title",
-        "part_kind = program_parts[accepted_parts].kind"
+        "part_kind = program_parts[accepted_parts].kind",
+        "selection_basis = 'project-position'"
       ],
       "connections": {
-        "default": "choose-work"
+        "default": "choose-work",
+        "release": "review-release",
+        "invalid": "hold-work"
+      },
+      "cases": [
+        {
+          "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "part_kind"
+                },
+                "right": "release"
+              },
+              {
+                "operator": "not",
+                "condition": {
+                  "operator": "and",
+                  "conditions": [
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "delivery_request"
+                      },
+                      "right": "staged"
+                    },
+                    {
+                      "operator": "gt",
+                      "left": {
+                        "contextPath": "accepted_parts"
+                      },
+                      "right": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "output": "invalid"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "part_kind"
+            },
+            "right": "release"
+          },
+          "output": "release"
+        }
+      ],
+      "connectionLabels": {
+        "release": "проверить выпускаемую версию",
+        "invalid": "нет принятого основания или запроса на поэтапную поставку"
       }
     },
     {
@@ -5652,6 +5745,35 @@
       "cases": [
         {
           "when": {
+            "operator": "and",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "part_kind"
+                },
+                "right": "release"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "selection_basis"
+                },
+                "right": "deliver-release"
+              },
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "deliver-release.state"
+                },
+                "right": "feedback"
+              }
+            ]
+          },
+          "output": "feedback"
+        },
+        {
+          "when": {
             "operator": "eq",
             "left": {
               "contextPath": "accepted_parts"
@@ -5665,7 +5787,8 @@
       ],
       "connections": {
         "default": "notify-next",
-        "whole": "project-whole"
+        "whole": "project-whole",
+        "feedback": "frame-product"
       },
       "connectionLabels": {
         "default": {
@@ -5681,7 +5804,492 @@
             "cause": "Все самостоятельные результаты приняты по отдельности.",
             "exit": "Проверены связи и целое, обнаружена новая работа либо продолжение удержано."
           }
+        },
+        "feedback": {
+          "label": "учесть отзыв после поставки",
+          "cycle": {
+            "cause": "Выпуск состоялся, но отзыв меняет оставшуюся работу.",
+            "exit": "Сохранены состоявшиеся выпуски и показан уточнённый план или работа остановлена."
+          }
         }
+      }
+    },
+    {
+      "id": "review-release",
+      "type": "agent-directive",
+      "progressNodeId": "release",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. Read {{requirements_ref}}, releases.md, authority.md and changes.md. Release {{part_number}} of {{part_total}}: {{part_title}}. Accepted positions: {{accepted_parts}}. Reconcile the actual operation before any retry or revision. Check the authority and wording of the next notice.\n\nBefore any delivery effect, assess the exact release as a whole for its intended audience. Read the original decisions, included results and bindings, assessment.md and applicable guides: experience.md for human or agent interactions, visual.md for scenes or motion, discovery.md for need or promise, play.md for game decisions. Read trial.md before organizing unaided use. For included engineering read development.md and verify each settled technical pass. Check independent judgment, actual joins, exclusions and the current target. A partial pass cannot release anything.\n\nMode: {{operating_mode}}. Resolve interactive approval and reserved choices under authority.md. Record the decision in this release's assessment. Use ready only with verified scope and a current request. Supply the actual for_part, requirements, decision_ref, candidate and target from that decision. Use revise to change the remaining plan or remove a withdrawn delivery, stop for a settled barrier. State the reason in summary. Stay here for a missing observation or pending decision. Do not dispatch here.",
+      "completionCondition": "The exact candidate and target have an independent whole-release judgment and the required approvals or no effect can proceed.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "revise",
+              "stop"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 650,
+            "description": "One safe sentence for the owner explaining the actual outcome, reason and remaining decision."
+          },
+          "for_part": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "requirements": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "The actual requirements edition assessed."
+          },
+          "decision_ref": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Stable address of the release assessment including decisions and authority."
+          },
+          "candidate": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Exact approved candidate identity."
+          },
+          "target": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Selected destination and audience."
+          }
+        },
+        "required": [
+          "state",
+          "summary"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "ready"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "then": {
+              "required": [
+                "for_part",
+                "requirements",
+                "decision_ref",
+                "candidate",
+                "target"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "for_part"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "requirements"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "decision_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "candidate"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "expressions": [
+        "selection_basis = 'review-release'"
+      ],
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "review-release.state"
+            },
+            "right": "revise"
+          },
+          "output": "revise"
+        },
+        {
+          "when": {
+            "operator": "not",
+            "condition": {
+              "operator": "and",
+              "conditions": [
+                {
+                  "operator": "and",
+                  "conditions": [
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "delivery_request"
+                      },
+                      "right": "staged"
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "part_kind"
+                      },
+                      "right": "release"
+                    },
+                    {
+                      "operator": "gt",
+                      "left": {
+                        "contextPath": "accepted_parts"
+                      },
+                      "right": 0
+                    },
+                    {
+                      "operator": "lte",
+                      "left": {
+                        "contextPath": "part_number"
+                      },
+                      "right": {
+                        "contextPath": "part_total"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "operator": "eq",
+                  "left": {
+                    "contextPath": "review-release.for_part"
+                  },
+                  "right": {
+                    "contextPath": "part_number"
+                  }
+                },
+                {
+                  "operator": "eq",
+                  "left": {
+                    "contextPath": "review-release.requirements"
+                  },
+                  "right": {
+                    "contextPath": "requirements_ref"
+                  }
+                },
+                {
+                  "operator": "eq",
+                  "left": {
+                    "contextPath": "review-release.state"
+                  },
+                  "right": "ready"
+                }
+              ]
+            }
+          },
+          "output": "block"
+        }
+      ],
+      "connections": {
+        "revise": "frame-product",
+        "block": "hold-work",
+        "success": "deliver-release"
+      },
+      "connectionLabels": {
+        "revise": {
+          "label": "уточнить остаток программы",
+          "cycle": {
+            "cause": "Выпуск нельзя продолжать на прежних условиях.",
+            "exit": "Согласованы новые границы или дальнейшая работа остановлена."
+          }
+        },
+        "block": "выпуск не подтверждён"
+      }
+    },
+    {
+      "id": "deliver-release",
+      "type": "agent-directive",
+      "progressNodeId": "release",
+      "directive": "Work in ./moira-ws/product-orchestrator-{{executionId}}. Read {{requirements_ref}}, releases.md, authority.md and changes.md. Release {{part_number}} of {{part_total}}: {{part_title}}. Accepted positions: {{accepted_parts}}. Reconcile the actual operation before any retry or revision. Check the authority and wording of the next notice.\n\nRead the actual assessment {{review-release.decision_ref}} and its evidence. Verify {{review-release.candidate}} for {{review-release.target}} against this position, current permission and the live target before each effect. A transition is never permission. Even on recovery require a staged release at the next open position and an exact match to the current edition, accepted prerequisites and live decision. Read the actual record before using any prior response. A mismatch holds all effects. For engineering read development.md and confirm the settled bindings. Coordinate only authorized actions with the responsible operator under releases.md. Never implement here. Keep unknown operations open. Inspect the original outcome instead of issuing a duplicate.\n\nVerify what actually reached the recipient and preserve the evidence and feedback. Use delivered to continue, or feedback if the confirmed delivery changes the remaining plan. Supply the actual decision_ref, observed candidate and target and the usable receipt_ref. For a change before confirmed delivery use revise without credit. Use stop for a settled barrier. Keep pending evidence or a required reply open under authority.md. Reconcile withdrawals and preserve all effects. In summary give a safe outcome and the consequence for remaining work.",
+      "completionCondition": "Only observed delivery for the accepted release is credited. Feedback and any incomplete or uncertain effects remain with their responsible owner.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "feedback",
+              "revise",
+              "stop"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 650,
+            "description": "One safe sentence for the owner explaining the actual outcome, reason and remaining decision."
+          },
+          "decision_ref": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Decision authorizing this precise scope."
+          },
+          "candidate": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Observed version bound to the approved candidate."
+          },
+          "target": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Verified destination and audience."
+          },
+          "receipt_ref": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500,
+            "description": "Address of the actual delivery observation and feedback."
+          }
+        },
+        "required": [
+          "state",
+          "summary"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "delivered",
+                    "feedback"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "then": {
+              "required": [
+                "decision_ref",
+                "candidate",
+                "target",
+                "receipt_ref"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "decision_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "candidate"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "target"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "receipt_ref"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "expressions": [
+        "selection_basis = 'deliver-release'"
+      ],
+      "cases": [
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "deliver-release.state"
+            },
+            "right": "revise"
+          },
+          "output": "revise"
+        },
+        {
+          "when": {
+            "operator": "not",
+            "condition": {
+              "operator": "and",
+              "conditions": [
+                {
+                  "operator": "and",
+                  "conditions": [
+                    {
+                      "operator": "and",
+                      "conditions": [
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "delivery_request"
+                          },
+                          "right": "staged"
+                        },
+                        {
+                          "operator": "eq",
+                          "left": {
+                            "contextPath": "part_kind"
+                          },
+                          "right": "release"
+                        },
+                        {
+                          "operator": "gt",
+                          "left": {
+                            "contextPath": "accepted_parts"
+                          },
+                          "right": 0
+                        },
+                        {
+                          "operator": "lte",
+                          "left": {
+                            "contextPath": "part_number"
+                          },
+                          "right": {
+                            "contextPath": "part_total"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "review-release.for_part"
+                      },
+                      "right": {
+                        "contextPath": "part_number"
+                      }
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "review-release.requirements"
+                      },
+                      "right": {
+                        "contextPath": "requirements_ref"
+                      }
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "review-release.state"
+                      },
+                      "right": "ready"
+                    }
+                  ]
+                },
+                {
+                  "operator": "or",
+                  "conditions": [
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "deliver-release.state"
+                      },
+                      "right": "delivered"
+                    },
+                    {
+                      "operator": "eq",
+                      "left": {
+                        "contextPath": "deliver-release.state"
+                      },
+                      "right": "feedback"
+                    }
+                  ]
+                },
+                {
+                  "operator": "eq",
+                  "left": {
+                    "contextPath": "deliver-release.decision_ref"
+                  },
+                  "right": {
+                    "contextPath": "review-release.decision_ref"
+                  }
+                },
+                {
+                  "operator": "eq",
+                  "left": {
+                    "contextPath": "deliver-release.candidate"
+                  },
+                  "right": {
+                    "contextPath": "review-release.candidate"
+                  }
+                },
+                {
+                  "operator": "eq",
+                  "left": {
+                    "contextPath": "deliver-release.target"
+                  },
+                  "right": {
+                    "contextPath": "review-release.target"
+                  }
+                }
+              ]
+            }
+          },
+          "output": "block"
+        }
+      ],
+      "connections": {
+        "revise": "frame-product",
+        "block": "hold-work",
+        "success": "accept-position"
+      },
+      "connectionLabels": {
+        "revise": {
+          "label": "уточнить остаток программы",
+          "cycle": {
+            "cause": "Выпуск нельзя продолжать на прежних условиях.",
+            "exit": "Согласованы новые границы или дальнейшая работа остановлена."
+          }
+        },
+        "block": "нет подтверждения нужной поставки",
+        "success": "получение версии подтверждено"
       }
     }
   ],
@@ -5723,9 +6331,10 @@
       "type": "string",
       "enum": [
         "requested",
-        "none"
+        "none",
+        "staged"
       ],
-      "description": "Delivery requested at product framing for an exact target. Historical after withdrawal. Only the terminal decision governs eligibility for a separate authority check."
+      "description": "Requested allows a final caller check only. Staged restricts delivery to explicitly planned release positions. None withholds delivery. Always verify current permission."
     },
     "assignment_ref": {
       "type": "string",
@@ -5786,7 +6395,7 @@
     "guide_decisions": {
       "type": "string",
       "description": "Product decisions",
-      "default": "# Product decisions\n\nThese are outcomes and reasons. Choose the simplest method that preserves the user's goal and safeguards. An inapplicable concern is satisfied without substitute work.\n\n## Current edition\n\nRead the entire authorized request, applicable project instructions, amendments, promises accepted together, rejected options and withdrawals. Preserve the originals or authorized immutable references with access boundaries. A summary can lose half of an agreement. Distinguish user decisions from suggestions, hypotheses and constraints. Never expose private evidence through a title, notification, brief, public report or unauthorized reviewer.\n\nKeep one coherent current edition under requirements/NNN.md. Preserve earlier editions. Each material obligation needs a stable identity, the source of authority, the intended consumer and outcome, the binding constraints, a plausible wrong result and an observation that distinguishes it. Write each goal, requirement and assignment so a new agent understands it without the conversation, other items or opening references to discover its meaning. State the outcome, necessary inputs and material constraints. Leave implementation, representation and test design open unless the owner or a real dependency requires a method. Never replace a plan with an inventory of files. Record why a stronger alternative was accepted, excluded or remains uncertain where the choice matters.\n\nUse the same record for unresolved obligations, their real dependencies and what remains valid. A small job can use one decision record with references to its existing evidence. For complex work link supporting inputs, results, findings and responses under work/<obligation>/<attempt>/ as useful. Keep a required procedure or checklist when it prompts an actual check, supports review, preserves a decision or protects recovery. Avoid duplicate records. Keep past decisions recoverable within permission. Save and verify the edition before submitting the transition that names it. Never infer the active edition from directory order.\n\nWhen a rule spans outcomes, record it once under “Cross-cutting requirements” in the user's language. Establish the source, purpose, scope and exceptions. Check inferred project principles against comparable behavior and counterexamples. Distinguish those inferences from explicit decisions. A single example or defect need not be a standard. State the observable consequence for each affected outcome. A short assignment may need only one line.\n\n## Lead the product\n\nBegin with the change that would matter to the recipient and why it is worth making now. Learn from actual use, comparable products, the project's strongest work, constraints and prior decisions. Distinguish what you observed, inferred and were asked to preserve. For a new product, make uncertainty explicit. A known local defect may need only a sentence about the affected moment and what must stay true.\n\nLook at each materially different use from the need that triggers it to the result someone can rely on. Include what happens before entry, at handoffs, on interruption or return when consequential. Identify where quality matters most, what should feel easier or more rewarding, and what must not get worse. Use a concrete observation to distinguish improvement from mere completion. Keep intended benefits separate from demonstrated effects.\n\nExercise judgment within the brief. If a premise looks weak or there is a better opportunity, explain the consequence, a stronger alternative and its tradeoff before committing. Decide within delegated limits. Ask before changing scope or a reserved choice. Respect refusals. Optional improvements do not hold an otherwise sufficient result.\n\nKeep these choices and their basis in the affected requirements. On revision keep sound evidence, revisit changed uses and carry their consequences into assignments and acceptance.\n\n## The working program\n\nFor a program, identify the independently usable parts, their consumers, dependencies, acceptance and open remainder here. Keep each decision with its source and reuse existing results directly. Carry the whole obligation through every assignment. code_scope is development if the program requires any implementation, including already completed parts. A change of specialist does not erase engineering.\n\nKeep one ordered list of independently usable outcomes. Use one part for a small result. Order by dependencies and owner decisions. Cover all known work, leaving genuinely uncertain detail open. Do not split engineering by technical layer or copy a child's internal plan. Include an outcome for developing the product only when needed. A proposal, a supporting observation or an assessment of the whole is not a completed part.\n\nReturn short, distinct public titles and the actual implementation boundary for each position. The complete edition records the criteria and the effects of shared requirements. The displayed list governs which outcome can proceed. Never replace the underlying assignment with titles or repeat full assignments in the list. A material revision has a new requirements_ref. Preserve the historical accepted prefix and any earlier evidence. If an earlier conclusion loses validity, put its correction before the affected open work and make that dependency visible in the updated title and scope. Explain what survives and why. Name the responsible owner of removed or deferred work. Reconcile existing, withdrawn and pending decisions before the new announcement."
+      "default": "# Product decisions\n\nThese are outcomes and reasons. Choose the simplest method that preserves the user's goal and safeguards. An inapplicable concern is satisfied without substitute work.\n\n## Current edition\n\nRead the entire authorized request, applicable project instructions, amendments, promises accepted together, rejected options and withdrawals. Preserve the originals or authorized immutable references with access boundaries. A summary can lose half of an agreement. Distinguish user decisions from suggestions, hypotheses and constraints. Never expose private evidence through a title, notification, brief, public report or unauthorized reviewer.\n\nKeep one coherent current edition under requirements/NNN.md. Preserve earlier editions. Each material obligation needs a stable identity, the source of authority, the intended consumer and outcome, the binding constraints, a plausible wrong result and an observation that distinguishes it. Write each goal, requirement and assignment so a new agent understands it without the conversation, other items or opening references to discover its meaning. State the outcome, necessary inputs and material constraints. Leave implementation, representation and test design open unless the owner or a real dependency requires a method. Never replace a plan with an inventory of files. Record why a stronger alternative was accepted, excluded or remains uncertain where the choice matters.\n\nUse the same record for unresolved obligations, their real dependencies and what remains valid. A small job can use one decision record with references to its existing evidence. For complex work link supporting inputs, results, findings and responses under work/<obligation>/<attempt>/ as useful. Keep a required procedure or checklist when it prompts an actual check, supports review, preserves a decision or protects recovery. Avoid duplicate records. Keep past decisions recoverable within permission. Save and verify the edition before submitting the transition that names it. Never infer the active edition from directory order.\n\nWhen a rule spans outcomes, record it once under “Cross-cutting requirements” in the user's language. Establish the source, purpose, scope and exceptions. Check inferred project principles against comparable behavior and counterexamples. Distinguish those inferences from explicit decisions. A single example or defect need not be a standard. State the observable consequence for each affected outcome. A short assignment may need only one line.\n\n## Lead the product\n\nBegin with the change that would matter to the recipient and why it is worth making now. Learn from actual use, comparable products, the project's strongest work, constraints and prior decisions. Distinguish what you observed, inferred and were asked to preserve. For a new product, make uncertainty explicit. A known local defect may need only a sentence about the affected moment and what must stay true.\n\nLook at each materially different use from the need that triggers it to the result someone can rely on. Include what happens before entry, at handoffs, on interruption or return when consequential. Identify where quality matters most, what should feel easier or more rewarding, and what must not get worse. Use a concrete observation to distinguish improvement from mere completion. Keep intended benefits separate from demonstrated effects.\n\nExercise judgment within the brief. If a premise looks weak or there is a better opportunity, explain the consequence, a stronger alternative and its tradeoff before committing. Decide within delegated limits. Ask before changing scope or a reserved choice. Respect refusals. Optional improvements do not hold an otherwise sufficient result.\n\nKeep these choices and their basis in the affected requirements. On revision keep sound evidence, revisit changed uses and carry their consequences into assignments and acceptance.\n\n## The working program\n\nFor a program, identify the independently usable parts, their consumers, dependencies, acceptance and open remainder here. Keep each decision with its source and reuse existing results directly. Carry the whole obligation through every assignment. code_scope is development if the program requires any implementation, including already completed parts. A change of specialist does not erase engineering.\n\nKeep one ordered list of independently usable outcomes. For delivery during the program read releases.md. A verified release to its audience is an outcome. A proposed release is not evidence of delivery. Use one part for a small result. Order by dependencies and owner decisions. Cover all known work, leaving genuinely uncertain detail open. Do not split engineering by technical layer or copy a child's internal plan. Include an outcome for developing the product only when needed. A proposal, a supporting observation or an assessment of the whole is not a completed part.\n\nReturn short, distinct public titles and the actual implementation boundary for each position. The complete edition records the criteria and the effects of shared requirements. The displayed list governs which outcome can proceed. Never replace the underlying assignment with titles or repeat full assignments in the list. A material revision has a new requirements_ref. Preserve the historical accepted prefix and any earlier evidence. If an earlier conclusion loses validity, put its correction before the affected open work and make that dependency visible in the updated title and scope. Explain what survives and why. Name the responsible owner of removed or deferred work. Reconcile existing, withdrawn and pending decisions before the new announcement."
     },
     "guide_handoff": {
       "type": "string",
@@ -5821,12 +6430,12 @@
     "guide_changes": {
       "type": "string",
       "description": "Change and recovery",
-      "default": "# Change and recovery\n\nUse the actual incoming route, primary decisions, current edition, bindings, child outcomes and effects. On interruption recover the unsettled operation. Consult progress for an unclear visit, execution_context for missing state or actual management. Do not poll. Verify process-id.txt, active paths and the identity and access of each source before using it. Recover any interrupted write and reconcile the edition on both sides. A saved field can belong to a prior visit. Do not initialize over work, use a stale answer or submit a guessed response. Hold on uncertainty. A later objection immediately suspends affected decisions even before a new edition is written.\n\nClassify a correction by its first invalid premise. Revisit every direct and indirect dependent, including completed work, evidence, acceptance, actual instances, permissions, goals, promised actions, communications and automated effects. Preserve each conclusion still justified and why. Record replacements and open obligations alongside their previous basis. Unknown dependencies stay open. Reopen only affected work, then judge the whole result again before allowing delivery. A new review of unchanged evidence needs a genuinely different discriminating method.\n\nBefore any return, repeat, assignment or prepare, recover the history of this original obligation across parents, runs, names and attempts, including work before the last attempt. Locate the actual outcomes and reconcile uncertain operations first. Compare the cause, proposed solution, criterion, method and observations by substance. What previous obstacle has changed and how can the next observation distinguish success? A substantive correction, new evidence, owner decision or materially better test may justify a repeat. A new ID, reviewer, title or revision cannot. Returning to A after B under the original conditions stops before another prepare, even after a pause. The same applies to B itself. Respect cost limits. If no progress is possible or history cannot be recovered, stop automatic work on that cause. Keep valid results, cause, exact remainder, responsible owner and condition for continuing. Delivery stays held. Continue independent work where possible.\n\nA broken implementation stays with its executor. Only a fact invalidating the assignment calls for a decision on the premise. Suspend dependent work and preserve the live binding. Resolve within actual delegated authority or ask the owner. Communicate the decision to the same executor and reconcile both records before resuming. If a previous contract is incompatible, establish the real outstanding work and authority for recovery first. Never submit the old response, invent a terminal result or replace a live child.\n\n## A changed plan or an older pause\n\nKeep applicable outcomes, the exact unresolved cause and any active executor attached to the original work, even if the open order changes. A new revision or worker cannot revive a declined proposal or renew earlier permissions. Revisit affected assignments, shared requirements, decisions, notices and accepted results. Reuse sound work and place a newly required correction before dependent results. On an objection preserve the exact response and determine what it changes before asking again. After closing the last position, use a revision to assign new work.\n\nNever count an absent list as completion. For an earlier pause, resolve the original attempt and actual effects first. Follow any guidance update, install the current guides while protecting working records and acknowledge the installed version separately. Diagnose a stale presentation before authorized recovery. Do not reuse the old answer. Without a verified plan and position, hold dependent work. After workspace setup, use revise-product to restore the program in this run only if the original assignments, accepted results, open work and authority are known and the engine permits that transition. Reuse valid outcomes under the current plan without restarting their executors. If the position cannot safely be recovered, state what is missing, who can resolve it and the exact next condition. Never invent a prefix or bypass a continuation restriction."
+      "default": "# Change and recovery\n\nUse the actual incoming route, primary decisions, current edition, bindings, child outcomes and effects. On interruption recover the unsettled operation. Consult progress for an unclear visit, execution_context for missing state or actual management. Do not poll. Verify process-id.txt, active paths and the identity and access of each source before using it. Recover any interrupted write and reconcile the edition on both sides. A saved field can belong to a prior visit. Do not initialize over work, use a stale answer or submit a guessed response. Hold on uncertainty. A later objection immediately suspends affected decisions even before a new edition is written.\n\nClassify a correction by its first invalid premise. Revisit every direct and indirect dependent, including completed work, evidence, acceptance, actual instances, permissions, goals, promised actions, communications and automated effects. Preserve each conclusion still justified and why. Record replacements and open obligations alongside their previous basis. Unknown dependencies stay open. Reopen only affected work, then judge the whole affected candidate again before allowing delivery. For a staged program read releases.md and reconcile every actual operation before any revision or retry. Preserve delivered history, including after the owner changes direction. A new review of unchanged evidence needs a genuinely different discriminating method.\n\nBefore any return, repeat, assignment or prepare, recover the history of this original obligation across parents, runs, names and attempts, including work before the last attempt. Locate the actual outcomes and reconcile uncertain operations first. Compare the cause, proposed solution, criterion, method and observations by substance. What previous obstacle has changed and how can the next observation distinguish success? A substantive correction, new evidence, owner decision or materially better test may justify a repeat. A new ID, reviewer, title or revision cannot. Returning to A after B under the original conditions stops before another prepare, even after a pause. The same applies to B itself. Respect cost limits. If no progress is possible or history cannot be recovered, stop automatic work on that cause. Keep valid results, cause, exact remainder, responsible owner and condition for continuing. Delivery stays held. Continue independent work where possible.\n\nA broken implementation stays with its executor. Only a fact invalidating the assignment calls for a decision on the premise. Suspend dependent work and preserve the live binding. Resolve within actual delegated authority or ask the owner. Communicate the decision to the same executor and reconcile both records before resuming. If a previous contract is incompatible, establish the real outstanding work and authority for recovery first. Never submit the old response, invent a terminal result or replace a live child.\n\n## A changed plan or an older pause\n\nKeep applicable outcomes, the exact unresolved cause and any active executor attached to the original work, even if the open order changes. A new revision or worker cannot revive a declined proposal or renew earlier permissions. Revisit affected assignments, shared requirements, decisions, notices and accepted results. Reuse sound work and place a newly required correction before dependent results. On an objection preserve the exact response and determine what it changes before asking again. After closing the last position, use a revision to assign new work.\n\nNever count an absent list as completion. For an earlier pause, resolve the original attempt and actual effects first. Follow any guidance update, install the current guides while protecting working records and acknowledge the installed version separately. Diagnose a stale presentation before authorized recovery. Do not reuse the old answer. Without a verified plan and position, hold dependent work. After workspace setup, use revise-product to restore the program in this run only if the original assignments, accepted results, open work and authority are known and the engine permits that transition. Reuse valid outcomes under the current plan without restarting their executors. If the position cannot safely be recovered, state what is missing, who can resolve it and the exact next condition. Never invent a prefix or bypass a continuation restriction."
     },
     "guide_authority": {
       "type": "string",
       "description": "Authority and follow-ups",
-      "default": "# Authority and follow-ups\n\nUse current, actual execution metadata. On a real scope change, frame-product coordinates an accurate name on this and every affected active run before moving on. Use the current naming revisions. If missing read execution_context with metadataOnly true, then use update-task-title with executionId, taskTitle, expectedRevision from revision and expectedTaskIdentityRevision from metadataRevisions.taskIdentity. Use short safe plain text, at most 500 characters. Reordering alone does not rename a task. On conflict reread and reconcile. Verify the name and the separately maintained message goal and plan before enabling any chain of approval or automatic activation messages. A broken sequence between a title write and a step must be reconciled before another effect.\n\nReconcile known instructions, changes, cancellations and actual effects before authorizing dependent work or an automatic message or terminal chain. On the normal path use the presented step. Do not poll reminders, execution_context, current_step, progress or another run. Resolve a real uncertainty, explicit request or conflict directly. Active follow-ups arrive with the terminal response. Record real completion requests on the run being awaited via add-reminder. Make delivery conditional from the start on fresh acceptance of the exact edition and separate authority. Preserve the history and ID before changing a reminder. Use update-reminder for changed instructions and remove-reminder for withdrawn ones. Use revision and remindersRevision from the applicable reminders response or successful change for expectedRevision and expectedRemindersRevision. Use the actual reminder ID and verify the change. Reconcile on conflict. Keep independent and temporarily held requests. A receipt, prior message or old NEXT REQUESTED ACTIONS is historical, never renewed permission. Correct superseded statements through the next authorized channel. Check actual delivery rather than inferring it from a transition.\n\nKeep release held until the actual terminal result. Even eligibility only lets the caller check authority. Before each push, pull request, merge, publication, release or deployment, the caller must recheck the current decision against the exact artifact, project rules, target, request and live permissions. Check before the earliest action that could trigger delivery, including a local commit. Do not queue an effect if the required checks cannot be enforced. Reconcile outstanding operations, cancel only with authority and preserve irreversible history. Never retry an uncertain effect to repair a report.\n\n## Messages and waits\n\nCheck the actual current recipient, goal, public titles, wording, authority and consequences before each direct notice and before submitting a response that can start an automatic chain. If authority is absent, withdrawn or uncertain, keep the affected step open and communicate only in chat. Keep private evidence, paths and internal identifiers out of messages. A posted message is neither receipt nor consent. Preserve uncertain delivery for reconciliation. Keep an unresolved choice on its actual owner. Resolve disputed premises with the empowered caller. Only if the user must decide or no responsible owner is available, check for an existing question and ask once. Explain the options, consequences and recommendation. Outside a current wait use execution action await-user once on the responsible run only while a notice is authorized. If permission is missing, uncertain or withdrawn, keep the question in chat. Never ask a second time for a current answer.\n\nMoira announces the plan, advances, questions and final disposition. Treat a settled block as one closing message with remaining work and the condition for continuing. On a sustained external obstacle keep the step open. If the notice remains authorized for the current audience and content, use the configured communication send once for a concise safe reason and next action, only if no pending question, child notice or automatic message covers it. Reconcile prior effects before sending. Never repeat an uncertain send. Ordinary execution time is not a blocker.\n\n## Decision for the user\n\nBefore the terminal chain, tell the user once in this conversation what was verified, the separate technical and product outcomes, decisive reason, limitations, delivery hold or caller check and who can proceed under what condition. Keep it brief and safe. Give reason and next_owner as concise safe sentences for the automatic closing message. Do not send a second notice."
+      "default": "# Authority and follow-ups\n\nUse current, actual execution metadata. On a real scope change, frame-product coordinates an accurate name on this and every affected active run before moving on. Use the current naming revisions. If missing read execution_context with metadataOnly true, then use update-task-title with executionId, taskTitle, expectedRevision from revision and expectedTaskIdentityRevision from metadataRevisions.taskIdentity. Use short safe plain text, at most 500 characters. Reordering alone does not rename a task. On conflict reread and reconcile. Verify the name and the separately maintained message goal and plan before enabling any chain of approval or automatic activation messages. A broken sequence between a title write and a step must be reconciled before another effect.\n\nReconcile known instructions, changes, cancellations and actual effects before authorizing dependent work or an automatic message or terminal chain. On the normal path use the presented step. Do not poll reminders, execution_context, current_step, progress or another run. Resolve a real uncertainty, explicit request or conflict directly. Active follow-ups arrive with the terminal response. Record real completion requests on the run being awaited via add-reminder. Make delivery conditional from the start on fresh acceptance of the exact edition and separate authority. Preserve the history and ID before changing a reminder. Use update-reminder for changed instructions and remove-reminder for withdrawn ones. Use revision and remindersRevision from the applicable reminders response or successful change for expectedRevision and expectedRemindersRevision. Use the actual reminder ID and verify the change. Reconcile on conflict. Keep independent and temporarily held requests. A receipt, prior message or old NEXT REQUESTED ACTIONS is historical, never renewed permission. Correct superseded statements through the next authorized channel. Check actual delivery rather than inferring it from a transition.\n\nFor final-only delivery, keep release held until the terminal result. Eligibility only lets the caller check authority. For an explicitly staged program, read releases.md. Only the dedicated delivery step can coordinate the exact independently accepted release with live authority. Final eligibility remains held. A withdrawal or change freezes affected actions immediately. Reconcile any recorded effect before revising the plan. Before each push, pull request, merge, publication, release or deployment, the caller must recheck the current decision against the exact artifact, project rules, target, request and live permissions. Check before the earliest action that could trigger delivery, including a local commit. Do not queue an effect if the required checks cannot be enforced. Reconcile outstanding operations, cancel only with authority and preserve irreversible history. Never retry an uncertain effect to repair a report.\n\n## Messages and waits\n\nCheck the actual current recipient, goal, public titles, wording, authority and consequences before each direct notice and before submitting a response that can start an automatic chain. If authority is absent, withdrawn or uncertain, keep the affected step open and communicate only in chat. Keep private evidence, paths and internal identifiers out of messages. A posted message is neither receipt nor consent. Preserve uncertain delivery for reconciliation. Keep an unresolved choice on its actual owner. Resolve disputed premises with the empowered caller. Only if the user must decide or no responsible owner is available, check for an existing question and ask once. Explain the options, consequences and recommendation. Outside a current wait use execution action await-user once on the responsible run only while a notice is authorized. If permission is missing, uncertain or withdrawn, keep the question in chat. Never ask a second time for a current answer.\n\nMoira announces the plan, advances, questions and final disposition. Treat a settled block as one closing message with remaining work and the condition for continuing. On a sustained external obstacle keep the step open. If the notice remains authorized for the current audience and content, use the configured communication send once for a concise safe reason and next action, only if no pending question, child notice or automatic message covers it. Reconcile prior effects before sending. Never repeat an uncertain send. Ordinary execution time is not a blocker.\n\n## Decision for the user\n\nBefore the terminal chain, tell the user once in this conversation what was verified, the separate technical and product outcomes, decisive reason, limitations, delivery hold or caller check and who can proceed under what condition. Keep it brief and safe. Give reason and next_owner as concise safe sentences for the automatic closing message. Do not send a second notice."
     },
     "guide_link": {
       "type": "string",
@@ -5836,7 +6445,7 @@
     "guide_development": {
       "type": "string",
       "description": "Engineering results",
-      "default": "# Engineering results\n\nAssign one moira/software-development-flow per independent implementation outcome. Keep code, tests, documentation, repairs, reviews and authorized local closure in that run. Supply the agreed boundary, full original decisions or authorized sources, the applicable effects of shared requirements, current criteria, relevant evidence and permissions. Verify the received assignment against these sources. Require actual technical completion before product judgment. Never request intermediate acceptance, inspect internal plan numbers to decide readiness or prescribe how to route inside development. A developer may work without a product lead. If the assignment itself proves wrong, use changes.md for the decision and resume the same run. Do not accept or reassign live work.\n\nVerify the original binding, parent, actual terminal status, delivered result_ref, checked_scope, technical_status, local_closure, handoff_summary, next_owner and limitations against the assignment and actual work. Inspect the finished version. A normal end marker alone proves nothing. Preserve a stopped or failed outcome. Incomplete closure never supports acceptance. Missing or contradictory evidence cannot support passed. Record the actual technical scope, including any engineering left open. Never present a partial pass as a complete program.\n\nUse a closed result again directly for a later assessment of the whole. Recover its original binding and assignment, verify that the result still applies to the current requirements and check all other required closures and joins. No new start. Only a confirmed defect or new scope warrants additional implementation after closure. Delivery belongs to the caller."
+      "default": "# Engineering results\n\nAssign one moira/software-development-flow per independent implementation outcome. Keep code, tests, documentation, repairs, reviews and authorized local closure in that run. Supply the agreed boundary, full original decisions or authorized sources, the applicable effects of shared requirements, current criteria, relevant evidence and permissions. Verify the received assignment against these sources. Require actual technical completion before product judgment. Never request intermediate acceptance, inspect internal plan numbers to decide readiness or prescribe how to route inside development. A developer may work without a product lead. If the assignment itself proves wrong, use changes.md for the decision and resume the same run. Do not accept or reassign live work.\n\nVerify the original binding, parent, actual terminal status, delivered result_ref, checked_scope, technical_status, local_closure, handoff_summary, next_owner and limitations against the assignment and actual work. Inspect the finished version. A normal end marker alone proves nothing. Preserve a stopped or failed outcome. Incomplete closure never supports acceptance. Missing or contradictory evidence cannot support passed. Record the actual technical scope, including any engineering left open. Never present a partial pass as a complete program.\n\nUse a closed result again directly for a later assessment of the whole. Recover its original binding and assignment, verify that the result still applies to the current requirements and check all other required closures and joins. No new start. Only a confirmed defect or new scope warrants additional implementation after closure. Delivery belongs to the authorized caller. For staged releases the lead coordinates that caller under releases.md. No development assignment may deliver ahead of that decision."
     },
     "guide_trial": {
       "type": "string",
@@ -5846,7 +6455,7 @@
     "guide_late": {
       "type": "string",
       "description": "Late changes",
-      "default": "# Late changes\n\n## Delivery withdrawal\n\nFreeze delivery immediately when only delivery is withdrawn. Keep the product edition. Record the amendment, source, cancellations and remaining requests with the current decision. Read authority.md and reconcile affected reminders, notices and outstanding effects before continuing, including after an unrecorded completion. Never reopen development for a withdrawal. Withdrawal cannot remove a limitation or reverse a stop.\n\nFor an unchanged acceptance use delivery_withdrawn only after verifying all current decisions, obligations, actual closures and the exact reviewed result again. For restored acceptance use delivery_current false. A withdrawn instruction remains historical even if framing originally requested delivery.\n\n## Late product evidence\n\nReconcile the actual outcome, including on recovery. If only evidence outside the engineering obligation loses validity, suspend the disputed claim and delivery immediately. Keep unaffected work. Reassess the dependencies and the whole product here. For example, people who were told the answer cannot demonstrate unaided discovery. Earlier acceptance remains historical.\n\nBefore obtaining new observations read assessment.md and the applicable guides: discovery.md for uncertain needs, priorities, solutions or promises, experience.md for human or agent use, visual.md for scenes or motion and play.md for game decisions. If first use, discovery or comprehension matters, the organizer must read trial.md before contacting a fresh participant. Give that participant only the goal and product. Reuse sound evidence. If further verification is possible, stay on the open step while obtaining genuinely new observations and independent judgment under assessment.md. Preserve the original finding. Verify the same assignment, approved scope, candidate, content and actual closure. Recheck all current decisions. For a new approval in interactive mode or a reserved choice in either mode, follow authority.md. Use execution action await-user only for a still-authorized notice on one responsible run without duplicating a wait. If prohibited or uncertain, use chat only. Ask the owner in terms of the affected decision. Explain the feasible choices, their consequences and which choice you recommend based on the current evidence and why. Do not invent choices for a missing fact. Wait for the owner's answer. Record and apply that answer to its actual subject. Do not ask again for a still-applicable decision. Unknown operations alone are not a human wait.\n\nAt final verification apply this rule equally to a limitation known before closure and one discovered afterwards. Keep the step open while an outstanding check, operation or required answer is pending. Reconcile all affected decisions and evidence up to the actual answer, including after a pause. Do not start engineering again to establish an external fact.\n\nTo restore acceptance, require genuinely new observations, an independent reassessment of the affected claim and the entire unchanged candidate, fully settled matching engineering and every necessary current approval for this use. Engineering closure does not accept the product. If the owner reserved acceptance, obtain their actual approval of the reassessed result even in autonomous mode. Preserve the previous finding. In the new durable decision record the evidence, approvals, delivery status and their sources. Give the new independent assessment its own new_review_ref, distinct from the original review. A new reference alone proves nothing. Set delivery_current true only if the original request is still in effect for the same target. This permits only the caller's separate authority check. If a genuinely external limitation remains and separate engineering closure is valid and authorized, record it at final verification with delivery held. Incomplete local closure also keeps the result limited. Reconcile reminders and preserve any delivery withdrawal. Return a confirmed defect under valid requirements for targeted repair. A change to the assignment or acceptance criteria requires revision. Missing or contradictory engineering evidence cannot support passed."
+      "default": "# Late changes\n\n## Delivery withdrawal\n\nFor a staged program read releases.md first. Preserve observed operations and stop affected future actions. If planned deliveries change, revise the open list under changes.md. Never convert a staged release into final permission. The following final withdrawal rules concern a separate final request.\n\nFreeze delivery immediately when only delivery is withdrawn. Keep the product edition. Record the amendment, source, cancellations and remaining requests with the current decision. Read authority.md and reconcile affected reminders, notices and outstanding effects before continuing, including after an unrecorded completion. Never reopen development for a withdrawal. Withdrawal cannot remove a limitation or reverse a stop.\n\nFor an unchanged acceptance use delivery_withdrawn only after verifying all current decisions, obligations, actual closures and the exact reviewed result again. For restored acceptance use delivery_current false. A withdrawn instruction remains historical even if framing originally requested delivery.\n\n## Late product evidence\n\nReconcile the actual outcome, including on recovery. If only evidence outside the engineering obligation loses validity, suspend the disputed claim and delivery immediately. Keep unaffected work. Reassess the dependencies and the whole product here. For example, people who were told the answer cannot demonstrate unaided discovery. Earlier acceptance remains historical.\n\nBefore obtaining new observations read assessment.md and the applicable guides: discovery.md for uncertain needs, priorities, solutions or promises, experience.md for human or agent use, visual.md for scenes or motion and play.md for game decisions. If first use, discovery or comprehension matters, the organizer must read trial.md before contacting a fresh participant. Give that participant only the goal and product. Reuse sound evidence. If further verification is possible, stay on the open step while obtaining genuinely new observations and independent judgment under assessment.md. Preserve the original finding. Verify the same assignment, approved scope, candidate, content and actual closure. Recheck all current decisions. For a new approval in interactive mode or a reserved choice in either mode, follow authority.md. Use execution action await-user only for a still-authorized notice on one responsible run without duplicating a wait. If prohibited or uncertain, use chat only. Ask the owner in terms of the affected decision. Explain the feasible choices, their consequences and which choice you recommend based on the current evidence and why. Do not invent choices for a missing fact. Wait for the owner's answer. Record and apply that answer to its actual subject. Do not ask again for a still-applicable decision. Unknown operations alone are not a human wait.\n\nAt final verification apply this rule equally to a limitation known before closure and one discovered afterwards. Keep the step open while an outstanding check, operation or required answer is pending. Reconcile all affected decisions and evidence up to the actual answer, including after a pause. Do not start engineering again to establish an external fact.\n\nTo restore acceptance, require genuinely new observations, an independent reassessment of the affected claim and the entire unchanged candidate, fully settled matching engineering and every necessary current approval for this use. Engineering closure does not accept the product. If the owner reserved acceptance, obtain their actual approval of the reassessed result even in autonomous mode. Preserve the previous finding. In the new durable decision record the evidence, approvals, delivery status and their sources. Give the new independent assessment its own new_review_ref, distinct from the original review. A new reference alone proves nothing. Set delivery_current true only if the original request is still in effect for the same target. This permits only the caller's separate authority check. If a genuinely external limitation remains and separate engineering closure is valid and authorized, record it at final verification with delivery held. Incomplete local closure also keeps the result limited. Reconcile reminders and preserve any delivery withdrawal. Return a confirmed defect under valid requirements for targeted repair. A change to the assignment or acceptance criteria requires revision. Missing or contradictory engineering evidence cannot support passed."
     },
     "program_parts": {
       "type": "array",
@@ -5866,8 +6475,10 @@
             "type": "string",
             "enum": [
               "development",
-              "other"
-            ]
+              "other",
+              "release"
+            ],
+            "description": "A useful result or a planned delivery of accepted work to a defined audience."
           }
         },
         "required": [
@@ -5904,6 +6515,7 @@
       "enum": [
         "development",
         "other",
+        "release",
         "whole"
       ],
       "description": "Assignment boundary projected from this position, or joint assessment."
@@ -5924,6 +6536,11 @@
       "maxLength": 1800,
       "default": "",
       "description": "Current authorized program amendment from the revision entry. Consumed when framing the program."
+    },
+    "guide_releases": {
+      "type": "string",
+      "description": "Scope, authority and observed results for staged delivery.",
+      "default": "# Release one usable version and continue\n\n## Scope\n\nUse staged delivery only for agreed releases inside a program. In the existing requirements, identify the version or selection rule, audience, destination, included results, exclusions, authority, evidence of actual use and any required feedback. Put each delivery in program_parts as a release after its prerequisites, including the last delivery if wanted. Give the position a safe title. Keep unrelated future work open. The plan, a prior shipment and the word staged grant no permission. Without checkpoints use none or requested for the original final-only path.\n\n## Before an effect\n\nAssess the exact release as a whole. Reuse independent judgment covering this combination, or obtain it under assessment.md. Inspect the real user path, joins, access boundaries, dependencies and possible regressions for recipients and those excluded. Check every included implementation against its actual completed development binding, technical pass and settled local closure. A limitation, pending operation, missing decision or exposed unfinished dependency prevents delivery. A demonstration or passing test alone cannot authorize it.\n\nIn interactive mode obtain approval of this use. Respect reserved choices in both modes. Resolve missing authority with the empowered caller or the owner under authority.md. Describe the precise candidate, target, audience and permitted actions. Respect a current answer without asking twice. On refusal preserve the result and revise only the affected remainder or stop.\n\nKeep the decision with this position's existing assessment. Bind it to the current requirements, included work, exact candidate, destination, audience, authority and limits. A changed candidate, audience or purpose needs a new applicable decision. On a new run verify inherited work, delivery history and any still-active binding from the original sources before framing the remainder. Never replay a completed effect to reconstruct progress. Explicitly cover any permitted build or merge transformation and verify what it produced before going further.\n\n## Delivery and feedback\n\nThe lead coordinates the authorized caller or operator. Act directly only within actual permissions and project rules. Before the earliest effect and each next one, including any commit or pull request that triggers delivery, reconcile the current decision, live authorization, recovery options and actual previous attempts. Record the operation and its intended scope at this decision before acting. A new attempt or run never makes a prior operation safe to repeat. Inspect the original operation and destination after interruption. Resolve a lost reply before continuing. If uncertain, stay here, hold further actions and name the missing observation and owner.\n\nUse primary evidence at the destination to establish the actual version, audience, access and intended behavior. A queued job or successful command cannot prove receipt. Preserve partial effects and withdrawals, halt unsafe work and arrange only authorized recovery. Do not count an unverified or partial delivery. A correction needing implementation goes back into the remaining program.\n\nRecord what reached whom, evidence, feedback and remaining obligations with the decision. Invite feedback through an authorized channel once if agreed. Wait for a required answer under authority.md. Silence cannot grant approval. Distinguish observed delivery from satisfaction. A verified delivery remains historical if feedback changes the plan. Keep its receipt under the original decision even if the next program position changes. A change requests a new requirements edition. Resolve the actual incoming decision and receipt before announcing the updated plan. Suspend affected work immediately, revise dependent decisions and preserve unaffected positions. At final assessment verify the whole program independently of those receipts. Do not dispatch a staged delivery again."
     }
   },
   "progress": {
@@ -5956,7 +6573,7 @@
         "id": "choice",
         "label": "Следующее решение",
         "content": {
-          "summary": "Ведущий выбирает исполнителя текущей части или использует принятые результаты для оценки целого."
+          "summary": "Ведущий выбирает работу, проверку выпуска или оценку целого по текущей позиции плана."
         }
       },
       {
@@ -6000,6 +6617,13 @@
         "label": "Выбор владельца",
         "content": {
           "summary": "Ведущий учитывает режим и получает требуемое решение о конкретной работе."
+        }
+      },
+      {
+        "id": "release",
+        "label": "Выпуск версии",
+        "content": {
+          "summary": "Ведущий принимает конкретную версию для выбранной аудитории, проверяет полномочия, фактическую доставку и обратную связь."
         }
       },
       {
