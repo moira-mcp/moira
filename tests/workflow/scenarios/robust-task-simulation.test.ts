@@ -90,6 +90,23 @@ cases:
   ).toThrow(/missing.*unknown-intake/);
 });
 
+test.each([
+  ["{ status: completed }", "variables"],
+  ["{ status: waiting }", "at"],
+  ["{ status: unknown }", "status"],
+])("points the author to the invalid field in %s", (outcome, field) => {
+  expect(() =>
+    parseCases(`
+workflow: ledger
+cases:
+  - id: invalid
+    title: The author needs to know which expectation to correct
+    steps: [{ at: check, input: {} }]
+    expect: ${outcome}
+`),
+  ).toThrow(`cases[0].expect.${field}`);
+});
+
 test("a repeat numbers only its own input values, including shared answers", () => {
   const result = parseCases(`
 workflow: ledger

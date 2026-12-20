@@ -10,6 +10,17 @@ import {
 } from "@mcp-moira/workflow-engine";
 import { calculateCoverage } from "./coverage-calculator.js";
 
+// When the input identifies its own schema, preserve that schema's precise
+// field errors instead of collapsing them into an invalid union.
+function byShape<S extends z.ZodType>(select: (value: unknown) => S) {
+  return z.transform((value, ctx): z.output<S> => {
+    const result = select(value).safeParse(value);
+    if (result.success) return result.data;
+    for (const issue of result.error.issues) ctx.addIssue({ ...issue });
+    return z.NEVER;
+  });
+}
+
 const name = z.string().regex(/\S/);
 const fields = z.record(z.string(), z.json());
 const reject = z.strictObject({ rule: name, field: name.optional(), because: name }).optional();
@@ -22,12 +33,15 @@ const step = z.union([
   z.strictObject({ notify: name }),
 ]);
 const limit = 500;
+const repetition = z.strictObject({
+  repeat: z.number().int().min(1).max(limit),
+  steps: z.array(step).min(1),
+});
 const steps = z
   .array(
-    z.union([
-      step,
-      z.strictObject({ repeat: z.number().int().min(1).max(limit), steps: z.array(step).min(1) }),
-    ]),
+    byShape((value) =>
+      value && typeof value === "object" && Object.hasOwn(value, "repeat") ? repetition : step,
+    ),
   )
   .min(1);
 const outcome = z.discriminatedUnion("status", [
@@ -47,7 +61,7 @@ const group = z.strictObject({
         title: name,
         given: fields.optional(),
         steps,
-        expect: z.union([name, outcome]),
+        expect: byShape((value) => (typeof value === "string" ? name : outcome)),
       }),
     )
     .min(1),
@@ -72,7 +86,9 @@ function document(source: string) {
 }
 
 export function parseCases(source: string) {
-  return compileCases(suite.parse(document(source)));
+  const parsed = suite.safeParse(document(source));
+  if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
+  return compileCases(parsed.data);
 }
 
 function compileCases({ workflow, answers, sequences, outcomes, cases }: z.infer<typeof suite>) {
