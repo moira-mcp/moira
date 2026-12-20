@@ -142,6 +142,85 @@ async function inspectPublishedContract(instructions: string, context?: { agent?
 }
 
 describe("MCP tool definitions", () => {
+  it("lets a client discover every argument from a single matching action", async () => {
+    const { tools } = await inspectPublishedContract("action selection");
+    const duplicates: string[] = [];
+    for (const tool of tools) {
+      const seen = new Set<string>();
+      for (const branch of (tool.inputSchema.anyOf ?? []) as {
+        properties: { action: { const: string } };
+      }[]) {
+        const action = branch.properties.action.const;
+        if (seen.has(action)) duplicates.push(`${tool.name}.${action}`);
+        seen.add(action);
+      }
+    }
+    expect(duplicates).toEqual([]);
+  });
+
+  it("publishes the same admissible argument combinations that the server accepts", () => {
+    const run = { action: "step", processId: "run", attemptId: "attempt" };
+    const start = { action: "prepare", workflowId: "flow", parentExecutionId: "none" };
+    const ask = { action: "await-user", executionId: "run" };
+    const move = { action: "move-node", workflowId: "flow", nodeId: "node" };
+    const resolve = {
+      action: "reconciliation_resolve",
+      reference: "ref",
+      selection: "current",
+      revision: "a".repeat(64),
+      rationale: "Use edited definition",
+    };
+    const cases: [McpToolName, Record<string, unknown>, boolean][] = [
+      ["execution", run, true],
+      ["execution", { ...run, processId: "   " }, false],
+      ["execution", { ...run, attemptId: "" }, false],
+      ["execution", { ...run, attemptId: "  ", teleportTo: "revise" }, false],
+      ["execution", { ...run, input: null }, true],
+      ["execution", { ...run, teleportTo: "revise" }, true],
+      ["execution", { ...run, teleportTo: "revise", input: false }, false],
+      ["execution", { ...run, teleportTo: "" }, false],
+      ["execution", { ...run, teleportTo: "  " }, false],
+      ["execution", { ...ask, question: "Proceed?", options: ["yes"] }, true],
+      ["execution", { ...ask, resolve: true }, true],
+      ["execution", { ...ask, resolve: true, options: ["no"] }, false],
+      ["execution", { ...ask, resolve: true, question: "Proceed?" }, false],
+      ["execution", ask, false],
+      ["execution", { ...start, skipTelegramCheck: true }, true],
+      ["execution", { ...start, skipNotificationCheck: false }, true],
+      ["execution", { ...start, skipNotificationCheck: true, skipTelegramCheck: true }, true],
+      ["execution", { ...start, skipNotificationCheck: false, skipTelegramCheck: true }, false],
+      ["workflow", { ...move, afterNodeId: "next" }, true],
+      ["workflow", { ...move, targetIndex: 0 }, true],
+      ["workflow", { ...move, targetIndex: 0, afterNodeId: "next" }, false],
+      ["workflow", move, false],
+      ["workflow", resolve, true],
+      ["workflow", { ...resolve, mergedGraph: {}, visibility: "private" }, true],
+      ["workflow", { ...resolve, mergedGraph: {} }, false],
+      ["workflow", { ...resolve, visibility: "public" }, false],
+      [
+        "workflow",
+        { ...resolve, selection: "incoming", mergedGraph: {}, visibility: "public" },
+        false,
+      ],
+      ["settings", { action: "get" }, true],
+      ["settings", { action: "get", key: "language" }, true],
+      ["settings", { action: "get", category: "notifications" }, true],
+      ["settings", { action: "get", category: "notifications", key: "language" }, false],
+    ];
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    for (const name of ["execution", "workflow", "settings"] as const) {
+      const definition = TOOL_DEFINITIONS.find((tool) => tool.name === name)!;
+      const validate = ajv.compile(getToolJsonSchema(definition));
+      for (const [, args, valid] of cases.filter(([tool]) => tool === name)) {
+        expect({
+          args,
+          catalog: validate(args),
+          server: definition.schema.safeParse(args).success,
+        }).toEqual({ args, catalog: valid, server: valid });
+      }
+    }
+  });
+
   it("retains omitted node update fields in the established workflow transport contract", () => {
     const input = {
       action: "edit",

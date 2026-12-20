@@ -11,6 +11,7 @@ import {
   callMCPTool,
   createAuthenticatedMCPClient,
   deleteOwnedTestWorkflow,
+  requireMCPResponseId,
   startWorkflowExecutionState,
 } from "../utils/mcp-auth.js";
 import { getTestFetchUrl } from "../utils/test-config.js";
@@ -116,6 +117,63 @@ describe("MCP tool catalog", () => {
       await expect(
         claude.callTool({ name: "execution", arguments: { action: "execute", workflowId } }),
       ).rejects.toThrow(/Invalid tool action parameters/);
+    } finally {
+      await deleteOwnedTestWorkflow(client, workflowId);
+    }
+  });
+
+  test("step rejects invalid jumps, waits for the teleport answer and replays the original jump", async () => {
+    const { metadata, nodes } = MCP_TEST_WORKFLOWS.SIMPLE_LINEAR.workflow;
+    const shortcut = {
+      type: "teleport",
+      id: "finish-early",
+      hint: "Use when the remaining steps are unnecessary",
+      directive: "Explain why the remaining steps can be skipped",
+      completionCondition: "Reason provided",
+      inputSchema: {
+        type: "object",
+        properties: { reason: { type: "string" } },
+        required: ["reason"],
+      },
+      connections: { success: "end" },
+    };
+    const { workflowId } = await callMCPTool<{ workflowId: string }>(client, "workflow", {
+      action: "create",
+      workflow: {
+        metadata: { ...metadata, name: "MCP teleport test" },
+        nodes: [...nodes, shortcut],
+      },
+    });
+    try {
+      const run = await startWorkflowExecutionState(client, workflowId);
+      const step = { action: "step", processId: run.processId, attemptId: run.attemptId };
+      const jump = { ...step, teleportTo: shortcut.id };
+      for (const args of [
+        { ...jump, attemptId: "" },
+        { ...step, teleportTo: "" },
+        { ...step, teleportTo: "   " },
+        { ...jump, input: MCP_TEST_DATA.EXECUTION_INPUTS.STEP1_SIMPLE },
+      ]) {
+        await expect(client.callTool({ name: "execution", arguments: args })).rejects.toMatchObject(
+          { code: 400 },
+        );
+      }
+      const denied = await client.callTool({
+        name: "execution",
+        arguments: { ...step, teleportTo: "step2" },
+      });
+      expect(denied).toMatchObject({
+        isError: true,
+        content: [{ type: "text", text: expect.stringContaining("not a teleport node") }],
+      });
+
+      const prompt = await callMCPTool<string>(client, "execution", jump);
+      expect(prompt).toContain(shortcut.directive);
+      run.attemptId = requireMCPResponseId(prompt, "Step attempt");
+      expect(await advanceWorkflowExecution(client, run, { reason: "Already resolved" })).toContain(
+        "Workflow completed",
+      );
+      expect(await callMCPTool(client, "execution", jump)).toBe(prompt);
     } finally {
       await deleteOwnedTestWorkflow(client, workflowId);
     }

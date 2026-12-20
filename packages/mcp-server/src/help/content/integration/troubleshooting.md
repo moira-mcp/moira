@@ -123,6 +123,19 @@ errors or an interrupted operation.
 2. Inspect the actual waiting node and current presentation; a persisted `running` execution can be waiting for input. Do not infer readiness from a display status alone.
 3. A terminal execution cannot be advanced. Start another only for a deliberate new task, never to collect or retry an uncertain original effect.
 
+### `Invalid tool action parameters`
+
+An HTTP 400 response with code `-32602` rejects the arguments before the action runs.
+Check the action's fields in the current catalog and follow the hint in the error, if present.
+For a jump, copy the current `processId` and `attemptId`, set `teleportTo` to the offered target
+and leave out `input` entirely. Answer the new prompt with the attempt ID it returns.
+
+If you expected a jump but received a validation prompt for the original step, read
+`execution({ action: "current_step", executionId: processId })` before proceeding.
+Check that your client sends the target field and refresh its tool catalog if necessary.
+An omitted target can be a valid ordinary step. If you lost the reply, follow the
+replay instructions below instead of changing the arguments.
+
 ### Step validation errors
 
 **Cause:** Input doesn't match inputSchema
