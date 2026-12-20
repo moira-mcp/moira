@@ -6,7 +6,6 @@ import {
   GraphValidator,
   InMemoryRepository,
   MaterializeHandler,
-  detectCycles,
   renderMaterializeFiles,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -160,6 +159,7 @@ const openDelivery = {
 };
 
 type RouteOptions = Pick<TestScenario, "initialVariables" | "teleportAfter"> & {
+  mode?: "interactive" | "autonomous";
   forcedIncomplete?: boolean;
   avoids?: string[];
   context?: Record<string, unknown>;
@@ -172,6 +172,7 @@ function scenario(
   overrides: Record<string, MockInput>,
   checkpoints: string[],
   {
+    mode = "interactive",
     forcedIncomplete = false,
     avoids = [],
     context,
@@ -180,6 +181,23 @@ function scenario(
   }: RouteOptions = {},
 ) {
   const mockInputs: Record<string, MockInput> = { ...ordinary, ...overrides };
+  if (mode === "autonomous") mockInputs["initialize-workspace"] = autonomousIntake;
+  // A person's decision must never be announced as taken on their behalf, or vice versa.
+  const wrongMode =
+    mode === "interactive"
+      ? [
+          "notify-work-started",
+          "notify-plan-limit-decided",
+          "notify-retry-decided",
+          "notify-final-limit-decided",
+        ]
+      : [
+          "notify-plan-approval",
+          "approve-plan",
+          "notify-plan-review-limit",
+          "notify-escalation",
+          "notify-final-review-limit",
+        ];
   const expectedSubmissions = { ...submissionsAfterRefusal };
   if (forcedIncomplete) {
     // Change only the status. A rejection for a missing delivery field would prove nothing.
@@ -197,7 +215,7 @@ function scenario(
       status: "completed",
       reaches: ["end"],
       maxSteps: 220,
-      avoids: [...avoids, forcedIncomplete ? "deliver-result" : "deliver-incomplete"],
+      avoids: [...avoids, ...wrongMode, forcedIncomplete ? "deliver-result" : "deliver-incomplete"],
       contextContains: {
         workspace_path: ordinary["initialize-workspace"].workspace_path,
         delivery_file: "final/delivery.md",
@@ -487,11 +505,15 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
 const scenarios = [
   scenario(
     "autonomous run completes without the plan approval gate",
-    { "initialize-workspace": autonomousIntake },
-    ["route-operating-mode-plan-approval", "notify-work-started", "execute-step", "final-review"],
-    { avoids: ["approve-plan"] },
+    {},
+    ["review-plan", "notify-work-started", "execute-step", "final-review"],
+    { mode: "autonomous" },
   ),
   scenario("ordinary interactive execution completes", {}, [
+    "initialize-workspace",
+    "materialize-workflow-guide",
+    "create-plan",
+    "review-plan",
     "notify-plan-approval",
     "approve-plan",
     "execute-step",
@@ -602,12 +624,12 @@ const scenarios = [
   ),
   scenario(
     "autonomous plan review bound decides first and announces the decision",
-    { "initialize-workspace": autonomousIntake, "review-plan": planReview("repair") },
-    ["route-plan-limit-mode", "ask-plan-review-limit", "notify-plan-limit-decided"],
+    { "review-plan": planReview("repair") },
+    ["review-plan", "ask-plan-review-limit", "notify-plan-limit-decided", "mark-incomplete"],
     {
       initialVariables: { max_review_rounds: 1 },
       forcedIncomplete: true,
-      avoids: ["notify-plan-review-limit", "approve-plan"],
+      mode: "autonomous",
     },
   ),
   scenario(
@@ -732,7 +754,6 @@ const scenarios = [
   scenario(
     "an exhausted evidence budget requires a decision even when changing repair owners",
     {
-      "initialize-workspace": autonomousIntake,
       "review-step": [
         stepVerdict(1, 1, "repair", "evidence_projection"),
         stepVerdict(1, 2, "repair", "evidence_projection"),
@@ -746,20 +767,23 @@ const scenarios = [
       ],
     },
     [
+      "repair-step",
       "increment-evidence-retry",
+      "repair-step",
       "increment-evidence-retry",
-      "route-escalation-mode",
       "ask-retry-decision",
       "notify-retry-decided",
+      "repair-step",
       "increment-step-retry",
-      "route-escalation-mode",
       "ask-retry-decision",
       "notify-retry-decided",
+      "mark-incomplete",
     ],
     {
       initialVariables: { max_retries: 2, max_review_rounds: 4 },
       forcedIncomplete: true,
-      avoids: ["notify-escalation", "close-step"],
+      mode: "autonomous",
+      avoids: ["close-step"],
       context: { step_retry: 1, evidence_retry: 2 },
     },
   ),
@@ -826,14 +850,13 @@ const scenarios = [
   scenario(
     "autonomous final review bound decides first and announces the decision",
     {
-      "initialize-workspace": autonomousIntake,
       "final-review": finalReview(1, "repair", "deliverable"),
     },
-    ["route-final-limit-mode", "ask-final-review-limit", "notify-final-limit-decided"],
+    ["final-review", "ask-final-review-limit", "notify-final-limit-decided", "mark-incomplete"],
     {
       initialVariables: { max_review_rounds: 1 },
       forcedIncomplete: true,
-      avoids: ["notify-final-review-limit"],
+      mode: "autonomous",
     },
   ),
 
@@ -1068,11 +1091,10 @@ const scenarios = [
 describe("Robust Task cause-aware contract", () => {
   const workflow = loadWorkflow();
 
-  test("keeps durable recovery state and cause-owned routing", async () => {
+  test("preserves the recovery, review and delivery contracts", async () => {
     const validation = await new GraphValidator().validateUnified(workflow);
     expect(validation.valid).toBe(true);
     expect(validation.issues.filter((issue) => issue.severity === "error")).toEqual([]);
-    expect(detectCycles(workflow).length).toBeGreaterThan(0);
 
     const serialized = JSON.stringify(workflow);
     for (const removed of [
@@ -1090,36 +1112,13 @@ describe("Robust Task cause-aware contract", () => {
     expect(node(workflow, "initialize-workspace").directive).toContain("process-id.txt");
 
     const materialize = node(workflow, "materialize-workflow-guide");
-    expect(node(workflow, "initialize-workspace").connections.success).toBe(
-      "materialize-workflow-guide",
-    );
     expect(materialize).toMatchObject({
       type: "materialize",
       basePath: "{{workspace_path}}",
-      connections: { success: "create-plan" },
       progressNodeId: "intake",
     });
-    // Autonomous mode is routed, not schema-driven: the plan-approval gate is entered through its
-    // mode condition, and each branch announces the plan in its own words — a question in
-    // interactive runs, work going ahead in autonomous ones.
+    // The scenarios observe when approval is required and when each decision is announced.
     expect(workflow.variableRegistry?.operating_mode?.enum).toEqual(["autonomous", "interactive"]);
-    expect(node(workflow, "route-operating-mode-plan-approval").connections).toEqual({
-      true: "notify-work-started",
-      default: "notify-plan-approval",
-    });
-    expect(node(workflow, "notify-plan-approval").connections).toEqual({ default: "approve-plan" });
-    expect(node(workflow, "notify-work-started").connections).toEqual({
-      default: "check-all-steps-done",
-    });
-    // A decision node only decides; the route after it is a condition, so a decision taken for the
-    // user in an autonomous run is announced before the flow acts on it.
-    for (const [decision, next] of [
-      ["ask-retry-decision", "route-retry-decided-mode"],
-      ["ask-plan-review-limit", "route-plan-limit-decided-mode"],
-      ["ask-final-review-limit", "route-final-limit-decided-mode"],
-    ]) {
-      expect(node(workflow, decision).connections).toEqual({ success: next });
-    }
     expect(node(workflow, "review-plan").inputSchema.properties.review_outcome.enum).toEqual([
       "pass",
       "repair",
@@ -1156,29 +1155,6 @@ describe("Robust Task cause-aware contract", () => {
       });
     }
 
-    for (const removedRouter of [
-      "reset-step-retry",
-      "reset-final-for-repair",
-      "reset-plan-review-for-repair",
-      "route-plan-review-replan",
-      "route-plan-review",
-      "route-plan-review-limit",
-      "route-plan-approval",
-      "route-verifier-replan",
-      "route-step-accepted",
-      "route-step-repair-owner",
-      "route-retry-choice",
-      "route-replan-choice",
-      "route-final-review",
-      "route-final-review-replan",
-      "route-final-review-limit",
-      "route-plan-repair-outcome",
-      "route-step-repair-outcome",
-      "route-step-repair-budget",
-      "route-final-repair-outcome",
-    ]) {
-      expect(workflow.nodes.some((candidate) => candidate.id === removedRouter)).toBe(false);
-    }
     expect(node(workflow, "end").finalOutput).toEqual([
       "workspace_path",
       "delivery_file",
@@ -1301,7 +1277,6 @@ describe("Robust Task cause-aware contract", () => {
         workflow.variableRegistry,
       ),
     ).rejects.toThrow("materialize grant unavailable");
-    expect(materialize.connections).toEqual({ success: "create-plan" });
   });
 
   test("representative routes cover every node and branch", async () => {
