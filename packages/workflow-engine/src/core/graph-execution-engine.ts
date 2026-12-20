@@ -60,6 +60,14 @@ import {
 } from "../interfaces/graph-execution-engine.js";
 import { workflowStepDurationSeconds } from "@mcp-moira/shared/metrics";
 
+/** Closed handler set and per-run observations for local, bounded execution. */
+interface IsolatedExecution {
+  handlers: readonly INodeHandler[];
+  enter(nodeId: string): void;
+  record(visit: EngineVisit): void;
+  failure(reason: string, invalidInput: boolean): void;
+}
+
 export class GraphExecutionEngine implements IGraphExecutionEngine {
   private nodeHandlers: Map<string, INodeHandler> = new Map();
   /** Custom node types known to this instance; null when no extensions are configured. */
@@ -67,15 +75,25 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
   private extensionHandler: ExtensionNodeHandler | null = null;
   private repository: IDataRepository;
   private logger: WorkflowLogger;
+  private readonly isolated?: IsolatedExecution;
 
   constructor(
     repository: IDataRepository,
     options: {
       extensionRegistry?: ExtensionRegistry;
       extensionRunnerClient?: IExtensionRunnerClient;
+      isolated?: IsolatedExecution;
     } = {},
   ) {
     this.repository = repository;
+    this.logger = createLogger({ component: "GraphExecutionEngine" });
+    if (options.isolated) {
+      this.isolated = options.isolated;
+      for (const handler of options.isolated.handlers) {
+        this.nodeHandlers.set(handler.getNodeType(), handler);
+      }
+      return;
+    }
     // Without a registry no custom node types can be resolved.
     this.extensionRegistry = options.extensionRegistry ?? null;
     this.extensionHandler = this.extensionRegistry
@@ -87,7 +105,6 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           options.extensionRunnerClient ?? getActiveExtensionRunnerClient(),
         )
       : null;
-    this.logger = createLogger({ component: "GraphExecutionEngine" });
     this.logger.info("Graph Execution Engine initialized - factory pattern");
     try {
       this.initializeAllHandlers();
@@ -145,6 +162,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
    * message must say so — otherwise an installation without the extension reads as a broken graph.
    */
   private describeMissingHandler(node: GraphNode): string {
+    if (this.isolated) return `Unsupported node type in simulation: ${node.type}`;
     if (isExtensionNode(node)) {
       return `Node type '${node.type}' belongs to an extension that is not currently installed`;
     }
@@ -162,6 +180,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
     messageQueue: AgentMessageQueue,
     nodeId: string,
   ): Promise<void> {
+    if (this.isolated) throw new ConfigurationError("Live presentation unavailable in simulation");
     const node = graph.nodes.find((candidate) => candidate.id === nodeId);
     if (!node) {
       throw new ConfigurationError(`Node '${nodeId}' not found in workflow`, {
@@ -299,6 +318,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
     const nodeIds = new Set(graph.nodes.map((node) => node.id));
 
     while (currentNodeId) {
+      this.isolated?.enter(currentNodeId);
       const currentNode = graph.nodes.find((n) => n.id === currentNodeId);
       if (!currentNode) {
         throw new ConfigurationError(`Node '${currentNodeId}' not found in workflow`, {
@@ -313,14 +333,16 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       const variablesBefore = snapshotVariables(updatedContext.variables);
       const enteredAt = Date.now();
       const recordVisit = (exitKey: string | null, waited: boolean): void => {
-        visits.push({
+        const visit: EngineVisit = {
           nodeId: currentNode.id,
           exitKey,
           changes: diffVariables(variablesBefore, updatedContext.variables, nodeIds),
           waited,
           enteredAt,
           leftAt: exitKey === null ? undefined : Math.max(enteredAt, Date.now()),
-        });
+        };
+        visits.push(visit);
+        this.isolated?.record(visit);
       };
 
       this.logger.debug("Executing node", {
@@ -453,6 +475,11 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
 
         // Append error to execution's persistent error log
         await this.repository.appendError(context.executionId, executionError);
+        this.isolated?.failure(
+          persistedMessage,
+          handlerError instanceof ValidationError &&
+            Boolean(handlerError.context?.validationContext),
+        );
 
         // Log with appropriate level
         if (errorType === "validation") {
@@ -550,10 +577,12 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       const durationSeconds = Number(endTime - startTime) / 1e9;
 
       // Record step duration metric
-      workflowStepDurationSeconds.observe(
-        { workflow_id: graph.id, node_type: currentNode.type },
-        durationSeconds,
-      );
+      if (!this.isolated) {
+        workflowStepDurationSeconds.observe(
+          { workflow_id: graph.id, node_type: currentNode.type },
+          durationSeconds,
+        );
+      }
 
       this.logger.info("NODE HANDLER RETURNED", {
         nodeId: currentNode.id,
@@ -745,6 +774,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
 
         // Append error to execution's persistent error log
         await this.repository.appendError(context.executionId, executionError);
+        this.isolated?.failure(executionError.message, false);
 
         this.logger.warn("Handler returned error - logged and allowing retry", {
           executionId: context.executionId,

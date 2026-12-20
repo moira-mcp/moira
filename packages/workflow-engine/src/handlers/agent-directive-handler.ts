@@ -35,7 +35,7 @@ const EMPTY_INPUT_SCHEMA = {
 
 export class AgentDirectiveHandler implements INodeHandler {
   private logger = createLogger({ component: "AgentDirectiveHandler" });
-  private templateProcessor = new GraphTemplateProcessor();
+  constructor(private readonly templateProcessor = new GraphTemplateProcessor()) {}
 
   getNodeType(): string {
     return "agent-directive";

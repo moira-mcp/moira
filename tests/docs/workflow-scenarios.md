@@ -5,7 +5,71 @@ controlled answers and dependencies. These scenarios protect authored graph path
 mock review answers do not establish independent agent judgment. The workflow test family also
 contains executor contract tests. Use the [testing guide](../TESTING-GUIDE.md) for level selection.
 
-## Read the authored contract
+## Run a case without writing a test harness
+
+The [Robust Task examples](../workflow/cases/robust-task.yaml) describe reconciling a ledger.
+Start at the top of the file with the situation you want to exercise. From the repository root:
+
+```bash
+npm run simulate -- --list
+npm run simulate -- --case no-statement
+npm run --silent simulate -- --case no-statement --expand
+npm run simulate -- --coverage
+```
+
+In `no-statement` the bank cannot provide a statement. The agent cannot propose a plan and
+report that planning is blocked in the same reply. After a valid explanation, even an attempt
+to deliver a complete result must be refused. `PASS` means the example met its expectations.
+`completed` means execution ended. The ledger still needs attention because the returned
+`delivery_status` is `incomplete`.
+
+Use `--expand` to print a standalone YAML document with named answers and sequences filled in.
+Copy the output to `my-cases.yaml` and change the case ID to `delayed-statement`.
+Change only `expect.variables.delivery_status` to `complete`. The first command below should
+fail with `expected "complete", got "incomplete"`. Restore the expectation to `incomplete`
+and check that the case passes. Then adapt its title, inputs and expectations to your task.
+
+```bash
+npm run simulate -- my-cases.yaml --case delayed-statement
+npm run simulate -- my-cases.yaml --case delayed-statement --trace
+npm run --silent simulate -- my-cases.yaml --case delayed-statement --json --trace
+```
+
+To replay the file against a local draft, add `--graph my-draft.json`.
+
+- A case starts a fresh in-memory run. Use `given` for intentional start inputs.
+  List visible requests and notices in order. Use `at` and `input` to answer a request, or
+  `notify` to require a notice. Repeat entries for repeat visits. A jump uses `at` and
+  `teleportTo` at a waiting step. Answer the new request in a separate entry.
+- A string in `steps` refers to an answer or sequence. `answer` with `with` replaces the
+  specified top-level fields in a named answer. Use a separate input to omit a field.
+  Keep names about the task, leaving automatic routing to the engine.
+- For an invalid reply, specify `reject` with the expected validation `rule`, optional
+  `field` and a human explanation in `because`. Follow it with the corrected answer.
+  The engine reports the first error. Change one thing at a time to distinguish the intended
+  refusal from a broken fixture.
+- Use `expect.status: completed` and `expect.variables` to check selected outcomes, or
+  `expect.status: waiting` and `expect.at` to stop at a particular question. A mismatch
+  reports the first differing step in the expanded case or the differing outcome.
+  Text traces preview long fields. Add `--json --trace` for full observations including
+  the active schema, rendered requests and variable changes. Use synthetic inputs only.
+
+The [simulation suite](../workflow/scenarios/robust-task-simulation.test.ts) requires all examples
+to pass and every node and exit of the bundled Robust Task to be exercised. The optional CLI flag
+`--coverage` enforces the same coverage threshold on the selection. A single passing case can
+therefore return code 1 with that flag. Ordinary workflow creation, saving and execution require
+no case files. The examples live outside the definition.
+
+[GraphSimulation](../../packages/workflow-engine/src/core/graph-simulation.ts) runs trusted local
+graphs through the engine with a separate repository and a bounded number of visits. It renders
+materialized paths and content in memory and records the authored body of user notifications.
+No delivery, attachment processing or file installation takes place. External template reads,
+unsupported handlers and exhausted budgets stop with a reason. The command does not exercise
+live permissions, delivery providers, agent judgment or every possible combination of inputs.
+
+## TypeScript scenarios
+
+### Read the authored contract
 
 Inspect the current graph before writing answers. The repository CLI exposes the actual node
 schemas and routes:
@@ -22,7 +86,7 @@ Use [catalog-graphs.ts](../helpers/catalog-graphs.ts) to obtain an editable copy
 instead of reproducing catalog lookup and casts. The [CLI reference](../../docs/reference/workflow-cli.md)
 describes the command owner.
 
-## Inputs and loops
+### Inputs and loops
 
 [scenario-runner.ts](../helpers/scenario-runner.ts) accepts a static object, an array of per-visit
 objects, or a function receiving `variables`, engine-owned `executionId`, `visitCount`, `nodeId`
@@ -44,7 +108,7 @@ Node-local answers remain under their node scope; a later `contextPath` such as
 `review-result.approved` reads that output. Bare global names require the registry and declared
 input contract. Do not flatten answers in fixtures to bypass scope validation.
 
-## Run and assert
+### Run and assert
 
 For a scenario file in `tests/workflow/scenarios/`, reuse the existing harness:
 
