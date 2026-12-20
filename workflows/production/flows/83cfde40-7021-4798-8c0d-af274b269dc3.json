@@ -2,7 +2,7 @@
   "id": "83cfde40-7021-4798-8c0d-af274b269dc3",
   "metadata": {
     "name": "Content Creation",
-    "version": "2.4.0",
+    "version": "2.6.0",
     "description": "Creates one reviewed text deliverable from an authorized brief. Captures audience, use, format, language, tone, constraints, evidence and effect authority; materializes a durable workspace; develops a content brief, source/provenance notes, structure, draft, final content and limitations; and requires producer completion, deterministic reference checks and genuinely independent semantic review. Complete and reviewed-limited results remain distinct; brief, evidence and content defects use source-specific repair and invalid criteria use cumulative independently reviewed correction. Autonomous mode skips only final acceptance. Local delivery is sufficient; target-bound publication and configured user notification are separate optional effects whose failures do not reclassify content quality. The workflow does not commit, release, deploy or mutate product code. Choose Marketing Campaign for campaign strategy and multi-channel materials, a research workflow when evidence discovery is the result, or Software Development Flow for repository implementation.",
     "tags": [
       "контент",
@@ -256,7 +256,7 @@
     {
       "id": "frame-brief",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-brief.md. Write content-brief.md with audience, purpose, format, required claims/sections, success criteria and explicit omissions. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\" Preserve shared requirements and make their effect explicit for each affected part.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-brief.md. Write content-brief.md with audience, purpose, format, required claims/sections, success criteria and explicit omissions. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\" Preserve shared requirements and make their effect explicit for each affected part.\n\nState what the reader should understand, feel or be able to do by the end, as appropriate to the assignment.",
       "completionCondition": "A truthful content brief is ready or the earliest invalid prerequisite is classified",
       "inputSchema": {
         "type": "object",
@@ -535,7 +535,7 @@
     {
       "id": "create-content",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md, content-brief.md, evidence-register.md and content-guidance.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-structure.md. Write content-structure.md, content-draft.md, final-content.md and limitations.md, preserving audience, format, tone and source references without arbitrary section or word quotas. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\"",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Read the immutable content-contract.md with any accepted corrections in corrected-contract.md, content-brief.md, evidence-register.md and content-guidance.md. Apply accepted corrections and any active request ({{revision_request}}). Before resetting the request, preserve still-applicable decisions in the revised materials. Make any non-obvious constraints explicit in content-structure.md. Write content-structure.md, content-draft.md, final-content.md and limitations.md, preserving audience, format, tone and source references without arbitrary section or word quotas. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\"\n\nFor a longer piece, map the whole argument or story in the structure first. Give each part a purpose and a handoff to the next. In the existing draft, write each part through to usable prose, carrying the reader’s context, agreed voice, evidence and limits forward. On return keep sound passages and follow changed facts through every affected example and conclusion. For a short piece write directly. Apply the whole-text edit in content-rules.md to the assembled final text.",
       "completionCondition": "A coherent content package exists or its earliest blocker is classified",
       "inputSchema": {
         "type": "object",
@@ -671,7 +671,7 @@
     {
       "id": "complete-content",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Perform a fresh producer-completion pass over content-contract.md and any accepted corrections in corrected-contract.md, brief, evidence, guidance, structure, draft, final content and limitations. Check that the current package reflects applicable user decisions across these materials. Close foreseeable omissions. Alone write result_status complete|limited plus content_summary and limitation_summary. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\" Read content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, content-draft.md, final-content.md and limitations.md directly. Close omissions without duplicating later review.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Perform a fresh producer-completion pass over content-contract.md and any accepted corrections in corrected-contract.md, brief, evidence, guidance, structure, draft, final content and limitations. Check that the current package reflects applicable user decisions across these materials. Close foreseeable omissions. Alone write result_status complete|limited plus content_summary and limitation_summary. Return ready, replan or blocked. On ready, reset revision_request to \"No active revision request.\" Read content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, content-draft.md, final-content.md and limitations.md directly. Close omissions without duplicating later review.\n\nIf closing an omission changes the substance, apply the whole-text edit in content-rules.md to that edition before assigning status. Otherwise use the existing edit.",
       "completionCondition": "The exact package and truthful current result class are producer-complete",
       "inputSchema": {
         "type": "object",
@@ -1107,7 +1107,7 @@
     {
       "id": "semantic-review",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Delegate review of the whole content package to a new independent reviewer without conversation history. Have them read content-contract.md and any accepted corrections in corrected-contract.md, content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, final-content.md, limitations.md, package-validation.md and authorized primary sources. Ask them to check that the package reflects current user decisions and supports the declared {{result_status}} result.\nSummary — {{content_summary}}\nLimitations — {{limitation_summary}}\nThe reviewer must judge factual support, audience fit, structure, coherence, tone, originality, usefulness and legal/brand risk. Preserve earlier decisions separately and update the current section of semantic-review.md and return pass only at zero blockers, repair with one content|evidence|brief owner, replan or blocked. Have the reviewer also read content-rules.md, content-draft.md, the original brief from the requester and applicable decisions and corrections directly. Mode — {{operating_mode}}.\n\nReturn question_notice on every answer. {{#eq operating_mode 'interactive'}}Read the signal decision in content-contract.md and current amendments in final-report.md when available. Set true only when this answer leads to a new decision, permission is current for the channel, recipient, neutral title, gate label “Принять текст или запросить изменения” and run link, and no prior answer or outstanding wait covers it. On withdrawal, uncertainty, a duplicate or a return for repair use false. The interactive decision still applies in chat.{{else}}Use false in autonomous mode.{{/eq}}",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Delegate review of the whole content package to a new independent reviewer without conversation history. Have them read content-contract.md and any accepted corrections in corrected-contract.md, content-brief.md, evidence-register.md, content-guidance.md, content-structure.md, final-content.md, limitations.md, package-validation.md and authorized primary sources. Ask them to check that the package reflects current user decisions and supports the declared {{result_status}} result.\nSummary — {{content_summary}}\nLimitations — {{limitation_summary}}\nThe reviewer must judge factual support, audience fit, structure, coherence, tone, originality, usefulness and legal/brand risk. Have the reviewer follow the actual reader’s path across sections. Does the ending deliver the opening promise? A guide can explain return eligibility accurately yet omit how to start a return. Trace a gap to the writing, the evidence or the brief. Preserve earlier decisions separately and update the current section of semantic-review.md and return pass only at zero blockers, repair with one content|evidence|brief owner, replan or blocked. Have the reviewer also read content-rules.md, content-draft.md, the original brief from the requester and applicable decisions and corrections directly. Mode — {{operating_mode}}.\n\nReturn question_notice on every answer. {{#eq operating_mode 'interactive'}}Read the signal decision in content-contract.md and current amendments in final-report.md when available. Set true only when this answer leads to a new decision, permission is current for the channel, recipient, neutral title, gate label “Принять текст или запросить изменения” and run link, and no prior answer or outstanding wait covers it. On withdrawal, uncertainty, a duplicate or a return for repair use false. The interactive decision still applies in chat.{{else}}Use false in autonomous mode.{{/eq}}",
       "completionCondition": "Independent whole-package findings are complete and cause-routed",
       "inputSchema": {
         "type": "object",
@@ -1373,7 +1373,7 @@
     {
       "id": "repair-content-validation",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return evidence or brief for a confirmed upstream error in the evidence or brief respectively. Otherwise return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.\n\nRepair the affected passages and their dependencies. After a substantive edit, apply the whole-text edit in content-rules.md before returning changed. Follow the repair handoff in content-rules.md.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1384,7 +1384,9 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "evidence",
+              "brief"
             ]
           },
           "changed_knowledge": {
@@ -1405,7 +1407,11 @@
             "if": {
               "properties": {
                 "repair_outcome": {
-                  "const": "changed"
+                  "enum": [
+                    "changed",
+                    "evidence",
+                    "brief"
+                  ]
                 }
               },
               "required": [
@@ -1494,7 +1500,9 @@
       "connections": {
         "changed": "complete-content",
         "blocked": "finalize-blocked",
-        "success": "reassess-contract"
+        "success": "reassess-contract",
+        "evidence": "repair-evidence-validation",
+        "brief": "repair-brief-validation"
       },
       "progressNodeId": "repair",
       "cases": [
@@ -1517,6 +1525,26 @@
             "right": "blocked"
           },
           "output": "blocked"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-validation.repair_outcome"
+            },
+            "right": "evidence"
+          },
+          "output": "evidence"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-validation.repair_outcome"
+            },
+            "right": "brief"
+          },
+          "output": "brief"
         }
       ],
       "connectionLabels": {
@@ -1528,13 +1556,15 @@
           }
         },
         "blocked": "ремонт текста неустранимо заблокирован",
-        "success": "ремонт текста требует поправки контракта"
+        "success": "ремонт текста требует поправки контракта",
+        "evidence": "причина в материалах",
+        "brief": "причина в брифе"
       }
     },
     {
       "id": "repair-content-semantic",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-structure.md, content-draft.md, final-content.md and limitations.md, and record changed knowledge in repair-account.md. Return evidence or brief for a confirmed upstream error in the evidence or brief respectively. Otherwise return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.\n\nRepair the affected passages and their dependencies. After a substantive edit, apply the whole-text edit in content-rules.md before returning changed. Follow the repair handoff in content-rules.md.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1545,7 +1575,9 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "evidence",
+              "brief"
             ]
           },
           "changed_knowledge": {
@@ -1566,7 +1598,11 @@
             "if": {
               "properties": {
                 "repair_outcome": {
-                  "const": "changed"
+                  "enum": [
+                    "changed",
+                    "evidence",
+                    "brief"
+                  ]
                 }
               },
               "required": [
@@ -1655,7 +1691,9 @@
       "connections": {
         "changed": "complete-content",
         "blocked": "finalize-blocked",
-        "success": "reassess-contract"
+        "success": "reassess-contract",
+        "evidence": "repair-evidence-semantic",
+        "brief": "repair-brief-semantic"
       },
       "progressNodeId": "repair",
       "cases": [
@@ -1678,6 +1716,26 @@
             "right": "blocked"
           },
           "output": "blocked"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-semantic.repair_outcome"
+            },
+            "right": "evidence"
+          },
+          "output": "evidence"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-content-semantic.repair_outcome"
+            },
+            "right": "brief"
+          },
+          "output": "brief"
         }
       ],
       "connectionLabels": {
@@ -1689,13 +1747,15 @@
           }
         },
         "blocked": "ремонт текста неустранимо заблокирован",
-        "success": "ремонт текста требует поправки контракта"
+        "success": "ремонт текста требует поправки контракта",
+        "evidence": "причина в материалах",
+        "brief": "причина в брифе"
       }
     },
     {
       "id": "repair-evidence-validation",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return brief for a confirmed upstream error in the brief. Otherwise return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings. Follow the repair handoff in content-rules.md.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1706,7 +1766,8 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "brief"
             ]
           },
           "changed_knowledge": {
@@ -1727,7 +1788,10 @@
             "if": {
               "properties": {
                 "repair_outcome": {
-                  "const": "changed"
+                  "enum": [
+                    "changed",
+                    "brief"
+                  ]
                 }
               },
               "required": [
@@ -1816,7 +1880,8 @@
       "connections": {
         "changed": "create-content",
         "blocked": "finalize-blocked",
-        "success": "reassess-contract"
+        "success": "reassess-contract",
+        "brief": "repair-brief-validation"
       },
       "progressNodeId": "repair",
       "cases": [
@@ -1839,24 +1904,35 @@
             "right": "blocked"
           },
           "output": "blocked"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence-validation.repair_outcome"
+            },
+            "right": "brief"
+          },
+          "output": "brief"
         }
       ],
       "connectionLabels": {
         "changed": {
           "label": "материалы починены после детерминированной проверки",
           "cycle": {
-            "cause": "Детерминированная проверка нашла дефекты в реестре материалов; изменённые материалы делают написанный текст устаревшим, и он создаётся заново.",
+            "cause": "Проверка выявила ошибку в реестре материалов. Автор сверяет с исправленными данными все зависимые места и сохраняет остальной текст.",
             "exit": "Цикл кончается, когда текст, построенный на починенных материалах, проходит завершение и обе проверки, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
           }
         },
         "blocked": "ремонт материалов неустранимо заблокирован",
-        "success": "ремонт материалов требует поправки контракта"
+        "success": "ремонт материалов требует поправки контракта",
+        "brief": "причина в брифе"
       }
     },
     {
       "id": "repair-evidence-semantic",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in evidence-register.md and content-guidance.md, and record changed knowledge in repair-account.md. Return brief for a confirmed upstream error in the brief. Otherwise return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings. Follow the repair handoff in content-rules.md.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -1867,7 +1943,8 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "brief"
             ]
           },
           "changed_knowledge": {
@@ -1888,7 +1965,10 @@
             "if": {
               "properties": {
                 "repair_outcome": {
-                  "const": "changed"
+                  "enum": [
+                    "changed",
+                    "brief"
+                  ]
                 }
               },
               "required": [
@@ -1977,7 +2057,8 @@
       "connections": {
         "changed": "create-content",
         "blocked": "finalize-blocked",
-        "success": "reassess-contract"
+        "success": "reassess-contract",
+        "brief": "repair-brief-semantic"
       },
       "progressNodeId": "repair",
       "cases": [
@@ -2000,24 +2081,35 @@
             "right": "blocked"
           },
           "output": "blocked"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "repair-evidence-semantic.repair_outcome"
+            },
+            "right": "brief"
+          },
+          "output": "brief"
         }
       ],
       "connectionLabels": {
         "changed": {
           "label": "материалы починены после рецензии",
           "cycle": {
-            "cause": "Независимая рецензия нашла дефекты в материалах и их происхождении; изменённые материалы делают написанный текст устаревшим, и он создаётся заново.",
+            "cause": "Рецензент обнаружил ошибку в обосновании. Автор уточняет все зависимые фрагменты и перечитывает текст целиком.",
             "exit": "Цикл кончается, когда текст, построенный на починенных материалах, проходит завершение и обе проверки, либо ремонт объявляет блокер и работа уходит в остановку или в пересмотр контракта."
           }
         },
         "blocked": "ремонт материалов неустранимо заблокирован",
-        "success": "ремонт материалов требует поправки контракта"
+        "success": "ремонт материалов требует поправки контракта",
+        "brief": "причина в брифе"
       }
     },
     {
       "id": "repair-brief-validation",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current package-validation.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings. Follow the repair handoff in content-rules.md.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2178,7 +2270,7 @@
     {
       "id": "repair-brief-semantic",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings.",
+      "directive": "In {{workspace_path}} for {{executionId}} read content-rules.md first. Use the current semantic-review.md for findings. Check them against content-contract.md, any accepted corrections in corrected-contract.md, the affected files and relevant authorized primary sources. Preserve applicable user decisions in the work. Reproduce every owner-local blocker, repair the complete confirmed class in content-brief.md, and record changed knowledge in repair-account.md. Return changed, reassess or blocked. In the repair entry identify the current finding, cause, actual change or unresolved limit and affected work. Keep applicable earlier findings. Follow the repair handoff in content-rules.md.",
       "completionCondition": "The confirmed repair class changed or its non-local cause is explicit",
       "inputSchema": {
         "type": "object",
@@ -2626,9 +2718,9 @@
           }
         },
         "content": {
-          "label": "принятая поправка обесценила текст",
+          "label": "принятая поправка затронула текст",
           "cycle": {
-            "cause": "Поправка к контракту оставила бриф и материалы в силе, но сделала устаревшим написанный текст, поэтому он создаётся заново.",
+            "cause": "Задание и источники остаются в силе. Автор учитывает поправку во всех затронутых местах и проверяет связность целого.",
             "exit": "Цикл кончается, когда переделанные стадии проходят завершение, обе проверки и приёмку, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
           }
         },
@@ -2884,7 +2976,7 @@
         "rework_content": {
           "label": "пользователь назначил доработку текста",
           "cycle": {
-            "cause": "Пользователь не принял пакет и назвал владельцем доработки текст, поэтому он создаётся заново с действующей заявкой на правку.",
+            "cause": "Пользователь запросил правку текста. Автор сохраняет пригодные части, вносит изменения и перечитывает весь материал.",
             "exit": "Цикл кончается, когда пользователь принимает пакет или прерывает работу, либо очередная стадия объявляет неустранимый блокер и запуск уходит в остановку."
           }
         },
@@ -3729,7 +3821,7 @@
     "content_rules": {
       "type": "string",
       "description": "Shared assignment and recovery guidance.",
-      "default": "# Current assignment\n\nVerify process-id.txt against this execution before using the workspace. Keep all local work inside this workspace. Use authorized originals only. Read current decisions in final-report.md when present and consult corrected-contract-findings.md for the accepted scope of any corrected-contract.md. Never apply an unapproved draft. Keep the original agreement unchanged. Apply approved corrections, current decisions and restrictions to every affected part. In the brief or relevant live document give the source, reach and exceptions of any cross-cutting requirement once. State the consequence for each affected outcome and assignment. Separate explicit decisions, binding policy and inference. Check the latter against real use and counterexamples. Verify the actual material at each address.\n\nOn changed authority or a withdrawn request record the current decision, scope, reason and source in final-report.md before a pause or answer. Preserve earlier effects and unrelated requests. Apply changed or withdrawn follow-ups with current revision guards. Revisit affected decisions including completed work. Resolve a disputed premise with its authorized owner. Without one, or for a choice reserved to the user, hold dependent work and ask privately, even in autonomous mode. Explain consequences and a reasoned recommendation. Reuse a current answer or wait. Only for a new question outside a gate use await-user once on the responsible run with permission for the channel, recipient, neutral title and link. Send no details or options.\n\nPass applicable instructions, actual decisions and authorized originals to each delegate. Compare the actual work with the goal, limitations and plausible omissions. Allow for sufficient work or unnecessary additions. Never demand a defect. If discovery is at issue, use first observations made with only the goal and product before hints, separately assessed by an informed reviewer.\n\nOn return read the applicable repair-account.md entry and current findings if present. Distinguish resolved issues from live ones. Keep valid work and observations. Revisit a failure only with a changed basis, even after a pause. Otherwise hold and explain the cause, remainder and condition to continue. When a decision changes, update the live assignment before handing it on. Recover only a missing decision, visit or operation. Never poll routinely or transfer an earlier answer to a changed step. Follow Moira recovery instructions to collect the original step result with the identical request when permitted, including ATTEMPT_PROCESSING. This never permits repeating an external action. After a guidance update preserve working files and install and read the current guides before acknowledge-guidance with this execution and guidanceVersion."
+      "default": "# Current assignment\n\nVerify process-id.txt against this execution before using the workspace. Keep all local work inside this workspace. Use authorized originals only. Read current decisions in final-report.md when present and consult corrected-contract-findings.md for the accepted scope of any corrected-contract.md. Never apply an unapproved draft. Keep the original agreement unchanged. Apply approved corrections, current decisions and restrictions to every affected part. In the brief or relevant live document give the source, reach and exceptions of any cross-cutting requirement once. State the consequence for each affected outcome and assignment. Separate explicit decisions, binding policy and inference. Check the latter against real use and counterexamples. Verify the actual material at each address.\n\nOn changed authority or a withdrawn request record the current decision, scope, reason and source in final-report.md before a pause or answer. Preserve earlier effects and unrelated requests. Apply changed or withdrawn follow-ups with current revision guards. Revisit affected decisions including completed work. Resolve a disputed premise with its authorized owner. Without one, or for a choice reserved to the user, hold dependent work and ask privately, even in autonomous mode. Explain consequences and a reasoned recommendation. Reuse a current answer or wait. Only for a new question outside a gate use await-user once on the responsible run with permission for the channel, recipient, neutral title and link. Send no details or options.\n\nPass applicable instructions, actual decisions and authorized originals to each delegate. Compare the actual work with the goal, limitations and plausible omissions. Allow for sufficient work or unnecessary additions. Never demand a defect. If discovery is at issue, use first observations made with only the goal and product before hints, separately assessed by an informed reviewer.\n\nOn return read the applicable repair-account.md entry and current findings if present. Distinguish resolved issues from live ones. Keep valid work and observations. Revisit a failure only with a changed basis, even after a pause. Otherwise hold and explain the cause, remainder and condition to continue. When a decision changes, update the live assignment before handing it on. Recover only a missing decision, visit or operation. Never poll routinely or transfer an earlier answer to a changed step. Follow Moira recovery instructions to collect the original step result with the identical request when permitted, including ATTEMPT_PROCESSING. This never permits repeating an external action. After a guidance update preserve working files and install and read the current guides before acknowledge-guidance with this execution and guidanceVersion.\n\n## Whole-text edit\n\nRead the finished text in order as its intended reader. Check that the ending delivers what the opening promises, each transition makes sense and the voice stays consistent. Resolve gaps and repetition without erasing qualifications or turning an illustration into a claim. A short message can stand alone. Keep one editorial owner when using a tool for a specific operation. Give it only authorized material and check its result in context.\n\n## Repair handoff\n\nStart with the current finding. If another repair sent it here, read the latest matching entry in repair-account.md against the actual incoming route and originating check. Keep earlier observations separate. Trace the earliest confirmed mistake under the agreed assignment. For example, a deadline copied incorrectly into the evidence register belongs to evidence. If the brief prescribed the wrong deadline despite correct instructions, repair the brief first. Reserve reassess for an invalid premise of the assignment itself.\n\nBefore handing an issue upstream, record the finding, primary location, new observation, remaining work and affected passages in repair-account.md. Return that observation as changed_knowledge with the appropriate owner. A handoff is still open. Each returning writer must apply the correction and outstanding findings to all dependent materials and preserve valid work. Resolve conflicting handoffs before continuing. Check the latest whole text and the outstanding findings before reporting completion."
     },
     "delivery_rules": {
       "type": "string",

@@ -7,7 +7,9 @@ Tell the agent who will watch, what you want them to understand, do or feel, and
 
 For example, “Show first-time visitors where to find their tickets. Keep the approved wording and use the existing recording.” If the material leaves out the crucial step, the agent flags the gap before building the scene. Research and changes to the site are separate tasks.
 
-Production uses the Agentic Screencast 4 skill. The agent compares the package workflow with the main branch and server before starting. Independent reading requires a fresh context with access to authorized text.
+Use this process for a film in its own right or for an entire production assigned by a parent. If another workflow owns the result and requests only a recording, build or check, use the tool within that assignment. Do not start a parallel production.
+
+Production uses the Agentic Screencast 4 skill. The agent compares the package workflow with the server and main branch or the approved local release before starting. Independent reading requires a fresh context with access to authorized text.
 
 ## Start a run
 
@@ -24,19 +26,27 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Choose the scope
 
-- **New video or sequence.** The agent prepares a free draft. For a complex story or explanation, the whole draft gets an independent review before recording. For a simple demonstration, the agent checks the starting point, action and result.
+A short film can still depend on several independent questions. The author works through them in complete passages and checks their connections before recording. One passage suffices when it resolves the remaining task as a whole.
+
+- **New video or sequence.** The author decides what viewers can notice in each passage, then prepares a draft without voice charges. A simple demonstration needs a clear starting point, action and result. New material gets an independent review before recording.
 - **Focused edit.** Identify the shot or line and what to preserve. The agent checks the change in context, including adjacent cuts, and reuses unchanged recordings. A change in meaning reopens the story review.
 - **Export check.** Ask a specific question, such as whether the file contains an audio track. You get the observation without a new recording, a verdict on the whole film or delivery to a recipient.
 
+If the connection between two passages breaks, the author reopens only the affected work and checks the whole cut again. When an underlying fact changes, the author revisits every conclusion that depends on it.
+
 ## How the review works
+
+Before recording, the agent uses `agentic-screencast build story.md --preflight` on trusted materials to estimate layout and reading time without synthesizing speech. The agent checks the actual words and dependencies again before spending money.
 
 `agentic-screencast build story.md --out film.mp4` returns a status and, for a full export, a local timeline. A draft or blocked result cannot be delivered. To examine a saved copy use `agentic-screencast review film.mp4 --source story.md`. The agent compares planned words and actions with build timings and measurements from the export. For example, a pause might end before a ticket number appears.
 
-For a first reading of the whole work, a reader with no prior context gets only the audience text from `review film.mp4 --audience`. The reader answers one question, “What did you understand as the film unfolded?” The agent withholds the brief and expected answer. For a draft without a full export, the agent uses audience text from the script. If the story depends on unrecorded lines, the agent labels them as planned speech. A silent scene gets no added explanation.
+A reader with no production history gets the opening first, then one passage at a time. The reader answers “What did you understand as the film unfolded?” before seeing the brief or future events. For an explanation the reader predicts what will happen with a different input. Would an order below the threshold still qualify for the discount? The agent checks the reasoning against the source after the independent answer.
 
-Prefer a simpler model **only for this blind retelling**. It gives no verdict. If unavailable, use the main model in a fresh context and record that limitation. The main model performs all checks and makes all decisions. For an independent assessment of the whole work, it uses a separate context with no production history to compare the retelling, sources and timeline against the brief.
+For a narrated passage the reader gets its words first, followed by the visible action from the staging materials. For a silent film the reader gets just the action and visible text. An independent reviewer using the main model checks the conclusions against the brief, sources and timeline.
 
-Routine review requires no playback. An audio signal alone cannot establish pronunciation or intelligibility. If a required fact or independent review is missing, the agent pauses acceptance and explains what remains to be checked.
+The reviewer identifies where viewers can follow the relevant change. Seeing a ticket request leave the device, for example, does not establish that it was accepted. A faithful retelling can miss the same link as the draft.
+
+When text and timing leave a visual question open, an independent reviewer needs permission to inspect the relevant material. Motion requires the transition itself. Playback needs separate permission and must respect stricter limits set by the caller. An audio signal alone cannot establish pronunciation or intelligibility. If a required fact or independent review is missing, the agent pauses acceptance and explains what remains to be checked.
 
 ## Sound and delivery
 
@@ -54,4 +64,6 @@ If a paused run cannot continue after an update, ask the agent to call `executio
 
 For either blocking diagnosis, check earlier payments, commits and deliveries. Never repeat an action while its outcome is unknown.
 
-Recover at the opening brief with `execution({ action: "recover", executionId, nodeId: "commission" })`. Confirm which permissions still apply and answer the new step. The agent then retrieves the current review guide.
+For a pending draft or final decision, recover the same step when the diagnosis permits it. Keep the existing question. Use the fresh presentation and verify the reviewed version against the original evidence. If the accepted files cannot be established, hold delivery until the affected material has been reviewed again.
+
+If the assignment needs to be restored, recover at the opening brief with `execution({ action: "recover", executionId, nodeId: "commission" })`. Confirm which permissions still apply and answer the new step. The agent then retrieves the current review guide.

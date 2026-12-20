@@ -31,6 +31,8 @@ Workflow patterns are reusable solutions to common workflow design problems.
 
 ## Pattern Selection Guide
 
+**Too much evidence for one pass?** → [Work in parts](/docs/guides/workflow-creation/#work-in-parts)
+
 **Unsure how many nodes the graph needs?** → [Minimal Graph](/docs/patterns/minimal-graph/)
 
 **Need to collect configuration?** → [Information Collection](/docs/patterns/information-collection/)
