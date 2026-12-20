@@ -40,6 +40,8 @@ Use [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) when
 to decide what would improve a product and whether the result works in use. The lead identifies
 the important scenarios and sets the direction before assigning research, design or development.
 It carries accepted work forward and judges how the parts fit together.
+For staged delivery, put each release after the parts it needs. Verify the version and
+audience, check authority and confirm actual delivery before continuing in the same run.
 Only you can authorize a proposed prototype, including in autonomous mode.
 
 ## Something else

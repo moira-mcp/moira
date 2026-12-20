@@ -1,6 +1,6 @@
 ---
 title: Product Orchestrator
-description: Start with a product goal, coordinate work and decide whether the result is ready for a separate delivery check.
+description: Plan a product, accept useful parts and coordinate staged releases with feedback in one run.
 ---
 
 Use Product Orchestrator when the assignment includes deciding whether the result actually serves its intended use. For example, an agent must be able to choose a pickup location before confirming a booking. A technically correct confirmation can still arrive too late to guide that choice. For a self-contained engineering assignment, start [Software Development Flow](/docs/reference/workflows/software-development-flow/) directly.
@@ -39,9 +39,17 @@ A known defect may need just one development run and an independent check of the
 
 At `frame-product`, specify each known outcome, its consumer, boundaries, dependencies and acceptance criteria in the requirements. A small job can have one part. Refine later work as evidence arrives.
 
-In the ordered list (`program_parts`), give each part a short public title and indicate whether it requires development. Set `code_scope` to `development` if any part requires code, including work already accepted. Otherwise use `none`. Moira selects the first unaccepted part, checks which work can count toward it and uses the same list to show progress, including where the lead is waiting for a decision or a result.
+In the ordered list (`program_parts`), give each part a short public title and a kind. Use `development` for implementation, `other` for non-code work and `release` for an agreed delivery. Set `code_scope` to `development` if any part requires code, including work already accepted. Otherwise use `none`. Moira selects the first unaccepted position and shows progress against this list.
 
 Suppose the owner accepts research on available locations, then declines a proposed preview listed before implementation. Record the decision and revise the remaining plan. The research stays accepted, the preview is skipped without credit and implementation becomes current. If the proposal was never in the plan and the criteria still apply, continue with the current part.
+
+### Release a version and keep working
+
+For example, let staff try the location picker before building booking confirmation. In the same program, plan the picker, a staff pilot, confirmation and a public release. Use `delivery_request: staged` and give each delivery its own `release` position after its prerequisites, including the last delivery. Use `requested` for a separate final check only or `none` for no delivery. Neither allows an open release position.
+
+The lead checks the combined candidate, independent assessment, included development results, audience and permission. A plan or successful build cannot authorize a release. The authorized operator checks the actual request again before each action. Verify what reached the destination. If the reply was lost, inspect the original operation before continuing. Keep uncertain or partial delivery open.
+
+Record the observed result and feedback with the release decision. Wait for feedback when agreed. If staff need a different confirmation, keep the pilot credited and revise the remainder. If the owner cancels the public release, remove it before further affected actions or notices. Keep valid work and its executor. The final review still covers the whole program.
 
 ### Notifications
 
@@ -105,4 +113,4 @@ mcp__moira__execution({ action: "execution_context", executionId: "<Process ID>"
 
 Read `context.variables.end`. Follow `requirements_ref` and `decision_ref` together. Check `technical_status`, `product_status`, `reason` and `next_owner`. Engineering is `not_applicable` for a non-code result and `blocked` after a development stop or when success cannot be verified. A single successful part cannot justify `passed` for a larger scope. Even with `passed`, an external limitation or incomplete local closure can leave the product `limited`. Approval alone cannot lift that limitation. Hold dependent work and delivery, including a pull request. An accepted product can also have delivery withdrawn.
 
-Only `release_state: eligible_for_caller_check` lets the caller check the current request, exact result, target, project rules and authority for an action. With `held`, a missing result or an unresolved conflict, do not proceed. The workflow never publishes or deploys.
+For final-only delivery, `release_state: eligible_for_caller_check` lets the caller check the current request, exact result, target, project rules and authority. With `held`, a missing result or an unresolved conflict, do not start another delivery. A staged program ends with `held` even after successful shipments. Read the individual delivery observations in the program history.
