@@ -32,6 +32,7 @@ export interface SimulationFrame {
   nodeId?: string;
   visits: EngineVisit[];
   directive?: string;
+  completionCondition?: string;
   schema?: Record<string, unknown>;
   notifications: { nodeId: string; text: string }[];
   variables: Record<string, unknown>;
@@ -124,7 +125,7 @@ export class GraphSimulation {
   private waiting?: string;
   private visits = 0;
 
-  constructor(graph: WorkflowGraph, options: { maxVisits?: number } = {}) {
+  constructor(graph: WorkflowGraph, options: { maxVisits?: number; executionId?: string } = {}) {
     this.graph = structuredClone(graph);
     this.maxVisits = options.maxVisits ?? 1000;
     if (!Number.isSafeInteger(this.maxVisits) || this.maxVisits < 1) {
@@ -133,7 +134,8 @@ export class GraphSimulation {
     this.context = {
       variables: {},
       nodeStates: {},
-      executionId: randomUUID(),
+      // Paired simulations can render the same synthetic ID in both revisions.
+      executionId: options.executionId ?? randomUUID(),
       userId: "simulation",
       workflowId: graph.id ?? "simulation",
     };
@@ -225,6 +227,7 @@ export class GraphSimulation {
         frame.notifications.push({ nodeId: message.nodeId, text: message.notificationText });
       } else {
         frame.directive = message.directive;
+        frame.completionCondition = message.completionCondition;
         frame.schema = message.inputSchema;
       }
     }

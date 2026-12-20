@@ -51,6 +51,32 @@ npm run --silent simulate -- my-cases.yaml --case delayed-statement --json --tra
 
 To replay the file against a local draft, add `--graph my-draft.json`.
 
+### Compare two local revisions
+
+When editing a flow, pick the example that protects the decision you are changing. Keep
+its answers and expectations fixed. Compare the bundled definition with a draft, or
+supply both files. A graph filename of `-` reads JSON from standard input.
+
+```bash
+npm run simulate -- --case no-statement --compare my-draft.json
+npm run simulate -- my-cases.yaml --graph before.json --compare after.json
+npm run --silent simulate -- --compare my-draft.json --case no-statement --json --trace
+```
+
+Each pair shares a synthetic execution ID. The two runs have separate state. Read the
+before and after verdicts first. A failure on either side returns code 1. The report
+shows the first observed difference **in each category** independently, including exits,
+requests, completion conditions, schemas, notices, rejections, variable changes and
+outcomes. The number counts observations within that category from 1. Use the full JSON
+traces to inspect later differences. A renamed internal router or edited instruction can
+change the trace while both runs pass. Check the wording yourself.
+
+With `--node`, comparisons show cases visiting the node in either run and all failed cases.
+Coverage includes every case selected before that search. Add `--coverage` to require full
+coverage of both graphs. If a case declares `variables: {}`, it can still check requests,
+rejections, notices and status, but it checks no final values. Include the fields that
+matter, such as `delivery_status`, before relying on a passing comparison.
+
 ### Write and organize examples
 
 Keep a small suite in one file with `workflow` and `cases`. For a larger suite, use an

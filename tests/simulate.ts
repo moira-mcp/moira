@@ -21,6 +21,9 @@ Defaults to tests/workflow/cases/robust-task.yaml and its bundled graph.
   --trace         Include node exits, prompts and changes (full data with --json)
   --json          Machine-readable results. Add --trace for full --node results
   --graph FILE    Use a local graph JSON instead of the bundled graph
+  --compare FILE  Compare that baseline with FILE (JSON, or - for stdin)
+                  --graph old.json --compare new.json compares two files
+                  --node shows matches on either side plus all failures
   --coverage      Fail on any missing node or exit in the selected cases
 
 Run the complete file to measure coverage. Individual examples need only
@@ -28,6 +31,15 @@ satisfy their own expectations. Use only trusted local inputs.`;
 
 function preview(text: string) {
   return text.length > 360 ? text.slice(0, 360) + "… (full text in --json --trace)" : text;
+}
+
+function showChange(before: unknown, after: unknown) {
+  const a = JSON.stringify(before);
+  const b = JSON.stringify(after);
+  let offset = 0;
+  while (offset < a.length && a[offset] === b[offset]) offset++;
+  const start = Math.max(0, offset - 60);
+  return [a, b].map((s) => (start ? "…" : "") + preview(s.slice(start))).join(" → ");
 }
 
 function printTrace(frames: CaseFrame[], details: boolean) {
@@ -69,6 +81,7 @@ async function main() {
       group: { type: "string" },
       node: { type: "string" },
       graph: { type: "string" },
+      compare: { type: "string" },
       coverage: { type: "boolean" },
       trace: { type: "boolean" },
       json: { type: "boolean" },
@@ -78,7 +91,11 @@ async function main() {
   if (positionals.length > 1) throw new Error(help);
   if (
     (values.expand || values.list) &&
-    (values.coverage || values.trace || values.graph || values.node !== undefined)
+    (values.coverage ||
+      values.trace ||
+      values.graph !== undefined ||
+      values.compare !== undefined ||
+      values.node !== undefined)
   )
     throw new Error("Use --list or --expand separately from execution options.");
   if (values.list && (values.case || values.expand)) throw new Error("Use --list on its own.");
@@ -122,9 +139,79 @@ async function main() {
   }
   const { catalogGraph } = await import("./helpers/catalog-graphs.js");
   const { migrateWorkflowGraph } = await import("@mcp-moira/workflow-engine/migration");
-  const graph: WorkflowGraph = values.graph
-    ? migrateWorkflowGraph<WorkflowGraph>(JSON.parse(readFileSync(values.graph, "utf8"))).graph
-    : catalogGraph(suite.workflow);
+  function readGraph(file: string) {
+    const input = file === "-" || file === "/dev/stdin" ? 0 : file;
+    return migrateWorkflowGraph<WorkflowGraph>(JSON.parse(readFileSync(input, "utf8"))).graph;
+  }
+  const graph: WorkflowGraph =
+    values.graph !== undefined ? readGraph(values.graph) : catalogGraph(suite.workflow);
+  if (values.compare !== undefined) {
+    const candidate = readGraph(values.compare);
+    if (
+      values.node !== undefined &&
+      ![graph, candidate].some((g) => g.nodes.some((n) => n.id === values.node))
+    )
+      throw new Error(`Unknown node "${values.node}" in both graphs`);
+    const { compareCases } = await import("./helpers/compare-simulations.js");
+    const { formatCoverageReport } = await import("./helpers/coverage-calculator.js");
+    const { results, coverage } = await compareCases(
+      graph,
+      candidate,
+      selected,
+      Boolean(values.trace),
+      values.node,
+    );
+    const baseline = values.graph ?? suite.workflow;
+    if (values.json) {
+      console.log(
+        JSON.stringify({
+          workflow: suite.workflow,
+          baseline,
+          candidate: values.compare,
+          node: values.node,
+          scanned: selected.length,
+          results: results.map((r) => ({ ...r, ...location(r.id) })),
+          coverage,
+        }),
+      );
+    } else {
+      console.log(
+        `Before: ${baseline} → After: ${values.compare} · ${selected.length} cases compared`,
+      );
+      if (values.node !== undefined)
+        console.log(`Showing visits to ${values.node} in either graph and all failures.`);
+      for (const result of results) {
+        console.log(
+          `\n${result.passed ? "PASS" : "FAIL"}  ${result.id} — ${result.title} · ${location(result.id).file}`,
+        );
+        console.log(
+          "  Expected variables:",
+          result.expectedFields.join(", ") || "none (path and status only)",
+        );
+        for (const side of ["before", "after"] as const) {
+          const run = result[side];
+          console.log(
+            `  ${side}  ${run.passed ? "PASS" : "FAIL"}  ${run.status}  ${run.error ?? ""}`.trimEnd(),
+          );
+          if (run.frames) printTrace(run.frames, true);
+        }
+        for (const d of result.differences)
+          console.log(`  First ${d.kind} change #${d.index}: ${showChange(d.before, d.after)}`);
+        if (!result.differences.length) console.log("  No observed differences.");
+      }
+      for (const side of ["before", "after"] as const)
+        console.log(`\n${side} · ${formatCoverageReport(coverage[side])}`);
+    }
+    if (
+      values.coverage &&
+      Object.values(coverage).some((c) => c.unvisitedNodes.length || c.uncoveredBranches.length)
+    ) {
+      console.error("FAIL  --coverage requires all nodes and exits in both graphs.");
+      process.exitCode = 1;
+    }
+    if (results.some((r) => !r.passed)) process.exitCode = 1;
+    return;
+  }
   if (values.node !== undefined && !graph.nodes.some((n) => n.id === values.node))
     throw new Error(`Unknown node "${values.node}" in ${graph.metadata.name}`);
   const { results: runs, coverage } = await simulateCases(
@@ -152,7 +239,8 @@ async function main() {
         search,
         results: results.map((r) => {
           const { id, title, passed, error } = r;
-          if (search && !values.trace) return { id, title, passed, error, ...location(id) };
+          if (search && !values.trace)
+            return { id, title, passed, error, expectedFields: r.expectedFields, ...location(id) };
           return { ...r, ...location(id) };
         }),
         coverage,
@@ -170,6 +258,8 @@ async function main() {
       if (source.group && source.file !== previous) console.log(heading(result.id));
       previous = source.file;
       console.log(`${result.passed ? "PASS" : "FAIL"}  ${result.id} — ${result.title}`);
+      if (!result.expectedFields.length)
+        console.log("  Path and status only. No expected variables.");
       if (result.frames) printTrace(result.frames, Boolean(values.trace));
       if (result.frames && Object.keys(result.outcome).length) {
         console.log("  Observed", JSON.stringify(result.outcome));

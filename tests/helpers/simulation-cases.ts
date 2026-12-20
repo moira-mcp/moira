@@ -232,8 +232,13 @@ export type CaseFrame = SimulationFrame & { expectedRejection?: string };
 
 // Consume only declared answers and compare every notice in order. Neither the answer
 // nor the expected outcome is chosen from the graph's connections.
-export async function runCase(graph: WorkflowGraph, example: SimulationCase, trace = false) {
-  const simulation = new GraphSimulation(graph);
+export async function runCase(
+  graph: WorkflowGraph,
+  example: SimulationCase,
+  trace = false,
+  executionId?: string,
+) {
+  const simulation = new GraphSimulation(graph, { executionId });
   const frames: CaseFrame[] = [];
   const visits: SimulationFrame["visits"] = [];
   let cursor = 0;
@@ -251,6 +256,7 @@ export async function runCase(graph: WorkflowGraph, example: SimulationCase, tra
     visits,
     visitedNodes: visits.map((v) => v.nodeId),
     status: frame.status,
+    expectedFields: Object.keys(example.expect.variables ?? {}),
     outcome: Object.fromEntries(
       Object.keys(example.expect.variables ?? {}).map((key) => [key, frame.variables[key]]),
     ),

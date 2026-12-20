@@ -1,9 +1,121 @@
 import { expect, test } from "@jest/globals";
-import { execFileSync } from "node:child_process";
+import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { execFileSync, spawnSync } from "node:child_process";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { loadCases, parseCases, runCase, simulateCases } from "../../helpers/simulation-cases.js";
 
 const suite = loadCases("tests/workflow/cases/robust-task.yaml");
+
+function compareNoStatement(graph: WorkflowGraph) {
+  const args = ["--case", "no-statement", "--compare", "/dev/stdin", "--json"];
+  const { status, stdout, stderr, error } = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "tests/simulate.ts", ...args],
+    { input: JSON.stringify(graph), encoding: "utf8" },
+  );
+  if (error) throw error;
+  if (!stdout) throw new Error(stderr);
+  return { status, results: JSON.parse(stdout).results };
+}
+
+function agentNode(graph: WorkflowGraph, id: string) {
+  const node = graph.nodes.find((n) => n.id === id);
+  if (node?.type !== "agent-directive") throw new Error(`Missing directive: ${id}`);
+  return node;
+}
+
+test("comparison reports rendered handoff and notice changes without flagging the generated intake ID", () => {
+  const graph = catalogGraph(suite.workflow);
+  agentNode(graph, "create-plan").directive = "Plan work in {{workspace_path}}";
+  const schema = agentNode(graph, "deliver-incomplete").inputSchema!;
+  if (!Array.isArray(schema.required)) throw new Error("Missing delivery requirements");
+  schema.required = schema.required.filter((key) => key !== "summary");
+  const notice = graph.nodes.find((n) => n.id === "notify-completion");
+  if (notice?.type !== "user-notification") throw new Error("Missing completion notice");
+  notice.message = "Still open — {{summary}}";
+
+  const { status, results } = compareNoStatement(graph);
+  expect(status).toBe(0);
+  expect(results).toMatchObject([
+    {
+      id: "no-statement",
+      passed: true,
+      before: { passed: true },
+      after: { passed: true },
+      differences: [
+        {
+          kind: "request",
+          before: { nodeId: "create-plan" },
+          after: { directive: "Plan work in ./moira-ws/robust-task-ledger-20261001-0900/" },
+        },
+        {
+          kind: "schema",
+          before: {
+            nodeId: "deliver-incomplete",
+            schema: { required: expect.arrayContaining(["summary"]) },
+          },
+          after: { schema: { required: expect.not.arrayContaining(["summary"]) } },
+        },
+        {
+          kind: "notification",
+          before: {
+            nodeId: "notify-completion",
+            text: expect.stringContaining("Completed with open items"),
+          },
+          after: {
+            text: "Still open — September cannot be reconciled without the missing bank records.",
+          },
+        },
+      ],
+    },
+  ]);
+});
+
+test("a different exit to the same target cannot hide a later missing rejection", () => {
+  const graph = catalogGraph(suite.workflow);
+  const intake = agentNode(graph, "initialize-workspace");
+  intake.connections.interactive = intake.connections.success;
+  intake.cases = [
+    {
+      when: { operator: "eq", left: { contextPath: "operating_mode" }, right: "interactive" },
+      output: "interactive",
+    },
+  ];
+  delete agentNode(graph, "deliver-incomplete").inputSchema?.allOf;
+
+  const { status, results } = compareNoStatement(graph);
+  expect(status).toBe(1);
+  const [result] = results;
+  expect(result).toMatchObject({
+    id: "no-statement",
+    file: suite.locations.get("no-statement")!.file,
+    passed: false,
+    before: { passed: true },
+    after: {
+      passed: false,
+      error: expect.stringContaining(
+        "deliver-incomplete: expected rejection and retry, got completed",
+      ),
+    },
+  });
+  const difference = (kind: string) =>
+    result.differences.find((entry: { kind: string }) => entry.kind === kind);
+  expect(difference("route")).toMatchObject({
+    before: { nodeId: "initialize-workspace", exitKey: "success" },
+    after: { nodeId: "initialize-workspace", exitKey: "interactive" },
+  });
+  expect(difference("schema")).toMatchObject({
+    before: {
+      nodeId: "deliver-incomplete",
+      schema: { allOf: [{ properties: { delivery_status: { const: "incomplete" } } }] },
+    },
+    after: { nodeId: "deliver-incomplete" },
+  });
+  expect(difference("rejection")).toMatchObject({
+    before: { rejection: { rule: "const", field: "delivery_status" } },
+    after: null,
+  });
+});
 
 test("group search finds even approvals inside a shared sequence and excludes autonomous work", () => {
   const output = execFileSync(
