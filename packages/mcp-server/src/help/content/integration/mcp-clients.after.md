@@ -50,6 +50,12 @@ new token or login.
 
 ## Identify the server build
 
+Open **Settings** and scroll to **Moira server** at the bottom of any tab.
+Use **Refresh server version** to check again after an update. If the request
+fails, any details still visible are from the last successful check. Choose **Retry**
+before reporting them. If the release is unknown, report the package version
+separately and include any **Modified sources** warning.
+
 After connecting, check `serverInfo.version` and `serverInfo.description` in the
 `initialize` response. The description includes the release, application commit and
 build time in UTC when available. A modified build is marked `modified`.

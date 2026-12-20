@@ -745,6 +745,17 @@
     },
     "settings": {
       "title": "Настройки",
+      "build": {
+        "title": "Сервер Moira",
+        "release": "Версия {{version}}",
+        "unknown": "Версия выпуска неизвестна",
+        "modified": "Исходники изменены",
+        "package": "Версия пакета {{version}}",
+        "commit": "Коммит",
+        "built": "Собрано {{time}} UTC",
+        "refresh": "Обновить сведения о версии сервера",
+        "unavailable": "Не удалось получить версию сервера."
+      },
       "tabs": {
         "development": "Разработка",
         "developmentDescription": "Управляйте GitHub Codespaces, локальными компьютерами и их кодспейсами.",

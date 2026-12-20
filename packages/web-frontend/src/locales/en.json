@@ -731,6 +731,17 @@
     },
     "settings": {
       "title": "Settings",
+      "build": {
+        "title": "Moira server",
+        "release": "Release {{version}}",
+        "unknown": "Release unknown",
+        "modified": "Modified sources",
+        "package": "Package {{version}}",
+        "commit": "Commit",
+        "built": "Built {{time}} UTC",
+        "refresh": "Refresh server version",
+        "unavailable": "Could not retrieve the server version."
+      },
       "tabs": {
         "development": "Development",
         "developmentDescription": "Manage GitHub Codespaces, your local computers and their codespaces.",
