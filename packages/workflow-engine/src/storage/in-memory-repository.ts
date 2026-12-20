@@ -27,7 +27,11 @@ import {
 import { applyExecutionReminderMutation } from "@mcp-moira/shared/services/execution-reminder-domain";
 import { canonicalJson } from "@mcp-moira/shared/canonical-json";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
-import { mapLegacyStatusArray, type ExecutionError } from "@mcp-moira/shared/execution-error";
+import {
+  mapLegacyStatus,
+  mapLegacyStatusArray,
+  type ExecutionError,
+} from "@mcp-moira/shared/execution-error";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
 import {
   presentedStepAttempt,
@@ -63,6 +67,10 @@ import type {
   StartPreconditionCompletionResult,
 } from "../types/execution-attempt.js";
 import { executionActivity } from "@mcp-moira/shared/database/execution-activity";
+
+function isLockedExecution(execution: WorkflowExecution): boolean {
+  return execution.status === "locked" && execution.stopReason == null;
+}
 
 export class InMemoryRepository implements IDataRepository {
   private workflows = new Map<
@@ -533,20 +541,17 @@ export class InMemoryRepository implements IDataRepository {
       executions = executions.filter((e) => e.userId === userId);
     }
 
-    // Map legacy statuses for backward compatibility
-    // Both filter and execution statuses are mapped:
-    // 'waiting' → 'running', 'failed' → 'completed'
-    if (status && status.length > 0) {
-      const { dbStatuses: mappedFilterStatuses } = mapLegacyStatusArray(status);
+    if (status?.length || filter.locked) {
+      const { dbStatuses } = mapLegacyStatusArray(status?.length ? status : ["running"]);
       executions = executions.filter((e) => {
         if (filter.includeStopped !== undefined && e.stopReason != null)
           return filter.includeStopped;
-        // Map execution's status too (it might be 'waiting' or 'failed' in legacy data)
-        const { dbStatuses: mappedExecStatuses } = mapLegacyStatusArray([e.status]);
-        return mappedExecStatuses.some((s) => mappedFilterStatuses.includes(s));
+        // In memory a locked run carries the derived status directly.
+        const state = e.status === "locked" ? "running" : mapLegacyStatus(e.status);
+        if (!state || !dbStatuses.includes(state)) return false;
+        return state !== "running" || !filter.locked || isLockedExecution(e);
       });
-    }
-    if (!status?.length && filter.includeStopped !== undefined)
+    } else if (filter.includeStopped !== undefined)
       executions = executions.filter(
         (execution) => (execution.stopReason != null) === filter.includeStopped,
       );
@@ -557,7 +562,11 @@ export class InMemoryRepository implements IDataRepository {
 
     if (search) {
       const searchLower = search.toLowerCase();
-      executions = executions.filter((e) => e.note?.toLowerCase().includes(searchLower));
+      executions = executions.filter((e) =>
+        [e.executionId, e.workflowId, e.note].some((field) =>
+          field?.toLowerCase().includes(searchLower),
+        ),
+      );
     }
 
     // Get total count before pagination
@@ -565,9 +574,9 @@ export class InMemoryRepository implements IDataRepository {
 
     // Sort
     executions.sort((a, b) => {
-      const aVal = sort === "updatedAt" ? a.updatedAt : a.createdAt;
-      const bVal = sort === "updatedAt" ? b.updatedAt : b.createdAt;
-      return sortOrder === "asc" ? aVal - bVal : bVal - aVal;
+      const difference = sortOrder === "asc" ? a[sort] - b[sort] : b[sort] - a[sort];
+      if (difference || a.executionId === b.executionId) return difference;
+      return a.executionId < b.executionId ? -1 : 1;
     });
 
     // Apply pagination
@@ -577,6 +586,7 @@ export class InMemoryRepository implements IDataRepository {
 
     return {
       executions: executions.map((e) => ({ ...e, ...executionActivity(e) })),
+      lockedExecutionIds: new Set(executions.filter(isLockedExecution).map((e) => e.executionId)),
       total,
     };
   }

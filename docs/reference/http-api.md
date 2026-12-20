@@ -200,6 +200,13 @@ intentional stop is separate from genuine completion and completed-with-refusals
 | `PUT /api/executions/:id/variables/:name`          | `{ value, expectedRevision, expectedContextRevision }`; registry/write-policy governed                                                                      |
 | `PUT /api/executions/:id/context`                  | `{ variablePath, value, expectedRevision, expectedContextRevision }`; path is an array of strings/numbers, validates and writes the resulting root value    |
 
+For `GET /api/executions` and `GET /api/admin/executions`, combine statuses with commas.
+`running` includes locked runs. Use `locked,completed` for locked runs and completed runs
+without the other active runs. Add `stopped` to include deliberately stopped runs when
+filtering by status. The server applies these filters before pagination. `data.total` counts
+all matches even when the requested offset returns an empty `data.executions` array.
+Runs with equal sort values appear in ascending execution ID order.
+
 The ordinary list permits administrators to inspect cross-owner summaries unless `mine=true`.
 Overview is owner-only even for administrators. Detail/progress/lock inspection uses designated
 view/use/administer authority; working-state variable/reminder APIs and stop require owner-use.

@@ -7,15 +7,17 @@
  */
 
 import { afterAll, describe, test, expect, beforeAll } from "@jest/globals";
+import { randomUUID } from "node:crypto";
 import { getTestBaseUrl } from "../utils/test-config.js";
 import {
   callMCPTool,
   createAuthenticatedMCPClient,
   createTestUserViaApi,
+  deleteOwnedTestWorkflow,
   formatSessionCookie,
   getAdminSessionCookie,
   signInUser,
-  startWorkflowExecution,
+  startWorkflowExecutionState,
 } from "../utils/mcp-auth.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
@@ -24,10 +26,12 @@ const BASE_URL = getTestBaseUrl();
 let adminCookie: string;
 /** Session of an ordinary user who owns none of the executions used here. */
 let userBCookie: string;
+let userBId: string;
 /** Admin-owned execution paused at an agent step; used for owner/non-owner checks. */
 let humanExecutionId = "";
+let ordinaryExecutionId = "";
 let humanWorkflowId = "";
-let humanLockId = "";
+let humanLock: { locked: boolean; lockId: string; pin: string };
 let humanMcpClient: Client;
 let cleanupHumanMcp: (() => Promise<void>) | undefined;
 let multiUserAdminEnabled = false;
@@ -43,9 +47,15 @@ describe("User Lock Management API - Permission Checks", () => {
     };
     multiUserAdminEnabled = features.data?.features?.multiUserAdmin === true;
 
-    const userBEmail = `lock-perm-test-b-${Date.now()}@example.com`;
+    const userBEmail = `lock-perm-test-b-${randomUUID()}@example.com`;
     const userBPassword = "TestUser123!";
-    await createTestUserViaApi(BASE_URL, userBEmail, userBPassword, "Lock Perm Test b");
+    const userB = await createTestUserViaApi(
+      BASE_URL,
+      userBEmail,
+      userBPassword,
+      "Lock Perm Test b",
+    );
+    userBId = userB.userId;
     userBCookie = formatSessionCookie(
       BASE_URL,
       await signInUser(BASE_URL, userBEmail, userBPassword),
@@ -76,31 +86,62 @@ describe("User Lock Management API - Permission Checks", () => {
       },
     });
     humanWorkflowId = workflow.workflowId;
-    const started = await startWorkflowExecution(humanMcpClient, workflow.workflowId);
-    humanExecutionId = started.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1] ?? "";
-    expect(humanExecutionId).toMatch(/^[a-f0-9-]+$/);
+    humanExecutionId = (await startWorkflowExecutionState(humanMcpClient, humanWorkflowId))
+      .processId;
+    const ownerResponse = await fetch(`${BASE_URL}/api/executions/${humanExecutionId}/lock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: adminCookie },
+      body: JSON.stringify({ reason: "Human-mediated approval" }),
+    });
+    expect(ownerResponse.status).toBe(200);
+    humanLock = ((await ownerResponse.json()) as { data: typeof humanLock }).data;
+    expect(humanLock.lockId).toEqual(expect.any(String));
+    // With newest-first ordering the unfiltered first page would contain this unlocked run.
+    const ordinary = await startWorkflowExecutionState(humanMcpClient, humanWorkflowId);
+    ordinaryExecutionId = ordinary.processId;
   });
 
   afterAll(async () => {
-    if (humanLockId) {
+    if (humanLock?.lockId) {
       const unlockResponse = await fetch(
-        `${BASE_URL}/api/executions/${humanExecutionId}/locks/${humanLockId}/unlock`,
+        `${BASE_URL}/api/executions/${humanExecutionId}/locks/${humanLock.lockId}/unlock`,
         { method: "POST", headers: { Cookie: adminCookie } },
       );
       if (!unlockResponse.ok) {
         throw new Error(`Failed to clean human compatibility lock: ${unlockResponse.status}`);
       }
     }
-    if (humanWorkflowId) {
-      const deleteResponse = await fetch(`${BASE_URL}/api/workflows/${humanWorkflowId}`, {
-        method: "DELETE",
-        headers: { Cookie: adminCookie },
+  });
+
+  afterAll(async () => {
+    for (const id of [humanExecutionId, ordinaryExecutionId].filter(Boolean)) {
+      const url = `${BASE_URL}/api/executions/${id}`;
+      const detail = await fetch(url, { headers: { Cookie: adminCookie } });
+      expect(detail.status).toBe(200);
+      const { data } = (await detail.json()) as { data: { execution: { revision: number } } };
+      const stopped = await fetch(`${url}/stop`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          expectedRevision: data.execution.revision,
+          reason: "Lock test cleanup",
+        }),
       });
-      if (!deleteResponse.ok && deleteResponse.status !== 404) {
-        throw new Error(`Failed to clean human compatibility workflow: ${deleteResponse.status}`);
-      }
+      expect(stopped.status).toBe(200);
     }
-    await cleanupHumanMcp?.();
+  });
+
+  afterAll(async () => {
+    if (humanWorkflowId) await deleteOwnedTestWorkflow(humanMcpClient, humanWorkflowId);
+  });
+  afterAll(async () => cleanupHumanMcp?.());
+  afterAll(async () => {
+    if (!userBId) return;
+    const deleted = await fetch(`${BASE_URL}/api/admin/users/${userBId}`, {
+      method: "DELETE",
+      headers: { Cookie: adminCookie },
+    });
+    expect(deleted.ok).toBe(true);
   });
 
   describe("GET /api/executions/:id/locks", () => {
@@ -125,15 +166,16 @@ describe("User Lock Management API - Permission Checks", () => {
       expect(data.success).toBe(false);
     });
 
-    test("admin can access any execution's locks (admin bypass)", async () => {
+    test("the owner sees the active lock on their execution", async () => {
       const res = await fetch(`${BASE_URL}/api/executions/${humanExecutionId}/locks`, {
         headers: { Cookie: adminCookie },
       });
 
       expect(res.ok).toBe(true);
-      const data = (await res.json()) as any;
-      expect(data.success).toBe(true);
-      expect(Array.isArray(data.data.locks)).toBe(true);
+      expect(await res.json()).toMatchObject({
+        success: true,
+        data: { locks: [{ id: humanLock.lockId, status: "active" }] },
+      });
     });
 
     test("requires authentication (no cookie)", async () => {
@@ -143,59 +185,54 @@ describe("User Lock Management API - Permission Checks", () => {
   });
 
   describe("GET /api/executions?status=locked (locked filter)", () => {
-    test("locked filter returns only locked executions, not all running", async () => {
-      // Get all running executions (unfiltered)
-      const allRunningRes = await fetch(`${BASE_URL}/api/executions?status=running&limit=100`, {
-        headers: { Cookie: adminCookie },
-      });
-      expect(allRunningRes.ok).toBe(true);
-      const allRunningData = (await allRunningRes.json()) as any;
-      const allRunningCount = allRunningData.executions?.length ?? 0;
+    test.each(["/api/executions", "/api/admin/executions"])(
+      "%s returns only the owner's locked run on the first page and agrees with its detail",
+      async (path) => {
+        const admin = path === "/api/admin/executions";
+        const headers = { Cookie: adminCookie };
+        const url = `${BASE_URL}${path}?search=${encodeURIComponent(humanWorkflowId)}`;
+        const lockedUrl = `${url}&status=locked&limit=1`;
+        const lockedRes = await fetch(lockedUrl, { headers });
+        if (admin && !multiUserAdminEnabled) {
+          expect(lockedRes.status).toBe(403);
+          expect(await lockedRes.json()).toMatchObject({
+            error: {
+              code: "ACCESS_DENIED",
+              details: { capability: "multiUserAdmin" },
+            },
+          });
+          return;
+        }
 
-      // Get locked-only executions
-      const lockedRes = await fetch(`${BASE_URL}/api/executions?status=locked&limit=100`, {
-        headers: { Cookie: adminCookie },
-      });
-      expect(lockedRes.ok).toBe(true);
-      const lockedData = (await lockedRes.json()) as any;
-      const lockedExecs = lockedData.executions ?? [];
+        const locked = { executionId: humanExecutionId, status: "locked", displayStatus: "locked" };
+        const summary = { ...locked, hasActiveLock: true };
+        expect(lockedRes.status).toBe(200);
+        expect(await lockedRes.json()).toMatchObject({
+          success: true,
+          data: { total: 1, executions: [summary] },
+        });
+        const next = await fetch(`${lockedUrl}&offset=1`, { headers });
+        expect(next.status).toBe(200);
+        expect(await next.json()).toMatchObject({ data: { total: 1, executions: [] } });
 
-      // Every returned execution must have status "locked"
-      for (const exec of lockedExecs) {
-        expect(exec.status).toBe("locked");
-        expect(exec.hasActiveLock).toBe(true);
-      }
+        const running = await fetch(`${url}&status=running`, { headers });
+        expect(running.status).toBe(200);
+        expect(await running.json()).toMatchObject({
+          data: {
+            total: 2,
+            executions: [
+              { executionId: ordinaryExecutionId, status: "running", hasActiveLock: false },
+              summary,
+            ],
+          },
+        });
 
-      // Locked count must be <= running count (locked is a subset of running)
-      expect(lockedExecs.length).toBeLessThanOrEqual(allRunningCount);
-    });
-
-    test("admin locked filter returns only locked executions", async () => {
-      const lockedRes = await fetch(`${BASE_URL}/api/admin/executions?status=locked&limit=100`, {
-        headers: { Cookie: adminCookie },
-      });
-      if (!multiUserAdminEnabled) {
-        expect(lockedRes.status).toBe(403);
-        const denied = (await lockedRes.json()) as any;
-        expect(denied.error).toEqual(
-          expect.objectContaining({
-            code: "ACCESS_DENIED",
-            details: expect.objectContaining({ capability: "multiUserAdmin" }),
-          }),
-        );
-        return;
-      }
-
-      expect(lockedRes.ok).toBe(true);
-      const lockedData = (await lockedRes.json()) as any;
-      const lockedExecs = lockedData.data?.executions ?? [];
-
-      // Every returned execution must have locked status
-      for (const exec of lockedExecs) {
-        expect(exec.status).toBe("locked");
-        expect(exec.hasActiveLock).toBe(true);
-      }
-    });
+        const detail = await fetch(`${BASE_URL}${path}/${humanExecutionId}`, { headers });
+        expect(detail.status).toBe(200);
+        const execution = { ...locked, activeLock: { id: humanLock.lockId, status: "active" } };
+        expect(await detail.json()).toMatchObject({ data: admin ? execution : { execution } });
+      },
+    );
   });
 
   describe("POST /api/executions/:id/locks/:lockId/validate-pin", () => {
@@ -255,18 +292,8 @@ describe("User Lock Management API - Permission Checks", () => {
 
   describe("POST /api/executions/:id/lock", () => {
     test("returns the one-time PIN only to the authenticated human owner", async () => {
-      const ownerResponse = await fetch(`${BASE_URL}/api/executions/${humanExecutionId}/lock`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: adminCookie },
-        body: JSON.stringify({ reason: "Human-mediated approval" }),
-      });
-      expect(ownerResponse.ok).toBe(true);
-      const ownerBody = (await ownerResponse.json()) as any;
-      expect(ownerBody.data).toEqual(
-        expect.objectContaining({ locked: true, lockId: expect.any(String) }),
-      );
-      expect(ownerBody.data.pin).toMatch(/^\d{6}$/);
-      humanLockId = ownerBody.data.lockId;
+      expect(humanLock.locked).toBe(true);
+      expect(humanLock.pin).toMatch(/^\d{6}$/);
 
       const foreignResponse = await fetch(`${BASE_URL}/api/executions/${humanExecutionId}/lock`, {
         method: "POST",
@@ -274,7 +301,7 @@ describe("User Lock Management API - Permission Checks", () => {
         body: JSON.stringify({ reason: "Unauthorized attempt" }),
       });
       expect(foreignResponse.status).toBe(401);
-      expect(await foreignResponse.text()).not.toContain(ownerBody.data.pin);
+      expect(await foreignResponse.text()).not.toContain(humanLock.pin);
     });
   });
 });

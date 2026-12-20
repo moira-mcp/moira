@@ -159,6 +159,27 @@ test("HTTP preprocessing never copies native-file arguments into generic log con
   }
 });
 
+test("invalid combinations give safe action guidance without echoing arguments", async () => {
+  const post = fixture();
+  const step = { action: "step", processId: "private-run", attemptId: "private-attempt" };
+  for (const args of [
+    { ...step, attemptId: "" },
+    { ...step, teleportTo: " " },
+    { ...step, teleportTo: "private-target", input: "private-answer" },
+  ]) {
+    const response = await post("execution", args);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe(-32602);
+    expect(response.body.error.message).toContain("attemptId");
+    expect(response.body.error.message).toContain("teleportTo");
+    expect(response.body.error.message).not.toContain("private-");
+  }
+  const selection = await post("settings", { action: "get", key: "a", category: "b" });
+  expect(selection.body.error.message).toContain("key or category");
+  const unknown = await post("settings", { action: "private-operation" });
+  expect(unknown.body.error.message).toBe("Invalid tool action parameters");
+});
+
 test("HTTP logs and dispatch retain the same default computed during admission", async () => {
   const post = fixture();
   const originalSchema = PUBLIC_TOOL_INPUT_SCHEMAS.help,

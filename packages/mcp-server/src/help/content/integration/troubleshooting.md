@@ -28,16 +28,26 @@ the original server. A shorter chat history alone does not require a new run or 
 
 ### session - executions
 
-Returns one page of active workflow executions for the current user. Use limit and offset to read further pages; an empty page or missing row does not prove that an execution expired.
+Returns one page of your workflow runs. By default, the page shows active runs.
 
 **Call:** `execution({ action: "executions" })`
 
 **Filters:**
 
-- `status`: Filter by `running`, `completed` or `locked`. The legacy filters `waiting` and
-  `failed` select `running` and `completed` respectively.
-- `workflowId`: Filter by specific workflow
-- `search`: Search in execution notes
+- `status: ["running"]` includes active runs with or without a lock. Adding `locked` to
+  this filter gives the same results.
+- `status: ["locked"]` selects only active runs with a lock in effect. An unknown start
+  outcome alone does not count as a lock.
+- `status: ["locked", "completed"]` adds completed runs and excludes active runs without a
+  lock. The `completed` filter can include stopped runs. Look for `displayStatus: "stopped"`.
+- The legacy filters `waiting` and `failed` select `running` and `completed` respectively.
+- `workflowId` limits results to one workflow.
+- `search` looks in execution IDs, workflow IDs and notes.
+
+Moira applies all filters before counting matches and selecting a page with `limit` and
+`offset`. The `total` field counts matches across all pages. If two runs match and you
+request `offset: 2`, you get `executions: []` and `total: 2`. A missing run on one page
+does not prove that it expired.
 
 **Example with filters:**
 
@@ -122,6 +132,19 @@ errors or an interrupted operation.
 1. Check execution status with `execution({ action: "execution_context", executionId: "..." })`
 2. Inspect the actual waiting node and current presentation; a persisted `running` execution can be waiting for input. Do not infer readiness from a display status alone.
 3. A terminal execution cannot be advanced. Start another only for a deliberate new task, never to collect or retry an uncertain original effect.
+
+### `Invalid tool action parameters`
+
+An HTTP 400 response with code `-32602` rejects the arguments before the action runs.
+Check the action's fields in the current catalog and follow the hint in the error, if present.
+For a jump, copy the current `processId` and `attemptId`, set `teleportTo` to the offered target
+and leave out `input` entirely. Answer the new prompt with the attempt ID it returns.
+
+If you expected a jump but received a validation prompt for the original step, read
+`execution({ action: "current_step", executionId: processId })` before proceeding.
+Check that your client sends the target field and refresh its tool catalog if necessary.
+An omitted target can be a valid ordinary step. If you lost the reply, follow the
+replay instructions below instead of changing the arguments.
 
 ### Step validation errors
 

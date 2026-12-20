@@ -4,14 +4,30 @@
  */
 
 import { withDrizzleWrite } from "../drizzle-write.js";
-import { eq, ne, and, or, like, inArray, isNotNull, isNull, sql, desc } from "drizzle-orm";
+import {
+  eq,
+  ne,
+  and,
+  or,
+  like,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  desc,
+  getTableColumns,
+} from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { workflowExecution, workflow, user, auditLog, executionLock } from "../schema.js";
 import type { ExecutionSummary } from "../../types/admin-analytics.js";
 import type { ExecutionAwaitingUser, WorkflowExecution } from "@mcp-moira/workflow-engine";
 import type * as schema from "../schema.js";
-import { type ExecutionError, type LegacyExecutionStatus } from "../../types/execution-error.js";
+import {
+  mapLegacyStatusArray,
+  type ExecutionError,
+  type LegacyExecutionStatus,
+} from "../../types/execution-error.js";
 import { executeListQuery, type ListQueryConfig } from "../list-query-builder.js";
 import { ConflictError, ValidationError } from "../../errors/index.js";
 import { metadataRevision } from "../../utils/metadata-revision.js";
@@ -28,6 +44,7 @@ import {
 import { executionActivity, parseStoredErrors, parseStoredVisits } from "../execution-activity.js";
 import {
   executionManagementFields,
+  executionResponseFields,
   type ExecutionManagementHeader,
 } from "../../types/execution-management.js";
 import { storedJsonValue } from "../sql-json.js";
@@ -47,9 +64,17 @@ const EXECUTION_LIST_CONFIG: ListQueryConfig<"createdAt" | "updatedAt"> = {
     updatedAt: workflowExecution.updatedAt,
   },
   defaultSort: { field: "createdAt", order: "desc" },
+  tieBreaker: workflowExecution.executionId,
   defaultLimit: 20,
   maxLimit: 100,
 };
+
+// Drizzle strips column qualifiers in a single-table projection. Keep the outer
+// table explicit so the subquery cannot match the lock's own execution ID.
+const hasActiveLock = sql<number>`EXISTS (SELECT 1 FROM ${executionLock} l
+  WHERE l.executionId = ${workflowExecution}.executionId AND l.status = 'active')`;
+const activeState = inArray(workflowExecution.state, ["running", "waiting"]);
+const lockedExecution = sql<number>`(${activeState} AND ${workflowExecution.stopReason} IS NULL AND ${hasActiveLock})`;
 
 /**
  * Filter options for listing executions with pagination
@@ -57,8 +82,10 @@ const EXECUTION_LIST_CONFIG: ListQueryConfig<"createdAt" | "updatedAt"> = {
 export interface ExecutionFilter {
   userId?: string;
   status?: ("running" | "waiting" | "completed" | "failed")[];
+  /** Narrow the active branch to locked runs. Leave unset when running is also requested. */
+  locked?: boolean;
   workflowId?: string;
-  search?: string; // Search in note field
+  search?: string; // Search in the execution ID, workflow ID and note.
   sort?: "createdAt" | "updatedAt";
   sortOrder?: "asc" | "desc";
   limit?: number;
@@ -72,6 +99,8 @@ export interface ExecutionFilter {
  */
 export interface ExecutionListResult {
   executions: WorkflowExecution[];
+  /** Derived from the same page as executions, without changing the stored status. */
+  lockedExecutionIds: ReadonlySet<string>;
   total: number;
 }
 
@@ -265,8 +294,7 @@ export class ExecutionRepository {
         // outer table explicit so these predicates cannot match the inner row itself.
         hasExecutingAttempt: sql<number>`EXISTS (SELECT 1 FROM executionMutationAttempt a
         WHERE a.executionId = ${workflowExecution}.executionId AND a.userId = ${workflowExecution}.userId AND a.state = 'executing')`,
-        hasActiveLock: sql<number>`EXISTS (SELECT 1 FROM executionLock l
-        WHERE l.executionId = ${workflowExecution}.executionId AND l.status = 'active')`,
+        hasActiveLock,
         gateWaiting: workflowExecution.gateWaiting,
         awaitingUser: sql<number>`${workflowExecution.awaitingUser} IS NOT NULL`,
         createdAt: workflowExecution.createdAt,
@@ -695,27 +723,24 @@ export class ExecutionRepository {
       conditions.push(eq(workflowExecution.userId, userId));
     }
 
-    // Map status filter to include legacy equivalents
-    if (status && status.length > 0) {
-      const expandedStatuses = new Set<string>();
-      for (const s of status) {
-        expandedStatuses.add(s);
-        if (s === "running") expandedStatuses.add("waiting");
-        if (s === "waiting") expandedStatuses.add("running");
-        if (s === "completed") expandedStatuses.add("failed");
-        if (s === "failed") expandedStatuses.add("completed");
-      }
-      const state = inArray(workflowExecution.state, Array.from(expandedStatuses));
+    if (status?.length || filter.locked) {
+      const { dbStatuses } = mapLegacyStatusArray(status?.length ? status : ["running"]);
+      const active = filter.locked ? lockedExecution : activeState;
+      const state = or(
+        dbStatuses.includes("running") ? active : undefined,
+        dbStatuses.includes("completed")
+          ? inArray(workflowExecution.state, ["completed", "failed"])
+          : undefined,
+      );
       conditions.push(
         filter.includeStopped === undefined
           ? state
           : or(
               and(state, isNull(workflowExecution.stopReason)),
-              filter.includeStopped ? isNotNull(workflowExecution.stopReason) : sql`0`,
+              filter.includeStopped ? isNotNull(workflowExecution.stopReason) : undefined,
             ),
       );
-    }
-    if (!status?.length && filter.includeStopped !== undefined)
+    } else if (filter.includeStopped !== undefined)
       conditions.push(
         filter.includeStopped
           ? isNotNull(workflowExecution.stopReason)
@@ -745,10 +770,14 @@ export class ExecutionRepository {
       EXECUTION_LIST_CONFIG,
       filter,
       this.listConditions(filter),
+      { ...getTableColumns(workflowExecution), locked: lockedExecution },
     );
 
     const executions = rows.map((row) => this.rowToExecution(row));
-    return { executions, total };
+    const lockedExecutionIds = new Set<string>(
+      rows.filter((row) => row.locked).map((row) => row.executionId),
+    );
+    return { executions, lockedExecutionIds, total };
   }
 
   /**
@@ -757,31 +786,13 @@ export class ExecutionRepository {
    * statuses remain included. A running+locked request does not need this flag.
    */
   async listSummaries(
-    filter: ExecutionFilter & { locked?: boolean; actorId?: string },
+    filter: ExecutionFilter & { actorId?: string },
   ): Promise<{ executions: ExecutionSummary[]; total: number }> {
-    const hasActiveLock = sql<number>`EXISTS (
-      SELECT 1 FROM ${executionLock}
-      WHERE ${executionLock.executionId} = ${workflowExecution.executionId}
-        AND ${executionLock.status} = 'active'
-    )`;
-    const conditions = this.listConditions(filter);
-    if (filter.locked) {
-      const includeCompleted = filter.status?.some((status) =>
-        ["completed", "failed"].includes(status),
-      );
-      conditions.push(
-        or(
-          and(eq(workflowExecution.state, "running"), hasActiveLock),
-          includeCompleted ? inArray(workflowExecution.state, ["completed", "failed"]) : undefined,
-          filter.includeStopped ? isNotNull(workflowExecution.stopReason) : undefined,
-        ),
-      );
-    }
     const { rows, total } = await executeListQuery(
       this.db,
       EXECUTION_LIST_CONFIG,
       filter,
-      conditions,
+      this.listConditions(filter),
       { executionId: workflowExecution.executionId },
     );
     if (!rows.length) return { executions: [], total };
@@ -811,7 +822,7 @@ export class ExecutionRepository {
         updatedAt: workflowExecution.updatedAt,
         completedAt: workflowExecution.completedAt,
         error: workflowExecution.error,
-        hasActiveLock,
+        locked: lockedExecution,
         errorCount: refusalCount(sql`${workflowExecution.errors}`),
         lastStepAt: sql<number | null>`(
           SELECT max(${auditLog.createdAt}) FROM ${auditLog}
@@ -832,30 +843,30 @@ export class ExecutionRepository {
       summaries.map(
         ({
           state,
-          hasActiveLock: activeLock,
+          locked: activeLock,
           gateWaiting,
           awaitingUser,
           hasExecutingAttempt,
           ...summary
         }) => {
-          const locked = state === "running" && Boolean(activeLock);
+          const locked = Boolean(activeLock);
+          const management = executionManagementFields(
+            {
+              status: state,
+              revision: summary.revision,
+              stopReason: summary.stopReason,
+              userId: summary.userId,
+              hasActiveLock: locked,
+              hasExecutingAttempt: Boolean(hasExecutingAttempt),
+              gateWaiting: Boolean(gateWaiting),
+              awaitingUser: Boolean(awaitingUser),
+            },
+            filter.actorId ?? filter.userId ?? "",
+          );
           const execution: ExecutionSummary = {
             ...summary,
             taskIdentity: parseExecutionTaskIdentity(summary.taskIdentity),
-            status: locked ? "locked" : (state as LegacyExecutionStatus),
-            ...executionManagementFields(
-              {
-                status: state,
-                revision: summary.revision,
-                stopReason: summary.stopReason,
-                userId: summary.userId,
-                hasActiveLock: Boolean(activeLock),
-                hasExecutingAttempt: Boolean(hasExecutingAttempt),
-                gateWaiting: Boolean(gateWaiting),
-                awaitingUser: Boolean(awaitingUser),
-              },
-              filter.actorId ?? filter.userId ?? "",
-            ),
+            ...executionResponseFields(state as LegacyExecutionStatus, management),
             hasActiveLock: locked,
             createdAt: summary.createdAt?.getTime() ?? null,
             updatedAt: summary.updatedAt?.getTime() ?? null,

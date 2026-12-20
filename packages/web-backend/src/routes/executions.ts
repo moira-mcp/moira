@@ -24,8 +24,6 @@ import { AuthenticatedRequest } from "../types/express-types.js";
 import {
   ConflictError,
   getLockService,
-  mapLegacyStatusArray,
-  LegacyExecutionStatus,
   workflow,
   getDatabase,
   ExecutionNotificationRepository,
@@ -48,8 +46,10 @@ import {
 } from "@mcp-moira/shared";
 import { overviewPage, overviewRows } from "../services/execution-overview.js";
 import { changeCursor, changesAfter } from "../services/execution-change-stream.js";
+import { parseExecutionStatusQuery } from "../utils/execution-status-query.js";
 import { executionTaskTitles, withExecutionTaskTitles } from "../utils/execution-task-titles.js";
 import {
+  executionResponseFields,
   resolveOverviewQuery,
   OVERVIEW_IDLE_MS,
   type OverviewPeriod,
@@ -314,32 +314,7 @@ router.get(
     const userInfo = (req as AuthenticatedRequest).userInfo;
     const isAdmin = userInfo?.isAdmin || false;
 
-    // Parse query parameters
-    // Issue #386: Map legacy statuses for backward compatibility
-    // Old clients may send "failed" or "waiting" - map to new status values
-    const statusParam = req.query.status as string | undefined;
-    const rawStatus = statusParam
-      ? (statusParam
-          .split(",")
-          .filter((s) =>
-            ["running", "waiting", "completed", "failed", "locked"].includes(s),
-          ) as LegacyExecutionStatus[])
-      : undefined; // No default - return all statuses for API (unlike MCP which defaults to active)
-
-    let dbStatuses: ReturnType<typeof mapLegacyStatusArray>["dbStatuses"] | undefined;
-    let hasLockedFilter = false;
-    let originalIncludedRunning = false;
-    if (rawStatus) {
-      const mapped = mapLegacyStatusArray(rawStatus);
-      dbStatuses = mapped.dbStatuses;
-      hasLockedFilter = mapped.hasLockedFilter;
-      originalIncludedRunning = dbStatuses.includes("running");
-      // If filtering by "locked", ensure "running" is included (locked = running + lock)
-      if (hasLockedFilter && !originalIncludedRunning) {
-        dbStatuses = [...dbStatuses, "running"];
-      }
-    }
-
+    const statusFilter = parseExecutionStatusQuery(req.query.status);
     const workflowId = req.query.workflowId as string | undefined;
     const search = req.query.search as string | undefined;
     const sort = (req.query.sort as "createdAt" | "updatedAt") || "createdAt";
@@ -348,25 +323,18 @@ router.get(
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
     // `mine=true` narrows an admin's list to their own runs, as every other user's list already is.
     const mine = req.query.mine === "true";
-    const includeStopped = statusParam?.split(",").includes("stopped")
-      ? true
-      : rawStatus?.length
-        ? false
-        : undefined;
 
     // Get executions with filters
     const result = await withExecutionTaskTitles((db) =>
       new ExecutionRepository(db).listSummaries({
         userId: isAdmin && !mine ? undefined : userId, // Admins see all unless `mine`, users see only their own
-        status: dbStatuses,
+        ...statusFilter,
         workflowId,
         search,
         sort,
         sortOrder,
         limit,
         offset,
-        locked: hasLockedFilter && !originalIncludedRunning,
-        includeStopped,
         actorId: userId,
       }),
     );
@@ -545,7 +513,6 @@ router.get(
     // Lock enrichment for detail endpoint
     const lockService = getLockService();
     const activeLock = await lockService.getActiveLock(executionId);
-    const isLocked = execution.status === "running" && activeLock !== null;
     const management = await readExecutionManagement(
       repository,
       [execution],
@@ -565,8 +532,7 @@ router.get(
           workflowId: execution.workflowId,
           workflowName: workflowNameMap.get(execution.workflowId) || null,
           userId: execution.userId,
-          status: isLocked ? ("locked" as const) : execution.status,
-          ...management.get(executionId),
+          ...executionResponseFields(execution.status, management.get(executionId)!),
           currentNodeId: execution.currentNodeId,
           waitingForInputNodeId: execution.waitingForInputNodeId,
           note: execution.note,

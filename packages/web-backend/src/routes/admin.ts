@@ -44,8 +44,12 @@ import { getCodespaceObservabilityService } from "../services/codespace-services
 import { getCodespaceConnectionService } from "../services/codespace-services.js";
 import { getScopedCredentialService } from "../services/scoped-credential-factory.js";
 import { sendConditionalRead } from "../utils/conditional-read.js";
+import { parseExecutionStatusQuery } from "../utils/execution-status-query.js";
 import { executionTaskTitles, withExecutionTaskTitles } from "../utils/execution-task-titles.js";
-import { executionDisplayStatus } from "@mcp-moira/shared/execution-management";
+import {
+  executionDisplayStatus,
+  executionResponseFields,
+} from "@mcp-moira/shared/execution-management";
 import { artifactFileSizeMbToBytes } from "@mcp-moira/shared/artifact-size-policy";
 
 const router = Router();
@@ -1313,8 +1317,7 @@ router.get(
         taskIdentity: execution.taskIdentity ?? null,
         note: execution.note ?? null,
         userId: execution.userId,
-        status: execution.status,
-        ...management.get(execution.executionId),
+        ...executionResponseFields(execution.status, management.get(execution.executionId)!),
         currentNodeId: execution.currentNodeId,
         waitingForInputNodeId: execution.waitingForInputNodeId,
         context: {
@@ -2043,53 +2046,21 @@ router.get(
 router.get(
   "/executions",
   asyncHandler(async (req: Request, res: Response) => {
-    const { mapLegacyStatusArray } = await import("@mcp-moira/shared");
-
     const userId = req.query.userId as string | undefined;
-    const statusParam = req.query.status as string | undefined;
+    const statusFilter = parseExecutionStatusQuery(req.query.status);
     const search = req.query.search as string | undefined;
     const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 20), 100);
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    // Map status filter
-    type LegacyStatus = "running" | "waiting" | "completed" | "failed" | "locked";
-    const rawStatus = statusParam
-      ? (statusParam
-          .split(",")
-          .filter((s) =>
-            ["running", "waiting", "completed", "failed", "locked"].includes(s),
-          ) as LegacyStatus[])
-      : undefined;
-    const includeStopped = statusParam?.split(",").includes("stopped")
-      ? true
-      : rawStatus?.length
-        ? false
-        : undefined;
-
-    let adminDbStatuses: ReturnType<typeof mapLegacyStatusArray>["dbStatuses"] | undefined;
-    let adminHasLockedFilter = false;
-    let adminOriginalIncludedRunning = false;
-    if (rawStatus) {
-      const mapped = mapLegacyStatusArray(rawStatus);
-      adminDbStatuses = mapped.dbStatuses;
-      adminHasLockedFilter = mapped.hasLockedFilter;
-      adminOriginalIncludedRunning = adminDbStatuses.includes("running");
-      if (adminHasLockedFilter && !adminOriginalIncludedRunning) {
-        adminDbStatuses = [...adminDbStatuses, "running"];
-      }
-    }
-
     const result = await withExecutionTaskTitles((db) =>
       new ExecutionRepository(db).listSummaries({
         userId: userId || undefined,
-        status: adminDbStatuses,
-        includeStopped,
+        ...statusFilter,
         search,
         sort: "createdAt",
         sortOrder: "desc",
         limit,
         offset,
-        locked: adminHasLockedFilter && !adminOriginalIncludedRunning ? true : undefined,
         actorId: (req as AuthenticatedRequest).userId,
       }),
     );
@@ -2165,9 +2136,7 @@ router.get(
         userId: execution.userId,
         userEmail: userInfo?.email || null,
         userName: userInfo?.name || null,
-        status:
-          execution.status === "running" && activeLock ? ("locked" as const) : execution.status,
-        ...management.get(executionId),
+        ...executionResponseFields(execution.status, management.get(executionId)!),
         currentNodeId: execution.currentNodeId,
         waitingForInputNodeId: execution.waitingForInputNodeId,
         context: execution.globalContext,

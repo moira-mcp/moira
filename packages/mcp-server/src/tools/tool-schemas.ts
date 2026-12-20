@@ -194,6 +194,7 @@ export const manageWorkflowSchema = z.object({
   targetIndex: z.number().optional().describe("Target position for node (move-node action)"),
   afterNodeId: z
     .string()
+    .min(1)
     .optional()
     .describe("Place node after this node ID (move-node only, alternative to targetIndex)"),
   typeFilter: z.string().optional().describe("Filter nodes by type (list-nodes only)"),
@@ -585,9 +586,10 @@ export const startRequestSchema = z.discriminatedUnion("action", [
 ]);
 
 export const stepSchema = z.object({
-  processId: z.string().describe("Process ID from start() or previous step() response"),
+  processId: z.string().regex(/\S/).describe("Process ID from start() or previous step() response"),
   attemptId: z
     .string()
+    .regex(/\S/)
     .describe("Step attempt ID from the current start(), step(), or session current_step response"),
   input: z
     .union([
@@ -604,6 +606,7 @@ export const stepSchema = z.object({
     ),
   teleportTo: z
     .string()
+    .regex(/\S/, "Teleport target cannot be blank")
     .optional()
     .describe(
       "Optional teleport node ID to jump execution to. Only teleport-type nodes can be targets. When provided, execution jumps to the teleport node instead of following normal flow. Do NOT provide input when teleporting.",

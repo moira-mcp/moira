@@ -29,6 +29,8 @@ export interface ListQueryConfig<TSortField extends string = string> {
   sortableColumns: Record<TSortField, SQLiteColumn>;
   /** Default sort when not specified in filter */
   defaultSort: { field: TSortField; order: "asc" | "desc" };
+  /** Optional unique column ordered ascending for equal sort values. */
+  tieBreaker?: SQLiteColumn;
   /** Default page size */
   defaultLimit: number;
   /** Maximum allowed page size */
@@ -70,41 +72,16 @@ export async function executeListQuery<TSortField extends string>(
   config: ListQueryConfig<TSortField>,
   params: ListQueryParams,
   conditions: (SQL | undefined)[] = [],
-  selectColumns?: Record<string, SQLiteColumn>,
+  selectColumns?: Record<string, SQLiteColumn | SQL>,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<{ rows: any[]; total: number }> {
-  const validConditions = conditions.filter((c): c is SQL => c !== undefined);
-  const whereClause = validConditions.length > 0 ? and(...validConditions) : undefined;
-
   // COUNT
   const countResult = await db
     .select({ count: sql<number>`count(*)` })
     .from(config.table)
-    .where(whereClause);
+    .where(and(...conditions));
   const total = countResult[0]?.count ?? 0;
-
-  // SORT
-  const sortField = (params.sort as TSortField) ?? config.defaultSort.field;
-  const sortColumn =
-    config.sortableColumns[sortField] ?? config.sortableColumns[config.defaultSort.field];
-  const orderFn = (params.sortOrder ?? config.defaultSort.order) === "asc" ? asc : desc;
-
-  // PAGINATION
-  const limit = Math.min(Math.max(1, params.limit ?? config.defaultLimit), config.maxLimit);
-  const offset = Math.max(0, params.offset ?? 0);
-
-  // SELECT
-  const selectClause = selectColumns ?? config.table;
-  const rows = await db
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .select(selectClause as any)
-    .from(config.table)
-    .where(whereClause)
-    .orderBy(orderFn(sortColumn))
-    .limit(limit)
-    .offset(offset);
-
-  return { rows, total };
+  return executeListQueryWithCount(db, config, params, conditions, total, selectColumns);
 }
 
 /**
@@ -118,27 +95,25 @@ export async function executeListQueryWithCount<TSortField extends string>(
   params: ListQueryParams,
   conditions: (SQL | undefined)[],
   total: number,
-  selectColumns?: Record<string, SQLiteColumn>,
+  selectColumns?: Record<string, SQLiteColumn | SQL>,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<{ rows: any[]; total: number }> {
-  const validConditions = conditions.filter((c): c is SQL => c !== undefined);
-  const whereClause = validConditions.length > 0 ? and(...validConditions) : undefined;
-
   const sortField = (params.sort as TSortField) ?? config.defaultSort.field;
   const sortColumn =
     config.sortableColumns[sortField] ?? config.sortableColumns[config.defaultSort.field];
   const orderFn = (params.sortOrder ?? config.defaultSort.order) === "asc" ? asc : desc;
+  const order = [orderFn(sortColumn)];
+  if (config.tieBreaker) order.push(asc(config.tieBreaker));
 
-  const limit = Math.min(Math.max(1, params.limit ?? config.defaultLimit), config.maxLimit);
-  const offset = Math.max(0, params.offset ?? 0);
+  const { limit, offset } = clampPagination(config, params);
 
   const selectClause = selectColumns ?? config.table;
   const rows = await db
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .select(selectClause as any)
     .from(config.table)
-    .where(whereClause)
-    .orderBy(orderFn(sortColumn))
+    .where(and(...conditions))
+    .orderBy(...order)
     .limit(limit)
     .offset(offset);
 

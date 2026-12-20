@@ -11,6 +11,7 @@ export { getSessionInfoSchema };
 import { ToolResult } from "./interfaces/tool-interface.js";
 import {
   executionManagementFields,
+  executionResponseFields,
   type ExecutionManagementFields,
   type ExecutionManagementHeader,
 } from "@mcp-moira/shared/execution-management";
@@ -18,15 +19,13 @@ import { getUserContext } from "../core/request-context.js";
 import {
   getDatabase,
   ExecutionError,
-  mapLegacyStatusArray,
-  LegacyExecutionStatus,
+  executionStatusFilter,
   ExecutionStatusResponse,
   logAuditEventDirect,
   AuditAction,
   createLogger,
   normalizeError,
   isOperationalError,
-  getLockService,
   isExecutionParentReference,
   ValidationError,
   activeExecutionsGauge,
@@ -296,24 +295,11 @@ export async function getSessionInfo(
       case "executions": {
         const repository = MCPEngine.getInstance().repository;
 
-        // Default to active status if not specified
-        // Issue #386: 2-status model - "running" is the only active status now
-        // Old clients may send "failed" or "waiting" - map to new status values
-        const rawStatusFilter = params.status ?? ["running"];
-        const { dbStatuses, hasLockedFilter } = mapLegacyStatusArray(
-          rawStatusFilter as LegacyExecutionStatus[],
-        );
-
-        // If filtering by "locked", ensure "running" is included (locked = running + lock)
-        const statusFilter =
-          hasLockedFilter && !dbStatuses.includes("running")
-            ? [...dbStatuses, "running" as const]
-            : dbStatuses;
-
+        const selection = executionStatusFilter(params.status ?? ["running"]);
         const result = await repository.listExecutionsWithFilters({
           userId,
-          status: statusFilter,
-          includeStopped: statusFilter.includes("completed") ? undefined : false,
+          ...selection,
+          includeStopped: selection.status.includes("completed") ? undefined : false,
           workflowId: params.workflowId,
           search: params.search,
           sort: params.sort ?? "updatedAt", // Default: last updated first
@@ -322,9 +308,7 @@ export async function getSessionInfo(
           offset: params.offset ?? 0,
         });
 
-        // Get active lock execution IDs for lock status enrichment
-        const lockService = getLockService();
-        const lockedExecutionIds = await lockService.getActiveExecutionIds();
+        const { lockedExecutionIds } = result;
         const management = await readExecutionManagement(
           repository,
           result.executions,
@@ -353,10 +337,9 @@ export async function getSessionInfo(
           }),
         );
 
-        let executionsList: ExecutionItem[] = await Promise.all(
+        const executionsList: ExecutionItem[] = await Promise.all(
           result.executions.map(async (exec) => {
             const wfInfo = workflowInfoMap.get(exec.workflowId);
-            const isLocked = exec.status === "running" && lockedExecutionIds.has(exec.executionId);
             const blockingAttempt = await repository.getBlockingStartExecutionAttempt(
               exec.executionId,
               userId,
@@ -366,8 +349,7 @@ export async function getSessionInfo(
               workflowId: exec.workflowId,
               workflowSlug: wfInfo?.slug ?? exec.workflowId, // Fallback to ID if workflow not found
               workflowOwnerHandle: wfInfo?.ownerHandle ?? "unknown",
-              status: isLocked ? "locked" : exec.status,
-              ...management.get(exec.executionId)!,
+              ...executionResponseFields(exec.status, management.get(exec.executionId)!),
               currentNodeId: exec.currentNodeId,
               note: exec.note,
               taskTitle: wfInfo
@@ -395,16 +377,6 @@ export async function getSessionInfo(
           }),
         );
 
-        // If filtering by "locked", keep only locked executions
-        let totalCount = result.total;
-        if (hasLockedFilter && dbStatuses.length === 0) {
-          // Only "locked" was requested — filter to locked only
-          executionsList = executionsList.filter((e) => e.status === "locked");
-          totalCount = executionsList.length;
-        } else if (hasLockedFilter) {
-          // "locked" + other statuses — keep all (locked are already enriched)
-        }
-
         // Audit log for executions list
         await logAuditEventDirect(repository as DatabaseRepository, {
           userId,
@@ -422,7 +394,7 @@ export async function getSessionInfo(
           success: true,
           data: {
             executions: executionsList,
-            total: totalCount,
+            total: result.total,
           },
         };
       }
@@ -507,7 +479,6 @@ export async function getSessionInfo(
 
         // Check if execution is locked
         const activeLockCtx = await LockHandler.activeRequest(execution.globalContext);
-        const isLockedCtx = execution.status === "running" && activeLockCtx !== null;
         const management = await readExecutionManagement(
           repository,
           [execution],
@@ -524,8 +495,7 @@ export async function getSessionInfo(
           workflowId: execution.workflowId,
           workflowSlug: workflowInfo?.slug ?? execution.workflowId,
           workflowOwnerHandle: workflowInfo?.ownerHandle ?? "unknown",
-          status: isLockedCtx ? "locked" : execution.status,
-          ...management.get(execution.executionId)!,
+          ...executionResponseFields(execution.status, management.get(execution.executionId)!),
           currentNodeId: execution.currentNodeId,
           waitingForInputNodeId: execution.waitingForInputNodeId || null,
           note: execution.note,
