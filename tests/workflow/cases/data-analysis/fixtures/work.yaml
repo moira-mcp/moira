@@ -2,7 +2,8 @@ answers:
   frame-problem:
     at: frame-problem
     input:
-      problem_summary: Current framing evaluates the supplied checkout aggregate for a launch decision,
+      problem_summary:
+        Current framing evaluates the supplied checkout aggregate for a launch decision,
         preserves source authority and confidentiality, and requires evidence-traceable findings,
         limitations, and recommendations before delivery.
       question_notice: false
@@ -16,7 +17,8 @@ answers:
           sanitized_provenance: Aggregate supplied by the authorized release owner.
           limitation: One release-candidate sample.
       usable_source_count: 1
-      acquisition_summary: The authorized checkout sample covers a single release candidate. Aggregate
+      acquisition_summary:
+        The authorized checkout sample covers a single release candidate. Aggregate
         counts omit identifiers, but lack a production baseline.
   prepare-data:
     at: prepare-data
@@ -93,14 +95,16 @@ answers:
   frame-problem-2:
     at: frame-problem
     input:
-      problem_summary: Initial framing evaluates the supplied checkout aggregate for a launch decision,
+      problem_summary:
+        Initial framing evaluates the supplied checkout aggregate for a launch decision,
         preserves source authority and confidentiality, and requires evidence-traceable findings,
         limitations, and recommendations before delivery.
       question_notice: true
   frame-problem-3:
     at: frame-problem
     input:
-      problem_summary: Access withdrawn framing evaluates the supplied checkout aggregate for a launch
+      problem_summary:
+        Access withdrawn framing evaluates the supplied checkout aggregate for a launch
         decision, preserves source authority and confidentiality, and requires evidence-traceable
         findings, limitations, and recommendations before delivery.
       question_notice: false
@@ -114,7 +118,8 @@ answers:
           sanitized_provenance: Only the owner's source declaration is available.
           limitation: "Source outcome: not_authorized."
       usable_source_count: 0
-      acquisition_summary: The current contract provides no usable source. No aggregate was inspected.
+      acquisition_summary:
+        The current contract provides no usable source. No aggregate was inspected.
         Earlier samples must not inform this launch decision.
   produce-limited-result-2:
     at: produce-limited-result
@@ -180,14 +185,16 @@ answers:
   frame-problem-4:
     at: frame-problem
     input:
-      problem_summary: Current framing evaluates the supplied checkout aggregate for a launch decision,
+      problem_summary:
+        Current framing evaluates the supplied checkout aggregate for a launch decision,
         preserves source authority and confidentiality, and requires evidence-traceable findings,
         limitations, and recommendations before delivery.
       question_notice: true
   frame-problem-5:
     at: frame-problem
     input:
-      problem_summary: Revised framing evaluates the supplied checkout aggregate for a launch decision,
+      problem_summary:
+        Revised framing evaluates the supplied checkout aggregate for a launch decision,
         preserves source authority and confidentiality, and requires evidence-traceable findings,
         limitations, and recommendations before delivery.
       question_notice: true
