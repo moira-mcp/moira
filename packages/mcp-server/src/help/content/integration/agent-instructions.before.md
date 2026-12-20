@@ -7,6 +7,16 @@ sidebar:
 
 This page describes system instructions automatically provided to AI agents when they connect to MCP Moira server.
 
+## When to use a skill inside a workflow
+
+A skill gives an agent a way to do something, such as measuring a video or rendering a report. A workflow assigns the work, keeps decisions across steps and specifies who checks the result and where a correction goes.
+
+Suppose a course production step needs the dimensions and duration of a finished clip. Use the tool there and return the measurements to the lesson reviewer. If the whole assignment is to inspect a finished export, select Agentic Screencast Video for that inspection. A technical inspection covers only the requested properties. It gives no permission to rebuild the film or send it.
+
+## How a larger task stays together
+
+For a long tutorial, plan what the viewer should be able to do before writing individual passages. A reviewer might discover that the opening promises to show how to restore an order, but the demonstration starts with an order already restored. Correct the missing action and its transitions, keep the usable footage and review the complete cut again. If the product cannot restore orders, settle that premise before recording dependent scenes. A new take cannot resolve a product decision.
+
 ## How Instructions Are Delivered
 
 MCP Moira delivers instructions through the MCP `instructions` field during server initialization.
