@@ -7,23 +7,37 @@ contains executor contract tests. Use the [testing guide](../TESTING-GUIDE.md) f
 
 ## Run a case without writing a test harness
 
-The [Robust Task examples](../workflow/cases/robust-task.yaml) describe reconciling a ledger.
-Start at the top of the file with the situation you want to exercise. From the repository root:
+The [Robust Task examples](../workflow/cases/robust-task/cases/) describe reconciling a ledger.
+From the repository root, list situations and source files, find a node or run one topic.
 
 ```bash
 npm run simulate -- --list
+npm run simulate -- --node review-plan
+npm run simulate -- --group replanning
 npm run simulate -- --case no-statement
 npm run --silent simulate -- --case no-statement --expand
 npm run simulate -- --coverage
 ```
 
-In `no-statement` the bank cannot provide a statement. The agent cannot propose a plan and
+Use `--group` and `--case` to narrow execution after loading the suite. For example,
+[replanning](../workflow/cases/robust-task/cases/replanning.yaml) checks whether a replacement
+plan preserves accepted work and still requires approval. Add `--node review-plan` to find
+which selected cases visit plan review. Search uses actual visits, including automatic nodes
+and waiting requests. Coverage and failures include **all scanned cases**. A known node can
+have zero matches. An unknown node or a failed case returns code 1, even if the failure
+prevented a visit from being recorded. JSON lists such failures under `search.missed`.
+Use `--json --trace` for full search results. Use `--list` or `--expand` separately from
+execution options such as `--node`.
+
+In [`no-statement`](../workflow/cases/robust-task/cases/basic.yaml) the bank cannot provide
+a statement. The agent cannot propose a plan and
 report that planning is blocked in the same reply. After a valid explanation, even an attempt
 to deliver a complete result must be refused. `PASS` means the example met its expectations.
 `completed` means execution ended. The ledger still needs attention because the returned
 `delivery_status` is `incomplete`.
 
-Use `--expand` to print a standalone YAML document with named answers and sequences filled in.
+Use `npm run --silent simulate` for clean YAML or JSON output. Use `--expand` to print a
+standalone YAML document with all shared steps, repetitions and expectations filled in.
 Copy the output to `my-cases.yaml` and change the case ID to `delayed-statement`.
 Change only `expect.variables.delivery_status` to `complete`. The first command below should
 fail with `expected "complete", got "incomplete"`. Restore the expectation to `incomplete`
@@ -36,6 +50,40 @@ npm run --silent simulate -- my-cases.yaml --case delayed-statement --json --tra
 ```
 
 To replay the file against a local draft, add `--graph my-draft.json`.
+
+### Write and organize examples
+
+Keep a small suite in one file with `workflow` and `cases`. For a larger suite, use an
+[entry file](../workflow/cases/robust-task.yaml) with `workflow` and `layout: grouped`.
+The loader reads two directories under the entry file's name without its extension.
+Both directories must exist. Use regular `.yaml` or `.yml` files directly inside each one.
+
+- Each file in `cases/` contains a `cases` list. Its filename without the extension is the
+  group name. Give each case a unique ID and a title explaining the decision at stake.
+- Put reusable `answers`, `sequences` and `outcomes` in
+  [fixtures/](../workflow/cases/robust-task/fixtures/). Use names across files and keep YAML
+  anchors within one file. Answers and sequences share a namespace. A case can reference
+  an outcome by name in `expect`. A standalone suite can define the same sections inline.
+
+For example, the [monthly plan](../workflow/cases/robust-task/fixtures/large-plans.yaml)
+uses the same two actions for each day with a different evidence path.
+
+```yaml
+- repeat: 30
+  steps:
+    - answer: match-entries
+      with:
+        evidence_file: steps/${index}/plans/001/attempts/1/evidence.md
+    - answer: accept-matches
+      with:
+        verdict_file: steps/${index}/plans/001/attempts/1/verdict.md
+```
+
+Inside a repeat, `${index}` counts from 1 in string values of the expanded answer input.
+Repeats cannot nest or evaluate expressions. A case can expand to at most 500 steps.
+Inspect `--case full-month --expand` to see every input. A trace shows changes, so an
+unchanged decision can be absent from a later visit. An exit name alone does not tell you
+how someone answered.
 
 - A case starts a fresh in-memory run. Use `given` for intentional start inputs.
   List visible requests and notices in order. Use `at` and `input` to answer a request, or

@@ -71,7 +71,7 @@ caller-owned guide/evidence files remain distinct from the current catalog defin
 [Local simulation](workflow/engine/graph-simulation.test.ts) covers isolated handler execution,
 refusals, jumps, distinct exits, external reads and bounded loops. The
 [Robust Task simulation suite](workflow/scenarios/robust-task-simulation.test.ts) runs
-[external cases](workflow/cases/robust-task.yaml) and checks their expected outcomes separately
+[external cases by topic](workflow/cases/robust-task/cases/) and checks their expected outcomes separately
 from node and exit coverage. See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
 [Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,

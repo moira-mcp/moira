@@ -1,0 +1,49 @@
+# Thirty accepted days leave no room for a new plan item.
+cases:
+  - id: full-month
+    title: A local report correction still fits after thirty accepted days
+    steps:
+      - reconcile-all-days
+      - report-lacks-receipt
+      - at: fix-final-review
+        input:
+          repair_outcome: changed
+          progress_final_review_outcome: Restored the omitted refund receipt in the index.
+      - sign-off-again
+      - deliver
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        step_index: 30
+        current_step: 31
+        evidence_file: steps/30/plans/001/attempts/1/evidence.md
+        final_review_round: 2
+        delivery_status: complete
+
+  - id: full-month-review
+    title: Final review cannot append another comparison after thirty accepted days
+    steps:
+      - reconcile-all-days
+      - final-needs-dates
+      - report-missing-dates
+    expect: no-room-for-another-day
+
+  - id: full-month-repair
+    title: Reassessing the report cannot add work beyond the thirtieth position
+    steps:
+      - reconcile-all-days
+      - report-lacks-receipt
+      - reassess-report
+      - report-missing-dates
+    expect: no-room-for-another-day
+
+  - id: full-month-jump
+    title: A changed statement after day thirty requires disclosure even after a jump
+    steps:
+      - reconcile-all-days
+      - at: final-review
+        teleportTo: teleport-replan
+      - new-statement
+      - report-missing-dates
+    expect: no-room-for-another-day

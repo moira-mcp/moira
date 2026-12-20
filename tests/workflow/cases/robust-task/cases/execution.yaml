@@ -1,0 +1,96 @@
+# Problems encountered while matching the transactions.
+cases:
+  - id: step-changes-source
+    title: Review of the matches requires a new comparison by receipt number
+    steps:
+      - start-approved-work
+      - match-entries
+      - matches-ambiguous
+      - use-receipts-after-verdict
+      - approve-and-match-receipts
+      - deliver-reviewed-list
+    expect: matched-by-receipt
+
+  - id: step-source-blocked
+    title: Ambiguous matches cannot pass review when the register is unavailable
+    steps:
+      - start-approved-work
+      - match-entries
+      - matches-ambiguous
+      - no-register-after-verdict
+      - report-gap
+    expect: original-plan-open
+
+  - id: step-assumption
+    title: Discovering a faulty matching rule requires replanning without claiming a new attempt
+    steps:
+      - start-approved-work
+      - match-entries
+      - mismatch
+      - answer: reassess-matches
+        with: { evidence_file: steps/1/plans/001/attempts/2/evidence.md }
+        reject:
+          rule: not
+          because: Reassessment cannot claim fresh evidence.
+      - answer: reassess-matches
+        with:
+          progress_execution_outcome: Corrected the refund.
+        reject:
+          rule: not
+          because: Reassessment cannot claim the refund was corrected.
+      - reassess-matches
+      - use-receipts-after-step-reassess
+      - approve-and-match-receipts
+      - deliver-reviewed-list
+    expect: matched-by-receipt
+
+  - id: step-assumption-blocked
+    title: Without a register the reassessment leaves the original matching attempt open
+    steps:
+      - start-approved-work
+      - match-entries
+      - mismatch
+      - reassess-matches
+      - no-register-after-step-reassess
+      - report-gap
+    expect:
+      status: completed
+      variables:
+        evidence_file: steps/1/plans/001/attempts/1/evidence.md
+        step_retry: 0
+        delivery_status: incomplete
+
+  - id: matches-blocked
+    title: Review stops without closing an unverifiable refund
+    steps:
+      - start-approved-work
+      - match-entries
+      - at: review-step
+        input:
+          review_outcome: blocked
+          verdict_file: steps/1/plans/001/attempts/1/verdict.md
+          failure_summary: The bank lost the only copy of the refund receipt.
+          progress_step_review_outcome: The refund cannot be verified.
+      - report-gap
+    expect: original-plan-open
+
+  - id: evidence-blocked
+    title: Missing proof cannot be replaced with an invented attempt during a blocked repair
+    steps:
+      - start-approved-work
+      - match-entries
+      - missing-receipt
+      - answer: blocked-evidence-repair
+        with: { evidence_file: steps/1/plans/001/attempts/2/evidence.md }
+        reject:
+          rule: not
+          because: A blocked correction cannot submit fresh evidence.
+      - blocked-evidence-repair
+      - report-gap
+    expect:
+      status: completed
+      variables:
+        evidence_file: steps/1/plans/001/attempts/1/evidence.md
+        evidence_retry: 0
+        step_retry: 0
+        delivery_status: incomplete

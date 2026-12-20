@@ -1,3 +1,5 @@
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { join, parse as parsePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
@@ -19,11 +21,25 @@ const step = z.union([
   z.strictObject({ at: name, teleportTo: name }),
   z.strictObject({ notify: name }),
 ]);
-const steps = z.array(step).min(1);
-const suite = z.strictObject({
-  workflow: name,
+const limit = 500;
+const steps = z
+  .array(
+    z.union([
+      step,
+      z.strictObject({ repeat: z.number().int().min(1).max(limit), steps: z.array(step).min(1) }),
+    ]),
+  )
+  .min(1);
+const outcome = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("completed"), variables: fields }),
+  z.strictObject({ status: z.literal("waiting"), at: name, variables: fields.optional() }),
+]);
+const fixtures = z.strictObject({
   answers: z.record(name, answer).default({}),
   sequences: z.record(name, steps).default({}),
+  outcomes: z.record(name, outcome).default({}),
+});
+const group = z.strictObject({
   cases: z
     .array(
       z.strictObject({
@@ -31,54 +47,81 @@ const suite = z.strictObject({
         title: name,
         given: fields.optional(),
         steps,
-        expect: z.discriminatedUnion("status", [
-          z.strictObject({ status: z.literal("completed"), variables: fields }),
-          z.strictObject({ status: z.literal("waiting"), at: name, variables: fields.optional() }),
-        ]),
+        expect: z.union([name, outcome]),
       }),
     )
     .min(1),
 });
-
+const suite = z.strictObject({ workflow: name, ...fixtures.shape, ...group.shape });
 type Step = Exclude<z.infer<typeof step>, string | { answer: string }>;
+type Input = z.infer<typeof answer>["input"];
+
+function numbered(value: Input, index: number): Input {
+  if (typeof value === "string") return value.replaceAll("${index}", String(index));
+  if (Array.isArray(value)) return value.map((entry) => numbered(entry, index));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, numbered(entry, index)]),
+    );
+  }
+  return value;
+}
+
+function document(source: string) {
+  return parse(source, { maxAliasCount: 100 });
+}
 
 export function parseCases(source: string) {
-  const parsed = suite.safeParse(parse(source, { maxAliasCount: 100 }));
-  if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
-  const { workflow, answers, sequences, cases } = parsed.data;
+  return compileCases(suite.parse(document(source)));
+}
+
+function compileCases({ workflow, answers, sequences, outcomes, cases }: z.infer<typeof suite>) {
   const ids = new Set<string>();
   const responses = new Map(Object.entries(answers));
   const groups = new Map(Object.entries(sequences));
+  const expectations = new Map(Object.entries(outcomes));
   for (const key of groups.keys()) {
     if (responses.has(key)) throw new Error(`Ambiguous answer and sequence: ${key}`);
   }
 
-  function expand(item: z.infer<typeof step>, path: string[], output: Step[]) {
+  function expand(
+    item: z.infer<typeof steps>[number],
+    path: string[],
+    output: Step[],
+    index?: number,
+  ): void {
     const fail = (message: string): never => {
       throw new Error(`${path.join(" → ")}: ${message}`);
     };
-    if (output.length >= 500) fail("More than 500 steps after expanding sequences");
+    if (output.length >= limit) fail(`More than ${limit} steps after expansion`);
     if (typeof item === "string") {
       const response = responses.get(item);
-      if (response) {
-        output.push(response);
-        return;
-      }
-      const group = groups.get(item) ?? fail(`Unknown answer or sequence "${item}"`);
+      if (response) return expand(response, path, output, index);
+      const sequence = groups.get(item) ?? fail(`Unknown answer or sequence "${item}"`);
       if (path.includes(item) || path.length > 20)
         fail(`Cyclic or too deeply nested sequence "${item}"`);
-      for (const child of group) expand(child, [...path, item], output);
+      for (const child of sequence) expand(child, [...path, item], output, index);
+    } else if ("repeat" in item) {
+      if (index !== undefined) fail("Nested repetitions are not supported");
+      for (let n = 1; n <= item.repeat; n++) {
+        for (const child of item.steps) expand(child, [...path, `repeat ${n}`], output, n);
+      }
     } else if ("answer" in item) {
       const base = responses.get(item.answer) ?? fail(`Unknown answer "${item.answer}"`);
       const input = fields.safeParse(base.input);
       if (!input.success) fail(`Cannot override a non-object answer "${item.answer}"`);
-      output.push({
-        at: base.at,
-        input: { ...input.data, ...item.with },
-        reject: item.reject ?? base.reject,
-      });
+      expand(
+        { at: base.at, input: { ...input.data, ...item.with }, reject: item.reject ?? base.reject },
+        path,
+        output,
+        index,
+      );
     } else {
-      output.push(item);
+      output.push(
+        index !== undefined && "input" in item
+          ? { ...item, input: numbered(item.input, index) }
+          : item,
+      );
     }
   }
 
@@ -89,9 +132,83 @@ export function parseCases(source: string) {
       ids.add(c.id);
       const actions: Step[] = [];
       for (const item of c.steps) expand(item, [`case ${c.id}`], actions);
-      return { ...c, steps: actions };
+      const expect = typeof c.expect === "string" ? expectations.get(c.expect) : c.expect;
+      if (!expect) throw new Error(`case ${c.id}: unknown outcome "${c.expect}"`);
+      return { ...c, steps: actions, expect };
     }),
   };
+}
+
+type Location = { group?: string; file: string };
+const grouped = z.strictObject({ workflow: name, layout: z.literal("grouped") });
+
+function fromFile<T>(file: string, read: (data: unknown) => T): T {
+  try {
+    return read(document(readFileSync(file, "utf8")));
+  } catch (error) {
+    const message = error instanceof z.ZodError ? z.prettifyError(error) : String(error);
+    throw new Error(`${file}: ${message}`);
+  }
+}
+
+// A grouped entry owns two flat directories next to it. YAML cannot instruct
+// the loader to follow arbitrary paths or linked files.
+function yamlFiles(folder: string) {
+  if (!lstatSync(folder).isDirectory()) throw new Error(`Expected a directory: ${folder}`);
+  const names = readdirSync(folder)
+    .filter((f) => /\.ya?ml$/u.test(f))
+    .sort();
+  return names.map((filename) => {
+    const file = join(folder, filename);
+    if (!lstatSync(file).isFile()) throw new Error(`Expected a regular file: ${file}`);
+    return file;
+  });
+}
+
+export function loadCases(file: string) {
+  const locations = new Map<string, Location>();
+  const entry = fromFile(file, (data) =>
+    data && typeof data === "object" && Object.hasOwn(data, "layout")
+      ? grouped.parse(data)
+      : suite.parse(data),
+  );
+  if (!("layout" in entry)) {
+    for (const example of entry.cases) locations.set(example.id, { file });
+    return { ...compileCases(entry), locations };
+  }
+  const { dir, name: stem } = parsePath(file);
+  const root = join(dir, stem);
+  if (!stem || stem === "." || stem === ".." || !lstatSync(root).isDirectory())
+    throw new Error(`Expected a case directory beside ${file}`);
+  const library = fixtures.parse({});
+  for (const path of yamlFiles(join(root, "fixtures"))) {
+    const fragment = fromFile(path, (data) => fixtures.parse(data));
+    for (const key of ["answers", "sequences", "outcomes"] as const) {
+      for (const id of Object.keys(fragment[key])) {
+        if (Object.hasOwn(library[key], id))
+          throw new Error(`${path}: duplicate ${key} entry "${id}"`);
+      }
+      Object.assign(library[key], fragment[key]);
+    }
+  }
+  const examples: z.infer<typeof group>["cases"] = [];
+  const seen = new Set<string>();
+  for (const path of yamlFiles(join(root, "cases"))) {
+    const label = parsePath(path).name;
+    if (!label || seen.has(label)) throw new Error(`Invalid or duplicate group: ${path}`);
+    seen.add(label);
+    const fragment = fromFile(path, (data) => group.parse(data));
+    for (const example of fragment.cases) {
+      if (locations.has(example.id))
+        throw new Error(
+          `${path}: duplicate case "${example.id}" in ${locations.get(example.id)?.file}`,
+        );
+      locations.set(example.id, { file: path, group: label });
+      examples.push(example);
+    }
+  }
+  if (!examples.length) throw new Error(`No case groups in ${root}`);
+  return { ...compileCases({ workflow: entry.workflow, ...library, cases: examples }), locations };
 }
 
 export type SimulationCase = ReturnType<typeof parseCases>["cases"][number];
