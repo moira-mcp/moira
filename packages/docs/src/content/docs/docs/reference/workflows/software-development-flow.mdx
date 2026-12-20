@@ -26,6 +26,12 @@ When a rule spans several results, record its source, scope and exceptions once 
 
 If independent outcomes warrant **separate development runs**, propose the first usable part, dependencies and remaining work before committing to a plan. The caller, or the developer on a direct request, asks the user to approve the split and how to coordinate it, even in autonomous mode. Leave the step open until settled. On consent, record who will handle each deferred obligation and continue the agreed part in this run. On refusal, keep the full assignment here.
 
+### Which paths does “all” cover?
+
+For “apply the selected columns to all customer report exports”, follow how reports reach customers. A scheduled email may send the same export as the download button. An internal backup may use the same library without sending a customer report.
+
+When planning or revising the work, account for each applicable path, including those that already comply. Respect an explicitly limited request. At plan review and again at final review, the reviewer independently derives the expected coverage from the request and real consumers, then compares it with the proposed or delivered change. This can reveal a missing scheduled export even when every planned unit passed. If evidence is unavailable, identify the gap and hold the affected decision.
+
 ### Prototypes
 
 At planning and whenever a part changes substantially, check whether a demonstration would help settle a choice. Proceed directly when the choice is clear. If a prototype would help, explain the question, smallest useful demonstration, stopping point, extra cost and what can be reused or discarded. A layout may need only a design mockup outside SDF. A gesture may need one working interaction in the product.
@@ -51,6 +57,8 @@ Keep short results in the answers alone. When resuming work, preserve any existi
 Keep the test assessment in `test-adequacy-review.md` and the independent judgments in `architecture-review.md` and `completeness-review.md` for the applicable iteration. Give reviewers access to the original sources and the actual work. Use the latest applicable check answer, even within one iteration. Verify that it covers the current unit and changes. A previous unit’s result cannot establish readiness.
 
 With `disabled` the unit requires no screenshot set. With `screenshots` the agent captures and inspects relevant states. With `html_report` it embeds those same images in a self-contained unit report. If capture fails before the first image, report the failure or external blocker and the outstanding work. Check disclosure permission before uploading through Moira’s Artifact API. Record the verified unit report URL in `unit-report.md` against its plan revision, unit and iteration. Use only the accepted links in final review and the final HTML report. An unconfirmed required upload keeps the step open.
+
+A reporting tool can render the accepted material. SDF remains responsible for inspecting and delivering the result. Use only authorized inputs and check disclosure for each edition, including a replacement at full or partial closure.
 
 ### Revising the plan
 
