@@ -36,9 +36,10 @@ Start `moira/robust-task` before analyzing long or critical work. The agent reco
 
 ## Product Orchestrator
 
-Use [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) to coordinate
-several independently useful results toward one product goal. It can assign research, design
-or development, carry accepted results forward and assess the combined outcome.
+Use [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) when you need
+to decide what would improve a product and whether the result works in use. The lead identifies
+the important scenarios and sets the direction before assigning research, design or development.
+It carries accepted work forward and judges how the parts fit together.
 Only you can authorize a proposed prototype, including in autonomous mode.
 
 ## Something else
