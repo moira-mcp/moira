@@ -26,8 +26,13 @@ export {
 
 export { getBrowserOriginAllowlist, isBrowserOriginAllowed } from "./origins.js";
 
-// MCP Server Version (#196)
-export { setMcpServerVersion, getMcpServerVersion } from "./mcp-version.js";
+export {
+  type BuildInfo,
+  formatBuildDescription,
+  getBuildInfo,
+  getMcpServerVersion,
+  setMcpServerVersion,
+} from "./build-info.js";
 
 // Environment variables
 export {

@@ -149,6 +149,11 @@ themselves establish each named control's full behavior; use the boundary-specif
 
 ## HTTP, observability and security
 
+[Image packaging](unit/config/docker-image-contract.test.ts) checks release selection.
+[Build metadata](unit/shared/build-info.test.ts) covers rebuilt, modified and incomplete builds.
+[MCP initialization](api/auth/mcp-version-check.test.ts) compares the SDK response with
+HTTP discovery, the version endpoint, both health responses and upgrade guidance.
+
 | Level             | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Unit              | Error classification, sanitization, bounded logging, metrics labels, headers and trust proxy: [logging](unit/logging/), [shared](unit/shared/), [backend](unit/web-backend/).                                                                                                                                                                                                                                                                     |

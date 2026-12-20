@@ -59,6 +59,7 @@ policy; use it when the caller needs a complete representation rather than a 304
 | Request                                           | Result                                                                                                                                                                  |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api`                                        | Backend entry-point discovery                                                                                                                                           |
+| `GET /api/version`                                | Public application build details, subject to the API rate limit. Responses use `Cache-Control: no-store`.                                                               |
 | `GET /api/features`                               | Deployment mode, resolved capabilities, runtime MCP URL and sanitized email-delivery availability; readable before login                                                |
 | `GET /api/health`                                 | Database/validation health, reconciliation status and cached public workspace readiness; 503 for core failure, 200 for operable degraded reconciliation/workspace state |
 | `GET /api/health/config`                          | Runtime backend environment/port and supported feature description                                                                                                      |
@@ -69,6 +70,19 @@ Features are server authorization decisions as well as UI hints. An administrato
 not enable disabled deployment capabilities. Source: [server mounts](../../packages/web-backend/src/server.ts),
 [health](../../packages/web-backend/src/routes/health.ts),
 [features](../../packages/web-backend/src/routes/features.ts).
+
+### Identify the running build
+
+Read `data` from `GET /api/version`. The [build reader](../../packages/shared/src/config/build-info.ts)
+loads the application metadata once at startup. Compare `commit` and `buildTime` (UTC) to
+distinguish builds of the same release. The response's outer `timestamp` is the request time.
+`dirty` indicates a modified source tree. A missing or invalid value is `null`.
+
+`release` is the release number recorded by packaging with a clean full commit and build time.
+`packageVersion` is the application manifest version. The diagnostic `version` used by discovery,
+health and MCP falls back from the release to the package version and finally to `0.0.0`.
+Use `release` to determine whether a release number is available. The MCP tool catalog has
+its own [initialization and revision rules](authentication.md).
 
 ## Workflow definitions and sharing
 
