@@ -222,6 +222,12 @@ describe("content-creation", () => {
     ["brief replan without active cause", "frame-brief", { brief_outcome: "replan" }, {}],
     ["evidence success without reset", "build-evidence", { evidence_status: "ready" }, {}],
     [
+      "misquoted deadline without an observation",
+      "repair-content-validation",
+      { repair_outcome: "evidence" },
+      { "validate-package": { validation_outcome: "repair", repair_owner: "content" } },
+    ],
+    [
       "semantic repair without owner",
       "semantic-review",
       { review_outcome: "repair", question_notice: false },
@@ -339,6 +345,59 @@ describe("content-creation", () => {
     expect(result.status).toBe("failed");
     expect(result.error).toContain("Input validation failed for node 'revise-process'");
   });
+
+  test.each(["validation", "semantic"] as const)(
+    "a deadline error found during %s repair returns to its source without changing the assignment",
+    async (source) => {
+      const text = `repair-content-${source}`;
+      const records = `repair-evidence-${source}`;
+      const brief = `repair-brief-${source}`;
+      const pass = { review_outcome: "pass", question_notice: false };
+      const result = await run({
+        name: "trace the wrong deadline to the brief",
+        mockInputs: inputs({
+          ...(source === "validation"
+            ? {
+                "validate-package": [
+                  { validation_outcome: "repair", repair_owner: "content" },
+                  { validation_outcome: "pass" },
+                ],
+              }
+            : {
+                "semantic-review": [
+                  { ...pass, review_outcome: "repair", repair_owner: "content" },
+                  pass,
+                ],
+              }),
+          [text]: {
+            repair_outcome: "evidence",
+            changed_knowledge: "The register cites an expired policy.",
+          },
+          [records]: {
+            repair_outcome: "brief",
+            changed_knowledge: "The brief selected last year's terms.",
+          },
+          [brief]: {
+            repair_outcome: "changed",
+            changed_knowledge: "The brief now uses the current terms.",
+          },
+        }),
+        expect: {
+          status: "completed",
+          reaches: [text, records, brief, "end"],
+          avoids: ["reassess-contract", "publish-content", "send-notification"],
+        },
+      });
+      expect(result.passed).toBe(true);
+      expect(result.inputSubmissionCounts).toMatchObject({
+        "build-evidence": 2,
+        "create-content": 2,
+        "complete-content": 2,
+        "validate-package": 2,
+        "semantic-review": source === "validation" ? 1 : 2,
+      });
+    },
+  );
 
   test("executes principal outcomes and repair cones", async () => {
     const cases: Array<{ scenario: TestScenario; materializeError?: boolean }> = [
