@@ -182,22 +182,6 @@ function scenario(
 ) {
   const mockInputs: Record<string, MockInput> = { ...ordinary, ...overrides };
   if (mode === "autonomous") mockInputs["initialize-workspace"] = autonomousIntake;
-  // A person's decision must never be announced as taken on their behalf, or vice versa.
-  const wrongMode =
-    mode === "interactive"
-      ? [
-          "notify-work-started",
-          "notify-plan-limit-decided",
-          "notify-retry-decided",
-          "notify-final-limit-decided",
-        ]
-      : [
-          "notify-plan-approval",
-          "approve-plan",
-          "notify-plan-review-limit",
-          "notify-escalation",
-          "notify-final-review-limit",
-        ];
   const expectedSubmissions = { ...submissionsAfterRefusal };
   if (forcedIncomplete) {
     // Change only the status. A rejection for a missing delivery field would prove nothing.
@@ -215,7 +199,7 @@ function scenario(
       status: "completed",
       reaches: ["end"],
       maxSteps: 220,
-      avoids: [...avoids, ...wrongMode, forcedIncomplete ? "deliver-result" : "deliver-incomplete"],
+      avoids: [...avoids, forcedIncomplete ? "deliver-result" : "deliver-incomplete"],
       contextContains: {
         workspace_path: ordinary["initialize-workspace"].workspace_path,
         delivery_file: "final/delivery.md",
@@ -231,6 +215,7 @@ function scenario(
   };
   return {
     route,
+    mode,
     expectedSubmissions,
     checkpoints: [
       ...checkpoints,
@@ -1088,6 +1073,21 @@ const scenarios = [
   ),
 ];
 
+// Each accepted choice needs its own invitation (interactive) or announcement
+// (autonomous). Check the conversation even on returns outside a scenario's checkpoints.
+const decisionNotices = {
+  interactive: new Map([
+    ["ask-plan-review-limit", "notify-plan-review-limit"],
+    ["ask-retry-decision", "notify-escalation"],
+    ["ask-final-review-limit", "notify-final-review-limit"],
+  ]),
+  autonomous: new Map([
+    ["ask-plan-review-limit", "notify-plan-limit-decided"],
+    ["ask-retry-decision", "notify-retry-decided"],
+    ["ask-final-review-limit", "notify-final-limit-decided"],
+  ]),
+};
+
 describe("Robust Task cause-aware contract", () => {
   const workflow = loadWorkflow();
 
@@ -1293,13 +1293,44 @@ describe("Robust Task cause-aware contract", () => {
           failedExpectations,
         })),
     ).toEqual([]);
+    const actions = new Set(
+      workflow.nodes.filter((n) => n.type === "agent-directive").map((n) => n.id),
+    );
+    const notices = new Set(
+      workflow.nodes
+        .filter((n) => n.type === "user-notification" || n.type === "telegram-notification")
+        .map((n) => n.id),
+    );
     for (const [index, result] of results.entries()) {
-      const { route, checkpoints, expectedSubmissions } = scenarios[index];
+      const { route, mode, checkpoints, expectedSubmissions } = scenarios[index];
       // A paused or rejected answer has no exit. Count only the accepted transitions,
       // in order, and include every repeat of the selected checkpoints.
-      const exits = result.visits
-        .filter(({ nodeId, exitKey }) => exitKey !== null && checkpoints.includes(nodeId))
-        .map(({ nodeId }) => nodeId);
+      const accepted = result.visits.filter(({ exitKey }) => exitKey !== null);
+      const conversation = accepted.filter(
+        ({ nodeId }) => actions.has(nodeId) || notices.has(nodeId),
+      );
+      // Visits record deltas. A second identical verdict still needs a new announcement.
+      let planVerdict: unknown;
+      const expected = conversation.flatMap(({ nodeId, changes }) => {
+        planVerdict = changes["review-plan.review_outcome"] ?? planVerdict;
+        // Only decisions establish what should be announced. Never take a message as its own justification.
+        if (notices.has(nodeId) || nodeId === "approve-plan") return [];
+        if (nodeId === "deliver-result" || nodeId === "deliver-incomplete")
+          return [nodeId, "notify-completion"];
+        if (nodeId === "review-plan" && planVerdict === "pass") {
+          return mode === "interactive"
+            ? [nodeId, "notify-plan-approval", "approve-plan"]
+            : [nodeId, "notify-work-started"];
+        }
+        const notice = decisionNotices[mode].get(nodeId);
+        if (!notice) return [nodeId];
+        return mode === "interactive" ? [notice, nodeId] : [nodeId, notice];
+      });
+      expect({ name: route.name, dialogue: conversation.map(({ nodeId }) => nodeId) }).toEqual({
+        name: route.name,
+        dialogue: expected,
+      });
+      const exits = accepted.map(({ nodeId }) => nodeId).filter((id) => checkpoints.includes(id));
       expect({ name: route.name, exits }).toEqual({ name: route.name, exits: checkpoints });
       for (const [owner, submissions] of Object.entries(expectedSubmissions)) {
         expect({ name: route.name, owner, count: result.inputSubmissionCounts[owner] }).toEqual({
