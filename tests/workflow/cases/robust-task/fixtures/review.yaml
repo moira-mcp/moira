@@ -1,0 +1,44 @@
+# Review of the whole report.
+answers:
+  final-needs-dates:
+    at: final-review
+    input:
+      review_file: final/reviews/001-review.md
+      review_outcome: replan
+      failure_summary: Matching the amounts alone cannot verify the closing date.
+      progress_final_review_outcome: Add verification of posting dates.
+
+  add-date-check:
+    at: replan-from-final-review
+    input:
+      current_plan_file: plans/002/plan.md
+      plan_steps:
+        - title: Match September entries
+        - title: Check posting dates
+      progress_plan_outcome: Retain the matches and verify posting dates separately.
+      progress_execution_outcome: September entries matched.
+      progress_step_review_outcome: The matching list passed review.
+      progress_final_review_outcome: Pending
+
+  report-lacks-receipt:
+    at: final-review
+    input:
+      review_file: final/reviews/001-review.md
+      review_outcome: repair
+      repair_owner: evidence_projection
+      failure_summary: The report lacks the receipt for a September refund.
+      progress_final_review_outcome: Attach the refund receipt to the report.
+
+  reassess-report:
+    at: fix-final-review
+    input:
+      repair_outcome: reassess
+      reassessment_file: final/reviews/001-reassess.md
+      progress_final_review_outcome: The refund spans two months and needs a separate date check.
+
+  accept-open-report:
+    at: ask-final-review-limit
+    input:
+      decision: accept_incomplete
+      decision_summary: The bank cannot issue another copy of the receipt.
+      progress_final_review_outcome: Disclose the outstanding receipt.

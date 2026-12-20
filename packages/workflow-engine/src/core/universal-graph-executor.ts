@@ -16,6 +16,7 @@ import {
 } from "../types/index.js";
 import { LockHandler } from "../handlers/lock-handler.js";
 import { AgentDirectiveHandler } from "../handlers/agent-directive-handler.js";
+import { teleportTarget } from "../handlers/teleport-handler.js";
 import {
   EVIDENCE_BOUNDARY_KEYWORD,
   PRESERVE_PLAN_PREFIX_KEYWORD,
@@ -355,17 +356,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     // Handle teleportTo: validate target node and jump execution there
     let startNodeId = execution.currentNodeId!;
     if (teleportTo) {
-      const targetNode = graph.nodes.find((n) => n.id === teleportTo);
-      if (!targetNode) {
-        throw new ValidationError(
-          `Teleport target node '${teleportTo}' not found in workflow. Use a valid teleport node ID.`,
-        );
-      }
-      if (!isTeleportNode(targetNode)) {
-        throw new ValidationError(
-          `Node '${teleportTo}' is not a teleport node (type: ${targetNode.type}). Only teleport nodes can be jump targets.`,
-        );
-      }
+      const targetNode = teleportTarget(graph, teleportTo);
       this.logger.info("Teleporting execution to node", {
         executionId: executionId.slice(0, 8),
         fromNodeId: execution.currentNodeId,

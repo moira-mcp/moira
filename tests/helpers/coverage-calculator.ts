@@ -173,7 +173,7 @@ export function generateGapAnalysis(
  */
 export function calculateCoverage(
   workflow: WorkflowGraph,
-  results: ScenarioResult[],
+  results: Pick<ScenarioResult, "passed" | "visitedNodes" | "visits">[],
   options?: { includeGapAnalysis?: boolean },
 ): CoverageReport {
   // Collect all visited nodes across all scenarios

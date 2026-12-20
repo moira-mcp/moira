@@ -1,0 +1,49 @@
+# Each September day has its own evidence and verdict.
+sequences:
+  reconcile-all-days:
+    - open-ledger
+    - answer: plan-reconciliation
+      with:
+        progress_plan_outcome: Reconcile each day in September separately.
+        plan_steps:
+          - title: Reconcile September 1
+          - title: Reconcile September 2
+          - title: Reconcile September 3
+          - title: Reconcile September 4
+          - title: Reconcile September 5
+          - title: Reconcile September 6
+          - title: Reconcile September 7
+          - title: Reconcile September 8
+          - title: Reconcile September 9
+          - title: Reconcile September 10
+          - title: Reconcile September 11
+          - title: Reconcile September 12
+          - title: Reconcile September 13
+          - title: Reconcile September 14
+          - title: Reconcile September 15
+          - title: Reconcile September 16
+          - title: Reconcile September 17
+          - title: Reconcile September 18
+          - title: Reconcile September 19
+          - title: Reconcile September 20
+          - title: Reconcile September 21
+          - title: Reconcile September 22
+          - title: Reconcile September 23
+          - title: Reconcile September 24
+          - title: Reconcile September 25
+          - title: Reconcile September 26
+          - title: Reconcile September 27
+          - title: Reconcile September 28
+          - title: Reconcile September 29
+          - title: Reconcile September 30
+    - review-plan
+    - notify: notify-plan-approval
+    - approve
+    - repeat: 30
+      steps:
+        - answer: match-entries
+          with:
+            evidence_file: steps/${index}/plans/001/attempts/1/evidence.md
+        - answer: accept-matches
+          with:
+            verdict_file: steps/${index}/plans/001/attempts/1/verdict.md

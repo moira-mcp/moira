@@ -7,7 +7,7 @@
 import { GraphNode, TeleportNode, ExecutionContext, isTeleportNode } from "../types/index.js";
 import { NodeExecutionResult, NodeResultBuilder } from "../types/node-execution.js";
 import { AgentMessageQueue } from "../services/agent-message-queue.js";
-import { INodeHandler } from "../interfaces/core-interfaces.js";
+import type { INodeHandler, WorkflowGraph } from "../interfaces/core-interfaces.js";
 import { IDataRepository } from "../interfaces/data-repository.js";
 import { IGraphExecutionEngine } from "../interfaces/graph-execution-engine.js";
 import { recordUnresolvedPlaybooks } from "../templates/playbook-degradation.js";
@@ -22,9 +22,25 @@ const EMPTY_INPUT_SCHEMA = {
   maxProperties: 0,
 };
 
+/** Target validation only. Ownership and permission to leave a live lock belong to the executor. */
+export function teleportTarget(graph: WorkflowGraph, teleportTo: string): TeleportNode {
+  const target = graph.nodes.find((node) => node.id === teleportTo);
+  if (!target) {
+    throw new ValidationError(
+      `Teleport target node '${teleportTo}' not found in workflow. Use a valid teleport node ID.`,
+    );
+  }
+  if (!isTeleportNode(target)) {
+    throw new ValidationError(
+      `Node '${teleportTo}' is not a teleport node (type: ${target.type}). Only teleport nodes can be jump targets.`,
+    );
+  }
+  return target;
+}
+
 export class TeleportHandler implements INodeHandler {
   private logger = createLogger({ component: "TeleportHandler" });
-  private templateProcessor = new GraphTemplateProcessor();
+  constructor(private readonly templateProcessor = new GraphTemplateProcessor()) {}
 
   getNodeType(): string {
     return "teleport";

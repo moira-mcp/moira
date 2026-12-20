@@ -53,8 +53,8 @@ export async function renderMaterializeBasePath(
   node: MaterializeNode,
   registry: VariableRegistry | undefined,
   executionContext: ExecutionContext,
+  processor = new GraphTemplateProcessor(),
 ): Promise<string> {
-  const processor = new GraphTemplateProcessor();
   const basePath = await processor.processDirectiveAsync(
     node.basePath,
     createTemplateContext(registry, executionContext),
@@ -69,12 +69,12 @@ export async function renderMaterializePaths(
   node: MaterializeNode,
   registry: VariableRegistry | undefined,
   executionContext: ExecutionContext,
+  processor = new GraphTemplateProcessor(),
 ): Promise<string[]> {
   if (!Array.isArray(node.files) || node.files.length === 0) {
     throw new ValidationError("Materialize requires at least one file");
   }
 
-  const processor = new GraphTemplateProcessor();
   const context = createTemplateContext(registry, executionContext);
   const renderedPaths: string[] = [];
   const paths = new Set<string>();
@@ -134,8 +134,9 @@ export async function renderMaterializeFiles(
   node: MaterializeNode,
   registry: VariableRegistry | undefined,
   executionContext: ExecutionContext,
+  processor = new GraphTemplateProcessor(),
 ): Promise<RenderedMaterializeFile[]> {
-  return renderMaterializeFilesWith(new GraphTemplateProcessor(), node, registry, executionContext);
+  return renderMaterializeFilesWith(processor, node, registry, executionContext);
 }
 
 async function renderMaterializeFilesWith(
@@ -146,7 +147,7 @@ async function renderMaterializeFilesWith(
   unresolvedPlaybooks?: UnresolvedPlaybookReference[],
 ): Promise<RenderedMaterializeFile[]> {
   const context = createTemplateContext(registry, executionContext);
-  const renderedPaths = await renderMaterializePaths(node, registry, executionContext);
+  const renderedPaths = await renderMaterializePaths(node, registry, executionContext, processor);
   const rendered: RenderedMaterializeFile[] = [];
 
   for (const [index, file] of node.files.entries()) {

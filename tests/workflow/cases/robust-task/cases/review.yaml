@@ -1,0 +1,86 @@
+# Issues found during review of the complete report.
+cases:
+  - id: final-source-blocked
+    title: Accepted matches remain valid when final review uncovers dates the bank never recorded
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - final-needs-dates
+      - no-register-after-final-review
+      - report-missing-dates
+    expect: accepted-matches-retained
+
+  - id: final-assumption
+    title: Repairing the report exposes a missing date check after the accepted matches
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - report-lacks-receipt
+      - reassess-report
+      - at: replan-from-final-reassess
+        input:
+          current_plan_file: plans/002/plan.md
+          plan_steps:
+            - title: Match September entries
+            - title: Check posting dates
+          progress_plan_outcome: Retain the matches and verify posting dates separately.
+          progress_execution_outcome: September entries matched.
+          progress_step_review_outcome: The matching list passed review.
+          progress_final_review_outcome: Pending
+      - approve-and-check-dates
+      - sign-off-again
+      - deliver
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        current_step: 3
+        evidence_file: steps/2/plans/002/attempts/1/evidence.md
+        final_review_round: 1
+        delivery_status: complete
+
+  - id: final-assumption-blocked
+    title: A report correction that depends on missing dates leaves the accepted list untouched
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - report-lacks-receipt
+      - reassess-report
+      - no-register-after-final-reassess
+      - report-missing-dates
+    expect: accepted-matches-retained
+
+  - id: final-blocked
+    title: Final review discloses an unverified receipt despite accepted matches
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - at: final-review
+        input:
+          review_file: final/reviews/001-review.md
+          review_outcome: blocked
+          failure_summary: The bank has withdrawn the receipt used for a refund.
+          progress_final_review_outcome: The refund no longer has a usable receipt.
+      - report-gap
+    expect: accepted-matches-retained
+
+  - id: final-repair-blocked
+    title: A lost receipt stops the repair without starting a new final review
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - report-lacks-receipt
+      - at: fix-final-review
+        input:
+          repair_outcome: blocked
+          reassessment_file: final/reviews/001-reassess.md
+          progress_final_review_outcome: No copy of the receipt survives.
+      - report-gap
+    expect:
+      status: completed
+      variables: { final_review_round: 1, delivery_status: incomplete }

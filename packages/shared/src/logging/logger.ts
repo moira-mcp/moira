@@ -145,6 +145,7 @@ export class ServiceLogger {
     const globalService = getGlobalService();
     // Get request context from AsyncLocalStorage (if available)
     const requestContext = getRequestContext();
+    if (requestContext?.suppressServiceLogs) return;
 
     const logMeta: Record<string, unknown> = {
       // Service from global variable (set at process startup)
