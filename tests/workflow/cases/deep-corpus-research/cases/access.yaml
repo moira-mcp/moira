@@ -1,0 +1,123 @@
+cases:
+  - id: access-lost-during-contract
+    title: Permission expires during contract
+    steps:
+      - authorize
+      - prepare-files
+      - at: initialize-original-contract
+        input:
+          contract_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-corpus
+    title: Permission expires during corpus
+    steps:
+      - begin
+      - at: frame-research
+        input:
+          corpus_status: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-planning
+    title: Permission expires during planning
+    steps:
+      - frame
+      - at: plan-research
+        input:
+          plan_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-plan-review
+    title: Permission expires during plan review
+    steps:
+      - propose
+      - at: review-plan
+        input:
+          plan_review_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-evidence
+    title: Permission expires during evidence
+    steps:
+      - approved
+      - at: research-evidence
+        input:
+          research_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-synthesis
+    title: Permission expires during synthesis
+    steps:
+      - studied
+      - at: synthesize-answer
+        input:
+          synthesis_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-packaging
+    title: Permission expires during packaging
+    steps:
+      - drafted
+      - at: package-completion
+        input:
+          completion_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-validation
+    title: Permission expires during validation
+    steps:
+      - packaged
+      - at: validate-package
+        input:
+          validation_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-semantic-review
+    title: Permission expires during semantic review
+    steps:
+      - validated
+      - at: semantic-review
+        input:
+          review_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-reassessment
+    title: Permission expires during reassessment
+    steps:
+      - challenge-contract
+      - at: reassess-contract
+        input:
+          reassessment_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost
+
+  - id: access-lost-during-second-review
+    title: Permission expires during second review
+    steps:
+      - challenge-contract
+      - correct-contract
+      - at: corrected-contract-review
+        input:
+          contract_review_outcome: blocked
+          terminal_reason: Permission to inspect the primary corpus expired.
+      - stop-research
+    expect: access-lost

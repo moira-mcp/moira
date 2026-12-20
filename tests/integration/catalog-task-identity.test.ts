@@ -70,6 +70,19 @@ function snapshot(paths: string[]) {
   return new Map(paths.map((path) => [path, readFileSync(path, "utf8")]));
 }
 
+// A new cursor value must follow the accepted work or verdict, including across recovery.
+function stepProgress(execution: WorkflowExecution, owner: "execute-step" | "review-step") {
+  const visits = execution.visits ?? [];
+  const first = visits.findIndex(({ nodeId }) => nodeId === owner);
+  expect(first).toBeGreaterThanOrEqual(0);
+  return visits
+    .slice(first)
+    .flatMap(({ nodeId, exitKey, changes }) => [
+      ...(nodeId === owner && exitKey !== null && exitKey !== "teleport" ? [owner] : []),
+      ...("current_step" in changes ? [changes.current_step] : []),
+    ]);
+}
+
 function session(params: Parameters<typeof getSessionInfo>[0]) {
   return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params));
 }
@@ -479,9 +492,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       execution_file: files.execution_file,
     });
     expect(continued.taskIdentity).toEqual(named.taskIdentity);
-    expect(
-      continued.visits?.filter((visit) => visit.nodeId === "close-completed-step"),
-    ).toHaveLength(1);
+    expect(stepProgress(continued, "execute-step")).toEqual(["execute-step", 1]);
     retained(completedFiles);
     expect(readFileSync(evidencePath, "utf8")).toBe(journal + completedEvidence);
   });
@@ -863,9 +874,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     expect(continued.globalContext.variables.current_step).toBe(2);
     expect(continued.taskIdentity).toEqual(paused.taskIdentity);
     expect(continued.note).toBe(paused.note);
-    expect(
-      continued.visits?.filter((visit) => visit.nodeId === "close-completed-step"),
-    ).toHaveLength(2);
+    expect(stepProgress(continued, "execute-step")).toEqual(["execute-step", 1, "execute-step", 2]);
     priorFiles.delete(evidencePath); // The caller legitimately appends the newly completed second unit.
     retained(priorFiles);
     expect(readFileSync(evidencePath, "utf8")).toBe(firstEvidence + secondEvidence);
@@ -1722,7 +1731,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     expect(continued.globalContext.variables.current_step).toBe(2);
     expect((continued.globalContext.variables.plan_steps as unknown[])[0]).toEqual(units[0]);
     expect(continued.taskIdentity).toEqual(named.taskIdentity);
-    expect(continued.visits?.filter((visit) => visit.nodeId === "close-step")).toHaveLength(1);
+    expect(stepProgress(continued, "review-step")).toEqual(["review-step", 2]);
     retained(completed);
   });
 
@@ -2033,7 +2042,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     expect((continued.globalContext.variables.plan_steps as unknown[])[0]).toEqual(units[0]);
     expect(continued.taskIdentity).toEqual(named.taskIdentity);
     expect(continued.note).toBe(paused.note);
-    expect(continued.visits?.filter((visit) => visit.nodeId === "close-step")).toHaveLength(1);
+    expect(stepProgress(continued, "review-step")).toEqual(["review-step", 2]);
     retained(completed);
   });
 });
@@ -2508,10 +2517,15 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     expect(run.decision).toContain(ceiling);
     await run.advance({ storage_unavailable: true });
     const finished = (await run.repository.getExecution(run.executionId))!;
-    const route = finished.visits?.map((visit) => visit.nodeId) ?? [];
+    const internal = new Set(
+      run.stored.nodes
+        .filter(({ type }) => type === "condition" || type === "expression")
+        .map(({ id }) => id),
+    );
+    const route =
+      finished.visits?.map((visit) => visit.nodeId).filter((id) => !internal.has(id)) ?? [];
     expect(route.slice(route.indexOf("set-scope-initial"))).toEqual([
       "set-scope-initial",
-      "storage-refused",
       "end-intake-blocked",
     ]);
     expect(finished.status).toBe("completed");

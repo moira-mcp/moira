@@ -1,0 +1,70 @@
+cases:
+  - id: plan-validation-blocked
+    title: Plan validation cannot be resolved without the missing prerequisite
+    steps:
+      - packaged
+      - validate-plan-gap
+      - at: repair-plan-from-validation
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked
+
+  - id: plan-semantic-review-blocked
+    title: Independent plan review cannot be resolved without the missing prerequisite
+    steps:
+      - validated
+      - question-plan
+      - at: repair-plan-from-semantic-review
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked
+
+  - id: package-semantic-review-blocked
+    title: Independent report review cannot be resolved without the missing prerequisite
+    steps:
+      - validated
+      - question-package
+      - at: repair-answer-from-semantic-review
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked
+
+  - id: evidence-semantic-review-blocked
+    title: Independent evidence review cannot be resolved without the missing prerequisite
+    steps:
+      - validated
+      - question-evidence
+      - at: repair-evidence-from-semantic-review
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked
+
+  - id: plan-review-blocked
+    title: Review of the proposed plan cannot be resolved without the missing prerequisite
+    steps:
+      - propose
+      - challenge-plan
+      - at: repair-plan
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked
+
+  - id: package-validation-blocked
+    title: Report validation cannot be resolved without the missing prerequisite
+    steps:
+      - packaged
+      - validate-package-gap
+      - at: repair-answer
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked
+
+  - id: evidence-validation-blocked
+    title: Evidence validation cannot be resolved without the missing prerequisite
+    steps:
+      - packaged
+      - validate-evidence-gap
+      - at: repair-evidence
+        input: { repair_outcome: blocked, terminal_reason: Repair prerequisite unavailable. }
+      - stop-research
+    expect: repair-blocked

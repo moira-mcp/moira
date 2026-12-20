@@ -1,0 +1,117 @@
+answers:
+  prepare-workspace-blocker-workspace-blocked:
+    at: prepare-workspace-blocker
+    input:
+      outcome: workspace-blocked
+      result_summary: Restore access to the missing workspace files before design.
+  inspect-inputs-ready:
+    at: inspect-inputs
+    input:
+      input_status: ready
+  prepare-intake-blocker-intake-blocked:
+    at: prepare-intake-blocker
+    input:
+      outcome: intake-blocked
+      result_summary: Ask the library to designate a pickup approver before design.
+  create-design-package-reviewable:
+    at: create-design-package
+    input:
+      design_status: reviewable
+      result_kind: complete
+  prepare-repair-blocker-repair-blocked:
+    at: prepare-repair-blocker
+    input:
+      outcome: repair-blocked
+      result_summary: Recover the missing pickup policy before correcting the two findings.
+  apply-user-feedback-blocked:
+    at: apply-user-feedback
+    input:
+      feedback_status: blocked
+      blocker_summary: The pickup policy is unavailable.
+  prepare-feedback-blocker-feedback-blocked:
+    at: prepare-feedback-blocker
+    input:
+      outcome: feedback-blocked
+      result_summary: Recover the missing pickup policy before changing branch closure recovery.
+  prepare-abort-aborted:
+    at: prepare-abort
+    input:
+      outcome: aborted
+      result_summary: The owner cancelled.
+  inspect-inputs-unavailable:
+    at: inspect-inputs
+    input:
+      input_status: unavailable
+      blocker_summary: Missing brief.md.
+  inspect-inputs-blocked:
+    at: inspect-inputs
+    input:
+      input_status: blocked
+      blocker_summary: No approver has been designated.
+  inspect-inputs-clarify:
+    at: inspect-inputs
+    input:
+      input_status: clarify
+      question: Who approves the pickup flow?
+  prepare-accepted-accepted:
+    at: prepare-accepted
+    input:
+      outcome: accepted
+      result_summary: Reviewed the pickup specification and future validation plan.
+      reviewed_spec:
+        kind: specification-only
+        scope: Library pickup selection and recovery
+        limitations: []
+      delivery_status: verified
+  apply-user-feedback-changed:
+    at: apply-user-feedback
+    input:
+      feedback_status: changed
+      repair_reach: contained
+      result_kind: complete
+  prepare-review-blocker-review-blocked:
+    at: prepare-review-blocker
+    input:
+      outcome: review-blocked
+      result_summary: No current review can be verified. Reestablish it with the same reviewer.
+  prepare-accepted-stale:
+    at: prepare-accepted
+    input:
+      delivery_status: stale
+      stale_reason: The package no longer matches the recorded review.
+  create-design-package-reviewable-2:
+    at: create-design-package
+    input:
+      design_status: reviewable
+      result_kind: limited
+  prepare-limited-stale:
+    at: prepare-limited
+    input:
+      delivery_status: stale
+      stale_reason: The package no longer matches the recorded review.
+  prepare-limited-reviewed-limited:
+    at: prepare-limited
+    input:
+      outcome: reviewed-limited
+      result_summary: Reviewed pickup selection with a gap in branch hours.
+      reviewed_spec:
+        kind: specification-only
+        scope: Library pickup selection and recovery
+        limitations:
+          - Holiday hours are unknown.
+      delivery_status: verified
+  apply-user-feedback-changed-2:
+    at: apply-user-feedback
+    input:
+      feedback_status: changed
+      repair_reach: contract
+  create-design-package-blocked:
+    at: create-design-package
+    input:
+      design_status: blocked
+      blocker_summary: The pickup policy is unavailable.
+  prepare-design-blocker-design-blocked:
+    at: prepare-design-blocker
+    input:
+      outcome: design-blocked
+      result_summary: Recover the missing pickup policy before specifying branch closure.

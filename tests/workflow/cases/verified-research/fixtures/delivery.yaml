@@ -1,0 +1,94 @@
+answers:
+  finalize-limited-limited:
+    at: finalize-limited
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: limited
+      terminal_reason: The register does not cover cross-region latency.
+  finalize-limited-limited-2:
+    at: finalize-limited
+    input:
+      terminal_status: limited
+      terminal_reason: No writable workspace.
+  finalize-result-complete:
+    at: finalize-result
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: complete
+  finalize-blocked-blocked:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: A required prerequisite is unavailable.
+  finalize-blocked-blocked-2:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Required primary evidence is inaccessible.
+  finalize-blocked-blocked-3:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Evidence cannot support an honest answer.
+  finalize-blocked-blocked-4:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Canonical package cannot be produced.
+  finalize-blocked-blocked-5:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Required parser is unavailable.
+  finalize-blocked-blocked-6:
+    at: finalize-blocked
+    input:
+      terminal_status: blocked
+      terminal_reason: Sharing the primary evidence with the reviewer is prohibited.
+  finalize-blocked-blocked-7:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Repair unavailable.
+  finalize-blocked-blocked-8:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Evidence prerequisite unavailable.
+  finalize-blocked-blocked-9:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: Independent contract review unavailable.
+  finalize-blocked-blocked-10:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: No valid evidence criterion exists.
+  finalize-aborted-aborted:
+    at: finalize-aborted
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: aborted
+      terminal_reason: The user chose to stop.
+  finalize-blocked-blocked-11:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: blocked
+      terminal_reason: The question cannot be answered within the declared ceiling.
+  finalize-review-exhausted-limited:
+    at: finalize-review-exhausted
+    input:
+      artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+      terminal_status: limited
+      terminal_reason: The repair budget was exhausted without independent acceptance.

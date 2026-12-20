@@ -1,0 +1,100 @@
+cases:
+  - id: corpus-raises-objection
+    title: Limit the corpus to searchable sources.
+    steps:
+      - begin
+      - at: frame-research
+        input:
+          corpus_status: replan
+          revision_request: Limit the corpus to searchable sources.
+      - correct-and-plan
+    expect: full-report
+
+  - id: planning-raises-objection
+    title: Compare the two architectural alternatives separately.
+    steps:
+      - frame
+      - at: plan-research
+        input:
+          plan_outcome: replan
+          revision_request: Compare the two architectural alternatives separately.
+      - correct-and-plan
+    expect: full-report
+
+  - id: plan-review-raises-objection
+    title: Add the missing counterexample to the study plan.
+    steps:
+      - propose
+      - at: review-plan
+        input:
+          plan_review_outcome: replan
+          revision_request: Add the missing counterexample to the study plan.
+      - correct-and-plan
+    expect: full-report
+
+  - id: evidence-raises-objection
+    title: Check the disputed citation again.
+    steps:
+      - approved
+      - at: research-evidence
+        input:
+          research_outcome: replan
+          revision_request: Check the disputed citation again.
+      - correct-and-research
+    expect: full-report
+
+  - id: synthesis-raises-objection
+    title: The summary needs another primary source.
+    steps:
+      - studied
+      - at: synthesize-answer
+        input:
+          synthesis_outcome: replan
+          revision_request: The summary needs another primary source.
+      - correct-and-research
+    expect: full-report
+
+  - id: packaging-raises-objection
+    title: Include a section on transferability.
+    steps:
+      - drafted
+      - at: package-completion
+        input:
+          completion_outcome: replan
+          revision_request: Include a section on transferability.
+      - correct-and-package
+    expect: full-report
+
+  - id: validation-raises-objection
+    title: The coverage table needs a second column.
+    steps:
+      - packaged
+      - at: validate-package
+        input:
+          validation_outcome: replan
+          revision_request: The coverage table needs a second column.
+      - correct-and-package
+    expect: full-report
+
+  - id: semantic-review-raises-objection
+    title: Separate the observed effects from recommendations.
+    steps:
+      - validated
+      - at: semantic-review
+        input:
+          review_outcome: replan
+          revision_request: Separate the observed effects from recommendations.
+      - correct-and-package
+    expect: full-report
+
+  - id: revision-needs-another-review
+    title: The reviewer rejects a correction that still omits archived records
+    steps:
+      - challenge-contract
+      - correct-contract
+      - at: corrected-contract-review
+        input:
+          contract_review_outcome: repair
+          revision_request: Archived records must be included in the plan.
+      - correct-and-plan
+    expect: full-report

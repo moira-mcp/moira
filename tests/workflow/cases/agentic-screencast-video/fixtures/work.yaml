@@ -1,0 +1,333 @@
+answers:
+  guide:
+    at: guide
+    input: {}
+  stage-preview-ready:
+    at: stage
+    input:
+      draft: reuse
+      progress_draft_outcome: Preview ready
+      progress_result_outcome: Pending
+  authorize-sound:
+    at: authorize-sound
+    input:
+      audio: recorded
+      allow_paid: false
+  produce-ready:
+    at: produce
+    input:
+      result: ready
+      progress_result_outcome: Decoded the full export
+  watch-pass:
+    at: watch
+    input:
+      verdict: pass
+      audienceEvidence: The marker stays in view during the turn
+      progress_result_outcome: Final cut reviewed
+  commit-policy:
+    at: commit-policy
+    input:
+      allow_commit: true
+      allow_delivery: false
+  commit:
+    at: commit
+    input:
+      file: unchanged
+  handoff-complete:
+    at: handoff
+    input:
+      outcome: complete
+      progress_result_outcome: Accepted local copy
+  narrative-story:
+    at: narrative
+    input:
+      work_parts:
+        - title: The turn
+      story: ready
+      scope: story
+      progress_story_outcome: The explanation follows the source
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+      onePartReason: One change of direction answers the whole question
+  study-part-grounded:
+    at: study-part
+    input:
+      result: grounded
+  compose-part-ready:
+    at: compose-part
+    input:
+      result: ready
+  author-part-written:
+    at: author-part
+    input:
+      result: written
+  check-part-accepted:
+    at: check-part
+    input:
+      result: accepted
+  integrate-parts-integrated:
+    at: integrate-parts
+    input:
+      result: integrated
+      progress_story_outcome: The turn is explained
+  stage-preview-ready-2:
+    at: stage
+    input:
+      draft: ready
+      progress_draft_outcome: Preview ready
+      progress_result_outcome: Pending
+  read-draft-pass:
+    at: read-draft
+    input:
+      verdict: pass
+      audienceEvidence: The draft shows the water reverse against the same marker
+      progress_draft_outcome: Causal link understood
+  authorize-sound-2:
+    at: authorize-sound
+    input:
+      audio: paid
+      allow_paid: true
+  commit-policy-2:
+    at: commit-policy
+    input:
+      allow_commit: true
+      allow_delivery: true
+  commit-2:
+    at: commit
+    input:
+      file: changed
+  limit:
+    at: limit
+    input:
+      progress_result_outcome: Work stopped with an explicit limitation
+  commit-policy-3:
+    at: commit-policy
+    input:
+      allow_commit: false
+      allow_delivery: true
+  handoff-limited:
+    at: handoff
+    input:
+      outcome: limited
+      progress_result_outcome: Local file accepted, delivery unconfirmed
+  watch-sound:
+    at: watch
+    input:
+      verdict: sound
+      progress_result_outcome: Mistranscribed figure
+  authorize-sound-3:
+    at: authorize-sound
+    input:
+      audio: paid
+      allow_paid: false
+  commit-policy-4:
+    at: commit-policy
+    input:
+      allow_commit: false
+      allow_delivery: false
+  narrative-story-2:
+    at: narrative
+    input:
+      work_parts: []
+      story: blocked
+      scope: story
+      progress_story_outcome: The explanation follows the source
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  study-part-blocked:
+    at: study-part
+    input:
+      result: blocked
+  compose-part-blocked:
+    at: compose-part
+    input:
+      result: blocked
+  author-part-blocked:
+    at: author-part
+    input:
+      result: blocked
+  check-part-blocked:
+    at: check-part
+    input:
+      result: blocked
+  integrate-parts-blocked:
+    at: integrate-parts
+    input:
+      result: blocked
+      progress_story_outcome: The turn is explained
+  stage-preview-ready-3:
+    at: stage
+    input:
+      draft: blocked
+      progress_draft_outcome: Preview ready
+      progress_result_outcome: Pending
+  read-draft-blocked:
+    at: read-draft
+    input:
+      verdict: blocked
+      audienceEvidence: The draft shows the water reverse against the same marker
+      progress_draft_outcome: Causal link understood
+  authorize-sound-4:
+    at: authorize-sound
+    input:
+      audio: blocked
+      allow_paid: false
+  produce-blocked:
+    at: produce
+    input:
+      result: blocked
+      progress_result_outcome: Decoded the full export
+  watch-blocked:
+    at: watch
+    input:
+      verdict: blocked
+      audienceEvidence: The marker stays in view during the turn
+      progress_result_outcome: Final cut reviewed
+  inspect-file:
+    at: inspect-file
+    input:
+      inspection: blocked
+      progress_result_outcome: An audio track is present
+  narrative-story-3:
+    at: narrative
+    input:
+      work_parts:
+        - title: Cause
+        - title: Effect
+      story: ready
+      scope: story
+      progress_story_outcome: The explanation follows the source
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  integrate-parts-repair-invalid:
+    at: integrate-parts
+    input:
+      result: repair
+      progress_story_outcome: The turn is explained
+    reject:
+      rule: required
+      field: work_parts
+      because: a lost transition reopens only its affected passage before checking the whole
+  integrate-parts-repair:
+    at: integrate-parts
+    input:
+      result: repair
+      progress_story_outcome: The turn is explained
+      work_parts:
+        - title: Cause
+  inspect-file-2:
+    at: inspect-file
+    input:
+      inspection: reported
+      progress_result_outcome: An audio track is present
+  stage-preview-ready-4:
+    at: stage
+    input:
+      draft: story
+      progress_draft_outcome: Preview ready
+      progress_result_outcome: Pending
+  narrative-direct-invalid:
+    at: narrative
+    input:
+      work_parts:
+        - title: The turn
+      story: ready
+      scope: direct
+      progress_story_outcome: The explanation follows the source
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+      onePartReason: One change of direction answers the whole question
+    reject:
+      rule: const
+      field: scope
+      because: a meaning change cannot retain direct scope
+  study-part-deepen:
+    at: study-part
+    input:
+      result: deepen
+  study-part-replan:
+    at: study-part
+    input:
+      result: replan
+  compose-part-research:
+    at: compose-part
+    input:
+      result: research
+  compose-part-replan:
+    at: compose-part
+    input:
+      result: replan
+  author-part-research:
+    at: author-part
+    input:
+      result: research
+  author-part-replan:
+    at: author-part
+    input:
+      result: replan
+  check-part-repair:
+    at: check-part
+    input:
+      result: repair
+  check-part-research:
+    at: check-part
+    input:
+      result: research
+  check-part-replan:
+    at: check-part
+    input:
+      result: replan
+  integrate-parts-replan:
+    at: integrate-parts
+    input:
+      result: replan
+      progress_story_outcome: The turn is explained
+  read-draft-story:
+    at: read-draft
+    input:
+      verdict: story
+      audienceEvidence: The draft shows the water reverse against the same marker
+      progress_draft_outcome: Causal link understood
+  read-draft-stage:
+    at: read-draft
+    input:
+      verdict: stage
+      audienceEvidence: The draft shows the water reverse against the same marker
+      progress_draft_outcome: Causal link understood
+  authorize-sound-5:
+    at: authorize-sound
+    input:
+      audio: story
+      allow_paid: false
+  authorize-sound-6:
+    at: authorize-sound
+    input:
+      audio: stage
+      allow_paid: false
+  produce-story:
+    at: produce
+    input:
+      result: story
+      progress_result_outcome: Decoded the full export
+  produce-stage:
+    at: produce
+    input:
+      result: stage
+      progress_result_outcome: Decoded the full export
+  produce-sound:
+    at: produce
+    input:
+      result: sound
+      progress_result_outcome: Decoded the full export
+  watch-story:
+    at: watch
+    input:
+      verdict: story
+      audienceEvidence: The marker stays in view during the turn
+      progress_result_outcome: Final cut reviewed
+  watch-stage:
+    at: watch
+    input:
+      verdict: stage
+      audienceEvidence: The marker stays in view during the turn
+      progress_result_outcome: Final cut reviewed

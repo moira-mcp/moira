@@ -1,0 +1,144 @@
+cases:
+  - id: unresolved-diagram
+    title: A broken link exposes missing standalone diagram requirements
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input: { repair_outcome: reassess, process_issue: Specify standalone diagram links. }
+      - revise-package
+    expect: revised
+
+  - id: deleted-diagram
+    title: A deleted target blocks the link repair
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input: { repair_outcome: blocked, terminal_reason: The source diagram was deleted. }
+      - report-blocker
+    expect: blocked
+
+  - id: unclear-system-view
+    title: A disputed boundary requires a clearer diagram contract
+    steps:
+      - unclear-boundary
+      - at: repair-package-semantic
+        input: { repair_outcome: reassess, process_issue: Define standalone context views. }
+      - revise-package
+    expect: revised
+
+  - id: locked-system-view
+    title: An inaccessible source prevents correction of the system view
+    steps:
+      - unclear-boundary
+      - at: repair-package-semantic
+        input: { repair_outcome: blocked, terminal_reason: No access to the system view. }
+      - report-blocker
+    expect: blocked
+
+  - id: missing-retry-decision
+    title: An absent decision exposes a missing reliability criterion
+    steps:
+      - missing-decision
+      - at: repair-architecture-validation
+        input: { repair_outcome: reassess, process_issue: Specify lost reply handling. }
+      - revise-design
+    expect: revised
+
+  - id: lost-decision
+    title: No recoverable decision means no architecture repair
+    steps:
+      - missing-decision
+      - at: repair-architecture-validation
+        input: { repair_outcome: blocked, terminal_reason: The decision record is unrecoverable. }
+      - report-blocker
+    expect: blocked
+
+  - id: unsafe-retry-rule
+    title: A duplicate order risk requires reconsidering the recovery criterion
+    steps:
+      - unsafe-retry
+      - at: repair-architecture-semantic
+        input: { repair_outcome: reassess, process_issue: Require recovery after lost replies. }
+      - revise-design
+    expect: revised
+
+  - id: unsupported-retry
+    title: An unresolved duplicate order risk blocks acceptance
+    steps:
+      - unsafe-retry
+      - at: repair-architecture-semantic
+        input: { repair_outcome: blocked, terminal_reason: The provider cannot identify retries. }
+      - report-blocker
+    expect: blocked
+
+  - id: inconsistent-source-references
+    title: Inconsistent references require a common rule for source editions
+    steps:
+      - missing-source
+      - at: repair-discovery-validation
+        input: { repair_outcome: reassess, process_issue: Define how to identify an edition. }
+      - revise-discovery
+    expect: revised
+
+  - id: deleted-source
+    title: A deleted source record prevents a citation repair
+    steps:
+      - missing-source
+      - at: repair-discovery-validation
+        input: { repair_outcome: blocked, terminal_reason: The source record was deleted. }
+      - report-blocker
+    expect: blocked
+
+  - id: superseded-evidence
+    title: An obsolete reference exposes the need to record source editions
+    steps:
+      - stale-source
+      - at: repair-discovery-semantic
+        input: { repair_outcome: reassess, process_issue: Identify superseded versions. }
+      - revise-discovery
+    expect: revised
+
+  - id: no-current-evidence
+    title: A withdrawn source without a replacement blocks discovery
+    steps:
+      - stale-source
+      - at: repair-discovery-semantic
+        input: { repair_outcome: blocked, terminal_reason: No replacement source was supplied. }
+      - report-blocker
+    expect: blocked
+
+  - id: faulty-copy-criterion
+    title: A link checker that reads the original directory needs a new criterion
+    steps:
+      - faulty-check
+      - at: repair-validation-mechanical
+        input: { repair_outcome: reassess, process_issue: Specify the standalone directory. }
+      - revise-check
+    expect: revised
+
+  - id: unavailable-copy
+    title: No isolated copy is available to repair the link check
+    steps:
+      - faulty-check
+      - at: repair-validation-mechanical
+        input: { repair_outcome: blocked, terminal_reason: The test copy is unavailable. }
+      - report-blocker
+    expect: blocked
+
+  - id: insufficient-copy-criterion
+    title: Checking only the index requires a revised file coverage rule
+    steps:
+      - insufficient-check
+      - at: repair-validation-semantic
+        input: { repair_outcome: reassess, process_issue: Include every file in the comparison. }
+      - revise-check
+    expect: revised
+
+  - id: missing-observation
+    title: A disputed check cannot pass when the original observation is lost
+    steps:
+      - insufficient-check
+      - at: repair-validation-semantic
+        input: { repair_outcome: blocked, terminal_reason: No original observation is available. }
+      - report-blocker
+    expect: blocked

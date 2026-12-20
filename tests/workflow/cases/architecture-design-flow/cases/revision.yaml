@@ -1,0 +1,155 @@
+cases:
+  - id: project-delivery-criterion-corrected-and-retried
+    title: Reconciled delivery needs a fresh conclusion and review before another attempt
+    steps:
+      - project-review
+      - at: deliver-package
+        input:
+          delivery_outcome: replan
+          process_issue: The summary must state which diagrams the recipient can open.
+          delivery_status: unconfirmed
+      - correct-completion
+      - approve-correction
+      - answer: complete
+        with: { limitation_summary: Only the component diagram was verified offline. }
+      - validate
+      - review
+      - deliver
+      - report-transfer
+    expect:
+      status: completed
+      at: end
+      variables:
+        reentry_owner: completion
+        terminal_status: complete
+        delivery_status: delivered
+        delivery_target: /workspace/project/docs/architecture
+        limitation_summary: Only the component diagram was verified offline.
+
+  - id: guarded-process-revision
+    title: Revising discovery criteria requires review before collecting evidence
+    steps:
+      - start-new
+      - at: discover-new-system
+        teleportTo: revise-process
+      - revise-process
+      - revise-discovery
+    expect:
+      status: completed
+      at: end
+      avoids: [discover-existing-system, deliver-package]
+      variables:
+        scenario_type: new
+        reentry_owner: discovery
+        discovery_status: ready
+        terminal_status: complete
+
+  - id: architecture-accepted-correction
+    title: A revised failure criterion resumes with architecture decisions
+    steps: [revise-at-review, revise-design]
+    expect: revised
+
+  - id: package-accepted-correction
+    title: A revised presentation criterion resumes with package assembly
+    steps: [revise-at-review, revise-package]
+    expect: revised
+
+  - id: validation-accepted-correction
+    title: A revised transfer check leaves the reviewed design intact
+    steps: [revise-at-review, revise-check]
+    expect: revised
+
+  - id: inconsistent-requirements
+    title: Conflicting requirements can block reassessment during discovery
+    steps:
+      - start-new
+      - at: discover-new-system
+        input: { discovery_outcome: replan, process_issue: Identify the current requirements. }
+      - at: reassess-contract
+        input: { reassessment_outcome: blocked, terminal_reason: No current edition is available. }
+      - report-blocker
+    expect: blocked
+
+  - id: inspect-current-billing
+    title: Changing the source criterion keeps discovery on the existing billing service
+    steps:
+      - start-existing
+      - at: discover-existing-system
+        input: { discovery_outcome: replan, process_issue: Resolve the source edition. }
+      - correct-discovery
+      - approve-correction
+      - prepare-billing
+      - check-and-report
+    expect:
+      status: completed
+      at: end
+      avoids: [discover-new-system]
+      variables:
+        scenario_type: existing
+        source_path: /workspace/billing
+        reentry_owner: discovery
+        terminal_status: complete
+
+  - id: invalid-recovery-rule
+    title: A design premise cannot change without independent review
+    steps:
+      - start-new
+      - requirements
+      - at: design-architecture
+        input: { architecture_outcome: replan, process_issue: Specify lost reply handling. }
+      - correct-design
+      - at: corrected-contract-review
+        input:
+          contract_review_outcome: blocked
+          terminal_reason: Independent review unavailable.
+      - report-blocker
+    expect: blocked
+
+  - id: rejected-restart
+    title: A reviewer can move the restart from the diagrams to the underlying decision
+    steps:
+      - start-new
+      - requirements
+      - design
+      - at: create-architecture-package
+        input: { package_outcome: replan, process_issue: Specify recovery in the diagrams. }
+      - correct-package
+      - at: corrected-contract-review
+        input:
+          contract_review_outcome: replan
+          process_issue: Define the recovery decision before illustrating it.
+      - revise-design
+    expect:
+      status: completed
+      at: end
+      variables: { reentry_owner: architecture, terminal_status: complete }
+
+  - id: summary-criterion
+    title: A disputed summary requirement returns to completion after review
+    steps:
+      - start-new
+      - requirements
+      - design
+      - assemble
+      - at: complete-architecture-package
+        input: { completion_outcome: replan, process_issue: Define diagram verification evidence. }
+      - revise-summary
+    expect: revised
+
+  - id: standalone-criterion
+    title: Validation can reopen the requirements for a standalone copy
+    steps:
+      - draft
+      - at: validate-architecture-package
+        input: { validation_outcome: replan, process_issue: Clarify standalone file checks. }
+      - revise-check
+    expect: revised
+
+  - id: review-criterion
+    title: A disputed recovery guarantee sends the review back to design
+    steps:
+      - checked-draft
+      - at: architecture-review
+        input: { review_outcome: replan, process_issue: Clarify how to handle a lost response. }
+      - revise-design
+    expect: revised

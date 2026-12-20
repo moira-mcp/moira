@@ -1,0 +1,93 @@
+cases:
+  - id: decline-cost
+    title: Declining the quoted cost prevents workspace creation
+    steps:
+      - at: intake
+        input:
+          operating_mode: autonomous
+          intake_outcome: refused
+          outcome_reason: The owner declined the cost.
+          terminal_status: refused
+    expect:
+      status: completed
+      at: end-refused
+      avoids: [materialize-workspace, research-evidence]
+      variables: { terminal_status: refused }
+
+  - id: no-consent
+    title: No authority to spend leaves the autonomous request blocked
+    steps:
+      - at: intake
+        input:
+          operating_mode: autonomous
+          intake_outcome: blocked
+          outcome_reason: The owner has not approved the cost.
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids: [materialize-workspace, research-evidence]
+      variables: { terminal_status: blocked }
+
+  - id: confirm-cost
+    title: Permission after clarification still requires acceptance of the finished report
+    steps:
+      - ask-permission
+      - at: clarify-question
+        input:
+          clarification_outcome: authorized
+          research_question: Which architecture fits the constraints?
+          research_use: Choose one architecture.
+          research_scope: [Primary corpus]
+          expensive_run_consent: explicitly_authorized
+      - setup
+      - study
+      - confirm-and-finish
+    expect: full-report
+
+  - id: refuse-after-quote
+    title: Owner declines a full archive review after seeing the quote
+    steps:
+      - ask-permission
+      - at: clarify-question
+        input:
+          clarification_outcome: refused
+          terminal_status: refused
+          outcome_reason: The quote exceeds the budget.
+    expect:
+      status: completed
+      at: end-refused
+      avoids: [materialize-workspace, research-evidence]
+      variables: { terminal_status: refused, operating_mode: interactive }
+
+  - id: pending-quote
+    title: An unresolved budget question stops before commissioning work
+    steps:
+      - ask-permission
+      - at: clarify-question
+        input:
+          clarification_outcome: blocked
+          outcome_reason: The owner is waiting for a budget decision.
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids: [materialize-workspace, research-evidence]
+      variables: { terminal_status: blocked, operating_mode: interactive }
+
+  - id: workspace-unavailable
+    title: A failed workspace preserves the original question and reason for the stop
+    fixtures: { materializeError: true }
+    steps:
+      - authorize
+      - at: finalize-workspace-blocked
+        input:
+          terminal_reason: Workspace unavailable.
+          terminal_status: blocked
+    expect:
+      status: completed
+      at: end-workspace-blocked
+      avoids: [initialize-original-contract]
+      variables:
+        terminal_status: blocked
+        terminal_reason: Workspace unavailable.
+        research_question: Which architecture fits the constraints?
+        research_use: Choose one architecture.

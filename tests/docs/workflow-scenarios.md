@@ -49,7 +49,8 @@ npm run simulate -- my-cases.yaml --case delayed-statement --trace
 npm run --silent simulate -- my-cases.yaml --case delayed-statement --json --trace
 ```
 
-To replay the file against a local draft, add `--graph my-draft.json`.
+To replay the file against a local draft, add `--graph my-draft.json`. You can pipe
+an expanded suite to `npm run simulate -- -`. Only one input can use standard input.
 
 ### Compare two local revisions
 
@@ -128,11 +129,63 @@ how someone answered.
   Text traces preview long fields. Add `--json --trace` for full observations including
   the active schema, rendered requests and variable changes. Use synthetic inputs only.
 
-The [simulation suite](../workflow/scenarios/robust-task-simulation.test.ts) requires all examples
-to pass and every node and exit of the bundled Robust Task to be exercised. The optional CLI flag
-`--coverage` enforces the same coverage threshold on the selection. A single passing case can
-therefore return code 1 with that flag. Ordinary workflow creation, saving and execution require
-no case files. The examples live outside the definition.
+For completed cases use `at` to require a particular end, `absent` to forbid top-level
+fields and `reaches` or `avoids` for important actions such as publishing. Keep internal
+routers and assignments out of these lists. Check the decision they preserve instead.
+Each key in `variables` selects a top-level value. An object there must match in full.
+To verify the collected result, check the object named after the end node. A value saved
+earlier in the run can still be missing from that object. Use `${executionId}` in answer
+inputs and expected values for run-specific paths.
+
+Each case can supply `fixtures` for virtual actions. Use `playbooks` for named literal text,
+`materializeError: true` for a failed workspace handoff or `notification` for a delivery
+outcome (`delivered`, `partial`, `no_configured_channels` or `all_failed`). For plain Telegram
+messages supply one result per visit, such as `telegram: [error, sent]`. Use `skipped`
+for a message that was never sent. A virtual send and the recipient's reply are separate
+events. See [Telegram setup](../workflow/cases/telegram-setup.yaml).
+
+### Check a catalog change in CI
+
+Pull requests run `npm run test:workflow`. The [catalog suite](../workflow/scenarios/catalog-simulation.test.ts)
+loads one `tests/workflow/cases/<slug>.yaml` entry per bundled definition. Ordinary
+workflow creation, saving and execution require no case files. To diagnose a failure,
+find the source file, case title and rerun command in the workflow failure report
+under `test-results/artifacts/failures/workflow/` in the `unit-test-results` artifact.
+Run the case first, inspect its trace separately and then check the whole suite.
+
+```bash
+npm run simulate -- tests/workflow/cases/verified-research.yaml --case missing-policy-reviewer --check-inputs
+npm run simulate -- tests/workflow/cases/verified-research.yaml --case missing-policy-reviewer --trace
+npm run simulate -- tests/workflow/cases/verified-research.yaml --check-inputs --coverage
+```
+
+Here the researcher must stop before collecting evidence when the required reviewer
+is missing. The blocked result must still name the report. If `end-blocked.artifact_path`
+is missing, follow the path from the answer at `finalize-blocked` to the collected result.
+Compare the correction against the original case before changing its expectations.
+
+`--check-inputs` runs each example first. After a pass it tries smaller answers in
+groups, separating optional choices from other data and preserving explicitly checked
+outputs. It probes top-level fields, including omissions, empty arrays and strings in
+place of arrays. A schema refusal can be correct. An accepted change of exit is reported
+as a different branch. Write a separate example for the new decision. A missing value
+that stops rendering fails the run. Only the original cases contribute coverage.
+Use `--json` for individual probes and possible paths to unprotected template reads
+across the whole graph. The CI summary points to `workflow-template-risks.json` in
+the same artifact. Check the listed path and guards before treating a possible read
+as a defect. A path can combine incompatible decisions from different nodes.
+
+For example, Data Analysis reads `workspace_path` inside `{{#eq delivery_mode 'filesystem'}}`.
+The answer schema requires the path in that mode. The analyzer checks the initial
+state and the writers of both globals before using this guarantee. Moving the read
+outside the guard or making the path optional can expose a missing value.
+
+CI requires successful examples, every node and every declared exit except two
+defensive exits of Product Orchestrator. A fresh run cannot supply the inconsistent
+state for [select-position:hold](../workflow/cases/product-orchestrator/cases/review.yaml)
+or [route-use:default](../workflow/cases/product-orchestrator/cases/binding.yaml).
+The CLI flag `--coverage` returns code 1 for **any** missing node or exit on the
+selected cases, including those two. A passing example can therefore fail this threshold.
 
 [GraphSimulation](../../packages/workflow-engine/src/core/graph-simulation.ts) runs trusted local
 graphs through the engine with a separate repository and a bounded number of visits. It renders
@@ -181,6 +234,10 @@ allows an ordinary route to pass without its producer.
 Node-local answers remain under their node scope; a later `contextPath` such as
 `review-result.approved` reads that output. Bare global names require the registry and declared
 input contract. Do not flatten answers in fixtures to bypass scope validation.
+
+Use `teleportAfter` to jump from a paused request. The runner validates the target
+and presents its question before consuming the next answer. Include this pause in
+the expected sequence. Presentation alone does not advance a per-visit answer array.
 
 ### Run and assert
 

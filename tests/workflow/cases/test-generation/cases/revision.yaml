@@ -1,0 +1,182 @@
+cases:
+  - id: corrected-target-reentry
+    title: New information about supplier boundaries requires target analysis and design review
+    steps:
+      - implement-tests
+      - producer-completion-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - reanalyze-target-ready
+      - review-plan-pass
+      - implement-change-ready
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect:
+      status: completed
+      at: end
+      variables: { reentry_owner: target, delivery_status: complete }
+
+  - id: process-revision
+    title: A design review identifies an evidence problem and the existing tests return to validation
+    steps:
+      - finish-tests
+      - at: validate-change
+        input: { validation_outcome: replan, cause_summary: The expected evidence is ambiguous. }
+      - answer: reassess-contract-corrected
+        with:
+          { changed_knowledge: Require proof of the duplicate rejection., reentry_owner: design }
+      - corrected-contract-review-pass
+      - at: review-plan
+        teleportTo: teleport-revise-process
+      - teleport-revise-process
+      - answer: reassess-contract-corrected
+        with: { changed_knowledge: Use a recorded duplicate rejection., reentry_owner: evidence }
+      - corrected-contract-review-pass
+      - pass-gates
+      - close-result-complete
+    expect:
+      status: completed
+      at: end
+      variables: { reentry_owner: evidence, delivery_status: complete }
+
+  - id: revise-before-review
+    title: Revising the design at its first review still requires implementation and checks
+    steps:
+      - propose-plan
+      - at: review-plan
+        teleportTo: teleport-revise-process
+      - teleport-revise-process
+      - answer: reassess-contract-corrected
+        with:
+          {
+            changed_knowledge: Design for duplicate detection in a single batch.,
+            reentry_owner: design,
+          }
+      - corrected-contract-review-pass
+      - review-plan-pass
+      - implement-change-ready
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect:
+      status: completed
+      at: end
+      variables: { reentry_owner: design, delivery_status: complete }
+
+  - id: explicit-plan-correction
+    title: A reviewer rejects an incomplete correction before the revised design goes back for review
+    steps:
+      - propose-plan
+      - at: review-plan
+        input: { design_review_outcome: replan }
+      - answer: reassess-contract-corrected
+        with: { changed_knowledge: Cover suppliers independently., reentry_owner: design }
+      - at: corrected-contract-review
+        input: { review_outcome: replan }
+      - answer: reassess-contract-corrected
+        with:
+          {
+            changed_knowledge: Include within-batch duplicates for each supplier.,
+            reentry_owner: design,
+          }
+      - corrected-contract-review-pass
+      - review-plan-pass
+      - implement-change-ready
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect:
+      status: completed
+      at: end
+      variables: { reentry_owner: design, delivery_status: complete }
+
+  - id: invalid-plan-premise
+    title: A plan repair uncovers a missing policy that the owner cannot resolve
+    steps:
+      - propose-plan
+      - adjust-plan
+      - at: repair-plan
+        input: { repair_outcome: reassess }
+      - at: reassess-contract
+        input: { reassessment_outcome: blocked, outcome_reason: No authoritative duplicate policy. }
+      - report-blocker
+    expect: stopped
+
+  - id: invalid-test-premise
+    title: An invalid assertion criterion requires rewriting tests before rerunning the gates
+    steps:
+      - finish-tests
+      - at: validate-change
+        input: { validation_outcome: replan, cause_summary: Exception text is unstable. }
+      - answer: reassess-contract-corrected
+        with: { changed_knowledge: Compare the documented error code., reentry_owner: tests }
+      - corrected-contract-review-pass
+      - implement-change-ready
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect:
+      status: completed
+      at: end
+      variables: { reentry_owner: tests, delivery_status: complete }
+
+  - id: production-fix-needed
+    title: The proposed assertion cannot pass until a product defect is fixed
+    steps:
+      - finish-tests
+      - validate-change-test-repair
+      - at: repair-tests
+        input: { repair_outcome: reassess }
+      - at: reassess-contract
+        input: { reassessment_outcome: handoff, outcome_reason: The importer drops a rejection. }
+      - handoff
+    expect: needs-product-work
+
+  - id: unavailable-correction-review
+    title: New evidence criteria cannot take effect without review
+    steps:
+      - finish-tests
+      - validate-change-verification-repair
+      - at: repair-verification
+        input: { repair_outcome: reassess }
+      - answer: reassess-contract-corrected
+        with: { changed_knowledge: Inspect the actual batch result., reentry_owner: evidence }
+      - at: corrected-contract-review
+        input: { review_outcome: blocked }
+      - report-blocker
+    expect: stopped
+
+  - id: lost-target-source
+    title: Missing primary sources block reanalysis after independent approval of a correction
+    steps:
+      - run-checks
+      - at: semantic-review
+        input: { review_outcome: replan }
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - at: reanalyze-target
+        input: { analysis_outcome: blocked, blocker_reason: Supplier policy cannot be read. }
+      - report-blocker
+    expect: stopped
+
+  - id: owner-refines-completion
+    title: New owner criteria reopen completion and require a second acceptance
+    steps:
+      - request-acceptance
+      - answer: present-result-rework
+        with: { feedback: Include supplier scope in the completion record. }
+      - at: rework-result
+        input: { rework_outcome: reassess, outcome_reason: Completion criteria changed. }
+      - answer: reassess-contract-corrected
+        with: { changed_knowledge: Record both suppliers in the report., reentry_owner: completion }
+      - corrected-contract-review-pass
+      - producer-completion-ready
+      - pass-gates
+      - present-result-accept
+      - close-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        { reentry_owner: completion, delivery_status: complete, operating_mode: interactive }

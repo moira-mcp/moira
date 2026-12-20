@@ -1,0 +1,85 @@
+answers:
+  review-source-policy-pass:
+    at: review-source-policy
+    input:
+      policy_review_outcome: pass
+      current_findings: ""
+  revise-process:
+    at: revise-process
+    input:
+      revision_reason: The evidence criterion cannot distinguish states.
+  reassess-contract-corrected:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The criterion now has a discriminating observation.
+  corrected-contract-review-pass:
+    at: corrected-contract-review
+    input:
+      contract_review_outcome: pass
+      current_findings: ""
+  repair-evidence-changed:
+    at: repair-evidence
+    input:
+      repair_outcome: changed
+      changed_knowledge: The source register now links every material claim to a reading.
+  repair-answer-reassess:
+    at: repair-answer
+    input:
+      repair_outcome: reassess
+  repair-answer-blocked:
+    at: repair-answer
+    input:
+      repair_outcome: blocked
+      terminal_reason: Repair unavailable.
+  repair-evidence-reassess:
+    at: repair-evidence
+    input:
+      repair_outcome: reassess
+  repair-evidence-blocked:
+    at: repair-evidence
+    input:
+      repair_outcome: blocked
+      terminal_reason: Evidence prerequisite unavailable.
+  corrected-contract-review-repair:
+    at: corrected-contract-review
+    input:
+      contract_review_outcome: repair
+      current_findings: ""
+  corrected-contract-review-blocked:
+    at: corrected-contract-review
+    input:
+      contract_review_outcome: blocked
+      current_findings: ""
+      terminal_reason: Independent contract review unavailable.
+  reassess-contract-blocked:
+    at: reassess-contract
+    input:
+      reassessment_outcome: blocked
+      terminal_reason: No valid evidence criterion exists.
+  review-source-policy-repair:
+    at: review-source-policy
+    input:
+      policy_review_outcome: repair
+      current_findings: ""
+      policy_violation: One planned source requires an account and personal data.
+  review-source-policy-blocked:
+    at: review-source-policy
+    input:
+      policy_review_outcome: blocked
+      current_findings: ""
+      policy_violation: Every usable source requires licensed redistribution.
+      terminal_reason: The question cannot be answered within the declared ceiling.
+  repair-answer-changed:
+    at: repair-answer
+    input:
+      repair_outcome: changed
+      changed_knowledge: The answer now separates inference from sourced facts.
+  ask-review-limit-continue:
+    at: ask-review-limit
+    input:
+      limit_decision: continue
+  ask-review-limit-finish:
+    at: ask-review-limit
+    input:
+      limit_decision: finish

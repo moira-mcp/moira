@@ -298,6 +298,21 @@ const overwritten = { ...extended, plan_steps: [{ title: "Discard the result" },
 const exhausted = [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "repair", "result")];
 const jump = (afterNode: string) => ({ afterNode, teleportTo: "teleport-replan" });
 
+function reviewAttempts(
+  ...attempts: [
+    step: number,
+    result: number,
+    evidence: number,
+    answer: ReturnType<typeof stepVerdict>,
+  ][]
+): MockInput {
+  return ({ visitCount, variables }) => {
+    const [current_step, step_retry, evidence_retry, answer] = attempts[visitCount];
+    expect(variables).toMatchObject({ current_step, step_retry, evidence_retry });
+    return answer;
+  };
+}
+
 // Each planning owner can return either a complete new plan or just the reason it is blocked.
 const replacements: {
   owner: string;
@@ -375,7 +390,7 @@ const replacements: {
   },
   {
     owner: "replan-from-reality",
-    before: ["review-plan", "approve-plan", "teleport-replan", "check-teleport-plan"],
+    before: ["review-plan", "approve-plan", "teleport-replan"],
     inputs: {},
     options: { teleportAfter: jump("execute-step") },
   },
@@ -397,11 +412,15 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
     "review-plan",
     "approve-plan",
     "execute-step",
-    "close-step",
+    "review-step",
     "execute-step",
+    "review-step",
     "repair-step",
+    "review-step",
     "repair-step",
+    "review-step",
     "repair-step",
+    "review-step",
     "ask-retry-decision",
     "replan-from-decision",
   ];
@@ -458,7 +477,7 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
     scenario(
       `a closed prefix alone preserves the exhausted ${owner} budget and review round`,
       { ...inputs, "replan-from-decision": replan(3) },
-      [...before, "mark-incomplete"],
+      before,
       {
         initialVariables,
         forcedIncomplete: true,
@@ -477,7 +496,7 @@ function exhaustedSecondStep(owner: "result" | "evidence_projection") {
           return visitCount === 0 ? { ...replacement, operating_mode: "autonomous" } : replacement;
         },
       },
-      [...before, "review-plan", "approve-plan", "execute-step", "close-step", "final-review"],
+      [...before, "review-plan", "approve-plan", "execute-step", "review-step", "final-review"],
       {
         initialVariables,
         submissionsAfterRefusal: { "replan-from-decision": 2 },
@@ -519,7 +538,7 @@ const scenarios = [
         blockedPlan,
       ],
     },
-    ["create-plan", "mark-incomplete"],
+    ["create-plan"],
     {
       forcedIncomplete: true,
       avoids: ["review-plan", "approve-plan", "execute-step"],
@@ -554,7 +573,7 @@ const scenarios = [
       scenario(
         `${owner} keeps the original plan when no replacement is possible`,
         { ...inputs, [owner]: [{ ...blockedPlan, ...replacement }, blockedPlan] },
-        [...before, owner, "mark-incomplete"],
+        [...before, owner],
         {
           ...options,
           submissionsAfterRefusal: { ...options?.submissionsAfterRefusal, [owner]: 2 },
@@ -567,8 +586,13 @@ const scenarios = [
 
   scenario(
     "plan repair creates and reviews a new immutable revision",
-    { "review-plan": [planReview("repair"), planReview("pass")] },
-    ["review-plan", "fix-plan", "increment-plan-review-round", "review-plan"],
+    {
+      "review-plan": ({ variables, visitCount }) => {
+        expect(variables.plan_review_round).toBe([1, 2][visitCount]);
+        return visitCount === 0 ? planReview("repair") : planReview("pass");
+      },
+    },
+    ["review-plan", "fix-plan", "review-plan"],
     { context: { current_plan_file: "plans/002/plan.md", plan_review_round: 2 } },
   ),
   scenario(
@@ -610,7 +634,7 @@ const scenarios = [
   scenario(
     "autonomous plan review bound decides first and announces the decision",
     { "review-plan": planReview("repair") },
-    ["review-plan", "ask-plan-review-limit", "notify-plan-limit-decided", "mark-incomplete"],
+    ["review-plan", "ask-plan-review-limit", "notify-plan-limit-decided"],
     {
       initialVariables: { max_review_rounds: 1 },
       forcedIncomplete: true,
@@ -620,7 +644,10 @@ const scenarios = [
   scenario(
     "a changed attempt requires both its new evidence and a refreshed execution synopsis",
     {
-      "review-step": [stepVerdict(1, 1, "repair", "result"), stepVerdict(1, 2, "pass")],
+      "review-step": reviewAttempts(
+        [1, 0, 0, stepVerdict(1, 1, "repair", "result")],
+        [1, 1, 0, stepVerdict(1, 2, "pass")],
+      ),
       "repair-step": [
         {
           repair_outcome: "changed",
@@ -630,11 +657,13 @@ const scenarios = [
         changedStep(2),
       ],
     },
-    ["review-step", "repair-step", "increment-step-retry", "review-step", "close-step"],
+    ["review-step", "repair-step", "review-step", "final-review"],
     {
-      avoids: ["increment-evidence-retry"],
       submissionsAfterRefusal: { "repair-step": 2 },
       context: {
+        current_step: 2,
+        step_retry: 0,
+        evidence_retry: 0,
         ...stepEvidence(1, 2),
         progress_execution_outcome: changedStep(2).progress_execution_outcome,
       },
@@ -644,14 +673,14 @@ const scenarios = [
     "evidence repairs preserve result retries and both counters reset on the next step",
     {
       "create-plan": { ...ordinary["create-plan"], plan_steps: extended.plan_steps },
-      "review-step": [
-        stepVerdict(1, 1, "repair", "evidence_projection"),
-        stepVerdict(1, 2, "repair", "result"),
-        stepVerdict(1, 3, "repair", "evidence_projection"),
-        stepVerdict(1, 4, "pass"),
-        stepVerdict(1, 1, "repair", "result", 2),
-        stepVerdict(1, 2, "pass", undefined, 2),
-      ],
+      "review-step": reviewAttempts(
+        [1, 0, 0, stepVerdict(1, 1, "repair", "evidence_projection")],
+        [1, 0, 1, stepVerdict(1, 2, "repair", "result")],
+        [1, 1, 1, stepVerdict(1, 3, "repair", "evidence_projection")],
+        [1, 1, 2, stepVerdict(1, 4, "pass")],
+        [2, 0, 0, stepVerdict(1, 1, "repair", "result", 2)],
+        [2, 1, 0, stepVerdict(1, 2, "pass", undefined, 2)],
+      ),
       "repair-step": [
         changedStep(2),
         changedStep(3),
@@ -660,12 +689,19 @@ const scenarios = [
       ],
     },
     [
-      "increment-evidence-retry",
-      "increment-step-retry",
-      "increment-evidence-retry",
-      "close-step",
-      "increment-step-retry",
-      "close-step",
+      "execute-step",
+      "review-step",
+      "repair-step",
+      "review-step",
+      "repair-step",
+      "review-step",
+      "repair-step",
+      "review-step",
+      "execute-step",
+      "review-step",
+      "repair-step",
+      "review-step",
+      "final-review",
     ],
     {
       initialVariables: { max_retries: 2 },
@@ -698,15 +734,16 @@ const scenarios = [
       "ask-retry-decision": authorizeStepRepair,
     },
     [
+      "execute-step",
       "repair-step",
       "notify-escalation",
       "ask-retry-decision",
       "repair-step",
-      "close-step",
+      "execute-step",
       "repair-step",
-      "close-step",
+      "final-review",
     ],
-    { initialVariables: { max_retries: 1 } },
+    { initialVariables: { max_retries: 1 }, context: { current_step: 3 } },
   ),
   scenario(
     "an extra result repair does not restore automatic retries",
@@ -732,19 +769,19 @@ const scenarios = [
     {
       initialVariables: { max_retries: 2, max_review_rounds: 4 },
       forcedIncomplete: true,
-      avoids: ["close-step", "final-review"],
-      context: { step_retry: 3, evidence_retry: 0 },
+      avoids: ["final-review"],
+      context: { current_step: 1, step_retry: 3, evidence_retry: 0 },
     },
   ),
   scenario(
     "an exhausted evidence budget requires a decision even when changing repair owners",
     {
-      "review-step": [
-        stepVerdict(1, 1, "repair", "evidence_projection"),
-        stepVerdict(1, 2, "repair", "evidence_projection"),
-        stepVerdict(1, 3, "repair", "result"),
-        stepVerdict(1, 4, "repair", "evidence_projection"),
-      ],
+      "review-step": reviewAttempts(
+        [1, 0, 0, stepVerdict(1, 1, "repair", "evidence_projection")],
+        [1, 0, 1, stepVerdict(1, 2, "repair", "evidence_projection")],
+        [1, 0, 2, stepVerdict(1, 3, "repair", "result")],
+        [1, 1, 2, stepVerdict(1, 4, "repair", "evidence_projection")],
+      ),
       "repair-step": [changedStep(2), changedStep(3), changedStep(4)],
       "ask-retry-decision": [
         authorizeStepRepair,
@@ -752,24 +789,24 @@ const scenarios = [
       ],
     },
     [
+      "review-step",
       "repair-step",
-      "increment-evidence-retry",
+      "review-step",
       "repair-step",
-      "increment-evidence-retry",
+      "review-step",
       "ask-retry-decision",
       "notify-retry-decided",
       "repair-step",
-      "increment-step-retry",
+      "review-step",
       "ask-retry-decision",
       "notify-retry-decided",
-      "mark-incomplete",
     ],
     {
       initialVariables: { max_retries: 2, max_review_rounds: 4 },
       forcedIncomplete: true,
       mode: "autonomous",
-      avoids: ["close-step"],
-      context: { step_retry: 1, evidence_retry: 2 },
+      avoids: ["final-review"],
+      context: { current_step: 1, step_retry: 1, evidence_retry: 2 },
     },
   ),
   scenario(
@@ -777,18 +814,18 @@ const scenarios = [
     {
       "review-step": [exhausted[0], stepVerdict(1, 2, "repair", "evidence_projection")],
     },
-    ["increment-step-retry", "notify-escalation", "ask-retry-decision"],
+    ["review-step", "repair-step", "review-step", "notify-escalation", "ask-retry-decision"],
     {
       initialVariables: { max_retries: 1 },
       forcedIncomplete: true,
-      avoids: ["increment-evidence-retry"],
-      context: { step_retry: 1, evidence_retry: 0 },
+      context: { current_step: 1, step_retry: 1, evidence_retry: 0 },
     },
   ),
   scenario(
     "after a final correction the reviewer receives the exact report that prompted it",
     {
-      "final-review": ({ directive, visitCount }) => {
+      "final-review": ({ directive, visitCount, variables }) => {
+        expect(variables.final_review_round).toBe([1, 2][visitCount]);
         // The review number need not match the automatic round.
         const finding = finalReview(7, "repair", "deliverable");
         expect(directive?.includes(finding.review_file)).toBe(visitCount === 1);
@@ -796,13 +833,7 @@ const scenarios = [
       },
       "ask-final-review-limit": authorizeFinalRepair,
     },
-    [
-      "final-review",
-      "ask-final-review-limit",
-      "fix-final-review",
-      "increment-final-review-round",
-      "final-review",
-    ],
+    ["final-review", "ask-final-review-limit", "fix-final-review", "final-review"],
     { initialVariables: { max_review_rounds: 1 } },
   ),
   scenario(
@@ -837,7 +868,7 @@ const scenarios = [
     {
       "final-review": finalReview(1, "repair", "deliverable"),
     },
-    ["final-review", "ask-final-review-limit", "notify-final-limit-decided", "mark-incomplete"],
+    ["final-review", "ask-final-review-limit", "notify-final-limit-decided"],
     {
       initialVariables: { max_review_rounds: 1 },
       forcedIncomplete: true,
@@ -848,7 +879,7 @@ const scenarios = [
   scenario(
     "plan review can report that no correction is available",
     { "review-plan": planReview("blocked") },
-    ["review-plan", "mark-incomplete"],
+    ["review-plan"],
     { forcedIncomplete: true, avoids: ["approve-plan", "fix-plan"] },
   ),
   scenario(
@@ -860,7 +891,7 @@ const scenarios = [
         { ...reassessPlan, repair_outcome: "blocked" },
       ],
     },
-    ["review-plan", "fix-plan", "mark-incomplete"],
+    ["review-plan", "fix-plan"],
     {
       forcedIncomplete: true,
       submissionsAfterRefusal: { "fix-plan": 2 },
@@ -870,8 +901,12 @@ const scenarios = [
   scenario(
     "step review can stop without a repair owner",
     { "review-step": stepVerdict(1, 1, "blocked") },
-    ["review-step", "mark-incomplete"],
-    { forcedIncomplete: true, avoids: ["close-step", "repair-step"] },
+    ["review-step"],
+    {
+      forcedIncomplete: true,
+      avoids: ["final-review", "repair-step"],
+      context: { current_step: 1 },
+    },
   ),
   scenario(
     "a blocked evidence repair cannot substitute a new attempt",
@@ -882,7 +917,7 @@ const scenarios = [
         { ...reassessStep, repair_outcome: "blocked" },
       ],
     },
-    ["review-step", "repair-step", "mark-incomplete"],
+    ["review-step", "repair-step"],
     {
       forcedIncomplete: true,
       submissionsAfterRefusal: { "repair-step": 2 },
@@ -892,7 +927,7 @@ const scenarios = [
   scenario(
     "final review can report that further correction is impossible",
     { "final-review": finalReview(1, "blocked") },
-    ["final-review", "mark-incomplete"],
+    ["final-review"],
     { forcedIncomplete: true, avoids: ["fix-final-review"] },
   ),
   scenario(
@@ -901,19 +936,19 @@ const scenarios = [
       "final-review": finalReview(1, "repair", "deliverable"),
       "fix-final-review": { ...reassessFinal, repair_outcome: "blocked" },
     },
-    ["final-review", "fix-final-review", "mark-incomplete"],
+    ["final-review", "fix-final-review"],
     { forcedIncomplete: true, context: { final_review_round: 1 } },
   ),
   scenario(
     "a teleport from mandatory incomplete delivery cannot reopen the plan",
-    { "review-plan": planReview("repair") },
-    [
-      "ask-plan-review-limit",
-      "mark-incomplete",
-      "teleport-replan",
-      "check-teleport-plan",
-      "mark-incomplete",
-    ],
+    {
+      "review-plan": planReview("repair"),
+      "teleport-replan": ({ variables }) => {
+        expect(variables.delivery_status).toBe("incomplete");
+        return ordinary["teleport-replan"];
+      },
+    },
+    ["ask-plan-review-limit", "teleport-replan"],
     {
       initialVariables: { max_review_rounds: 1 },
       teleportAfter: jump("deliver-incomplete"),
@@ -985,16 +1020,17 @@ const scenarios = [
       "review-plan",
       "approve-plan",
       "execute-step",
-      "close-step",
+      "review-step",
       "teleport-replan",
       "replan-from-reality",
       "review-plan",
       "approve-plan",
       "execute-step",
-      "close-step",
+      "review-step",
     ],
     {
-      teleportAfter: jump("close-step"),
+      // The first presentation and answer precede the second step's presentation.
+      teleportAfter: { ...jump("execute-step"), visitNumber: 3 },
       submissionsAfterRefusal: { "replan-from-reality": 2 },
       context: { ...stepEvidence(2, 1, 2), current_step: 3, current_step_title: dateCheck.title },
     },
@@ -1005,7 +1041,7 @@ const scenarios = [
       "final-review": finalReview(1, "replan"),
       "replan-from-final-review": replan(2),
     },
-    ["review-plan", "final-review", "replan-from-final-review", "mark-incomplete"],
+    ["review-plan", "final-review", "replan-from-final-review"],
     { forcedIncomplete: true, context: { current_step: 2 } },
   ),
   ...exhaustedSecondStep("result"),
@@ -1018,7 +1054,7 @@ const scenarios = [
       "review-plan": [planReview("pass"), planReview("repair")],
       "fix-plan": { repair_outcome: "changed", ...replan(3) },
     },
-    ["review-plan", "final-review", "review-plan", "fix-plan", "mark-incomplete"],
+    ["review-plan", "final-review", "review-plan", "fix-plan"],
     { forcedIncomplete: true, context: { current_step: 2, plan_review_round: 1 } },
   ),
   scenario(
@@ -1033,13 +1069,13 @@ const scenarios = [
       "create-plan": fullPlan,
       "final-review": [finalReview(1, "repair", "evidence_projection"), finalReview(2, "pass")],
     },
-    ["final-review", "fix-final-review", "increment-final-review-round", "final-review"],
+    ["final-review", "fix-final-review", "final-review"],
     { context: { current_step: 31, final_review_round: 2 } },
   ),
   scenario(
     "new work identified by final review after thirty steps is disclosed",
     { "create-plan": fullPlan, "final-review": finalReview(1, "replan") },
-    ["final-review", "mark-incomplete"],
+    ["final-review"],
     {
       forcedIncomplete: true,
       avoids: ["replan-from-final-review"],
@@ -1053,7 +1089,7 @@ const scenarios = [
       "final-review": finalReview(1, "repair", "deliverable"),
       "fix-final-review": reassessFinal,
     },
-    ["final-review", "fix-final-review", "mark-incomplete"],
+    ["final-review", "fix-final-review"],
     {
       forcedIncomplete: true,
       avoids: ["replan-from-final-reassess"],
@@ -1063,7 +1099,7 @@ const scenarios = [
   scenario(
     "a teleport after thirty completed steps discloses the work that no longer fits",
     { "create-plan": fullPlan },
-    ["teleport-replan", "check-teleport-plan", "mark-incomplete"],
+    ["teleport-replan"],
     {
       teleportAfter: jump("final-review"),
       forcedIncomplete: true,
@@ -1099,7 +1135,6 @@ describe("Robust Task cause-aware contract", () => {
     const serialized = JSON.stringify(workflow);
     for (const removed of [
       "criteria_review_round",
-      "verify-criteria",
       "jsonFingerprint",
       "operation_state",
       "fingerprint",

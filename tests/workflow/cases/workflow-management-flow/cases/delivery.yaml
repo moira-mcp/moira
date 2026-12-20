@@ -1,0 +1,171 @@
+cases:
+  - id: a-simple-edit-raised-to-complex-runs-the-mandatory-audit-before-the-edit-plan
+    title: A simple edit raised to complex runs the mandatory audit before the edit plan
+    steps:
+      - get-action-type-edit-10
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-10
+      - gather-edit-requirements-4
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-escalate-2
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - ask-full-antipattern-audit
+      variables:
+        complexity_tier: complex
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-person-who-asks-for-a-simpler-process-at-structure-approval-gets-the-simple-build
+    title: A person who asks for a simpler process at structure approval gets the simple build
+    steps:
+      - get-action-type-create-5
+      - materialize-workspace-bootstrap
+      - gather-workflow-requirements-3
+      - design-workflow-structure
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - approve-structure-2
+      - notify: notify-create-started
+      - create-workflow-json-5
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - review-workflow-quality
+        - refine-structure
+      variables:
+        complexity_tier: simple
+        escalation_reason: ""
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-person-who-asks-for-a-simpler-process-at-plan-approval-gets-the-simple-change
+    title: A person who asks for a simpler process at plan approval gets the simple change
+    steps:
+      - get-action-type-edit-12
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-12
+      - choose-audit-scope
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan-none
+      - check-minimal-edit
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - revise-edit-requirements
+        - revise-edit-plan
+        - review-workflow-quality
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: edit-local-source-with-optional-complete-audit-and-plan-loops
+    title: Edit local source with optional complete audit and plan loops
+    steps:
+      - get-action-type-edit-14
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-14
+      - gather-edit-requirements-3
+      - notify: notify-audit-question
+      - ask-full-antipattern-audit-3
+      - audit-complete-workflow
+      - create-edit-plan
+      - review-workflow-design-repair
+      - fix-edit-plan-changed
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan-2
+      - revise-edit-plan-none
+      - apply-reviewed-plan
+      - user-final-review-5
+      - revise-edit-requirements-none
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan-2
+      - revise-edit-plan-none
+      - review-workflow-design-repair
+      - fix-edit-plan-changed
+      - apply-reviewed-plan
+      - user-final-review
+      - notify: notify-upload-question
+      - ask-upload-authorized
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect:
+      status: completed
+      variables:
+        action_type: edit
+        repository_result: synced
+        upload_success: declined
+  - id: autonomous-edit-selects-the-audit-scope-itself-and-skips-both-approval-gates
+    title: Autonomous edit selects the audit scope itself and skips both approval gates
+    steps:
+      - get-action-type-edit-17
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-17
+      - gather-edit-requirements-3
+      - ask-full-antipattern-audit-3
+      - notify: notify-audit-chosen
+      - audit-complete-workflow-2
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-quality-pass
+      - report-final-result
+      - ask-upload-authorized
+      - notify: notify-upload-not-saving
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - present-edit-plan
+        - revise-edit-plan
+        - user-final-review
+        - revise-edit-requirements
+      variables:
+        action_type: edit
+        repository_result: synced
+        upload_success: declined
+  - id: autonomous-edit-skips-the-audit-and-saves-the-upload-announcing-each-decision-after-it
+    title: Autonomous edit skips the audit and saves the upload, announcing each decision after it
+    steps:
+      - get-action-type-edit-18
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-18
+      - gather-edit-requirements-3
+      - edit-without-full-audit
+      - ask-upload-not-requested-2
+      - notify: notify-upload-saving
+      - save-workflow-to-target-5
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - notify-audit-question
+        - notify-upload-question
+        - audit-complete-workflow
+        - sync-local-file
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: yes

@@ -1,0 +1,147 @@
+answers:
+  final-review:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
+      result_summary: The requested change works
+      issues_count: 0
+      progress_review_outcome: Independent result review is clean with zero blocking findings
+  present-autonomous-result:
+    at: present-autonomous-result
+    input:
+      progress_result_outcome: Delivered the independently reviewed answer
+  present-plan:
+    at: present-plan
+    input:
+      approval: yes
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/001/decision.md
+      progress_plan_outcome: 2-unit current plan approved
+  present-to-user-accept:
+    at: present-to-user
+    input:
+      decision: accept
+      decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+      progress_result_outcome: Reviewed result presented and accepted
+  present-plan-2:
+    at: present-plan
+    input:
+      approval: no
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/002/decision.md
+      progress_plan_outcome: Corrected two-unit plan rejected with exact feedback
+  present-plan-3:
+    at: present-plan
+    input:
+      approval: yes
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/003/decision.md
+      progress_plan_outcome: Revised two-unit plan approved
+  final-review-2:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
+      result_summary: The requested change works
+      issues_count: 1
+      progress_review_outcome: Independent result review found one blocking defect
+  final-review-3:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
+      result_summary: The requested change works
+      issues_count: 0
+      progress_review_outcome: Corrected result independently reviewed clean
+  present-to-user-rework:
+    at: present-to-user
+    input:
+      decision: rework
+      decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+      progress_result_outcome: Reviewed result presented; exact rework requested
+  final-review-4:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-3.md
+      result_summary: The requested change works
+      issues_count: 0
+      progress_review_outcome: Reworked result independently reviewed clean
+  present-to-user-accept-2:
+    at: present-to-user
+    input:
+      decision: accept
+      decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/decision.md
+      progress_result_outcome: Reworked reviewed result presented and accepted
+  present-plan-4:
+    at: present-plan
+    input:
+      approval: yes
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/001/decision.md
+      progress_plan_outcome: Initial two-unit plan approved
+  present-plan-5:
+    at: present-plan
+    input:
+      approval: yes
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/002/decision.md
+      progress_plan_outcome: Replacement two-unit plan approved
+  present-plan-monthly-totals-approved:
+    at: present-plan
+    input:
+      approval: yes
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/001/decision.md
+      progress_plan_outcome: Monthly totals approved
+  final-review-monthly-totals:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
+      result_summary: Monthly totals
+      issues_count: 0
+      progress_review_outcome: Independent result review is clean with zero blocking findings
+  present-to-user-rework-2:
+    at: present-to-user
+    input:
+      decision: rework
+      decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+      progress_result_outcome: A label needs correction
+  final-review-monthly-totals-2:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
+      result_summary: Monthly totals
+      issues_count: 0
+      progress_review_outcome: Independent result review is clean with zero blocking findings
+  present-to-user-rework-3:
+    at: present-to-user
+    input:
+      decision: rework
+      decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+      progress_result_outcome: The requested breakdown changed
+  present-plan-weekly-totals-approved:
+    at: present-plan
+    input:
+      approval: yes
+      decision_file: ./moira-ws/quick-task-${executionId}/plans/003/decision.md
+      progress_plan_outcome: Weekly totals approved
+  final-review-weekly-totals:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-3.md
+      result_summary: Weekly totals
+      issues_count: 1
+      progress_review_outcome: The last week has an incorrect label
+  final-review-weekly-totals-2:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/004/review.md
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-4.md
+      result_summary: Weekly totals
+      issues_count: 0
+      progress_review_outcome: Independent result review is clean with zero blocking findings
+  present-to-user-accept-3:
+    at: present-to-user
+    input:
+      decision: accept
+      decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/004/decision.md
+      progress_result_outcome: Weekly report accepted

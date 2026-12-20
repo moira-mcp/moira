@@ -1,0 +1,75 @@
+answers:
+  accept-proposed-structure:
+    at: approve-structure
+    input:
+      structure_approved: yes
+  present-edit-plan:
+    at: present-edit-plan
+    input:
+      plan_approval: yes
+  report-final-result:
+    at: report-final-result
+    input:
+      progress_delivery_outcome: "delivery: report-final-result result accepted"
+  approve-structure-2:
+    at: approve-structure
+    input:
+      progress_requirements_outcome: The owner requested the simple level
+      progress_design_outcome: The higher-level design was set aside
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      structure_approved: yes
+      lowering_request: Please keep this simple, just the steps in order
+      complexity_tier: simple
+      escalation_reason: ""
+  approve-structure-3:
+    at: approve-structure
+    input:
+      progress_requirements_outcome: The owner requested the simple level
+      progress_design_outcome: The higher-level design was set aside
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      structure_approved: no
+      structure_feedback: Drop the optional report
+      lowering_request: Please keep this simple, just the steps in order
+      complexity_tier: simple
+      escalation_reason: ""
+  present-edit-plan-none:
+    at: present-edit-plan
+    input:
+      progress_requirements_outcome: The owner requested the simple level
+      progress_design_outcome: The higher-level design was set aside
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      plan_approval: yes
+      lowering_request: Please keep this simple, just the steps in order
+      complexity_tier: simple
+      escalation_reason: ""
+      additional_edit_scope: none
+  present-edit-plan-none-2:
+    at: present-edit-plan
+    input:
+      progress_requirements_outcome: The owner requested the simple level
+      progress_design_outcome: The higher-level design was set aside
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      plan_approval: no
+      user_feedback: This is too much for a small change
+      lowering_request: Please keep this simple, just the steps in order
+      complexity_tier: simple
+      escalation_reason: ""
+      additional_edit_scope: none
+  approve-structure-4:
+    at: approve-structure
+    input:
+      structure_approved: no
+      structure_feedback: Add an approval boundary
+  present-edit-plan-2:
+    at: present-edit-plan
+    input:
+      plan_approval: no
+      user_feedback: Preserve the public contract

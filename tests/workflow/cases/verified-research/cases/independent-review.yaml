@@ -1,0 +1,134 @@
+cases:
+  - id: missing-policy-reviewer
+    title: Stop before collecting evidence when independent policy review is unavailable
+    steps:
+      - open-autonomous-research
+      - frame-research-ready
+      - at: review-source-policy
+        input:
+          policy_review_outcome: blocked
+          current_findings: ""
+          terminal_reason: An independent source reviewer is unavailable.
+      - answer: finalize-blocked-blocked
+        with: { terminal_reason: An independent source reviewer is unavailable. }
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [research-evidence]
+      variables:
+        end-blocked:
+          terminal_status: blocked
+          terminal_reason: An independent source reviewer is unavailable.
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          storage_limitation: ""
+          notification_status: unsent
+
+  - id: source-plan-withdrawn
+    title: A rejected replacement source plan prevents a second collection
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-repair
+      - answer: repair-evidence-changed
+        with:
+          changed_knowledge: Only the restricted benchmark includes latency data.
+          source_policy: Account-only vendor benchmark.
+      - answer: review-source-policy-blocked
+        with:
+          policy_violation: The benchmark requires an account.
+          terminal_reason: No public benchmark covers latency.
+      - answer: finalize-blocked-blocked
+        with: { terminal_reason: No public benchmark covers latency. }
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        end-blocked:
+          terminal_status: blocked
+          terminal_reason: No public benchmark covers latency.
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          storage_limitation: ""
+          notification_status: unsent
+
+  - id: package-repair
+    title: A package correction returns to validation before independent review
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-package-repair
+      - repair-answer-changed
+      - package-completion-ready
+      - validate-package-pass
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables: { terminal_status: complete, review_status: accepted }
+
+  - id: evidence-repair
+    title: Verify the revised sources and produce a new answer before acceptance
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-repair
+      - repair-evidence-changed
+      - review-source-policy-pass
+      - synthesize-evidence
+      - validate-package-pass
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables: { terminal_status: complete, review_status: accepted }
+
+  - id: independent-review-unavailable
+    title: A completed workspace report still needs an independent reviewer
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - answer: semantic-review-blocked
+        with:
+          current_findings: ""
+          terminal_reason: Independent reviewer unavailable.
+      - answer: finalize-blocked-blocked
+        with: { terminal_reason: Independent reviewer unavailable. }
+    expect:
+      status: completed
+      at: end-blocked
+      variables: { terminal_status: blocked, terminal_reason: Independent reviewer unavailable. }
+
+  - id: autonomous-repair-limit
+    title: Three repairs and four reviews exhaust the budget and replace the rejected summaries
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-repair-2
+      - repeat: 3
+        steps:
+          - repair-answer-changed
+          - package-completion-ready
+          - validate-package-pass
+          - semantic-review-repair-2
+      - finalize-review-exhausted-limited
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      avoids: [ask-review-limit, finalize-result, interactive-acceptance]
+      variables:
+        review_round: 3
+        end-limited:
+          terminal_status: limited
+          terminal_reason: The repair budget was exhausted without independent acceptance.
+          review_status: exhausted
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          answer_summary: No independently accepted answer is available.
+          limitation_summary: The review budget was exhausted with unresolved findings.
+          storage_limitation: ""
+          notification_status: unsent

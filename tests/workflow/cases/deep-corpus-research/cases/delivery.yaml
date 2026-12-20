@@ -1,0 +1,31 @@
+cases:
+  - id: complete
+    title: Explicit permission and two independent checks precede the complete report
+    steps: [packaged, finish]
+    expect: full-report
+
+  - id: limited
+    title: A partial archive yields a limited report with its caveat intact
+    steps:
+      - begin
+      - answer: available
+        with: { corpus_status: limited }
+      - propose-plan
+      - approve-plan
+      - answer: examine
+        with: { corpus_status: limited }
+      - synthesize
+      - answer: package-report
+        with: { result_status: limited }
+      - review-report
+      - deliver-limited
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        corpus_status: limited
+        end-limited:
+          terminal_status: limited
+          artifact_path: ./moira-ws/deep-corpus-research-${executionId}/final-report.md
+          answer_summary: The corpus supports the decision-facing synthesis.
+          limitation_summary: Access and applicability limits remain explicit.

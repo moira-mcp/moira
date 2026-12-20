@@ -1,0 +1,407 @@
+answers:
+  gather-workflow-requirements:
+    at: gather-workflow-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-workflow-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      complexity_tier: standard
+  design-workflow-structure:
+    at: design-workflow-structure
+    input:
+      progress_design_outcome: "design: design-workflow-structure result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+  create-workflow-json:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-requirements-missing-create/workflow.json
+  user-final-review:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Final workflow approved; delivery decision pending
+      work_approved: yes
+      delivery_predecided: false
+  prepare-edit-workflow:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/archived-checklist.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-correct-source-edit/archived.json
+      escalation_reason: ""
+  gather-edit-requirements:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      recorded_tier: standard
+      complexity_tier: standard
+      audit_predecided: false
+  create-edit-plan:
+    at: create-edit-plan
+    input:
+      progress_design_outcome: "design: create-edit-plan result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+  prepare-edit-workflow-2:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/current-checklist.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-correct-source-edit/workflow.json
+      escalation_reason: ""
+  gather-edit-requirements-2:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      recorded_tier: complex
+      complexity_tier: complex
+      audit_predecided: false
+  audit-complete-workflow-none:
+    at: audit-complete-workflow
+    input:
+      additional_edit_scope: none
+  apply-workflow-changes:
+    at: apply-workflow-changes
+    input:
+      progress_build_outcome: "build: apply-workflow-changes result accepted"
+  prepare-edit-workflow-3:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/audit-undecided.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-audit-undecided-edit/workflow.json
+      escalation_reason: ""
+  gather-edit-requirements-3:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      recorded_tier: none
+      complexity_tier: standard
+      audit_predecided: false
+  prepare-edit-workflow-4:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/autonomous-undecided.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-autonomous-undecided-edit/workflow.json
+      escalation_reason: ""
+  prepare-edit-workflow-5:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/audit-mandatory.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-audit-mandatory-edit/workflow.json
+      escalation_reason: ""
+  prepare-edit-workflow-6:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/checklist.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+      escalation_reason: ""
+  user-final-review-2:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Final workflow approved; delivery decision pending
+      work_approved: yes
+      delivery_predecided: true
+  sync-local-file-synced:
+    at: sync-local-file
+    input:
+      progress_delivery_outcome: "Repository synchronization: synced"
+      repository_result: synced
+  save-workflow-to-target:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: "Server upload outcome: no"
+      failure_summary: The server refused the upload
+      upload_success: no
+      upload_error: Unauthorized
+  handle-upload-error-cancel:
+    at: handle-upload-error
+    input:
+      progress_delivery_outcome: "Upload recovery selected: cancel"
+      decision_summary: Decided on the evidence at hand
+      error_action: cancel
+      repository_result: cancelled
+  save-workflow-to-target-2:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: "Server upload outcome: unknown"
+      upload_success: unknown
+  reconcile-upload:
+    at: reconcile-upload
+    input:
+      progress_delivery_outcome: "Server upload outcome: unknown"
+      upload_success: unknown
+  save-workflow-to-target-3:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: "Server upload outcome: withheld"
+      upload_confirmed: false
+      upload_success: withheld
+  save-workflow-to-target-4:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: "Server upload outcome: no"
+      failure_summary: The service is temporarily unavailable
+      upload_success: no
+      upload_error: HTTP 503 during maintenance
+  handle-upload-error-retry:
+    at: handle-upload-error
+    input:
+      progress_delivery_outcome: "Upload recovery selected: retry"
+      decision_summary: Decided on the evidence at hand
+      error_action: retry
+  reconcile-upload-2:
+    at: reconcile-upload
+    input:
+      progress_delivery_outcome: "Server upload outcome: no"
+      failure_summary: Someone saved a newer revision
+      upload_success: no
+      upload_error: HTTP 409 for a newer revision
+  handle-upload-error-skip:
+    at: handle-upload-error
+    input:
+      progress_delivery_outcome: "Upload recovery selected: skip"
+      decision_summary: Decided on the evidence at hand
+      error_action: skip
+  gather-workflow-requirements-2:
+    at: gather-workflow-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-workflow-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      complexity_tier: simple
+  create-workflow-json-2:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-repair-escalation-create/workflow.json
+  create-workflow-json-3:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-standard-escalation-create/workflow.json
+  create-workflow-json-4:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-process-revision-create/workflow.json
+  prepare-edit-workflow-7:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/simple-edit-revision.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-edit-revision-edit/workflow.json
+      escalation_reason: ""
+  gather-edit-requirements-4:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      recorded_tier: simple
+      complexity_tier: simple
+      audit_predecided: false
+  user-final-review-3:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Final workflow rejected; requirements revision required
+      work_approved: no
+      final_feedback: Also remind the teammate to book the laptop
+  prepare-edit-workflow-8:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/simple-edit-escalation.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-edit-escalation-edit/workflow.json
+      escalation_reason: ""
+  prepare-edit-workflow-9:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/simple-edit-predecided.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-edit-predecided-edit/workflow.json
+      escalation_reason: ""
+  gather-edit-requirements-5:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      recorded_tier: simple
+      complexity_tier: simple
+      audit_predecided: true
+  prepare-edit-workflow-10:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/simple-edit-raised-complex.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-edit-raised-complex-edit/workflow.json
+      escalation_reason: ""
+  prepare-edit-workflow-11:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/simple-edit-process-revision.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-simple-edit-process-revision-edit/workflow.json
+      escalation_reason: ""
+  gather-workflow-requirements-3:
+    at: gather-workflow-requirements
+    input:
+      progress_requirements_outcome: "requirements: gather-workflow-requirements result accepted"
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      complexity_tier: complex
+  create-workflow-json-5:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-lowered-at-approval-create/workflow.json
+  create-workflow-json-6:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-rejected-structure-create/workflow.json
+  prepare-edit-workflow-12:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/lowered-at-plan.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-lowered-at-plan-edit/workflow.json
+      escalation_reason: ""
+  prepare-edit-workflow-13:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/rejected-plan.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-rejected-plan-edit/workflow.json
+      escalation_reason: ""
+  refine-structure:
+    at: refine-structure
+    input:
+      progress_build_outcome: Pending — invalidated by refine-structure
+      progress_delivery_outcome: Pending — invalidated by refine-structure
+      progress_design_outcome: "design: refine-structure result accepted"
+      progress_review_outcome: Pending — invalidated by refine-structure
+      progress_requirements_outcome: Pending — invalidated by refine-structure
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+  create-workflow-json-7:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-rework-create/workflow.json
+  user-final-review-4:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Final workflow rejected; requirements revision required
+      work_approved: no
+      final_feedback: Clarify the completion contract
+  prepare-edit-workflow-14:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/edit-audit.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-audit-edit/workflow.json
+      escalation_reason: ""
+  audit-complete-workflow:
+    at: audit-complete-workflow
+    input:
+      additional_edit_scope: Repair confirmed legacy machinery
+  user-final-review-5:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Final workflow rejected; requirements revision required
+      work_approved: no
+      final_feedback: Repair the remaining edit defect
+  create-workflow-json-8:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-design-repair-create/workflow.json
+  create-workflow-json-9:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-proof-token-reassess-create/workflow.json
+  prepare-edit-workflow-15:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/edit-metatest-reassess.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-metatest-reassess-edit/workflow.json
+      escalation_reason: ""
+  prepare-edit-workflow-16:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/edit-scanner-replan.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-scanner-replan-edit/workflow.json
+      escalation_reason: ""
+  create-workflow-json-10:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-guard-reassess-create/workflow.json
+  prepare-edit-workflow-17:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/autonomous-edit.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-autonomous-edit-edit/workflow.json
+      escalation_reason: ""
+  audit-complete-workflow-2:
+    at: audit-complete-workflow
+    input:
+      additional_edit_scope: Repair the confirmed blocking finding
+  prepare-edit-workflow-18:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: workflows/autonomous-edit-save.json
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-autonomous-edit-save-edit/workflow.json
+      escalation_reason: ""
+  save-workflow-to-target-5:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: "Server upload outcome: yes"
+      upload_success: yes
+  create-workflow-json-11:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: "build: create-workflow-json result accepted"
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-autonomous-upload-error-create/workflow.json
+  save-workflow-to-target-6:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: "Server upload outcome: no"
+      failure_summary: The server refused the upload
+      upload_success: no
+      upload_error: Service unavailable
+  prepare-edit-workflow-19:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: "source: prepare-edit-workflow result accepted"
+      local_workflow_path: ""
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-missing-target-edit/workflow.json
+      escalation_reason: ""

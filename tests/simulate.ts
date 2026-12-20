@@ -13,6 +13,7 @@ const help = `Run a local workflow example without saving an execution.
   npm run simulate -- [cases.yaml] [options]
 
 Defaults to tests/workflow/cases/robust-task.yaml and its bundled graph.
+Use - instead of cases.yaml to read a standalone suite from standard input.
   --list          Show groups, source files, case IDs and situations
   --group NAME    Select one group before execution, e.g. replanning
   --node ID       Run once and find cases that actually visit this node
@@ -25,6 +26,8 @@ Defaults to tests/workflow/cases/robust-task.yaml and its bundled graph.
                   --graph old.json --compare new.json compares two files
                   --node shows matches on either side plus all failures
   --coverage      Fail on any missing node or exit in the selected cases
+  --check-inputs  Try smaller valid answers and report possible missing template data
+                  Use --json for probe details and possible paths across the graph
 
 Run the complete file to measure coverage. Individual examples need only
 satisfy their own expectations. Use only trusted local inputs.`;
@@ -83,11 +86,21 @@ async function main() {
       graph: { type: "string" },
       compare: { type: "string" },
       coverage: { type: "boolean" },
+      "check-inputs": { type: "boolean" },
       trace: { type: "boolean" },
       json: { type: "boolean" },
     },
   });
   if (values.help) return console.log(help);
+  if (
+    values["check-inputs"] &&
+    (values.list ||
+      values.expand ||
+      values.trace ||
+      values.node !== undefined ||
+      values.compare !== undefined)
+  )
+    throw new Error("Use --check-inputs with --case, --group, --graph, --coverage or --json.");
   if (positionals.length > 1) throw new Error(help);
   if (
     (values.expand || values.list) &&
@@ -100,6 +113,10 @@ async function main() {
     throw new Error("Use --list or --expand separately from execution options.");
   if (values.list && (values.case || values.expand)) throw new Error("Use --list on its own.");
   const file = positionals[0] ?? "tests/workflow/cases/robust-task.yaml";
+  if (
+    [file, values.graph, values.compare].filter((f) => f === "-" || f === "/dev/stdin").length > 1
+  )
+    throw new Error("Only one suite or graph can read standard input.");
   const { loadCases, simulateCases } = await import("./helpers/simulation-cases.js");
   const suite = loadCases(file);
   const location = (id: string) => suite.locations.get(id)!;
@@ -145,6 +162,54 @@ async function main() {
   }
   const graph: WorkflowGraph =
     values.graph !== undefined ? readGraph(values.graph) : catalogGraph(suite.workflow);
+  if (values["check-inputs"]) {
+    const { auditCases } = await import("./helpers/audit-cases.js");
+    const { formatCoverageReport } = await import("./helpers/coverage-calculator.js");
+    const { results, coverage, risks } = await auditCases(graph, selected);
+    if (values.json) {
+      console.log(
+        JSON.stringify({
+          workflow: suite.workflow,
+          graph: values.graph,
+          coverage,
+          risks,
+          results: results.map(({ id, title, expectedFields, passed, errors, probes }) => ({
+            id,
+            title,
+            expectedFields,
+            passed,
+            errors,
+            probes,
+            ...location(id),
+          })),
+        }),
+      );
+    } else {
+      for (const r of results) {
+        console.log(
+          `${r.passed ? "PASS" : "FAIL"}  ${r.id} · ${r.probes.length} input probe${r.probes.length === 1 ? "" : "s"} · ${location(r.id).file}`,
+        );
+        if (!r.passed && !r.probes.length)
+          console.log("  Fix the original case before checking smaller inputs.");
+        if (!r.expectedFields.length) console.log("  Path and status only. No expected variables.");
+        for (const error of r.errors) console.log("  " + error);
+        for (const p of r.probes.filter((p) => p.status === "branch"))
+          console.log(`  Alternate path at ${p.at} (${p.kind} ${p.field}): ${p.reason}`);
+      }
+      console.log(formatCoverageReport(coverage));
+      console.log(
+        `Possible template risks across the graph: ${risks.length}. Use --json for paths. These are not confirmed failures.`,
+      );
+      for (const r of risks.slice(0, 5))
+        console.log(`  ${r.nodeId} · ${r.field} · ${r.reference}: ${r.reason}`);
+    }
+    if (
+      results.some((r) => !r.passed) ||
+      (values.coverage && (coverage.unvisitedNodes.length || coverage.uncoveredBranches.length))
+    )
+      process.exitCode = 1;
+    return;
+  }
   if (values.compare !== undefined) {
     const candidate = readGraph(values.compare);
     if (

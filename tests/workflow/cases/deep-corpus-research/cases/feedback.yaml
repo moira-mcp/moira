@@ -1,0 +1,66 @@
+cases:
+  - id: owner-cancels
+    title: An owner can cancel after review without accepting the report
+    steps:
+      - consult
+      - at: interactive-acceptance
+        input: { user_decision: abort }
+      - cancel
+    expect:
+      status: completed
+      at: end-aborted
+      avoids: [finalize-result]
+      variables:
+        end-aborted:
+          terminal_status: aborted
+          artifact_path: ./moira-ws/deep-corpus-research-${executionId}/final-report.md
+
+  - id: interactive-rework
+    title: A second interpretation requires evidence collection and a second owner decision
+    steps: [consult, request-rework, examine-and-write, confirm-and-finish]
+    expect: full-report
+
+  - id: owner-revises-corpus
+    title: Add the historical archive.
+    steps:
+      - consult
+      - answer: request-rework
+        with: { rework_owner: corpus, revision_request: Add the historical archive. }
+      - study
+      - confirm-and-finish
+    expect: full-report
+
+  - id: owner-revises-plan
+    title: Compare all options under a single plan.
+    steps:
+      - consult
+      - answer: request-rework
+        with: { rework_owner: plan, revision_request: Compare all options under a single plan. }
+      - plan-and-study
+      - confirm-and-finish
+    expect: full-report
+
+  - id: owner-revises-synthesis
+    title: Explain the trade-offs in the conclusion.
+    steps:
+      - consult
+      - answer: request-rework
+        with:
+          { rework_owner: synthesis, revision_request: Explain the trade-offs in the conclusion. }
+      - synthesize
+      - package-report
+      - confirm-and-finish
+    expect: full-report
+
+  - id: owner-revises-contract
+    title: Revisit the criterion for a complete report.
+    steps:
+      - consult
+      - answer: request-rework
+        with:
+          { rework_owner: contract, revision_request: Revisit the criterion for a complete report. }
+      - correct-contract
+      - approve-contract
+      - package-report
+      - confirm-and-finish
+    expect: full-report

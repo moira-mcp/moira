@@ -1,0 +1,134 @@
+cases:
+  - id: no-preview
+    title: Declining the preview keeps the original implementation assignment
+    steps:
+      - start-confirmation
+      - answer: offer-picker
+        with: { question_summary: "Try a throwaway branch picker first?" }
+      - ask
+      - at: ask-owner
+        input: { answer: decided, response: Skip the preview and implement the selector. }
+      - deliver
+    expect: eligible
+
+  - id: observe-existing-selection
+    title: Missing evidence calls for another review of the same result
+    steps: [review-selector, request-evidence, observe, accept-selector, confirm-result]
+    expect: eligible
+
+  - id: branch-reset-at-confirmation
+    title: Losing the chosen branch requires a focused repair and a second whole decision
+    steps:
+      - start-confirmation
+      - build-picker
+      - answer: accept-picker
+        with: { verdict: accept, basis_summary: The picker shows the branch. }
+      - lost-branch
+      - repair-handoff
+      - deliver
+    expect: eligible
+
+  - id: protect-accepted-work
+    title: A change in weekend hours cannot erase an accepted picker
+    steps:
+      - start-picker
+      - build-picker
+      - accept-picker
+      - advance
+      - check-closures
+      - answer: picker-first
+        with:
+          requirements_ref: requirements/002.md
+          program_parts:
+            - { title: Available branches, kind: other }
+            - { title: Branch confirmation, kind: development }
+          progress_program_outcome: Also confirm opening hours.
+        reject:
+          { rule: xPreservePlanPrefix, because: The accepted first part must remain unchanged. }
+      - answer: picker-first
+        with:
+          requirements_ref: requirements/002.md
+          progress_program_outcome: Also confirm opening hours.
+      - announce
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 2, for_requirements: requirements/002.md }
+      - answer: accept-selector
+        with: { reviewed_requirements: requirements/002.md }
+      - answer: verify-branch
+        with: { verified_requirements: requirements/002.md }
+      - finish
+    expect:
+      status: completed
+      at: end
+      variables:
+        program_parts:
+          - { title: Branch picker, kind: development }
+          - { title: Branch confirmation, kind: development }
+        accepted_parts: 2
+        requirements_ref: requirements/002.md
+        product_status: accepted
+        release_state: eligible_for_caller_check
+
+  - id: revisit-after-review
+    title: A decision prepared before two revisions cannot release the newer product
+    steps:
+      - verify-selector
+      - at: verify-outcome
+        teleportTo: revise-product
+      - revise-locations
+      - answer: confirmation
+        with: { requirements_ref: requirements/002.md }
+      - announce
+      - answer: check-closures
+        with: { cause: The second location requires a separate collection window. }
+      - answer: confirmation
+        with: { requirements_ref: requirements/003.md }
+      - announce
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_requirements: requirements/003.md }
+      - answer: accept-selector
+        with: { reviewed_requirements: requirements/003.md, review_ref: new-review }
+      - verify-branch
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [return-work, report-stopped]
+      variables:
+        requirements_ref: requirements/003.md
+        accepted_parts: 0
+        technical_status: blocked
+        product_status: blocked
+        release_state: held
+
+  - id: retain-whole-after-change
+    title: Revising the brief after the last part returns to whole-product assessment
+    steps:
+      - review-selector
+      - answer: accept-selector
+        with: { verdict: accept_part }
+      - check-closures
+      # A continuing frame needs at least one part. The protected prefix
+      # also rules out a shorter plan before select-position can choose hold.
+      - answer: confirmation
+        with: { program_parts: [] }
+        reject:
+          {
+            rule: contains,
+            field: program_parts,
+            because: The program must retain development work.,
+          }
+      - answer: confirmation
+        with: { requirements_ref: requirements/002.md }
+      - announce
+    expect:
+      status: waiting
+      at: choose-work
+      variables:
+        part_kind: whole
+        part_number: 0
+        accepted_parts: 1
+        requirements_ref: requirements/002.md
+        release_state: held

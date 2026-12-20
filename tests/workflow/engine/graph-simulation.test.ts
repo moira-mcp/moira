@@ -259,6 +259,36 @@ describe("local graph simulation", () => {
     });
   });
 
+  test("playbook fixtures are literal and cannot resolve a second external reference", async () => {
+    const graph = workflow({ ...ask, directive: "{{playbook:@owner/help}}" });
+    const run = new GraphSimulation(graph, {
+      fixtures: { playbooks: { "@owner/help": "Read {{note:private}}" } },
+    });
+    expect(await run.start()).toMatchObject({
+      status: "waiting",
+      directive: "Read {{note:private}}",
+    });
+    expect(await new GraphSimulation(graph).start()).toMatchObject({
+      status: "stopped",
+      reason: expect.stringContaining("external template"),
+    });
+  });
+
+  test("a second Telegram visit needs its own virtual result", async () => {
+    const graph = workflow({
+      type: "telegram-notification",
+      id: "test",
+      message: "Hello",
+      connections: { default: "test" },
+    });
+    const run = new GraphSimulation(graph, { fixtures: { telegram: ["sent"] } });
+    expect(await run.start()).toMatchObject({
+      status: "stopped",
+      reason: expect.stringContaining("Missing Telegram fixture"),
+      notifications: [{ nodeId: "test", text: "Hello" }],
+    });
+  });
+
   const unsupported: GraphNode[] = [
     { type: "read-note", id: "notes", outputVariable: "note", connections: { default: "end" } },
     { type: "lock", id: "approval", reason: "Wait", connections: { unlocked: "end" } },

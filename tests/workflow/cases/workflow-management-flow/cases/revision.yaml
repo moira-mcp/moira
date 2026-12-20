@@ -1,0 +1,289 @@
+cases:
+  - id: revise-at-gather-workflow-requirements-and-resume-via-gather-workflow-requirements-design-workflow-structure
+    title: Revise at gather-workflow-requirements and resume via gather-workflow-requirements →
+      design-workflow-structure
+    steps:
+      - get-action-type-create
+      - materialize-workspace-bootstrap
+      - at: gather-workflow-requirements
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - gather-workflow-requirements
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: revise-at-gather-edit-requirements-and-resume-via-gather-edit-requirements-audit-complete-workflow-create-edit-plan
+    title: Revise at gather-edit-requirements and resume via gather-edit-requirements →
+      audit-complete-workflow → create-edit-plan
+    steps:
+      - get-action-type-edit
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow
+      - gather-edit-requirements
+      - notify: notify-audit-question
+      - ask-full-antipattern-audit
+      - create-edit-plan
+      - review-workflow-design-replan
+      - reassess-design-contract-none
+      - prepare-edit-workflow-2
+      - at: gather-edit-requirements
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - gather-edit-requirements-2
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: revise-at-ask-full-antipattern-audit-and-resume-via-notify-audit-question-ask-full-antipattern-audit-create-edit-plan
+    title: Revise at ask-full-antipattern-audit and resume via notify-audit-question →
+      ask-full-antipattern-audit → create-edit-plan
+    steps:
+      - get-action-type-edit-2
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-3
+      - gather-edit-requirements-3
+      - notify: notify-audit-question
+      - at: ask-full-antipattern-audit
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - notify: notify-audit-question
+      - ask-full-antipattern-audit
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: revise-at-ask-full-antipattern-audit-and-resume-via-ask-full-antipattern-audit-notify-audit-skipped-create-edit-plan
+    title: Revise at ask-full-antipattern-audit and resume via ask-full-antipattern-audit →
+      notify-audit-skipped → create-edit-plan
+    steps:
+      - get-action-type-edit-3
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-4
+      - gather-edit-requirements-3
+      - at: ask-full-antipattern-audit
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - edit-without-full-audit
+      - ask-upload-not-requested
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: revise-at-audit-complete-workflow-and-resume-via-audit-complete-workflow-create-edit-plan
+    title: Revise at audit-complete-workflow and resume via audit-complete-workflow → create-edit-plan
+    steps:
+      - get-action-type-edit-4
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-5
+      - gather-edit-requirements-2
+      - at: audit-complete-workflow
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-process-revision-during-a-simple-create-rebuilds-from-the-corrected-requirements-without-design
+    title:
+      A process revision during a simple create rebuilds from the corrected requirements without
+      design
+    steps:
+      - get-action-type-create-4
+      - materialize-workspace-bootstrap
+      - gather-workflow-requirements-2
+      - notify: notify-create-started
+      - at: create-workflow-json
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - notify: notify-create-started
+      - create-workflow-json-4
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - design-workflow-structure
+        - review-workflow-design
+        - approve-structure
+        - review-workflow-quality
+      variables:
+        complexity_tier: simple
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-rejected-simple-edit-is-revised-and-applied-again-without-an-edit-plan
+    title: A rejected simple edit is revised and applied again without an edit plan
+    steps:
+      - get-action-type-edit-7
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-7
+      - gather-edit-requirements-4
+      - check-minimal-edit
+      - notify: notify-final-review
+      - user-final-review-3
+      - revise-edit-requirements-none
+      - check-minimal-edit
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - ask-full-antipattern-audit
+        - audit-complete-workflow
+        - create-edit-plan
+        - present-edit-plan
+        - review-workflow-quality
+      variables:
+        complexity_tier: simple
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-process-revision-during-a-simple-edit-applies-the-corrected-requirements-without-a-plan
+    title: A process revision during a simple edit applies the corrected requirements without a plan
+    steps:
+      - get-action-type-edit-11
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-11
+      - gather-edit-requirements-4
+      - notify: notify-edit-started
+      - at: apply-workflow-changes
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - check-minimal-edit
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - ask-full-antipattern-audit
+        - audit-complete-workflow
+        - create-edit-plan
+        - present-edit-plan
+        - review-workflow-quality
+      variables:
+        complexity_tier: simple
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: create-proof-token-design-repair-can-request-reassessment
+    title: Create proof-token design repair can request reassessment
+    steps:
+      - get-action-type-create-9
+      - design-new-process
+      - review-workflow-design-repair
+      - fix-create-design-reassess
+      - reassess-design-contract-none-2
+      - approve-structure
+      - create-workflow-json-9
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: edit-metatest-repair-can-request-contract-reassessment
+    title: Edit metatest repair can request contract reassessment
+    steps:
+      - get-action-type-edit-15
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-15
+      - choose-audit-scope
+      - create-edit-plan
+      - review-workflow-design-repair
+      - fix-edit-plan-reassess
+      - reassess-design-contract-none-2
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: scanner-validation-defect-replans-without-artifact-repair
+    title: Scanner validation defect replans without artifact repair
+    steps:
+      - get-action-type-edit-16
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-16
+      - choose-audit-scope
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan
+      - apply-workflow-changes
+      - review-workflow-quality-replan
+      - reassess-design-contract-none-2
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - fix-quality-issues
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: same-root-guard-repair-exits-to-reassessment-instead-of-nesting-validators
+    title: Same-root guard repair exits to reassessment instead of nesting validators
+    steps:
+      - get-action-type-create-10
+      - materialize-workspace-bootstrap
+      - gather-workflow-requirements
+      - approve-structure
+      - create-workflow-json-10
+      - review-workflow-quality-repair
+      - fix-quality-issues-reassess
+      - reassess-design-contract-none-2
+      - approve-structure
+      - create-workflow-json-10
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined

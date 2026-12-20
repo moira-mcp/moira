@@ -1,0 +1,265 @@
+cases:
+  - id: interactive-clarification-abort
+    title: Interactive clarification abort
+    steps:
+      - intake-clarify-2
+      - materialize-workspace
+      - clarify-idea-abort
+      - finalize-aborted-aborted
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        delivery_status: aborted
+  - id: autonomous-clarification-blocks
+    title: Autonomous clarification blocks
+    steps:
+      - intake-clarify-3
+      - materialize-workspace
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: intake-blocked
+    title: Intake blocked
+    steps:
+      - intake-blocked
+      - materialize-workspace
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: materialize-blocked
+    title: Materialize blocked
+    fixtures:
+      materializeError: true
+    steps:
+      - intake-actionable
+      - finalize-workspace-blocked-blocked
+    expect:
+      status: completed
+      at: end-workspace-blocked
+      variables:
+        delivery_status: blocked
+  - id: framing-blocked
+    title: Framing blocked
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: research-blocked
+    title: Research blocked
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-ready
+      - research-evidence-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: completion-blocked
+    title: Completion blocked
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: validation-blocked
+    title: Validation blocked
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-ready
+      - validate-package-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: package-repair-blocked
+    title: Package repair blocked
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-ready
+      - validate-package-package-repair-3
+      - repair-package-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: semantic-blocked
+    title: Semantic blocked
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: evidence-repair-blocked
+    title: Evidence repair blocked
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-repair-2
+      - repair-evidence-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: contract-review-blocked
+    title: Contract review blocked
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: interactive-rework-to-blocked
+    title: Interactive rework to blocked
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: interactive-result-abort
+    title: Interactive result abort
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-abort
+      - finalize-aborted-aborted
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        delivery_status: aborted
+  - id: withdrawal-of-disclosure-after-upload-preserves-the-receipt-and-partial-delivery
+    title: Withdrawal of disclosure after upload preserves the receipt and partial delivery
+    steps:
+      - intake-actionable-3
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - publish-artifact-succeeded
+      - send-notification-failed
+      - finalize-result-complete-2
+    expect:
+      status: completed
+      at: end-withheld
+      avoids:
+        - end
+      variables:
+        public_url: https://example.static.moira-mcp.com/
+        publication_status: succeeded
+        notification_status: failed
+        delivery_status: complete
+        end-withheld:
+          delivery_status: complete
+          artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+          summary: The upload succeeded. Only the first channel accepted the message.
+          recommendation_summary: Run the named evidence-reducing experiment.
+          limitations_summary: Material uncertainty remains explicit.
+          publication_status: succeeded
+          notification_status: failed
+  - id: upload-failed
+    title: Failed publication preserves the local result
+    steps:
+      - answer: intake-actionable
+        with: { publication_authority: authorized }
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - at: publish-artifact
+        input:
+          publication_status: failed
+          failure_reason: Artifact service unavailable.
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      absent: [public_url]
+      variables:
+        delivery_status: complete
+        publication_status: failed
+        notification_status: declined
+  - id: notification-failed
+    title: A failed notification preserves the local result
+    steps:
+      - answer: intake-actionable
+        with: { notification_authority: authorized }
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - answer: send-notification-failed
+        with: { failure_reason: Delivery failed on all channels. }
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+        publication_status: declined
+        notification_status: failed
+  - id: limited-evidence
+    title: Limited evidence permits a bounded recommendation
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-ready
+      - at: research-evidence
+        input:
+          research_outcome: limited
+          outcome_reason: No current pricing evidence.
+      - analyze-feasibility
+      - synthesize-package
+      - review-package
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+        limitations_summary: Material uncertainty remains explicit.

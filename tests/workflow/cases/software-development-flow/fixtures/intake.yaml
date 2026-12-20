@@ -1,0 +1,22 @@
+answers:
+  capture-task-and-context-interactive:
+    at: capture-task-and-context
+    input:
+      progress_intake_outcome: "intake: capture-task-and-context completed"
+      execution_note: Add the export button
+      goal_summary: Users can export their data
+      workspace_path: ./moira-ws/example
+      operating_mode: interactive
+      visual_validation_preference: disabled
+  materialize-development-standards:
+    at: materialize-development-standards
+    input: {}
+  capture-task-and-context-autonomous:
+    at: capture-task-and-context
+    input:
+      progress_intake_outcome: "intake: capture-task-and-context completed"
+      execution_note: Add the export button
+      goal_summary: Users can export their data
+      workspace_path: ./moira-ws/example
+      operating_mode: autonomous
+      visual_validation_preference: disabled

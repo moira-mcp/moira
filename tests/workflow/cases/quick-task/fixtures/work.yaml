@@ -1,0 +1,138 @@
+answers:
+  get-task-autonomous:
+    at: get-task
+    input:
+      task_file: ./moira-ws/quick-task-${executionId}/task.md
+      execution_note: Ship the quick task
+      execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+      operating_mode: autonomous
+      progress_scope_outcome: Task contract captured with autonomous mode
+  create-plan:
+    at: create-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+      plan_steps:
+        - title: Unit 1
+      progress_plan_outcome: 1-unit current plan ready for review
+  plan-review:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      issues_count: 0
+      progress_plan_outcome: 1-unit current plan independently reviewed clean
+  execute-step:
+    at: execute-step
+    input:
+      progress_execution_outcome: Current approved unit completed with durable evidence
+  get-task-interactive:
+    at: get-task
+    input:
+      task_file: ./moira-ws/quick-task-${executionId}/task.md
+      execution_note: Ship the quick task
+      execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+      operating_mode: interactive
+      progress_scope_outcome: Task contract captured with interactive mode and bounded authority
+  create-plan-2:
+    at: create-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+      plan_steps:
+        - title: Unit 1
+        - title: Unit 2
+      progress_plan_outcome: 2-unit current plan ready for review
+  plan-review-2:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      issues_count: 0
+      progress_plan_outcome: 2-unit current plan independently reviewed clean
+  create-plan-3:
+    at: create-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+      plan_steps:
+        - title: Unit 1
+        - title: Unit 2
+      progress_plan_outcome: Initial two-unit plan ready for review
+  plan-review-3:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      issues_count: 1
+      progress_plan_outcome: Initial plan review found one blocking issue
+  plan-review-4:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/002/review.md
+      issues_count: 0
+      progress_plan_outcome: Corrected two-unit plan independently reviewed clean
+  plan-review-5:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/003/review.md
+      issues_count: 0
+      progress_plan_outcome: Revised two-unit plan independently reviewed clean
+  execute-step-2:
+    at: execute-step
+    input:
+      progress_execution_outcome: First approved unit completed and verified
+  execute-step-3:
+    at: execute-step
+    input:
+      progress_execution_outcome: Second approved unit completed and verified
+  plan-review-6:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      issues_count: 0
+      progress_plan_outcome: Initial two-unit plan independently reviewed clean
+  plan-review-7:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/002/review.md
+      issues_count: 0
+      progress_plan_outcome: Replacement two-unit plan independently reviewed clean
+  execute-step-4:
+    at: execute-step
+    input:
+      progress_execution_outcome: Replacement remaining unit completed and verified
+  get-task-interactive-2:
+    at: get-task
+    input:
+      task_file: ./moira-ws/quick-task-${executionId}/task.md
+      execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+      operating_mode: interactive
+      progress_scope_outcome: Report monthly totals interactively for the supplied period only
+  create-plan-4:
+    at: create-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+      plan_steps:
+        - title: Report the monthly totals
+      progress_plan_outcome: One unit to reconcile the monthly totals
+  plan-review-8:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      issues_count: 0
+      progress_plan_outcome: Monthly breakdown independently reviewed
+  execute-step-5:
+    at: execute-step
+    input:
+      progress_execution_outcome: Monthly totals reconciled
+  plan-review-9:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/002/review.md
+      issues_count: 1
+      progress_plan_outcome: Weekly breakdown omits partial weeks
+  plan-review-10:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/003/review.md
+      issues_count: 0
+      progress_plan_outcome: Independent review confirms coverage of partial weeks
+  execute-step-all-weeks-reconciled:
+    at: execute-step
+    input:
+      progress_execution_outcome: All weeks reconciled

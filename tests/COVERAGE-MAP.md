@@ -69,10 +69,15 @@ caller-owned guide/evidence files remain distinct from the current catalog defin
 ## Engine execution and scenarios
 
 [Local simulation](workflow/engine/graph-simulation.test.ts) covers isolated handler execution,
-refusals, jumps, distinct exits, external reads and bounded loops. The
-[Robust Task simulation suite](workflow/scenarios/robust-task-simulation.test.ts) runs
-[external cases by topic](workflow/cases/robust-task/cases/) and checks their expected outcomes separately
-from node and exit coverage. See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
+refusals, jumps, distinct exits, virtual actions and bounded loops.
+[Catalog simulation](workflow/scenarios/catalog-simulation.test.ts) exercises the
+[external cases](workflow/cases/) for every bundled graph and checks outcomes separately
+from observed nodes and exits. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
+cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
+cover possible missing reads through joins, guards, loops and jumps.
+[Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,
+search, rejection, open questions and revision comparisons.
+See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
 [Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,
 acceptance of finished parts, repair of a broken interaction, missing evidence, changed

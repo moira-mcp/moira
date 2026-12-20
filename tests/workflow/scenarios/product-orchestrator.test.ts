@@ -315,7 +315,10 @@ describe("product-orchestrator", () => {
       product_status: "accepted",
       release_state: "held",
     });
-    expect(r.visitedNodes).not.toContain("allow-check");
+    expect(r.finalContext.accepted_parts).toBe(1);
+    expect(r.visits.map(({ changes }) => changes.release_state)).not.toContain(
+      "eligible_for_caller_check",
+    );
   });
   test("a lost verification source can be reported without inventing success or a reference", async () => {
     const reason = "The accepted artifact is no longer accessible.";
@@ -467,12 +470,22 @@ describe("product-orchestrator", () => {
 
   test("help with a development assignment leaves its position open for the developer", async () => {
     const r = await run("supporting evidence", {
-      "choose-work": [{ ...lookup, route: "assist" }, develop],
+      "choose-work": ({ variables, visitCount }) => {
+        expect(variables).toMatchObject({
+          accepted_parts: 0,
+          part_number: 1,
+          part_kind: "development",
+          part_title: confirmation.title,
+        });
+        return visitCount === 0 ? { ...lookup, route: "assist" } : develop;
+      },
       "link-work": [analyst, linked],
       "collect-result": [finding, whole],
       "review-product": [useFinding, accepted],
     });
-    expect(r.visitedNodes).not.toContain("accept-position");
+    expect(r.inputSubmissionCounts["choose-work"]).toBe(2);
+    expect(r.visitedNodes).not.toContain("notify-next");
+    expect(r.finalContext.accepted_parts).toBe(1);
     expect(r.finalContext.end).toMatchObject({ product_status: "accepted" });
   });
 
@@ -679,7 +692,8 @@ describe("product-orchestrator", () => {
     });
     expect(r.inputSubmissionCounts["confirm-use"]).toBe(1);
     expect(r.finalContext.end).toMatchObject({ ...limited, release_state: "held" });
-    expect(r.visitedNodes).not.toContain("release-check");
+    expect(r.finalContext.accepted_parts).toBe(0);
+    expect(r.visits.map(({ changes }) => changes.product_status)).not.toContain("accepted");
   });
   test("a late limitation preserves verified engineering without reopening the child", async () => {
     const r = await run("readers were coached", {
@@ -689,9 +703,10 @@ describe("product-orchestrator", () => {
         reason: "The readers were told which branch to choose.",
       },
     });
-    expect(r.visitedNodes).not.toContain("release-check");
+    expect(r.finalContext.accepted_parts).toBe(0);
+    expect(r.visits.map(({ changes }) => changes.product_status)).not.toContain("accepted");
     expect(r.inputSubmissionCounts["link-work"]).toBe(1);
-    expect(r.inputSubmissionCounts["mark-limited"]).toBeUndefined();
+    expect(r.visitedNodes).not.toContain("hold-work");
     expect(r.finalContext.end).toMatchObject({
       ...limited,
       reason: "The readers were told which branch to choose.",
@@ -861,14 +876,14 @@ describe("product-orchestrator", () => {
       },
       "link-work",
     ],
-    ["only the earlier limited decision", { "review-product": constrained }, "release-check"],
+    ["only the earlier limited decision", { "review-product": constrained }, "return-work"],
     [
       "old review presented as new",
       {
         "review-product": constrained,
         "verify-outcome": { ...reassessed, new_review_ref: constrained.review_ref },
       },
-      "release-check",
+      "return-work",
     ],
     [
       "new observation but incomplete closure",
@@ -876,7 +891,7 @@ describe("product-orchestrator", () => {
         "collect-result": { ...whole, local_closure: "incomplete" },
         "verify-outcome": reassessed,
       },
-      "release-check",
+      "return-work",
     ],
     ["another child", { "link-work": { ...linked, child_id: "different" } }, "collect-result"],
     [
@@ -942,22 +957,30 @@ describe("product-orchestrator", () => {
       {
         "verify-outcome": { ...verified, state: "delivery_withdrawn", verified_ref: "selector-v1" },
       },
-      "release-check",
+      "return-work",
     ],
     [
       "late limitation for another candidate",
       { "verify-outcome": { ...verified, state: "hold", verified_ref: "selector-v1" } },
-      "mark-limited",
+      "return-work",
     ],
     [
       "stale final decision",
       { "verify-outcome": { ...verified, verified_requirements: "requirements/000.md" } },
-      "release-check",
+      "return-work",
     ],
   ];
   test.each(blockers)("%s holds delivery", async (name, changes, unexpected) => {
     const r = await run(name, changes);
     expect(r.visitedNodes).not.toContain(unexpected);
+    expect(r.inputSubmissionCounts["hold-work"]).toBe(1);
+    expect(r.finalContext.accepted_parts).toBe(0);
+    const statuses = r.visits.map(({ changes }) => changes.product_status);
+    expect(statuses).not.toContain("accepted");
+    expect(statuses).not.toContain("limited");
+    expect(r.visits.map(({ changes }) => changes.release_state)).not.toContain(
+      "eligible_for_caller_check",
+    );
     expect(r.finalContext.end).toMatchObject({ product_status: "blocked", release_state: "held" });
   });
 });

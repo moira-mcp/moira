@@ -1,0 +1,94 @@
+sequences:
+  implement-and-accept-unit:
+    - prepare-plan-unit-implementation-ready
+    - implement-plan-unit
+    - complete-plan-unit-ready
+    - validate-cheap
+    - review-test-adequacy-pass
+    - review-architecture-pass
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
+    - update-unit-documentation-ready
+    - review-unit-completeness-pass
+    - notify: notify-unit-approval
+    - review-plan-unit-with-user-accepted
+  approve-initial-plan:
+    - capture-task-and-context-interactive
+    - materialize-development-standards
+    - confirm-requirements
+    - assess-project-health-pass
+    - create-plan
+    - review-plan-pass
+    - notify: notify-plan-approval
+    - approve-plan
+  accept-and-close-feature:
+    - validate-feature-wide-pass
+    - review-final-semantics-pass
+    - create-final-report
+    - notify: notify-final-approval
+    - report-and-accept-feature-accepted
+    - reconcile-completion-passed
+    - notify: notify-workflow-complete
+  implement-through-architecture:
+    - activate-reviewed-plan
+    - prepare-plan-unit-implementation-ready
+    - implement-plan-unit
+    - complete-plan-unit-ready
+    - validate-cheap
+    - review-test-adequacy-pass
+    - review-architecture-pass
+  authorize-replan:
+    - notify: notify-unit-closure
+    - approve-current-unit-closure-approved
+    - revise-plan-for-replan
+    - review-plan-pass
+    - notify: notify-plan-approval
+    - approve-plan
+  verify-and-accept-unit:
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
+    - update-unit-documentation-ready
+    - review-unit-completeness-pass
+    - notify: notify-unit-approval
+    - review-plan-unit-with-user-accepted
+  check-implementation:
+    - complete-plan-unit-ready
+    - validate-cheap
+    - review-test-adequacy-pass
+  checkpoint-and-accept-result:
+    - checkpoint-plan-unit
+    - validate-feature-wide-pass
+    - review-final-semantics-pass
+    - create-final-report
+    - notify: notify-final-approval
+    - report-and-accept-feature-accepted
+  approve-reviewed-plan:
+    - review-plan-pass
+    - notify: notify-plan-approval
+    - approve-plan
+  start-approved-unit:
+    - activate-reviewed-plan
+    - prepare-plan-unit-implementation-ready
+    - implement-plan-unit
+  verify-and-document:
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
+    - update-unit-documentation-ready
+  close-after-second-review:
+    - validate-feature-wide-pass
+    - review-final-semantics-pass-2
+    - create-final-report
+    - notify: notify-final-approval
+    - report-and-accept-feature-accepted
+    - reconcile-completion-passed-2
+    - notify: notify-workflow-complete
+  confirm-interactive-scope:
+    - capture-task-and-context-interactive
+    - materialize-development-standards
+    - confirm-requirements
+  accept-after-broad-checks:
+    - validate-expensive-pass
+    - update-unit-documentation-ready
+    - review-unit-completeness-pass
+    - notify: notify-unit-approval
+    - review-plan-unit-with-user-accepted

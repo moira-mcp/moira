@@ -1,0 +1,31 @@
+cases:
+  - id: complete
+    title: A reviewed report is delivered without a correction
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-and-deliver
+    expect: complete-report
+  - id: file-source
+    title: A workflow file can be used for technical onboarding
+    steps:
+      - answer: intake-ready
+        with:
+          source_type: file
+          workflow_source: /workspace/workflow.json
+          target_audience: Maintainers
+          presentation_use: Technical onboarding
+          presentation_scope: [Large graph, Local-only]
+      - build-presentation
+      - validate-and-deliver
+    expect: complete-report
+  - id: interactive-accepted
+    title: The owner accepts the first reviewed presentation
+    steps:
+      - intake-ready-3
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-accept
+      - finalize-complete-complete
+    expect: complete-report

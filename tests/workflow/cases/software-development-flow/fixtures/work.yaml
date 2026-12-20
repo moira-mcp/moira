@@ -1,0 +1,343 @@
+answers:
+  assess-project-health-pass:
+    at: assess-project-health
+    input:
+      progress_intake_outcome: "health: assess-project-health completed"
+      health_outcome: pass
+  create-plan:
+    at: create-plan
+    input:
+      progress_plan_outcome: "plan: create-plan completed"
+      plan_units:
+        - title: Implement the requested change
+  activate-reviewed-plan:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: "plan-approval: activate-reviewed-plan completed"
+      current_step_index: 1
+      vcs_commits_authorized: false
+  prepare-plan-unit-implementation-ready:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
+      preparation_outcome: ready
+      visual_mode: disabled
+      approval_required: true
+  implement-plan-unit:
+    at: implement-plan-unit
+    input:
+      progress_implementation_outcome: "implement: implement-plan-unit completed"
+  complete-plan-unit-ready:
+    at: complete-plan-unit
+    input:
+      progress_implementation_outcome: "implement: complete-plan-unit completed"
+      completion_outcome: ready
+  validate-cheap:
+    at: validate-cheap
+    input:
+      progress_tests_outcome: "unit-validation: validate-cheap completed"
+      issues_count: 0
+      observation: The export test returned only selected rows.
+  validate-runtime-repository-failure:
+    at: validate-runtime
+    input:
+      progress_review_outcome: "unit-validation: validate-runtime completed"
+      validation_outcome: repository_failure
+      observation: The browser downloaded an empty sheet after selecting a row.
+  validate-runtime-pass:
+    at: validate-runtime
+    input:
+      progress_review_outcome: "unit-validation: validate-runtime completed"
+      validation_outcome: pass
+      observation: The selected row appeared once in the downloaded sheet.
+  validate-expensive-not-applicable:
+    at: validate-expensive
+    input:
+      progress_review_outcome: "broad-validation: validate-expensive completed"
+      validation_outcome: not_applicable
+      observation: This export-only change has no separate packaging target.
+  update-unit-documentation-ready:
+    at: update-unit-documentation
+    input:
+      progress_review_outcome: "broad-validation: update-unit-documentation completed"
+      documentation_outcome: ready
+  validate-feature-wide-pass:
+    at: validate-feature-wide
+    input:
+      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      validation_outcome: pass
+      observation: The settings page exported the chosen columns through the new endpoint.
+  create-final-report:
+    at: create-final-report
+    input:
+      progress_finalize_outcome: "final-review: create-final-report completed"
+      final_report_url: https://final.static.report.example/
+      outcome_summary: The requested change is delivered
+      limitations_summary: None
+  reconcile-completion-passed:
+    at: reconcile-completion
+    input:
+      progress_finalize_outcome: "finalize: reconcile-completion completed"
+      technical_status: passed
+      local_closure: settled
+      checked_scope: Export and documentation
+      next_owner: Caller
+      handoff_summary: Export verified locally. Delivery needs separate approval.
+      result_ref: ./moira-ws/example/final-reviews/001/review.md#export-build-1
+  assess-project-health-external-blocker:
+    at: assess-project-health
+    input:
+      progress_intake_outcome: "health: assess-project-health completed"
+      blocker_summary: The service the change depends on is unavailable
+      health_outcome: external_blocker
+  wait-for-health-state-change-end-workflow:
+    at: wait-for-health-state-change
+    input:
+      progress_intake_outcome: "health: wait-for-health-state-change completed"
+      blocker_decision: end_workflow
+  reconcile-stop-stopped:
+    at: reconcile-stop
+    input:
+      progress_finalize_outcome: "stopped: reconcile-stop completed"
+      technical_status: stopped
+      local_closure: aborted
+      checked_scope: No complete result verified
+      next_owner: Task owner
+      handoff_summary: The owner stopped work. The export remains unaccepted.
+      result_ref: ./moira-ws/example/stop.md
+  validate-runtime-external-blocker:
+    at: validate-runtime
+    input:
+      progress_review_outcome: "unit-validation: validate-runtime completed"
+      blocker_summary: The service the change depends on is unavailable
+      validation_outcome: external_blocker
+      observation: The export fixture service refused the connection before the check could run.
+  wait-for-runtime-state-change-end-workflow:
+    at: wait-for-runtime-state-change
+    input:
+      progress_review_outcome: "unit-validation: wait-for-runtime-state-change completed"
+      blocker_decision: end_workflow
+  validate-expensive-external-blocker:
+    at: validate-expensive
+    input:
+      progress_review_outcome: "broad-validation: validate-expensive completed"
+      blocker_summary: The service the change depends on is unavailable
+      validation_outcome: external_blocker
+      observation: The export fixture service refused the connection before the check could run.
+  wait-for-expensive-state-change-end-workflow:
+    at: wait-for-expensive-state-change
+    input:
+      progress_review_outcome: "broad-validation: wait-for-expensive-state-change completed"
+      blocker_decision: end_workflow
+  validate-feature-wide-external-blocker:
+    at: validate-feature-wide
+    input:
+      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      blocker_summary: The service the change depends on is unavailable
+      validation_outcome: external_blocker
+      observation: The export fixture service refused the connection before the check could run.
+  wait-for-feature-state-change-end-workflow:
+    at: wait-for-feature-state-change
+    input:
+      progress_finalize_outcome: "feature-validation: wait-for-feature-state-change completed"
+      blocker_decision: end_workflow
+  prepare-plan-unit-implementation-ready-2:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
+      preparation_outcome: ready
+      visual_mode: html_report
+      approval_required: false
+  validate-runtime-pass-2:
+    at: validate-runtime
+    input:
+      progress_review_outcome: "unit-validation: validate-runtime completed"
+      validation_outcome: pass
+      observation: The export control is visible in both widths in captures/export-1/
+  create-and-upload-step-report:
+    at: create-and-upload-step-report
+    input:
+      progress_review_outcome: "user-review: create-and-upload-step-report completed"
+      report_url: https://report.example/unit.html
+  prepare-plan-unit-implementation-ready-3:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
+      preparation_outcome: ready
+      visual_mode: html_report
+      approval_required: true
+  validate-cheap-2:
+    at: validate-cheap
+    input:
+      progress_tests_outcome: "unit-validation: validate-cheap completed"
+      issues_count: 1
+      observation: The export test included a hidden row.
+  wait-for-health-state-change-retry:
+    at: wait-for-health-state-change
+    input:
+      progress_intake_outcome: "health: wait-for-health-state-change completed"
+      retry_summary: The required service is available again.
+      blocker_decision: retry
+  wait-for-feature-state-change-retry:
+    at: wait-for-feature-state-change
+    input:
+      progress_finalize_outcome: "feature-validation: wait-for-feature-state-change completed"
+      retry_summary: The required service is available again.
+      blocker_decision: retry
+  activate-reviewed-plan-2:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: "plan-approval: activate-reviewed-plan completed"
+      current_step_index: 1
+      vcs_commits_authorized: true
+  checkpoint-plan-unit:
+    at: checkpoint-plan-unit
+    input:
+      progress_checkpoint_outcome: "checkpoint: checkpoint-plan-unit completed"
+  resolve-finalization-blocker:
+    at: resolve-finalization-blocker
+    input:
+      progress_finalize_outcome: "finalize: resolve-finalization-blocker completed"
+      blocker_decision: finish_without_finalization
+  reconcile-partial-passed:
+    at: reconcile-partial
+    input:
+      progress_finalize_outcome: "finalize: reconcile-partial completed"
+      technical_status: passed
+      local_closure: incomplete
+      checked_scope: Export and documentation
+      next_owner: Caller
+      handoff_summary: Repository finalization is still blocked.
+      result_ref: ./moira-ws/example/final-reviews/001/review.md#export-build-1
+  resolve-finalization-blocker-end-workflow:
+    at: resolve-finalization-blocker
+    input:
+      progress_finalize_outcome: "finalize: resolve-finalization-blocker completed"
+      blocker_decision: end_workflow
+  validate-feature-wide-repository-failure:
+    at: validate-feature-wide
+    input:
+      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      validation_outcome: repository_failure
+      observation: The combined export check failed to find the packaged client.
+  reconcile-completion-passed-2:
+    at: reconcile-completion
+    input:
+      progress_finalize_outcome: "finalize: reconcile-completion completed"
+      technical_status: passed
+      local_closure: settled
+      checked_scope: Export and documentation
+      next_owner: Caller
+      handoff_summary: Export verified locally. Delivery needs separate approval.
+      result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
+  resolve-finalization-blocker-retry:
+    at: resolve-finalization-blocker
+    input:
+      progress_finalize_outcome: "finalize: resolve-finalization-blocker completed"
+      retry_summary: The required service is available again.
+      blocker_decision: retry
+  validate-expensive-repository-failure:
+    at: validate-expensive
+    input:
+      progress_review_outcome: "broad-validation: validate-expensive completed"
+      validation_outcome: repository_failure
+      observation: The packaged client exported only the first page.
+  validate-expensive-pass:
+    at: validate-expensive
+    input:
+      progress_review_outcome: "broad-validation: validate-expensive completed"
+      validation_outcome: pass
+      observation: The packaged client exported the complete filtered dataset.
+  prepare-plan-unit-implementation-ready-4:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
+      preparation_outcome: ready
+      visual_mode: disabled
+      approval_required: false
+  update-unit-documentation-product-repair:
+    at: update-unit-documentation
+    input:
+      progress_review_outcome: "broad-validation: update-unit-documentation completed"
+      documentation_outcome: product_repair
+  create-final-report-2:
+    at: create-final-report
+    input:
+      progress_finalize_outcome: "final-review: create-final-report completed"
+      final_report_url: https://report.example/final-1.html
+      outcome_summary: The requested change is delivered
+      limitations_summary: None
+  validate-feature-wide-pass-2:
+    at: validate-feature-wide
+    input:
+      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      validation_outcome: pass
+      observation: The recorded example kept its values and layout.
+  create-final-report-3:
+    at: create-final-report
+    input:
+      progress_finalize_outcome: "final-review: create-final-report completed"
+      final_report_url: https://report.example/final-2.html
+      outcome_summary: The requested change is delivered
+      limitations_summary: None
+  wait-for-runtime-state-change-retry:
+    at: wait-for-runtime-state-change
+    input:
+      progress_review_outcome: "unit-validation: wait-for-runtime-state-change completed"
+      retry_summary: The required service is available again.
+      blocker_decision: retry
+  create-plan-2:
+    at: create-plan
+    input:
+      progress_plan_outcome: "plan: create-plan completed"
+      plan_units:
+        - title: Implement the requested change
+        - title: Document the change
+  prepare-plan-unit-implementation-replan:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
+      blocker_summary: The owner withdrew the second unit
+      preparation_outcome: replan
+  activate-reviewed-plan-3:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: "plan-approval: activate-reviewed-plan completed"
+      current_step_index: 2
+      vcs_commits_authorized: false
+  wait-for-expensive-state-change-retry:
+    at: wait-for-expensive-state-change
+    input:
+      progress_review_outcome: "broad-validation: wait-for-expensive-state-change completed"
+      retry_summary: The required service is available again.
+      blocker_decision: retry
+  complete-plan-unit-replan:
+    at: complete-plan-unit
+    input:
+      progress_implementation_outcome: "implement: complete-plan-unit completed"
+      blocker_summary: The service the change depends on is unavailable
+      completion_outcome: replan
+  update-unit-documentation-replan:
+    at: update-unit-documentation
+    input:
+      progress_review_outcome: "broad-validation: update-unit-documentation completed"
+      blocker_summary: The service the change depends on is unavailable
+      documentation_outcome: replan
+  activate-reviewed-plan-4:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: "plan-approval: activate-reviewed-plan completed"
+      current_step_index: 2
+      vcs_commits_authorized: true
+  validate-feature-wide-repository-failure-2:
+    at: validate-feature-wide
+    input:
+      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      validation_outcome: repository_failure
+      observation: The endpoint exported every column even when only one was selected.
+  activate-reviewed-plan-5:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: "plan-approval: activate-reviewed-plan completed"
+      current_step_index: 3
+      vcs_commits_authorized: false

@@ -1,0 +1,57 @@
+cases:
+  - id: autonomous-complete-local-result
+    title: Autonomous complete local result
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-pass
+      - finalize-result
+    expect:
+      status: completed
+      at: end-success
+      avoids:
+        - present-result
+        - publish-artifact
+        - send-notification
+      variables:
+        result_class: complete
+        notification_status: not_requested
+  - id: authorized-publish-and-notification-sent
+    title: Authorized publish and notification sent
+    fixtures:
+      notification: delivered
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded
+      - notify: send-notification
+      - finalize-notified-sent
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        publication_status: succeeded
+        notification_status: sent
+        result_class: complete
+  - id: authorized-notification-default-false
+    title: Authorized notification default false
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-4
+      - research-and-prepare-report
+      - semantic-review-pass-3
+      - notify: send-notification
+      - finalize-notification-unsent-not-sent
+    expect:
+      status: completed
+      at: end-success
+      avoids:
+        - publish-artifact
+        - finalize-notified
+      variables:
+        notification_status: not_sent
+        result_class: complete

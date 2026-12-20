@@ -2,7 +2,6 @@
 import { DatabaseError } from "@mcp-moira/shared";
 import { GraphValidator, MaterializeHandler } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
 
 const workflow = catalogGraph("ux-design");
@@ -361,7 +360,7 @@ const routes: Route[] = [
   {
     name: "revision before first synthesis needs no prior classification or review",
     teleportAfter: { afterNode: "create-design-package", teleportTo: "revise-design-process" },
-    steps: [...capture, "create-design-package", ...synthesis],
+    steps: [...capture, "create-design-package", "revise-design-process", ...synthesis],
     prepare: "prepare-accepted",
   },
   {
@@ -371,7 +370,7 @@ const routes: Route[] = [
     answers: {
       "create-design-package": [complete, limited],
     },
-    steps: [...presented, ...synthesis, "present-for-approval"],
+    steps: [...presented, "revise-design-process", ...synthesis, "present-for-approval"],
     prepare: "prepare-limited",
   },
 ];
@@ -452,27 +451,13 @@ describe("ux-design", () => {
   });
 
   describe("the recipient's result", () => {
-    const runs = new Map<string, Awaited<ReturnType<typeof run>>>();
-    beforeAll(async () => {
-      for (const route of routes) runs.set(route.name, await run(route));
-    });
-
-    test.each(routes)("$name", ({ name, steps, prepare }) => {
-      const { result, terminal, expected } = runs.get(name)!;
+    test.each(routes)("$name", async (route) => {
+      const { result, terminal, expected } = await run(route);
       expect(result.error).toBeUndefined();
       expect(result.passed).toBe(true);
       const waits = result.visits.filter((visit) => visit.waited);
-      expect(waits.map((visit) => visit.nodeId)).toEqual([...steps, prepare]);
+      expect(waits.map((visit) => visit.nodeId)).toEqual([...route.steps, route.prepare]);
       expect(result.finalContext[terminal]).toStrictEqual(expected);
-    });
-
-    test("covers every node and branch", () => {
-      const coverage = calculateCoverage(
-        workflow,
-        [...runs.values()].map(({ result }) => result),
-      );
-      expect(coverage.nodeCoverage).toBe(100);
-      expect(coverage.branchCoverage).toBe(100);
     });
   });
 

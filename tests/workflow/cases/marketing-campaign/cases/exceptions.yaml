@@ -1,0 +1,116 @@
+cases:
+  - id: pre-workspace-blocked
+    title: Missing authority stops the campaign before opening a workspace
+    steps:
+      - at: intake
+        input:
+          intake_outcome: blocked
+          operating_mode: autonomous
+          terminal_reason: Authority missing.
+      - at: finalize-intake-blocked
+        input: { terminal_status: blocked }
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids: [materialize-workspace, finalize-blocked]
+      variables:
+        end-intake-blocked: { terminal_status: blocked, terminal_reason: Authority missing. }
+
+  - id: workspace-blocked
+    title: A failed workspace setup ends before the contract is written
+    fixtures: { materializeError: true }
+    steps:
+      - brief
+      - at: finalize-workspace-blocked
+        input: { terminal_reason: Workspace unavailable., terminal_status: blocked }
+    expect:
+      status: completed
+      at: end-workspace-blocked
+      avoids: [initialize-contract]
+      variables:
+        end-workspace-blocked: { terminal_status: blocked, terminal_reason: Workspace unavailable. }
+
+  - id: contract-blocked
+    title: An unreadable signed brief prevents any strategy work
+    steps:
+      - brief
+      - open-workspace
+      - at: initialize-contract
+        input: { contract_outcome: blocked, terminal_reason: The signed brief is unreadable. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: strategy-blocked-after-workspace
+    title: No authorized offer means no evidence gathering
+    steps:
+      - start-campaign
+      - at: frame-strategy
+        input: { strategy_outcome: blocked, terminal_reason: No authorized offer. }
+      - report-blocker
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [build-evidence]
+      variables:
+        end-blocked:
+          terminal_status: blocked
+          terminal_reason: No authorized offer.
+          artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+
+  - id: evidence-blocked
+    title: Missing proof stops the campaign before drafting
+    steps:
+      - start-campaign
+      - strategy
+      - at: build-evidence
+        input: { evidence_status: blocked, terminal_reason: No usable proof. }
+      - report-blocker
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [create-package]
+      variables:
+        terminal_status: blocked
+        evidence_status: blocked
+        terminal_reason: No usable proof.
+
+  - id: missing-booking-page
+    title: An unavailable demo page blocks the invitation
+    steps:
+      - start-campaign
+      - strategy
+      - evidence
+      - at: create-package
+        input: { package_outcome: blocked, terminal_reason: The booking page is offline. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: withdrawn-offer
+    title: An offer withdrawn during completion cannot go to validation
+    steps:
+      - start-campaign
+      - strategy
+      - evidence
+      - draft
+      - at: complete-package
+        input: { completion_outcome: blocked, terminal_reason: The team plan was withdrawn. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: validation-blocked
+    title: An inaccessible archive blocks verification despite a finished draft
+    steps:
+      - first-draft
+      - at: validate-package
+        input: { validation_outcome: blocked, terminal_reason: Source archive unavailable. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: review-blocked
+    title: A conflict of interest prevents independent acceptance
+    steps:
+      - validated-draft
+      - at: semantic-review
+        input: { review_outcome: blocked, terminal_reason: No independent reviewer is available. }
+      - report-blocker
+    expect: blocked-report

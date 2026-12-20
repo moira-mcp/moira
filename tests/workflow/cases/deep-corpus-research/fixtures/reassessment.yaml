@@ -1,0 +1,7 @@
+sequences:
+  challenge-contract:
+    - frame
+    - at: plan-research
+      input:
+        plan_outcome: replan
+        revision_request: Source coverage needs a different criterion.

@@ -1,0 +1,104 @@
+answers:
+  revise-intake:
+    at: revise-intake
+    input: {}
+  ask-publication-local:
+    at: ask-publication
+    input:
+      decision: local
+  ask-notification-skip:
+    at: ask-notification
+    input:
+      decision: skip
+  reassess-contract-eligible:
+    at: reassess-contract
+    input:
+      reassessment_outcome: eligible
+      changed_knowledge: The evidence criterion now has a discriminating observation.
+  review-corrected-contract-pass:
+    at: review-corrected-contract
+    input:
+      contract_review_outcome: pass
+  repair-package-changed:
+    at: repair-package
+    input:
+      repair_outcome: changed
+      changed_knowledge: The offline report now embeds every required asset.
+  repair-package-reassess:
+    at: repair-package
+    input:
+      repair_outcome: reassess
+  repair-package-blocked:
+    at: repair-package
+    input:
+      repair_outcome: blocked
+      blocker_reason: No authorized repair.
+  repair-evidence-changed:
+    at: repair-evidence
+    input:
+      repair_outcome: changed
+      changed_knowledge: Demand claims now cite primary sources.
+  repair-evidence-reassess:
+    at: repair-evidence
+    input:
+      repair_outcome: reassess
+  repair-evidence-blocked:
+    at: repair-evidence
+    input:
+      repair_outcome: blocked
+      blocker_reason: Source unavailable.
+  review-corrected-contract-blocked:
+    at: review-corrected-contract
+    input:
+      contract_review_outcome: blocked
+  review-corrected-contract-repair:
+    at: review-corrected-contract
+    input:
+      contract_review_outcome: repair
+  reassess-contract-blocked:
+    at: reassess-contract
+    input:
+      reassessment_outcome: blocked
+      outcome_reason: No valid criterion.
+  reassess-contract-aborted:
+    at: reassess-contract
+    input:
+      reassessment_outcome: aborted
+      outcome_reason: Explicit stop.
+  rework-result-framing:
+    at: rework-result
+    input:
+      rework_owner: framing
+  rework-result-evidence:
+    at: rework-result
+    input:
+      rework_owner: evidence
+  rework-result-analysis:
+    at: rework-result
+    input:
+      rework_owner: analysis
+  rework-result-presentation:
+    at: rework-result
+    input:
+      rework_owner: presentation
+  rework-result-reassess:
+    at: rework-result
+    input:
+      rework_owner: reassess
+      outcome_reason: Feedback changes the contract or cannot be applied.
+  rework-result-blocked:
+    at: rework-result
+    input:
+      rework_owner: blocked
+      outcome_reason: Feedback changes the contract or cannot be applied.
+  ask-publication-publish:
+    at: ask-publication
+    input:
+      decision: publish
+  ask-notification-send:
+    at: ask-notification
+    input:
+      decision: send
+  teleport-revise-process:
+    at: teleport-revise-process
+    input: {}

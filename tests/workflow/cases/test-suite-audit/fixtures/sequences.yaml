@@ -1,0 +1,51 @@
+sequences:
+  review-empty-inventory:
+    - resolve-scope
+    - materialize-workspace
+    - discover-corpus-2
+    - review-taxonomy
+    - confirm-scope-taxonomy-accept
+    - analyze-suite
+    - review-analysis
+  review-mapped-batch:
+    - resolve-scope
+    - materialize-workspace
+    - discover-corpus-3
+    - review-taxonomy
+    - confirm-scope-taxonomy-accept
+    - map-batch
+    - review-mapping
+    - analyze-suite
+    - review-analysis
+  deliver-analysis-only:
+    - analyze-suite
+    - review-analysis
+    - present-recommendations-analysis-only
+    - write-final-report
+    - review-final-report
+    - delivery-decision
+  apply-and-check-class:
+    - present-recommendations-apply
+    - establish-baseline-3
+    - apply-change-class
+    - targeted-check-class-2
+  approve-local-report:
+    - write-final-report
+    - review-final-report
+    - delivery-decision
+  find-mapping-problem:
+    - resolve-scope
+    - materialize-workspace
+    - discover-corpus-3
+    - review-taxonomy
+    - confirm-scope-taxonomy-accept
+    - map-batch
+    - review-mapping-2
+  confirm-revised-inventory:
+    - discover-corpus-2
+    - review-taxonomy
+    - confirm-scope-taxonomy-accept
+  review-finds-report-error:
+    - present-recommendations-analysis-only
+    - write-final-report
+    - review-final-report-2

@@ -1,0 +1,214 @@
+cases:
+  - id: scope-correction-regenerates
+    title: Scope correction regenerates
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - discover-corpus
+      - review-taxonomy
+      - confirm-scope-taxonomy-correct
+      - apply-user-correction
+      - confirm-revised-inventory
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: taxonomy-repair-no-changes
+    title: Taxonomy repair no changes
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - discover-corpus-2
+      - review-taxonomy-2
+      - repair-taxonomy
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - analyze-suite
+      - review-analysis
+      - present-recommendations-apply
+      - establish-baseline
+      - approve-local-report
+    expect:
+      status: completed
+      avoids:
+        - apply-change-class
+      variables:
+        outcome: no_changes
+  - id: taxonomy-repair-discovers-stale-scope
+    title: Taxonomy repair discovers stale scope
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - discover-corpus-2
+      - review-taxonomy-3
+      - repair-taxonomy-2
+      - confirm-revised-inventory
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: user-taxonomy-correction-re-enters-taxonomy-review
+    title: User taxonomy correction re-enters taxonomy review
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - discover-corpus-2
+      - review-taxonomy
+      - confirm-scope-taxonomy-correct-2
+      - apply-user-correction-2
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - map-batch
+      - review-mapping
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: changed-review-contained
+    title: Changed review contained
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes-2
+      - repair-changes
+      - review-changes
+      - broad-verification
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: changes_applied
+  - id: broad-repair
+    title: Broad repair
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes
+      - broad-verification-2
+      - failure-decision-repair
+      - repair-failure
+      - review-changes
+      - broad-verification
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: changes_applied
+  - id: final-report-repair-publish
+    title: Final report repair publish
+    steps:
+      - review-empty-inventory
+      - review-finds-report-error
+      - repair-final-report-3
+      - review-final-report
+      - delivery-decision-3
+      - upload-report-2
+    expect:
+      status: completed
+      avoids:
+        - notify-user
+      variables:
+        report_url: https://audit.static.moira-mcp.com/
+        notification_state: not_requested
+  - id: final-review-sends-scope-through-its-source-and-independent-review
+    title: Final review sends scope through its source and independent review
+    steps:
+      - review-mapped-batch
+      - review-finds-report-error
+      - repair-final-report-4
+      - discover-corpus-3
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - map-batch
+      - review-mapping-2
+      - repair-mapping-4
+      - review-mapping
+      - deliver-analysis-only
+    expect:
+      status: completed
+      at: end-report
+      variables:
+        outcome: analysis_only
+        batch_cursor: 1
+  - id: final-review-sends-taxonomy-through-its-source-and-independent-review
+    title: Final review sends taxonomy through its source and independent review
+    steps:
+      - review-mapped-batch
+      - review-finds-report-error
+      - repair-final-report-5
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - map-batch
+      - review-mapping-2
+      - repair-mapping-4
+      - review-mapping
+      - deliver-analysis-only
+    expect:
+      status: completed
+      at: end-report
+      variables:
+        outcome: analysis_only
+        batch_cursor: 1
+  - id: final-analysis-repair
+    title: Final analysis repair
+    steps:
+      - review-empty-inventory
+      - review-finds-report-error
+      - repair-final-report-6
+      - review-analysis
+      - present-recommendations-analysis-only
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: final-applied-work-repair
+    title: Final applied work repair
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes
+      - broad-verification
+      - write-final-report
+      - review-final-report-2
+      - repair-final-report-7
+      - repair-final-applied-work
+      - review-changes
+      - broad-verification
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: changes_applied
+  - id: contained-mapping-repair
+    title: Review a corrected mapping without reopening scope or taxonomy
+    steps:
+      - find-mapping-problem
+      - repair-mapping-4
+      - review-mapping
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        batch_cursor: 1
+        outcome: analysis_only
+  - id: change-review-reopens-analysis
+    title: A revised decision retires all change classes before an analysis-only report
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes-2
+      - repair-changes-2
+      - review-analysis
+      - present-recommendations-analysis-only
+      - approve-local-report
+    expect:
+      status: completed
+      avoids: [broad-verification]
+      variables:
+        outcome: analysis_only
+        change_class_cursor: 0
+        change_class_total: 0

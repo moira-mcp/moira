@@ -142,14 +142,6 @@ test("group search finds even approvals inside a shared sequence and excludes au
   expect(ids).not.toContain("replan-after-close");
 });
 
-test("Robust Task examples satisfy their contracts and traverse every node and exit", async () => {
-  expect(suite.workflow).toBe("robust-task");
-  const { results, coverage } = await simulateCases(catalogGraph(suite.workflow), suite.cases);
-  expect(results.filter((r) => !r.passed).map(({ id, error }) => ({ id, error }))).toEqual([]);
-  expect(coverage.unvisitedNodes).toEqual([]);
-  expect(coverage.uncoveredBranches).toEqual([]);
-});
-
 test("an author can stop at an open request but cannot silently skip it", async () => {
   const graph = catalogGraph(suite.workflow);
   const example = suite.cases.find((c) => c.id === "interactive")!;

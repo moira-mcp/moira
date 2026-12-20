@@ -1,0 +1,130 @@
+cases:
+  - id: missing-local-checkpoint
+    title: Incomplete local closure preserves engineering success and holds delivery
+    steps:
+      - start-confirmation
+      - assign-engineer
+      - answer: selector-ready
+        with: { local_closure: incomplete }
+      - answer: verify-branch
+        with: { state: hold, reason: The local checkpoint is outstanding. }
+      - finish
+    expect: limited
+
+  - id: stop
+    title: Aborted development cannot be reported as a technical success
+    steps:
+      - start-confirmation
+      - assign-engineer
+      - answer: selector-ready
+        with: { engineering: stopped, local_closure: aborted }
+      - answer: record-stop
+        with: { technical_status: passed }
+        reject:
+          { rule: const, field: technical_status, because: The developer stopped without a result. }
+      - record-stop
+      - finish
+    expect: blocked
+
+  - id: missing-owner
+    title: Withdrawing the scope stops work before a developer is selected
+    steps:
+      - start-confirmation
+      - at: choose-work
+        input: { route: ask, question_summary: "Which locations are in scope?" }
+      - ask
+      - at: ask-owner
+        input: { answer: stop, response: Scope was withdrawn. }
+      - hold
+    expect: blocked
+
+  - id: only-the-earlier-limited-decision
+    title: The earlier limited decision is insufficient to restore acceptance
+    steps: [review-selector, pilot-only, verify-branch, hold]
+    expect: blocked
+
+  - id: different-scope
+    title: A report for the earlier scope cannot authorize a revised request
+    steps:
+      - start-confirmation
+      - assign-engineer
+      - closed-branches
+      - answer: confirmation
+        with: { requirements_ref: requirements/002.md, delivery_request: none }
+      - announce
+      - build-confirmation
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [review-product]
+      variables:
+        requirements_ref: requirements/002.md
+        product_status: blocked
+        release_state: held
+
+  - id: no-new-basis-after-pause
+    title: A repeat with no new evidence holds delivery before another assignment
+    steps:
+      - review-selector
+      - answer: accept-selector
+        with: { verdict: accept_part }
+      - at: choose-work
+        input: { route: stop, cause: The same failed approach was already tried before the pause. }
+      - hold
+    expect: blocked
+
+  - id: premature-whole-approval-with-another-required-part
+    title: Accepting only the picker cannot close the two-part program
+    steps:
+      - start-picker
+      - build-picker
+      - answer: accept-picker
+        with: { verdict: accept }
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [verify-outcome]
+      variables: { product_status: blocked, release_state: held, accepted_parts: 0 }
+
+  - id: another-child
+    title: A mismatched child identity stops collection
+    steps:
+      - start-confirmation
+      - select-engineer
+      - answer: link-engineer
+        with: { child_id: different }
+      - hold
+    expect: blocked
+
+  - id: disputed-final
+    title: A disputed use requires reframing and can end without authority
+    steps:
+      - review-selector
+      - reserve-decision
+      - revise-choice
+      - at: return-work
+        input: { route: change, disposition: The affected work is on hold. }
+      - withdraw-program
+      - hold
+    expect: blocked
+
+  - id: different-confirmation
+    title: Approval of an earlier picker cannot confirm the current selector
+    steps:
+      - review-selector
+      - reserve-decision
+      - approve-picker
+      - hold
+    expect: blocked
+
+  - id: no-more-evidence
+    title: Reviewing an evidence gap can end without a viable correction
+    steps:
+      - review-selector
+      - request-evidence
+      - at: return-work
+        input: { route: stop, disposition: The observation is unavailable. }
+      - hold
+    expect: blocked

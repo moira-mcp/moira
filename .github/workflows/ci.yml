@@ -61,6 +61,9 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
 
+      - name: Check workflow scenarios and bundled catalog coverage
+        run: npm run test:workflow
+
       - name: Verify release policy
         run: npm run test:release-policy
 

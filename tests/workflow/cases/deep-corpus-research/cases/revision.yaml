@@ -1,0 +1,87 @@
+cases:
+  - id: plan-validation-reassess
+    title: Plan validation challenges the criterion and requires a new contract review
+    steps:
+      - packaged
+      - validate-plan-gap
+      - at: repair-plan-from-validation
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: plan-semantic-review-reassess
+    title: Independent plan review challenges the criterion and requires a new contract review
+    steps:
+      - validated
+      - question-plan
+      - at: repair-plan-from-semantic-review
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: package-semantic-review-reassess
+    title: Independent report review challenges the criterion and requires a new contract review
+    steps:
+      - validated
+      - question-package
+      - at: repair-answer-from-semantic-review
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: evidence-semantic-review-reassess
+    title: Independent evidence review challenges the criterion and requires a new contract review
+    steps:
+      - validated
+      - question-evidence
+      - at: repair-evidence-from-semantic-review
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: plan-review-reassess
+    title: Review of the proposed plan challenges the criterion and requires a new contract review
+    steps:
+      - propose
+      - challenge-plan
+      - at: repair-plan
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: package-validation-reassess
+    title: Report validation challenges the criterion and requires a new contract review
+    steps:
+      - packaged
+      - validate-package-gap
+      - at: repair-answer
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: evidence-validation-reassess
+    title: Evidence validation challenges the criterion and requires a new contract review
+    steps:
+      - packaged
+      - validate-evidence-gap
+      - at: repair-evidence
+        input: { repair_outcome: reassess, revision_request: The criterion is invalid. }
+      - correct-and-package
+    expect: full-report
+
+  - id: process-revision
+    title: A jump before framing sends the corrected corpus through a fresh review
+    steps:
+      - begin
+      - at: frame-research
+        teleportTo: revise-process
+      - at: revise-process
+        input: { revision_request: The evidence criterion cannot distinguish states. }
+      - answer: correct-contract
+        with:
+          changed_knowledge: The process correction changes the corpus contract.
+          reentry_owner: corpus
+      - approve-contract
+      - study
+      - finish
+    expect: full-report

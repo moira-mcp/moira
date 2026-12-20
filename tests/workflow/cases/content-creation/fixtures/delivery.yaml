@@ -1,0 +1,81 @@
+answers:
+  publish:
+    at: publish-content
+    input: { publication_status: succeeded, public_url: https://example.test/content }
+  notify-owner:
+    at: send-notification
+    input: { notification_status: sent }
+  withdraw-message:
+    at: send-notification
+    input:
+      notification_status: declined
+      notification_failure_reason: The owner withdrew the message about https://example.test/content before sending.
+  finalize-copy:
+    at: finalize-complete
+    input:
+      artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+      terminal_status: complete
+      disclose_url: false
+  finalize-limited:
+    at: finalize-limited
+    input:
+      artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+      terminal_status: limited
+      disclose_url: false
+  blocked:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+      terminal_status: blocked
+
+outcomes:
+  local-result:
+    status: completed
+    at: end
+    avoids: [reassess-contract, publish-content, send-notification]
+    variables:
+      end:
+        terminal_status: complete
+        artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+        content_summary: The page and email explain how to request a demo before the deadline.
+        limitation_summary: Offer terms apply only to accounting teams.
+        publication_status: not_requested
+        notification_status: not_requested
+  no-delivery:
+    status: completed
+    at: end-blocked
+    avoids: [publish-content, send-notification, finalize-complete, finalize-limited]
+    variables:
+      terminal_status: blocked
+      artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+      publication_status: not_requested
+      notification_status: not_requested
+  revised-brief:
+    status: completed
+    at: end
+    variables:
+      terminal_status: complete
+      reentry_owner: brief
+      revision_request: No active revision request.
+  revised-sources:
+    status: completed
+    at: end
+    variables:
+      terminal_status: complete
+      reentry_owner: evidence
+      revision_request: No active revision request.
+  revised-copy:
+    status: completed
+    at: end
+    variables:
+      terminal_status: complete
+      reentry_owner: content
+      revision_request: No active revision request.
+  revised-summary:
+    status: completed
+    at: end
+    variables:
+      terminal_status: complete
+      reentry_owner: completion
+      content_summary: Only accounting teams can book the demo.
+      revision_request: No active revision request.

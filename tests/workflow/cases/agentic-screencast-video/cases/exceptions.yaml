@@ -1,0 +1,343 @@
+cases:
+  - id: an-unconfirmed-send-keeps-the-accepted-export-and-reports-a-limited-result
+    title: An unconfirmed send keeps the accepted export and reports a limited result
+    steps:
+      - commission-autonomous-4
+      - guide
+      - prepare-reviewed-draft
+      - produce-and-watch
+      - commit-policy-3
+      - deliver
+      - handoff-limited
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - end
+        - limit
+      variables:
+        progress_result_outcome: Local file accepted, delivery unconfirmed
+  - id: a-paid-repair-stops-when-the-original-permission-no-longer-applies
+    title: A paid repair stops when the original permission no longer applies
+    steps:
+      - commission-autonomous-5
+      - guide
+      - prepare-reviewed-draft
+      - authorize-sound-2
+      - produce-ready
+      - watch-sound
+      - authorize-sound-3
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - handoff
+        - commit
+        - deliver
+      variables:
+        allow_paid: false
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: commission-cannot-proceed-after-blocked
+    title: Commission stops when its prerequisite is unavailable
+    steps:
+      - answer: commission-autonomous-8
+        with: { operating_mode: interactive }
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - guide
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: narrative-cannot-proceed-after-blocked
+    title: Narrative stops when its prerequisite is unavailable
+    steps:
+      - commission-interactive
+      - guide
+      - narrative-story-2
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - stage
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: study-part-cannot-proceed-after-blocked
+    title: Study-part stops when its prerequisite is unavailable
+    steps:
+      - accept-story-brief
+      - study-part-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - compose-part
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: compose-part-cannot-proceed-after-blocked
+    title: Compose-part stops when its prerequisite is unavailable
+    steps:
+      - accept-story-brief
+      - study-part-grounded
+      - compose-part-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - author-part
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: author-part-cannot-proceed-after-blocked
+    title: Author-part stops when its prerequisite is unavailable
+    steps:
+      - compose-opening
+      - author-part-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - check-part
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: check-part-cannot-proceed-after-blocked
+    title: Check-part stops when its prerequisite is unavailable
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - integrate-parts
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: integrate-parts-cannot-proceed-after-blocked
+    title: Integrate-parts stops when its prerequisite is unavailable
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - stage
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: stage-cannot-proceed-after-blocked
+    title: Stage stops when its prerequisite is unavailable
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-integrated
+      - stage-preview-ready-3
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - read-draft
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: read-draft-cannot-proceed-after-blocked
+    title: Read-draft stops when its prerequisite is unavailable
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-integrated
+      - stage-preview-ready-2
+      - read-draft-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - approve-draft
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: approve-draft-cannot-proceed-after-stop
+    title: Approve-draft respects the owner's stop decision
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-stop
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - authorize-sound
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: authorize-sound-cannot-proceed-after-blocked
+    title: Authorize-sound stops when its prerequisite is unavailable
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound-4
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - produce
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: produce-cannot-proceed-after-blocked
+    title: Produce stops when its prerequisite is unavailable
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - watch
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: watch-cannot-proceed-after-blocked
+    title: Watch stops when its prerequisite is unavailable
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-ready
+      - watch-blocked
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - approve-film
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: approve-film-cannot-proceed-after-stop
+    title: Approve-film respects the owner's stop decision
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - produce-and-watch
+      - approve-film-stop
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - commit-policy
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: inspect-file-cannot-proceed-after-blocked
+    title: Inspect-file stops when its prerequisite is unavailable
+    steps:
+      - commission-autonomous-9
+      - guide
+      - inspect-file
+      - limit
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - end
+        - handoff
+        - commit
+        - deliver
+      variables:
+        progress_result_outcome: Work stopped with an explicit limitation
+  - id: a-lost-transition-reopens-only-its-affected-passage-before-checking-the-whole
+    title: A lost transition reopens only its affected passage before checking the whole
+    steps:
+      - commission-autonomous-4
+      - guide
+      - narrative-story-3
+      - study-part-grounded
+      - compose-part-ready
+      - author-part-written
+      - check-part-accepted
+      - study-part-grounded
+      - compose-part-ready
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-repair-invalid
+      - integrate-parts-repair
+      - study-part-grounded
+      - finish-reviewed-draft
+      - produce-and-watch
+      - commit-policy-4
+      - handoff-complete
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - commit
+        - deliver
+      variables:
+        work_parts: [{ title: Cause }]
+        part_count: 1
+        part_title: Cause
+        progress_result_outcome: Accepted local copy

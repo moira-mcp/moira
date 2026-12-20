@@ -1,0 +1,188 @@
+answers:
+  commission-autonomous:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Move the caption
+      scope: edit
+      owner_draft: false
+      owner_final: false
+      allow_paid: false
+      allow_commit: true
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-2:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: false
+      allow_paid: true
+      allow_commit: true
+      allow_delivery: true
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-3:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: false
+      allow_paid: false
+      allow_commit: true
+      allow_delivery: true
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-4:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: false
+      allow_paid: false
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-5:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: false
+      allow_paid: true
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-6:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: true
+      owner_final: false
+      allow_paid: false
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-7:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: true
+      allow_paid: false
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-8:
+    at: commission
+    input:
+      work_parts: []
+      readiness: blocked
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: false
+      allow_paid: false
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-interactive:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: interactive
+      goal: Explain why the tide turns
+      scope: story
+      owner_draft: false
+      owner_final: false
+      allow_paid: false
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-9:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Check for audio
+      scope: inspect
+      owner_draft: false
+      owner_final: false
+      allow_paid: true
+      allow_commit: true
+      allow_delivery: true
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending
+  commission-autonomous-10:
+    at: commission
+    input:
+      work_parts: []
+      readiness: ready
+      workspace_path: ./moira-ws/film/
+      operating_mode: autonomous
+      goal: Explain why the tide turns
+      scope: direct
+      owner_draft: false
+      owner_final: false
+      allow_paid: false
+      allow_commit: false
+      allow_delivery: false
+      progress_story_outcome: Pending
+      progress_draft_outcome: Pending
+      progress_result_outcome: Pending

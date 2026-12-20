@@ -1,4 +1,5 @@
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { join, parse as parsePath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
@@ -45,7 +46,14 @@ const steps = z
   )
   .min(1);
 const outcome = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("completed"), variables: fields }),
+  z.strictObject({
+    status: z.literal("completed"),
+    at: name.optional(),
+    variables: fields,
+    reaches: z.array(name).optional(),
+    avoids: z.array(name).optional(),
+    absent: z.array(name).optional(),
+  }),
   z.strictObject({ status: z.literal("waiting"), at: name, variables: fields.optional() }),
 ]);
 const fixtures = z.strictObject({
@@ -60,6 +68,16 @@ const group = z.strictObject({
         id: name,
         title: name,
         given: fields.optional(),
+        fixtures: z
+          .strictObject({
+            playbooks: z.record(name, z.string()).optional(),
+            telegram: z.array(z.enum(["sent", "skipped", "error"])).optional(),
+            notification: z
+              .enum(["delivered", "partial", "no_configured_channels", "all_failed"])
+              .optional(),
+            materializeError: z.boolean().optional(),
+          })
+          .optional(),
         steps,
         expect: byShape((value) => (typeof value === "string" ? name : outcome)),
       }),
@@ -70,12 +88,12 @@ const suite = z.strictObject({ workflow: name, ...fixtures.shape, ...group.shape
 type Step = Exclude<z.infer<typeof step>, string | { answer: string }>;
 type Input = z.infer<typeof answer>["input"];
 
-function numbered(value: Input, index: number): Input {
-  if (typeof value === "string") return value.replaceAll("${index}", String(index));
-  if (Array.isArray(value)) return value.map((entry) => numbered(entry, index));
+export function substitute(value: Input, token: string, replacement: string): Input {
+  if (typeof value === "string") return value.replaceAll(token, replacement);
+  if (Array.isArray(value)) return value.map((entry) => substitute(entry, token, replacement));
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, numbered(entry, index)]),
+      Object.entries(value).map(([key, entry]) => [key, substitute(entry, token, replacement)]),
     );
   }
   return value;
@@ -135,7 +153,7 @@ function compileCases({ workflow, answers, sequences, outcomes, cases }: z.infer
     } else {
       output.push(
         index !== undefined && "input" in item
-          ? { ...item, input: numbered(item.input, index) }
+          ? { ...item, input: substitute(item.input, "${index}", String(index)) }
           : item,
       );
     }
@@ -160,7 +178,7 @@ const grouped = z.strictObject({ workflow: name, layout: z.literal("grouped") })
 
 function fromFile<T>(file: string, read: (data: unknown) => T): T {
   try {
-    return read(document(readFileSync(file, "utf8")));
+    return read(document(readFileSync(file === "-" || file === "/dev/stdin" ? 0 : file, "utf8")));
   } catch (error) {
     const message = error instanceof z.ZodError ? z.prettifyError(error) : String(error);
     throw new Error(`${file}: ${message}`);
@@ -192,6 +210,8 @@ export function loadCases(file: string) {
     for (const example of entry.cases) locations.set(example.id, { file });
     return { ...compileCases(entry), locations };
   }
+  if (file === "-" || file === "/dev/stdin")
+    throw new Error("Standard input needs a standalone suite. Expand the group first.");
   const { dir, name: stem } = parsePath(file);
   const root = join(dir, stem);
   if (!stem || stem === "." || stem === ".." || !lstatSync(root).isDirectory())
@@ -238,7 +258,8 @@ export async function runCase(
   trace = false,
   executionId?: string,
 ) {
-  const simulation = new GraphSimulation(graph, { executionId });
+  const id = executionId ?? randomUUID();
+  const simulation = new GraphSimulation(graph, { executionId: id, fixtures: example.fixtures });
   const frames: CaseFrame[] = [];
   const visits: SimulationFrame["visits"] = [];
   let cursor = 0;
@@ -256,7 +277,12 @@ export async function runCase(
     visits,
     visitedNodes: visits.map((v) => v.nodeId),
     status: frame.status,
-    expectedFields: Object.keys(example.expect.variables ?? {}),
+    expectedFields: [
+      ...Object.keys(example.expect.variables ?? {}),
+      ...(example.expect.status === "completed"
+        ? (example.expect.absent ?? []).map((k) => "absent: " + k)
+        : []),
+    ],
     outcome: Object.fromEntries(
       Object.keys(example.expect.variables ?? {}).map((key) => [key, frame.variables[key]]),
     ),
@@ -283,7 +309,9 @@ export async function runCase(
     const rejection = "reject" in next ? next.reject : undefined;
     frame = record(
       await simulation.advance(
-        "teleportTo" in next ? { teleportTo: next.teleportTo } : { input: next.input },
+        "teleportTo" in next
+          ? { teleportTo: next.teleportTo }
+          : { input: substitute(next.input, "${executionId}", id) },
       ),
       rejection?.because,
     );
@@ -308,24 +336,51 @@ export async function runCase(
     cursor++;
   }
   const { expect } = example;
-  if (
-    frame.status !== expect.status ||
-    (expect.status === "waiting" && frame.nodeId !== expect.at)
-  ) {
+  if (frame.status !== expect.status || (expect.at !== undefined && frame.nodeId !== expect.at)) {
     return mismatch(
-      `Expected ${expect.status} ${"at" in expect ? expect.at : ""}, got ${frame.status} ${frame.nodeId ?? ""}`,
+      `Expected ${expect.status} ${expect.at ?? ""}, got ${frame.status} ${frame.nodeId ?? ""}`,
     );
+  }
+  if (expect.status === "completed") {
+    const seen = new Set(visits.map((v) => v.nodeId));
+    for (const key of expect.absent ?? [])
+      if (Object.hasOwn(frame.variables, key)) return finish(`Unexpected output field: ${key}`);
+    for (const required of expect.reaches ?? [])
+      if (!seen.has(required)) return finish(`Missing required visit: ${required}`);
+    for (const forbidden of expect.avoids ?? [])
+      if (seen.has(forbidden)) return finish(`Unexpected visit: ${forbidden}`);
   }
   // Compare both JSON snapshots in the same realm. In a test VM, the simulator's
   // structured clone and a YAML array can otherwise have different prototypes.
-  for (const [key, expected] of Object.entries(structuredClone(expect.variables ?? {}))) {
-    if (!isDeepStrictEqual(frame.variables[key], expected)) {
-      return finish(
-        `Outcome ${key}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(frame.variables[key])}`,
-      );
-    }
+  for (const [key, value] of Object.entries(expect.variables ?? {})) {
+    const expected = structuredClone(substitute(value, "${executionId}", id));
+    const error = outcomeError(key, expected, frame.variables[key]);
+    if (error) return finish(error);
   }
   return finish();
+}
+
+// Point at the first differing field without printing entire documents.
+function outcomeError(path: string, expected: unknown, actual: unknown): string | undefined {
+  if (isDeepStrictEqual(expected, actual)) return;
+  if (
+    expected &&
+    actual &&
+    typeof expected === "object" &&
+    typeof actual === "object" &&
+    Array.isArray(expected) === Array.isArray(actual)
+  ) {
+    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+      const child = path + (Array.isArray(expected) ? `[${key}]` : "." + key);
+      const error = outcomeError(
+        child,
+        Object.hasOwn(expected, key) ? Reflect.get(expected, key) : undefined,
+        Object.hasOwn(actual, key) ? Reflect.get(actual, key) : undefined,
+      );
+      if (error) return error;
+    }
+  }
+  return `Outcome ${path}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`;
 }
 
 function describe(step?: Step) {

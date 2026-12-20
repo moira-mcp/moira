@@ -1,0 +1,44 @@
+cases:
+  - id: limited-readiness
+    title: Limited readiness
+    steps:
+      - capture-context-autonomous
+      - collect-and-prepare-sources
+      - review-data-inline-3
+      - repair-data-inline-2
+      - produce-limited-result
+      - review-result-inline
+    expect: limited-readiness
+  - id: final-feedback-withdraws-access-to-previously-reviewed-evidence
+    title: Final feedback withdraws access to previously reviewed evidence
+    steps:
+      - capture-context-interactive
+      - frame-problem-2
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - analyze-reviewed-data
+      - review-result-inline-2
+      - notify: notify-approve-final
+      - approve-final-revise
+      - revise-final-from-feedback-contract
+      - frame-problem-3
+      - approve-problem-accepted
+      - acquire-sources-2
+      - produce-limited-result-2
+      - review-result-inline
+      - approve-final-accepted
+    expect: withdrawn-access
+  - id: a-delivery-failure-still-leaves-both-decisions-to-the-user
+    title: A delivery failure still leaves both decisions to the user
+    fixtures:
+      notification: all_failed
+    steps:
+      - capture-context-interactive
+      - frame-problem-4
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - analyze-reviewed-data
+      - review-result-inline-2
+      - notify: notify-approve-final
+      - approve-final-accepted
+    expect: interactive-report

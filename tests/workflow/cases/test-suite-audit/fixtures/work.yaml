@@ -1,0 +1,134 @@
+answers:
+  resolve-scope:
+    at: resolve-scope
+    input:
+      scope_basis: Audit billing tests in src and tests. Preserve unrelated local edits.
+  discover-corpus:
+    at: discover-corpus
+    input:
+      batch_total: 2
+      batch_cursor: 0
+  apply-user-correction:
+    at: apply-user-correction
+    input:
+      batch_cursor: 0
+      batch_total: 0
+  discover-corpus-2:
+    at: discover-corpus
+    input:
+      batch_total: 0
+      batch_cursor: 0
+  analyze-suite:
+    at: analyze-suite
+    input: {}
+  write-final-report:
+    at: write-final-report
+    input: {}
+  discover-corpus-3:
+    at: discover-corpus
+    input:
+      batch_total: 1
+      batch_cursor: 0
+  map-batch:
+    at: map-batch
+    input: {}
+  upload-report:
+    at: upload-report
+    input:
+      upload_state: declined
+      report_url: ""
+      notification_state: declined
+  upload-report-2:
+    at: upload-report
+    input:
+      upload_state: uploaded
+      report_url: https://audit.static.moira-mcp.com/
+      notification_state: not_requested
+  establish-baseline:
+    at: establish-baseline
+    input:
+      baseline_state: ready
+      change_class_total: 0
+      change_class_cursor: 0
+  apply-user-correction-2:
+    at: apply-user-correction
+    input:
+      batch_cursor: 0
+      batch_total: 1
+  irreducible-decision-limited-report:
+    at: irreducible-decision
+    input:
+      decision: limited_report
+  upload-report-3:
+    at: upload-report
+    input:
+      upload_state: failed
+      report_url: ""
+      notification_state: not_requested
+  irreducible-decision-abort:
+    at: irreducible-decision
+    input:
+      decision: abort
+  establish-baseline-2:
+    at: establish-baseline
+    input:
+      baseline_state: limited
+      change_class_total: 0
+      change_class_cursor: 0
+  baseline-limited-decision-limited-report:
+    at: baseline-limited-decision
+    input:
+      decision: limited_report
+  baseline-limited-decision-abort:
+    at: baseline-limited-decision
+    input:
+      decision: abort
+  establish-baseline-3:
+    at: establish-baseline
+    input:
+      baseline_state: ready
+      change_class_total: 1
+      change_class_cursor: 0
+  apply-change-class:
+    at: apply-change-class
+    input: {}
+  targeted-check-class:
+    at: targeted-check-class
+    input:
+      check_state: fail
+  class-failure-decision-repair:
+    at: class-failure-decision
+    input:
+      decision: repair
+  targeted-check-class-2:
+    at: targeted-check-class
+    input:
+      check_state: pass
+  broad-verification:
+    at: broad-verification
+    input:
+      verification_state: pass
+  class-failure-decision-revert:
+    at: class-failure-decision
+    input:
+      decision: revert
+  revert-changes:
+    at: revert-changes
+    input:
+      restoration_state: restored
+  broad-verification-2:
+    at: broad-verification
+    input:
+      verification_state: fail
+  failure-decision-repair:
+    at: failure-decision
+    input:
+      decision: repair
+  failure-decision-revert:
+    at: failure-decision
+    input:
+      decision: revert
+  revert-changes-2:
+    at: revert-changes
+    input:
+      restoration_state: blocked

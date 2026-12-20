@@ -1,0 +1,126 @@
+cases:
+  - id: pre-workspace-blocked
+    title: Missing source permission stops the task before setup
+    steps:
+      - at: intake
+        input: { intake_outcome: blocked, terminal_reason: Required source authority is missing. }
+      - report-intake-failure
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids: [materialize-workspace, finalize-blocked]
+      variables:
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason: Required source authority is missing.
+
+  - id: approval-unresolved
+    title: Unavailable consent during clarification leaves the operating mode unresolved
+    steps:
+      - ask-about-approval
+      - at: clarify-intake
+        input: { decision: blocked, terminal_reason: The owner is unavailable. }
+      - report-intake-failure
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids: [materialize-workspace]
+      variables: { terminal_status: blocked, terminal_reason: The owner is unavailable. }
+
+  - id: workspace-blocked
+    title: Setup failure prevents contract creation
+    fixtures: { materializeError: true }
+    steps: [order-tracking, report-workspace-failure]
+    expect:
+      status: completed
+      at: end-workspace-blocked
+      avoids: [initialize-contract]
+      variables: { terminal_reason: Workspace unavailable., terminal_status: blocked }
+
+  - id: wrong-workspace
+    title: A mismatched process ID prevents writing even a blocker report
+    steps:
+      - order-tracking
+      - workspace
+      - answer: contract
+        with: { contract_outcome: unavailable, terminal_reason: Process ID mismatch. }
+      - answer: report-workspace-failure
+        with: { terminal_reason: Verify the process ID before writing. }
+    expect:
+      status: completed
+      at: end-workspace-blocked
+      avoids: [finalize-blocked]
+      variables:
+        end-workspace-blocked:
+          terminal_status: blocked
+          terminal_reason: Verify the process ID before writing.
+
+  - id: conflicting-instructions
+    title: A contract dispute in a valid workspace can be reported locally
+    steps:
+      - order-tracking
+      - workspace
+      - answer: contract
+        with: { contract_outcome: blocked, terminal_reason: Scope amendments conflict. }
+      - report-blocker
+    expect: blocked
+
+  - id: missing-requirements
+    title: Missing reliability requirements block the design
+    steps:
+      - start-new
+      - at: discover-new-system
+        input: { discovery_outcome: blocked, terminal_reason: No recovery requirements. }
+      - report-blocker
+    expect: blocked
+
+  - id: incompatible-guarantees
+    title: Contradictory retention limits prevent a design decision
+    steps:
+      - start-new
+      - requirements
+      - at: design-architecture
+        input: { architecture_outcome: blocked, terminal_reason: Retention limits conflict. }
+      - report-blocker
+    expect: blocked
+
+  - id: restricted-diagrams
+    title: Restricted diagrams prevent assembly of the standalone package
+    steps:
+      - start-new
+      - requirements
+      - design
+      - at: create-architecture-package
+        input: { package_outcome: blocked, terminal_reason: No shareable views available. }
+      - report-blocker
+    expect: blocked
+
+  - id: incomplete-package
+    title: A missing decision record prevents completion
+    steps:
+      - start-new
+      - requirements
+      - design
+      - assemble
+      - at: complete-architecture-package
+        input: { completion_outcome: blocked, terminal_reason: The decision record was lost. }
+      - report-blocker
+    expect: blocked
+
+  - id: cannot-render
+    title: A missing required renderer prevents validation
+    steps:
+      - draft
+      - at: validate-architecture-package
+        input: { validation_outcome: blocked, terminal_reason: Required renderer unavailable. }
+      - report-blocker
+    expect: blocked
+
+  - id: review-blocked
+    title: No current independent review means no delivery
+    steps:
+      - checked-draft
+      - at: architecture-review
+        input: { review_outcome: blocked, terminal_reason: No independent reviewer available. }
+      - report-blocker
+    expect: blocked

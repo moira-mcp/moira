@@ -1,0 +1,87 @@
+answers:
+  report:
+    at: finalize-complete
+    input: { report_status: written, terminal_status: complete }
+  report-limits:
+    at: finalize-limited
+    input: { report_status: written, terminal_status: limited }
+  deliver:
+    at: deliver-package
+    input: { delivery_outcome: delivered, delivery_status: delivered }
+  report-transfer:
+    at: finalize-complete-delivered
+    input: { report_status: written, terminal_status: complete }
+  report-limited-transfer:
+    at: finalize-limited-delivered
+    input: { report_status: written, terminal_status: limited }
+  report-blocker:
+    at: finalize-blocked
+    input: { report_status: written, terminal_status: blocked }
+  report-abort:
+    at: finalize-aborted
+    input: { report_status: written, terminal_status: aborted }
+  report-intake-failure:
+    at: finalize-intake-blocked
+    input: { terminal_status: blocked }
+  report-workspace-failure:
+    at: finalize-workspace-blocked
+    input: { terminal_reason: Workspace unavailable., terminal_status: blocked }
+
+sequences:
+  check-and-report: [validate, review, report]
+
+outcomes:
+  local:
+    status: completed
+    at: end
+    avoids: [deliver-package]
+    variables:
+      result_status: complete
+      end:
+        terminal_status: complete
+        delivery_status: workspace
+        architecture_summary: Order tracking owns shipment updates and calls billing for payment status.
+        limitation_summary: The design covers order tracking only.
+        artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+        package_path: ./moira-ws/architecture-design-flow-${executionId}/package
+  blocked:
+    status: completed
+    at: end-blocked
+    avoids: [deliver-package, interactive-acceptance]
+    variables:
+      terminal_status: blocked
+      delivery_status: workspace
+      artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+  revised:
+    status: completed
+    at: end
+    reaches: [corrected-contract-review]
+    avoids: [deliver-package]
+    variables:
+      result_status: complete
+      terminal_status: complete
+      delivery_status: workspace
+      architecture_scope: [Order tracking, Operational reliability]
+      revision_request: No active revision request.
+  accepted:
+    status: completed
+    at: end
+    avoids: [deliver-package]
+    variables:
+      operating_mode: interactive
+      revision_request: No active revision request.
+      terminal_status: complete
+      delivery_status: workspace
+  accepted-limits:
+    status: completed
+    at: end
+    avoids: [deliver-package]
+    variables:
+      revision_request: No active revision request.
+      end:
+        terminal_status: complete
+        delivery_status: workspace
+        architecture_summary: Order tracking owns shipment updates and calls billing for payment status.
+        limitation_summary: Links resolve in a standalone copy. The system itself was not tested.
+        artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+        package_path: ./moira-ws/architecture-design-flow-${executionId}/package

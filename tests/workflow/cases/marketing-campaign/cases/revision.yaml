@@ -1,0 +1,89 @@
+cases:
+  - id: strategy-corrected-contract-re-entry
+    title: A manual correction restarts strategy only after independent review
+    steps: [revise-method, revise-strategy]
+    expect: corrected-and-reviewed
+
+  - id: package-corrected-contract-re-entry
+    title: An accepted copy correction returns directly to drafting
+    steps: [revise-method, revise-copy]
+    expect: corrected-and-reviewed
+
+  - id: completion-corrected-contract-re-entry
+    title: A revised reporting rule returns directly to producer completion
+    steps: [revise-method, revise-summary]
+    expect: corrected-and-reviewed
+
+  - id: evidence-replan-and-replay
+    title: A revised proof criterion requires a second evidence pass
+    steps:
+      - start-campaign
+      - strategy
+      - at: build-evidence
+        input: { evidence_status: replan, revision_request: Classify testimonials separately. }
+      - revise-evidence
+    expect: corrected-and-reviewed
+
+  - id: conflicting-target
+    title: Conflicting eligibility rules can block reassessment before any review
+    steps:
+      - start-campaign
+      - at: frame-strategy
+        input: { strategy_outcome: replan, revision_request: Resolve conflicting audience rules. }
+      - at: reassess-contract
+        input: { reassessment_outcome: blocked, terminal_reason: The offer owner is unavailable. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: unavailable-source
+    title: A reviewer can block a proposed channel change before drafting resumes
+    steps:
+      - start-campaign
+      - strategy
+      - evidence
+      - at: create-package
+        input: { package_outcome: replan, revision_request: Define channel attribution. }
+      - correct-copy
+      - at: corrected-contract-review
+        input: { contract_review_outcome: blocked, terminal_reason: The source brief is missing. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: incomplete-correction
+    title: Independent review moves the restart from the summary to strategy
+    steps:
+      - start-campaign
+      - strategy
+      - evidence
+      - draft
+      - at: complete-package
+        input: { completion_outcome: replan, revision_request: Clarify offer eligibility. }
+      - correct-completion
+      - at: corrected-contract-review
+        input: { contract_review_outcome: replan, revision_request: Exclude chains from targeting. }
+      - revise-strategy
+    expect:
+      status: completed
+      at: end
+      variables:
+        reentry_owner: strategy
+        revision_request: No active revision request.
+        terminal_status: complete
+
+  - id: link-policy
+    title: Validation can reopen the brief when links have no acceptance rule
+    steps:
+      - first-draft
+      - at: validate-package
+        input: { validation_outcome: replan, revision_request: Specify the required demo links. }
+      - revise-copy
+    expect: corrected-and-reviewed
+
+  - id: evidence-policy
+    title: Independent review can require a new standard for customer claims
+    steps:
+      - validated-draft
+      - at: semantic-review
+        input: { review_outcome: replan, revision_request: Define acceptable customer evidence. }
+      - revise-evidence
+    expect: corrected-and-reviewed

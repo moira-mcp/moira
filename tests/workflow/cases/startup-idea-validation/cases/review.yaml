@@ -1,0 +1,137 @@
+cases:
+  - id: deterministic-package-repair
+    title: Deterministic package repair
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-ready
+      - validate-package-package-repair
+      - repair-package-changed
+      - review-package
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: semantic-package-repair
+    title: Semantic package repair
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-repair
+      - repair-package-changed
+      - review-package
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: semantic-evidence-repair
+    title: Semantic evidence repair
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-repair-2
+      - repair-evidence-changed
+      - research-evidence-ready
+      - analyze-feasibility
+      - synthesize-package
+      - review-package
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: contract-review-repair-then-pass
+    title: Contract review repair then pass
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-repair
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: interactive-rework-to-framing
+    title: Interactive rework to framing
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-framing
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-accept
+      - finalize-result-complete
+    expect:
+      status: completed
+      variables:
+        delivery_status: complete
+  - id: interactive-rework-to-evidence
+    title: Interactive rework to evidence
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-evidence
+      - research-evidence-ready
+      - analyze-feasibility
+      - synthesize-package
+      - review-package
+      - present-result-accept
+      - finalize-result-complete
+    expect:
+      status: completed
+      variables:
+        delivery_status: complete
+  - id: interactive-rework-to-analysis
+    title: Interactive rework to analysis
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-analysis
+      - analyze-feasibility
+      - synthesize-package
+      - review-package
+      - present-result-accept
+      - finalize-result-complete
+    expect:
+      status: completed
+      variables:
+        delivery_status: complete
+  - id: interactive-rework-to-presentation
+    title: Interactive rework to presentation
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-presentation
+      - synthesize-package
+      - review-package
+      - present-result-accept
+      - finalize-result-complete
+    expect:
+      status: completed
+      variables:
+        delivery_status: complete

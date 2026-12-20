@@ -1,0 +1,64 @@
+answers:
+  report:
+    at: finalize-complete
+    input:
+      artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+      terminal_status: complete
+  report-limits:
+    at: finalize-limited
+    input:
+      artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+      terminal_status: limited
+  report-blocker:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+      terminal_status: blocked
+
+sequences:
+  check-and-report: [validate, review, report]
+  ask-again: [validate, review, accept, report]
+  revise-strategy: [correct-strategy, approve-correction, prepare-copy, check-and-report]
+  revise-evidence:
+    [correct-evidence, approve-correction, evidence, draft, complete, check-and-report]
+  revise-copy: [correct-copy, approve-correction, draft, complete, check-and-report]
+  revise-summary: [correct-completion, approve-correction, complete, check-and-report]
+
+outcomes:
+  complete-report:
+    status: completed
+    at: end
+    avoids: [interactive-acceptance]
+    variables:
+      result_status: complete
+      revision_request: No active revision request.
+      end:
+        terminal_status: complete
+        campaign_summary: The copy invites local retailers to book a team plan demo.
+        limitation_summary: The offer applies to the team plan only.
+        artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+  accepted-revision:
+    status: completed
+    at: end
+    variables:
+      operating_mode: interactive
+      campaign_scope: [Email]
+      revision_request: No active revision request.
+      terminal_status: complete
+  corrected-and-reviewed:
+    status: completed
+    at: end
+    reaches: [corrected-contract-review]
+    variables:
+      result_status: complete
+      terminal_status: complete
+      revision_request: No active revision request.
+      campaign_scope: [Landing page, Email]
+      campaign_use: Generate qualified demo requests.
+  blocked-report:
+    status: completed
+    at: end-blocked
+    avoids: [finalize-complete, finalize-limited, interactive-acceptance]
+    variables:
+      terminal_status: blocked
+      artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md

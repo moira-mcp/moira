@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { collectPlaybookReferences } from "@mcp-moira/shared/services/playbook-references";
 import { withoutServiceLogs } from "@mcp-moira/shared/logging/context";
 import { IsolatedValidation } from "../utils/schema-validator.js";
 import { GraphExecutionEngine } from "./graph-execution-engine.js";
@@ -20,6 +21,7 @@ import { GraphTemplateProcessor } from "../templates/graph-template-processor.js
 import {
   isMaterializeNode,
   isStartNode,
+  isTelegramNotificationNode,
   isUserNotificationNode,
   type ExecutionContext,
 } from "../types/index.js";
@@ -40,12 +42,36 @@ export interface SimulationFrame {
   rejection?: IsolatedValidation["rejection"];
 }
 
+export interface SimulationFixtures {
+  playbooks?: Record<string, string>;
+  telegram?: Array<"sent" | "skipped" | "error">;
+  notification?: "delivered" | "partial" | "no_configured_channels" | "all_failed";
+  materializeError?: boolean;
+}
+
 /** Use the normal expansion passes, but never resolve a host, note or playbook. */
 class LocalTemplates extends GraphTemplateProcessor {
   private readonly marker = randomUUID();
 
-  constructor(encode?: (text: string) => string) {
+  constructor(
+    encode?: (text: string) => string,
+    private readonly playbooks?: Record<string, string>,
+  ) {
     super(undefined, undefined, encode, () => "{{runUrl}}");
+  }
+
+  protected override processDirectiveInternal(text: string, context: ExecutionContext) {
+    let result = super.processDirectiveInternal(text, context);
+    if (this.playbooks) {
+      for (const reference of collectPlaybookReferences(result)) {
+        if (Object.hasOwn(this.playbooks, reference.text)) {
+          result = result
+            .split(`{{playbook:${reference.text}}}`)
+            .join(this.neutralizeValueBraces(this.playbooks[reference.text]));
+        }
+      }
+    }
+    return result;
   }
 
   protected override missingValue(reference: string): string {
@@ -57,7 +83,11 @@ class LocalTemplates extends GraphTemplateProcessor {
   protected override unescapeTemplates(text: string): string {
     const missing = new RegExp(`${this.marker}:([^;]+);`, "u").exec(text);
     if (missing) throw new Error(`Missing template variable '${missing[1]}'`);
-    const token = text.indexOf("{{");
+    // Guides can quote a family of names in inline code. A wildcard is
+    // never a variable, unlike a real reference quoted in the same prose.
+    const token = text
+      .replace(/`\{\{[\w.-]+\*[\w.-]+\}\}`/gu, (sample) => " ".repeat(sample.length))
+      .indexOf("{{");
     if (token !== -1)
       throw new Error(`Unsupported or unresolved template: ${text.slice(token, token + 80)}`);
     return super.unescapeTemplates(text);
@@ -69,8 +99,9 @@ class LocalTemplates extends GraphTemplateProcessor {
   }
 }
 
-function localHandlers(): INodeHandler[] {
-  const templates = new LocalTemplates();
+function localHandlers(fixtures: SimulationFixtures = {}): INodeHandler[] {
+  const templates = new LocalTemplates(undefined, fixtures.playbooks);
+  let telegramIndex = 0;
   return [
     new StartNodeHandler(),
     new EndNodeHandler(),
@@ -83,6 +114,12 @@ function localHandlers(): INodeHandler[] {
       async execute(node, context, queue, _repository, _engine, input, registry) {
         if (!isMaterializeNode(node)) throw new Error("Expected a materialize node");
         if (input !== undefined) return completeMaterialize(node.id, input);
+        if (fixtures.materializeError) {
+          if (!node.connections.error) throw new Error("Simulated workspace failure");
+          return NodeResultBuilder.continue(node.id, "error", {
+            error: "Simulated workspace failure",
+          });
+        }
         const base = await renderMaterializeBasePath(node, registry, context, templates);
         const files = await renderMaterializeFiles(node, registry, context, templates);
         queue.addMessage(
@@ -93,6 +130,31 @@ function localHandlers(): INodeHandler[] {
           EMPTY_COMPLETION_SCHEMA,
         );
         return NodeResultBuilder.pause(node.id);
+      },
+    },
+    {
+      getNodeType: () => "telegram-notification",
+      async execute(node, context, queue) {
+        if (!isTelegramNotificationNode(node)) throw new Error("Expected a Telegram notification");
+        if (node.attachProgressImage || node.replyMarkup || node.chatId)
+          throw new Error("Only plain Telegram test messages can be simulated");
+        const mode = fixtures.telegram?.[telegramIndex++];
+        if (!mode) throw new Error("Missing Telegram fixture for this visit");
+        const format =
+          node.parseMode === "Markdown" ? "markdown" : node.parseMode === "HTML" ? "html" : "plain";
+        const body = new LocalTemplates(textEscaper(format)).processDirective(
+          node.message,
+          context,
+        );
+        queue.addNotification(node.id, body, "simulated");
+        return mode === "error"
+          ? NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
+              telegramNotificationFailed: true,
+              errorMessage: "Simulated Telegram failure",
+            })
+          : NodeResultBuilder.continue(node.id, "default", {
+              telegramNotificationSent: mode === "sent",
+            });
       },
     },
     {
@@ -107,7 +169,22 @@ function localHandlers(): INodeHandler[] {
           context,
         );
         queue.addNotification(node.id, body, "simulated");
-        return NodeResultBuilder.continue(node.id, "default");
+        const status = fixtures.notification;
+        if (status === "all_failed")
+          return NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
+            userNotificationStatus: status,
+            reason: "delivery_failed",
+          });
+        return NodeResultBuilder.continue(
+          node.id,
+          "default",
+          status
+            ? {
+                userNotificationStatus: status,
+                deliveredChannels: status === "no_configured_channels" ? 0 : 1,
+              }
+            : {},
+        );
       },
     },
   ];
@@ -118,15 +195,19 @@ export class GraphSimulation {
   private readonly graph: WorkflowGraph;
   private readonly repository = withoutServiceLogs(() => new InMemoryRepository());
   private readonly validation = new IsolatedValidation();
-  private readonly handlers = withoutServiceLogs(localHandlers);
+  private readonly handlers: INodeHandler[];
   private readonly maxVisits: number;
   private context: ExecutionContext;
   private started = false;
   private waiting?: string;
   private visits = 0;
 
-  constructor(graph: WorkflowGraph, options: { maxVisits?: number; executionId?: string } = {}) {
+  constructor(
+    graph: WorkflowGraph,
+    options: { maxVisits?: number; executionId?: string; fixtures?: SimulationFixtures } = {},
+  ) {
     this.graph = structuredClone(graph);
+    this.handlers = withoutServiceLogs(() => localHandlers(structuredClone(options.fixtures)));
     this.maxVisits = options.maxVisits ?? 1000;
     if (!Number.isSafeInteger(this.maxVisits) || this.maxVisits < 1) {
       throw new RangeError("maxVisits must be a positive integer");

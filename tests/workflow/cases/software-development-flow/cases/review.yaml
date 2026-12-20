@@ -1,0 +1,181 @@
+cases:
+  - id: runtime-verification-repair-keeps-current-architecture-evidence
+    title: Runtime verification repair keeps current architecture evidence
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - validate-runtime-repository-failure
+      - repair-runtime-changed
+      - validate-cheap
+      - review-test-adequacy-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    expect:
+      status: completed
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: a-contained-architecture-repair-goes-back-to-the-architecture-gate
+    title: A contained architecture repair goes back to the architecture gate
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - check-implementation
+      - review-architecture-repair
+      - repair-architecture-changed
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: a-contained-completeness-repair-goes-back-to-the-same-reviewer
+    title: A contained completeness repair goes back to the same reviewer
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - verify-and-document
+      - review-unit-completeness-repair
+      - repair-unit-completeness-changed
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - review-plan-unit-with-user-accepted
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: a-contained-test-repair-goes-back-to-the-gate-that-raised-it
+    title: A contained test repair goes back to the gate that raised it
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap
+      - review-test-adequacy-repair
+      - repair-test-adequacy-changed
+      - validate-cheap
+      - review-test-adequacy-pass
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: contained-feature-wide-and-final-semantic-repairs-return-to-their-own-gates
+    title: Contained feature-wide and final-semantic repairs return to their own gates
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - validate-feature-wide-repository-failure
+      - repair-feature-validation-gate-local
+      - validate-feature-wide-pass
+      - review-final-semantics-repair
+      - repair-final-semantics-gate-local
+      - close-after-second-review
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: expensive-verification-only-repair-reruns-runtime-and-expensive-validation
+    title: Expensive verification-only repair reruns runtime and expensive validation
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - validate-runtime-pass
+      - validate-expensive-repository-failure
+      - repair-expensive-changed
+      - validate-cheap
+      - review-test-adequacy-pass
+      - validate-runtime-pass
+      - accept-after-broad-checks
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: completeness-verification-repair-reruns-the-validation-chain
+    title: Completeness verification repair reruns the validation chain
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - verify-and-document
+      - review-unit-completeness-repair
+      - repair-unit-completeness-changed-2
+      - validate-cheap
+      - review-test-adequacy-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: a-formatting-hook-sends-the-recorded-edition-back-through-validation-and-independent-review
+    title: A formatting hook sends the recorded edition back through validation and independent review
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan-2
+      - implement-and-accept-unit
+      - checkpoint-plan-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - create-final-report-2
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - finalize-feature-repository-failure
+      - repair-finalization-repository-format-only
+      - validate-feature-wide-pass-2
+      - review-final-semantics-pass-2
+      - create-final-report-3
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - finalize-feature-pass
+      - reconcile-completion-passed-2
+      - notify: notify-workflow-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: feature-wide-and-final-semantic-defects-repair-through-stale-gates
+    title: Feature-wide and final semantic defects repair through stale gates
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - validate-feature-wide-repository-failure-2
+      - repair-feature-validation-replan
+      - revise-plan-for-replan-2
+      - approve-reviewed-plan
+      - activate-reviewed-plan-3
+      - implement-and-accept-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-repair
+      - repair-final-semantics-replan
+      - revise-plan-for-replan-3
+      - approve-reviewed-plan
+      - activate-reviewed-plan-5
+      - implement-and-accept-unit
+      - close-after-second-review
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled

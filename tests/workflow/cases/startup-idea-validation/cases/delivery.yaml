@@ -1,0 +1,159 @@
+cases:
+  - id: interactive-clarification-and-local-choices
+    title: Interactive clarification and local choices
+    steps:
+      - intake-clarify
+      - materialize-workspace
+      - clarify-idea-update
+      - revise-intake
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-accept
+      - ask-publication-local
+      - ask-notification-skip
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: interactive-publication-and-notification-approval
+    title: Interactive publication and notification approval
+    steps:
+      - intake-actionable-4
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-accept
+      - ask-publication-publish
+      - publish-artifact-succeeded
+      - ask-notification-send
+      - send-notification-sent
+      - finalize-result-complete-3
+    expect:
+      status: completed
+      at: end
+      variables:
+        publication_status: succeeded
+        notification_status: sent
+        delivery_status: complete
+  - id: autonomous-undecided-effects-are-not-requested
+    title: Autonomous undecided effects are not requested
+    steps:
+      - intake-actionable-5
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - ask-publication
+        - publish-artifact
+        - ask-notification
+        - send-notification
+      variables:
+        publication_status: not_requested
+        notification_status: not_requested
+        delivery_status: complete
+  - id: autonomous-local-complete
+    title: Declined publication and notification keep the report local
+    steps:
+      - synthesize-initial-analysis
+      - review-package
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      avoids: [present-result, publish-artifact, send-notification]
+      absent: [public_url]
+      variables:
+        delivery_status: complete
+        publication_status: declined
+        notification_status: declined
+  - id: authorized-publication-and-notification
+    title: The founder authorizes both publication and notification
+    steps:
+      - intake-actionable-3
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - publish-artifact-succeeded
+      - send-notification-sent
+      - finalize-result-complete-3
+    expect:
+      status: completed
+      at: end
+      variables:
+        publication_status: succeeded
+        notification_status: sent
+        public_url: https://example.static.moira-mcp.com/
+  - id: withdraw-publication-at-acceptance
+    title: Withdrawing publication at acceptance still permits a separate notification
+    steps:
+      - answer: intake-actionable-3
+        with: { operating_mode: interactive }
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - answer: present-result-accept
+        with: { publication_authority: declined }
+      - send-notification-sent
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      avoids: [publish-artifact, ask-publication, ask-notification]
+      absent: [public_url]
+      variables:
+        publication_status: declined
+        notification_status: sent
+  - id: withdraw-upload-and-notification
+    title: Revoking notification during review and publication at upload leaves no receipt
+    steps:
+      - intake-actionable-3
+      - materialize-workspace
+      - prepare-validated-package
+      - answer: semantic-review-pass
+        with: { notification_authority: declined }
+      - at: publish-artifact
+        input:
+          publication_status: declined
+          failure_reason: Founder withdrew consent before upload.
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      avoids: [send-notification]
+      absent: [public_url]
+      variables:
+        publication_status: declined
+        notification_status: declined
+  - id: withdraw-notification-after-upload
+    title: Revoking notification leaves the published report available
+    steps:
+      - intake-actionable-3
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - answer: publish-artifact-succeeded
+        with: { notification_authority: declined }
+      - finalize-result-complete-3
+    expect:
+      status: completed
+      at: end
+      avoids: [send-notification]
+      variables:
+        publication_status: succeeded
+        notification_status: declined
+        public_url: https://example.static.moira-mcp.com/
+        end:
+          delivery_status: complete
+          artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+          summary: Truthful complete startup validation result.
+          recommendation_summary: Run the named evidence-reducing experiment.
+          limitations_summary: Material uncertainty remains explicit.
+          publication_status: succeeded
+          notification_status: declined
+          public_url: https://example.static.moira-mcp.com/

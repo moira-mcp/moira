@@ -1,0 +1,185 @@
+answers:
+  set-scope-initial-workspace:
+    at: set-scope-initial
+    input:
+      storage_mode: workspace
+  frame-research-ready:
+    at: frame-research
+    input:
+      framing_outcome: ready
+      source_policy:
+        Vendor documentation, RFCs and public engineering posts, fetched read-only without
+        credentials.
+  research-evidence-limited:
+    at: research-evidence
+    input:
+      evidence_status: limited
+  synthesize-answer-ready:
+    at: synthesize-answer
+    input:
+      synthesis_outcome: ready
+  package-completion-ready:
+    at: package-completion
+    input:
+      completion_outcome: ready
+      answer_summary: A regional token bucket can enforce per-region quotas.
+      limitation_summary: Regional quotas do not guarantee a precise global limit.
+  validate-package-pass:
+    at: validate-package
+    input:
+      validation_outcome: pass
+      current_findings: ""
+  semantic-review-pass:
+    at: semantic-review
+    input:
+      review_outcome: pass
+      current_findings: ""
+  fallback-to-memory:
+    at: fallback-to-memory
+    input:
+      memory_permitted: true
+  research-evidence-ready:
+    at: research-evidence
+    input:
+      evidence_status: ready
+  interactive-acceptance-rework:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: answer
+      rework_request: Adapt the spelling for the UK.
+      output_language: en-GB
+  interactive-acceptance-rework-2:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: answer
+      rework_request: Show the quota limits in a table.
+  interactive-acceptance-accept:
+    at: interactive-acceptance
+    input:
+      user_decision: accept
+  fallback-to-memory-2:
+    at: fallback-to-memory
+    input:
+      memory_permitted: false
+  set-scope-initial:
+    at: set-scope-initial
+    input:
+      storage_unavailable: true
+  frame-research-blocked:
+    at: frame-research
+    input:
+      framing_outcome: blocked
+      terminal_reason: A required prerequisite is unavailable.
+  research-evidence-replan:
+    at: research-evidence
+    input:
+      evidence_status: replan
+      outcome_reason: Method cannot distinguish states.
+  research-evidence-blocked:
+    at: research-evidence
+    input:
+      evidence_status: blocked
+      terminal_reason: Required primary evidence is inaccessible.
+  synthesize-answer-replan:
+    at: synthesize-answer
+    input:
+      synthesis_outcome: replan
+      outcome_reason: Answer criterion is invalid.
+  synthesize-answer-blocked:
+    at: synthesize-answer
+    input:
+      synthesis_outcome: blocked
+      terminal_reason: Evidence cannot support an honest answer.
+  package-completion-replan:
+    at: package-completion
+    input:
+      completion_outcome: replan
+      outcome_reason: Contract invalid.
+  package-completion-blocked:
+    at: package-completion
+    input:
+      completion_outcome: blocked
+      terminal_reason: Canonical package cannot be produced.
+  validate-package-evidence-repair:
+    at: validate-package
+    input:
+      validation_outcome: evidence_repair
+      current_findings: ""
+  validate-package-replan:
+    at: validate-package
+    input:
+      validation_outcome: replan
+      current_findings: ""
+  validate-package-blocked:
+    at: validate-package
+    input:
+      validation_outcome: blocked
+      current_findings: ""
+      terminal_reason: Required parser is unavailable.
+  semantic-review-replan:
+    at: semantic-review
+    input:
+      review_outcome: replan
+      current_findings: ""
+  semantic-review-blocked:
+    at: semantic-review
+    input:
+      review_outcome: blocked
+      terminal_reason: Sharing the primary evidence with the reviewer is prohibited.
+      current_findings: Sharing the primary evidence with the reviewer is prohibited.
+  validate-package-package-repair:
+    at: validate-package
+    input:
+      validation_outcome: package_repair
+      current_findings: ""
+  semantic-review-repair:
+    at: semantic-review
+    input:
+      review_outcome: repair
+      repair_owner: evidence
+      current_findings: ""
+  frame-research-replan:
+    at: frame-research
+    input:
+      framing_outcome: replan
+      outcome_reason: Contract invalid.
+  interactive-acceptance-rework-3:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: framing
+      rework_request: Account for cross-region latency under partial connectivity.
+  interactive-acceptance-rework-4:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: evidence
+      rework_request: Account for cross-region latency under partial connectivity.
+  interactive-acceptance-rework-5:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: contract
+      rework_request: Account for cross-region latency under partial connectivity.
+  interactive-acceptance-abort:
+    at: interactive-acceptance
+    input:
+      user_decision: abort
+  frame-research-ready-2:
+    at: frame-research
+    input:
+      framing_outcome: ready
+      source_policy: Account-only vendor benchmark.
+  semantic-review-repair-2:
+    at: semantic-review
+    input:
+      review_outcome: repair
+      repair_owner: answer
+      current_findings: ""
+  set-scope-initial-memory:
+    at: set-scope-initial
+    input:
+      storage_mode: memory
+      storage_limitation: No writable workspace.

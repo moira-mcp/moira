@@ -1,0 +1,32 @@
+answers:
+  intake-autonomous:
+    at: intake
+    input:
+      operating_mode: autonomous
+      commit_authorized: false
+      push_authorized: false
+      task_summary: Test the invoice importer with repeated invoice numbers.
+      preliminary_outcome: eligible
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}
+
+sequences:
+  open-workspace: [intake-autonomous, materialize-workspace]
+  open-interactive:
+    - answer: intake-autonomous
+      with: { operating_mode: interactive }
+    - materialize-workspace
+  propose-plan: [open-workspace, plan-change-eligible]
+  accept-plan: [propose-plan, review-plan-pass]
+  implement-tests: [accept-plan, implement-change-ready]
+  finish-tests: [implement-tests, producer-completion-ready]
+  run-checks: [finish-tests, validate-change-pass]
+  pass-gates: [validate-change-pass, semantic-review-pass]
+  request-acceptance:
+    - open-interactive
+    - plan-change-eligible
+    - review-plan-pass
+    - implement-change-ready
+    - producer-completion-ready
+    - pass-gates

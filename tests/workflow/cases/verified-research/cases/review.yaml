@@ -1,0 +1,224 @@
+cases:
+  - id: interactive-clarification-and-acceptance
+    title: Interactive clarification and acceptance
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-clarify
+      - clarify-question-ready
+      - materialize-workspace
+      - set-scope-initial-workspace
+      - prepare-and-validate-answer
+      - approve-and-deliver-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+        end:
+          terminal_status: complete
+          review_status: accepted
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          answer_summary: A regional token bucket can enforce per-region quotas.
+          limitation_summary: Regional quotas do not guarantee a precise global limit.
+          storage_limitation: ""
+          notification_status: unsent
+  - id: deterministic-evidence-repair
+    title: Deterministic evidence repair
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-evidence-repair
+      - repair-evidence-changed
+      - review-source-policy-pass
+      - synthesize-evidence
+      - validate-package-pass
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: a-reviewer-cannot-access-primary-evidence-retained-in-the-conversation
+    title: A reviewer cannot access primary evidence retained in the conversation
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-5
+      - prepare-and-validate-answer
+      - semantic-review-blocked
+      - finalize-blocked-blocked-6
+    expect:
+      status: completed
+      at: end-blocked
+      avoids:
+        - finalize-result
+        - finalize-limited
+        - notify-result-ready
+      variables:
+        terminal_status: blocked
+        end-blocked:
+          terminal_status: blocked
+          terminal_reason: Sharing the primary evidence with the reviewer is prohibited.
+          storage_limitation:
+            No writable workspace was established for this run. The report is available only in the
+            working conversation.
+          notification_status: unsent
+  - id: contract-review-repair-then-pass
+    title: Contract review repair then pass
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-repair
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: interactive-rework-to-framing
+    title: Interactive rework to framing
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - interactive-acceptance-rework-3
+      - prepare-and-validate-answer
+      - approve-and-deliver-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: interactive-rework-to-evidence
+    title: Interactive rework to evidence
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - interactive-acceptance-rework-4
+      - prepare-and-validate-answer
+      - approve-and-deliver-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: interactive-rework-to-contract
+    title: Interactive rework to contract
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - interactive-acceptance-rework-5
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - approve-and-deliver-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: planned-sources-outside-the-ceiling-return-to-framing
+    title: Planned sources outside the ceiling return to framing
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-ready-2
+      - review-source-policy-repair
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        framing_scope: policy
+        source_policy:
+          Vendor documentation, RFCs and public engineering posts, fetched read-only without
+          credentials.
+        terminal_status: complete
+  - id: interactive-run-keeps-repairing-once-and-then-finishes
+    title: Interactive run keeps repairing once and then finishes
+    fixtures:
+      notification: all_failed
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-repair-2
+      - two-unsuccessful-answer-repairs
+      - repair-answer-changed
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-repair-2
+      - ask-review-limit-continue
+      - two-unsuccessful-answer-repairs
+      - repair-answer-changed
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-repair-2
+      - ask-review-limit-finish
+      - finalize-review-exhausted-limited
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - interactive-acceptance
+        - finalize-result
+      variables:
+        terminal_status: limited
+        review_round: 3
+        end-limited:
+          terminal_status: limited
+          terminal_reason: The repair budget was exhausted without independent acceptance.
+          review_status: exhausted
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          answer_summary: No independently accepted answer is available.
+          limitation_summary: The review budget was exhausted with unresolved findings.
+          storage_limitation: ""
+          notification_status: failed
+  - id: one-review-repair-remains-available-after-package-repair
+    title: One review repair remains available after package repair
+    given:
+      max_review_rounds: 1
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-package-repair
+      - repair-answer-changed
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-repair
+      - repair-evidence-changed
+      - review-source-policy-pass
+      - synthesize-evidence
+      - validate-package-pass
+      - semantic-review-repair
+      - finalize-review-exhausted-limited
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - ask-review-limit
+      variables:
+        terminal_status: limited
+        review_round: 1

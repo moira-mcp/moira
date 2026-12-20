@@ -1,0 +1,271 @@
+cases:
+  - id: a-predecided-server-refusal-still-permits-the-authorized-project-update
+    title: A predecided server refusal still permits the authorized project update
+    steps:
+      - get-action-type-edit-5
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-6
+      - choose-audit-scope
+      - create-edit-plan
+      - apply-reviewed-plan
+      - user-final-review-2
+      - ask-upload-authorized
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - notify-upload-question
+        - save-workflow-to-target
+      variables:
+        action_type: edit
+        repository_result: synced
+        upload_success: declined
+  - id: cancel-after-a-refusal-with-project-authorization-true
+    title: Cancel after a refusal with project authorization true
+    steps:
+      - get-action-type-edit-5
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-6
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - ask-upload-authorized-2
+      - save-workflow-to-target
+      - notify: notify-upload-error
+      - handle-upload-error-cancel
+      - notify: notify-cancelled
+    expect:
+      status: completed
+      at: end-cancelled
+      avoids:
+        - sync-local-file
+        - end
+      variables:
+        action_type: edit
+        repository_result: cancelled
+        upload_success: no
+  - id: after-losing-the-reply-reconciliation-returns-unknown-without-a-second-save
+    title: After losing the reply, reconciliation returns unknown without a second save
+    steps:
+      - get-action-type-edit-6
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-6
+      - gather-edit-requirements-3
+      - edit-without-full-audit
+      - ask-upload-authorized-2
+      - notify: notify-upload-saving
+      - save-workflow-to-target-2
+      - reconcile-upload
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - notify-upload-error
+        - handle-upload-error
+      variables:
+        action_type: edit
+        repository_result: synced
+        upload_success: unknown
+  - id: server-permission-withdrawn-before-the-first-save
+    title: Server permission withdrawn before the first save
+    steps:
+      - get-action-type-edit-5
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-6
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - ask-upload-authorized-2
+      - save-workflow-to-target-3
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - reconcile-upload
+        - handle-upload-error
+      variables:
+        action_type: edit
+        repository_result: synced
+        upload_success: withheld
+  - id: interactive-recovery-sees-the-fresh-refusal-after-a-lost-reply
+    title: Interactive recovery sees the fresh refusal after a lost reply
+    steps:
+      - get-action-type-edit-5
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-6
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested-2
+      - save-workflow-to-target-4
+      - notify: notify-upload-error
+      - handle-upload-error-retry
+      - save-workflow-to-target-2
+      - reconcile-upload-2
+      - notify: notify-upload-error
+      - handle-upload-error-skip
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        upload_success: no
+        upload_error: HTTP 409 for a newer revision
+        failure_summary: Someone saved a newer revision
+        action_type: edit
+        repository_result: not_requested
+  - id: autonomous-recovery-sees-the-fresh-refusal-after-a-lost-reply
+    title: Autonomous recovery sees the fresh refusal after a lost reply
+    steps:
+      - get-action-type-edit-6
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-6
+      - gather-edit-requirements-3
+      - edit-without-full-audit
+      - ask-upload-not-requested-2
+      - notify: notify-upload-saving
+      - save-workflow-to-target-4
+      - handle-upload-error-retry
+      - notify: notify-upload-retrying
+      - save-workflow-to-target-2
+      - reconcile-upload-2
+      - handle-upload-error-skip
+      - notify: notify-upload-skipped
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - notify-upload-error
+      variables:
+        upload_success: no
+        upload_error: HTTP 409 for a newer revision
+        failure_summary: Someone saved a newer revision
+        action_type: edit
+        repository_result: not_requested
+  - id: a-standard-edit-raised-from-simple-honors-a-reversal-of-the-initial-audit-refusal
+    title: A standard edit raised from simple honors a reversal of the initial audit refusal
+    steps:
+      - get-action-type-edit-9
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-9
+      - gather-edit-requirements-5
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-minimum-escalate-2
+      - ask-full-antipattern-audit-2
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      avoids:
+        - notify-audit-question
+        - notify-audit-chosen
+      variables:
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-rejected-structure-lowered-to-simple-returns-to-requirements-before-building
+    title: A rejected structure lowered to simple returns to requirements before building
+    steps:
+      - get-action-type-create-6
+      - design-new-process
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - approve-structure-3
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json-6
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      avoids:
+        - refine-structure
+        - review-workflow-quality
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-rejected-plan-lowered-to-simple-returns-to-requirements-before-applying-the-edit
+    title: A rejected plan lowered to simple returns to requirements before applying the edit
+    steps:
+      - get-action-type-edit-13
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-13
+      - choose-audit-scope
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan-none-2
+      - revise-edit-requirements-none
+      - check-minimal-edit
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - revise-edit-plan
+        - review-workflow-quality
+      variables:
+        complexity_tier: simple
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: autonomous-upload-failure-is-decided-without-asking-a-retry-then-a-skip
+    title: "Autonomous upload failure is decided without asking: a retry, then a skip"
+    steps:
+      - get-action-type-create-11
+      - design-new-process
+      - review-workflow-design-pass
+      - notify: notify-create-started
+      - create-workflow-json-11
+      - review-workflow-quality-pass
+      - report-final-result
+      - ask-upload-not-requested-2
+      - notify: notify-upload-saving
+      - save-workflow-to-target-6
+      - handle-upload-error-retry
+      - notify: notify-upload-retrying
+      - save-workflow-to-target-6
+      - handle-upload-error-skip
+      - notify: notify-upload-skipped
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - notify-upload-error
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: no
+  - id: without-a-synchronization-target-reconsider-both-decisions-before-either-write
+    title: Without a synchronization target, reconsider both decisions before either write
+    steps:
+      - get-action-type-edit-19
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-19
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - ask-upload-authorized-2
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - save-workflow-to-target
+        - sync-local-file
+      variables:
+        upload_confirmed: false
+        upload_method: none
+        upload_success: declined
+        sync_authorized: false
+        repository_result: not_requested
+        action_type: edit

@@ -1,0 +1,40 @@
+workflow: example-several-paths-ru
+cases:
+  - id: question
+    title: На вопрос о сохранении агент даёт прямой ответ
+    steps:
+      - at: sort-request
+        input: { kind: question }
+      - at: answer-question
+        input: { answer: По инструкции редактора черновики сохраняются автоматически. }
+    expect:
+      status: completed
+      at: end-answered
+      avoids: [fix-bug, plan-idea]
+      variables: {}
+
+  - id: bug
+    title: Агент исправляет сломанную кнопку сохранения и проверяет результат
+    steps:
+      - at: sort-request
+        input: { kind: bug }
+      - at: fix-bug
+        input: { fix: Починил кнопку «Сохранить». После перезагрузки правки остались. }
+    expect:
+      status: completed
+      at: end-fixed
+      avoids: [answer-question, plan-idea]
+      variables: {}
+
+  - id: idea
+    title: В ответ на идею хранить историю черновиков агент предлагает план
+    steps:
+      - at: sort-request
+        input: { kind: idea }
+      - at: plan-idea
+        input: { plan: "Предлагаю сохранять каждую версию и добавить просмотр истории. Начинать?" }
+    expect:
+      status: completed
+      at: end-planned
+      avoids: [answer-question, fix-bug]
+      variables: {}

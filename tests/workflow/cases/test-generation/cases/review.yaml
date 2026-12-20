@@ -1,0 +1,83 @@
+cases:
+  - id: test-repair
+    title: Repairing a weak assertion requires a fresh completion pass before validation
+    steps:
+      - finish-tests
+      - validate-change-test-repair
+      - repair-tests-changed
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect: tests-accepted
+
+  - id: evidence-repair
+    title: Correcting a stale command returns to validation without editing tests
+    steps:
+      - finish-tests
+      - validate-change-verification-repair
+      - repair-verification-changed
+      - pass-gates
+      - close-result-complete
+    expect: tests-accepted
+
+  - id: missing-batch-case
+    title: A design gap needs a recorded correction and a new plan review
+    steps:
+      - propose-plan
+      - adjust-plan
+      - at: repair-plan
+        input: { repair_outcome: changed }
+        reject: { rule: required, field: changed_knowledge, because: Identify the repaired gap. }
+      - at: repair-plan
+        input: { repair_outcome: changed, changed_knowledge: Include duplicates within one batch. }
+      - review-plan-pass
+      - implement-change-ready
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect: tests-accepted
+
+  - id: reviewer-finds-weak-assertion
+    title: A reviewer must name who owns the defect before tests can change
+    steps:
+      - run-checks
+      - at: semantic-review
+        input: { review_outcome: repair }
+        reject: { rule: required, field: repair_owner, because: Assign the correction. }
+      - at: semantic-review
+        input: { review_outcome: repair, repair_owner: tests }
+      - repair-tests-changed
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect: tests-accepted
+
+  - id: stale-proof-hides-untested-code
+    title: Refreshing stale evidence reveals a skipped assertion and sends it back to the test author
+    steps:
+      - run-checks
+      - at: semantic-review
+        input: { review_outcome: repair, repair_owner: verification }
+      - at: repair-verification
+        input: { repair_outcome: test_required, changed_knowledge: The assertion never ran. }
+      - repair-tests-changed
+      - producer-completion-ready
+      - pass-gates
+      - close-result-complete
+    expect: tests-accepted
+
+  - id: interactive-rework
+    title: Owner feedback changes the test and requires review and acceptance again
+    steps:
+      - request-acceptance
+      - present-result-rework
+      - at: rework-result
+        input: { rework_outcome: product_changed }
+        reject: { rule: enum, field: rework_outcome, because: Only test changes are authorized. }
+      - at: rework-result
+        input: { rework_outcome: tests_changed }
+      - producer-completion-ready
+      - pass-gates
+      - present-result-accept
+      - close-result-complete
+    expect: tests-accepted

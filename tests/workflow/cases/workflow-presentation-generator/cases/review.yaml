@@ -1,0 +1,163 @@
+cases:
+  - id: interactive-content-rework
+    title: Interactive content rework
+    steps:
+      - intake-ready-2
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-rework
+      - develop-content-ready
+      - generate-html-ready
+      - complete-approved-presentation
+    expect: complete-report
+  - id: validation-repair-owned-by-source
+    title: Validation repair owned by source
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-repair
+      - produce-html
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: review-repair-owned-by-source
+    title: Review repair owned by source
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-repair
+      - produce-html
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: validation-repair-owned-by-content
+    title: Validation repair owned by content
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-repair-2
+      - develop-content-ready
+      - generate-html-ready
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: review-repair-owned-by-content
+    title: Review repair owned by content
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-repair-2
+      - develop-content-ready
+      - generate-html-ready
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: validation-repair-owned-by-html
+    title: Validation repair owned by html
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-repair-3
+      - generate-html-ready
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: review-repair-owned-by-html
+    title: Review repair owned by html
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-repair-3
+      - generate-html-ready
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: validation-repair-owned-by-validation
+    title: Validation repair owned by validation
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-repair-4
+      - validate-and-deliver
+    expect: complete-report
+  - id: review-repair-owned-by-validation
+    title: Review repair owned by validation
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-repair-4
+      - validate-and-deliver
+    expect: complete-report
+  - id: validation-repair-owned-by-completion
+    title: Validation repair owned by completion
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-repair-5
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: review-repair-owned-by-completion
+    title: Review repair owned by completion
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-repair-5
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: interactive-rework-source
+    title: Interactive rework source
+    steps:
+      - intake-ready-3
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-rework-2
+      - produce-html
+      - complete-approved-presentation
+    expect: complete-report
+  - id: interactive-rework-html
+    title: Interactive rework html
+    steps:
+      - intake-ready-3
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-rework-3
+      - generate-html-ready
+      - complete-approved-presentation
+    expect: complete-report
+  - id: interactive-rework-validation
+    title: Interactive rework validation
+    steps:
+      - intake-ready-3
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-rework-4
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-accept
+      - finalize-complete-complete
+    expect: complete-report
+  - id: interactive-rework-completion
+    title: Interactive rework completion
+    steps:
+      - intake-ready-3
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-rework-5
+      - complete-approved-presentation
+    expect: complete-report
+  - id: interactive-rework-contract
+    title: Interactive rework contract
+    steps:
+      - intake-ready-3
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-rework-6
+      - reassess-contract-corrected-10
+      - corrected-contract-review-pass
+      - complete-approved-presentation
+    expect: complete-report

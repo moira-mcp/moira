@@ -1,0 +1,122 @@
+cases:
+  - id: limited-local-shortlist
+    title: A partial check of seller terms yields a limited local shortlist
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-ready
+      - answer: research-evidence-ready
+        with: { evidence_status: limited }
+      - answer: produce-report-ready
+        with:
+          result_class: limited
+          recommendation_summary: Available evidence supports only a bounded shortlist.
+          limitations_summary: Current seller terms could not all be verified.
+      - semantic-review-pass
+      - finalize-result
+    expect:
+      status: completed
+      at: end-success
+      avoids: [publish-artifact, send-notification]
+      variables:
+        result_class: limited
+        recommendation_summary: Available evidence supports only a bounded shortlist.
+        limitations_summary: Current seller terms could not all be verified.
+
+  - id: upload-failure
+    title: A failed publication leaves the complete local report available
+    steps:
+      - answer: intake-actionable-3
+        with: { notification_authorized: false }
+      - research-and-prepare-report
+      - at: semantic-review
+        input:
+          review_outcome: pass
+          publication_authorized: true
+          notification_authorized: false
+          notification_status: not_requested
+      - at: publish-artifact
+        input:
+          publication_status: failed
+          failure_reason: Artifact quota is unavailable.
+          notification_authorized: false
+          notification_status: not_requested
+      - finalize-result
+    expect:
+      status: completed
+      at: end-success
+      avoids: [send-notification]
+      variables:
+        publication_status: failed
+        result_class: complete
+        artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+
+  - id: buyer-withdraws-publication
+    title: Withdrawal at the upload step preserves the local result without a link
+    steps:
+      - answer: intake-actionable-3
+        with: { operating_mode: interactive }
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - at: present-result
+        input:
+          decision: accept
+          publication_authorized: true
+          notification_authorized: false
+          notification_status: declined
+      - at: publish-artifact
+        input:
+          publication_status: declined
+          failure_reason: The buyer withdrew consent before upload.
+          notification_authorized: false
+          notification_status: declined
+      - finalize-result-2
+    expect:
+      status: completed
+      at: end-success
+      avoids: [send-notification]
+      variables:
+        result_class: complete
+        publication_status: declined
+        notification_status: declined
+        public_url: ""
+
+  - id: disclosure-no-channel
+    title: A published link remains available when the buyer has no notification channel
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded
+      - notify: send-notification
+      - answer: finalize-notification-unsent-not-sent
+        with: { disclose_url: true }
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        publication_status: succeeded
+        notification_status: not_sent
+        public_url: https://purchase.static.moira-mcp.com/
+
+  - id: disclosure-delivery-failed
+    title: Authorized disclosure survives a notification failure
+    fixtures:
+      notification: all_failed
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded
+      - notify: send-notification
+      - answer: finalize-notification-error-failed
+        with: { disclose_url: true }
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        publication_status: succeeded
+        notification_status: failed
+        public_url: https://purchase.static.moira-mcp.com/
