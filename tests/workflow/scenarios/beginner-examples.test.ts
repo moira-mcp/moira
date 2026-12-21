@@ -6,14 +6,13 @@
  * report playbook of its own language, written with its owner so it resolves for everyone — no loop
  * anywhere in the graph, no global variable, and every fork decided by one answer of the step that
  * asks. The two language versions of a level are
- * the same process: same steps, same routing, same answer schema — only the words differ. Every
- * branch of every flow runs to its own end through the real engine.
+ * the same process: same steps, same routing, same answer schema — only the words differ.
+ * The example-*.yaml cases exercise each branch and its expected end.
  */
 
 import { findCatalogEntryBySlug, getWorkflowsDirs, readPlaybookCatalogs } from "@mcp-moira/shared";
 import { GraphValidator, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { deriveProcess, findBackEdges } from "@mcp-moira/workflow-engine/process";
-import { runScenario } from "../../helpers/scenario-runner.js";
 
 type AnyNode = Record<string, any>;
 
@@ -125,70 +124,5 @@ describe("beginner example flows", () => {
     const russian = load(`${slug}-ru`);
     expect(structure(russian)).toEqual(structure(english));
     expect(english.metadata.name).not.toEqual(russian.metadata.name);
-  });
-
-  const branches: Array<[string, string, Record<string, Record<string, string>>, string[]]> = [
-    [
-      "example-simple-steps",
-      "end",
-      {
-        "understand-task": { task: "Rename the file" },
-        "do-task": { result: "Renamed it" },
-        "check-result": { check: "Listed the folder" },
-        report: { report: "Renamed the file and checked the folder" },
-      },
-      [],
-    ],
-    [
-      "example-one-choice",
-      "end-done",
-      {
-        "do-task": { result: "Wrote the note" },
-        "check-result": { matches: "yes" },
-        report: { report: "Wrote the note" },
-      },
-      ["explain-gap"],
-    ],
-    [
-      "example-one-choice",
-      "end-gap",
-      {
-        "do-task": { result: "Wrote half of the note" },
-        "check-result": { matches: "no" },
-        "explain-gap": { report: "The second half needs data I do not have" },
-      },
-      ["report", "end-done"],
-    ],
-    [
-      "example-several-paths",
-      "end-answered",
-      { "sort-request": { kind: "question" }, "answer-question": { answer: "Yes, see the docs" } },
-      ["fix-bug", "plan-idea"],
-    ],
-    [
-      "example-several-paths",
-      "end-fixed",
-      { "sort-request": { kind: "bug" }, "fix-bug": { fix: "Fixed the typo and reran it" } },
-      ["answer-question", "plan-idea"],
-    ],
-    [
-      "example-several-paths",
-      "end-planned",
-      { "sort-request": { kind: "idea" }, "plan-idea": { plan: "Three steps; go ahead?" } },
-      ["answer-question", "fix-bug"],
-    ],
-  ];
-
-  describe.each(["", "-ru"])("every branch runs to its own end (suffix '%s')", (suffix) => {
-    test.each(branches)("%s ends at %s", async (slug, end, answers, avoided) => {
-      const result = await runScenario(load(`${slug}${suffix}`), {
-        name: `${slug}${suffix} → ${end}`,
-        mockInputs: answers,
-        expect: { status: "completed", reaches: [end], avoids: avoided },
-      });
-      expect(result.status).toBe("completed");
-      expect(result.visitedNodes).toContain(end);
-      for (const node of avoided) expect(result.visitedNodes).not.toContain(node);
-    });
   });
 });

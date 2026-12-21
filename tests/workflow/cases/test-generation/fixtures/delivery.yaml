@@ -1,0 +1,56 @@
+answers:
+  close-result-complete:
+    at: close-result
+    input:
+      closure_outcome: complete
+      delivery_status: complete
+      artifact_path: ./moira-ws/test-generation-${executionId}/final-report.md
+      summary: Duplicate invoice coverage passed review.
+      commit_status: not_authorized
+      push_status: not_authorized
+  handoff:
+    at: finalize-handoff
+    input:
+      delivery_status: handoff
+      artifact_path: ./moira-ws/test-generation-${executionId}/handoff.md
+      summary: Correcting the importer exceeds the authorized test scope.
+      vcs_status: not_applicable
+  report-blocker:
+    at: finalize-blocked
+    input:
+      delivery_status: blocked
+      artifact_path: ./moira-ws/test-generation-${executionId}/final-report.md
+      summary: Work on duplicate invoices is suspended pending resolution of the recorded blocker.
+      vcs_status: not_applicable
+  present-result-rework:
+    at: present-result
+    input: { decision: rework, feedback: Check the rejected invoice number too. }
+  present-result-accept:
+    at: present-result
+    input: { decision: accept }
+
+outcomes:
+  tests-accepted:
+    status: completed
+    at: end
+    variables:
+      delivery_status: complete
+      artifact_path: ./moira-ws/test-generation-${executionId}/final-report.md
+      commit_status: not_authorized
+      push_status: not_authorized
+  needs-product-work:
+    status: completed
+    at: end-handoff
+    avoids: [close-result]
+    variables:
+      delivery_status: handoff
+      artifact_path: ./moira-ws/test-generation-${executionId}/handoff.md
+      vcs_status: not_applicable
+  stopped:
+    status: completed
+    at: end-blocked
+    avoids: [close-result, finalize-handoff]
+    variables:
+      delivery_status: blocked
+      artifact_path: ./moira-ws/test-generation-${executionId}/final-report.md
+      vcs_status: not_applicable

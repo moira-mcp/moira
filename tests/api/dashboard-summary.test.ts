@@ -9,12 +9,14 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
 import fetch from "node-fetch";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 import {
   advanceWorkflowExecution,
   callMCPTool,
   createAuthenticatedMCPClient,
   createTestUserViaApi,
+  deleteOwnedTestWorkflow,
   formatSessionCookie,
   signInUser,
   startWorkflowExecutionState,
@@ -52,11 +54,86 @@ async function freshUser(label: string): Promise<{ email: string; cookie: string
   };
 }
 
+async function createRunFlow(client: Client, name: string): Promise<string> {
+  return (
+    await callMCPTool(client, "workflow", {
+      action: "create",
+      workflow: {
+        metadata: { name, version: "1.0.0", description: `${name} for the work area` },
+        nodes: [
+          { id: "start", type: "start", connections: { default: "draft" } },
+          {
+            id: "draft",
+            type: "agent-directive",
+            metadata: { displayName: "Write the draft" },
+            directive: "Write the draft.",
+            completionCondition: "The draft is written.",
+            connections: { success: "end" },
+          },
+          { id: "end", type: "end" },
+        ],
+      },
+    })
+  ).workflowId;
+}
+
 describe("GET /api/stats/summary", () => {
   test("a user with no runs gets three empty lists, no counters", async () => {
     const { cookie } = await freshUser("new");
     const data = await summary(cookie);
     expect(data).toEqual({ activeRuns: [], recentRuns: [], topFlows: [] });
+  });
+
+  test("editing historical tags preserves the five most recent finishes", async () => {
+    const { email, cookie } = await freshUser("history");
+    const { client, cleanup } = await createAuthenticatedMCPClient({ email, password: PASSWORD });
+    try {
+      const workflowId = await createRunFlow(client, "History");
+      try {
+        const runs: RunningWorkflowExecution[] = [];
+        for (let i = 0; i < 6; i++)
+          runs.push(await startWorkflowExecutionState(client, workflowId));
+        // Give creation, completion and the subsequent edit three different leaders.
+        for (const index of [4, 5, 3, 2, 1, 0])
+          await advanceWorkflowExecution(client, runs[index], {});
+        const expected = [0, 1, 2, 3, 5].map((index) => runs[index].processId);
+        const recent = async () => (await summary(cookie)).recentRuns.map((run) => run.executionId);
+        expect(await recent()).toEqual(expected);
+
+        const executionId = runs[4].processId;
+        const before = await callMCPTool(client, "execution", {
+          action: "execution_context",
+          executionId,
+          metadataOnly: true,
+        });
+        expect(
+          await callMCPTool(client, "execution", {
+            action: "update-tags",
+            executionId,
+            tags: ["Archive"],
+            expectedRevision: before.revision,
+            expectedTagsRevision: before.metadataRevisions.tags,
+          }),
+        ).toMatchObject({ changed: true });
+        const firstInList = async (sort: string) => {
+          const response = await fetch(`${BASE_URL}/api/executions?sort=${sort}&limit=1`, {
+            headers: { Cookie: cookie },
+          });
+          expect(response.status).toBe(200);
+          return (
+            (await response.json()) as { data: { executions: Array<{ executionId: string }> } }
+          ).data.executions[0].executionId;
+        };
+        expect(await firstInList("updatedAt")).toBe(executionId);
+        // The public list falls back to creation order for unsupported sort keys.
+        expect(await firstInList("completedAt")).toBe(runs[5].processId);
+        expect(await recent()).toEqual(expected);
+      } finally {
+        await deleteOwnedTestWorkflow(client, workflowId);
+      }
+    } finally {
+      await cleanup();
+    }
   });
 
   describe("a returning user", () => {
@@ -79,30 +156,9 @@ describe("GET /api/stats/summary", () => {
       const client = mcp.client;
       cleanup = mcp.cleanup;
 
-      const create = async (name: string): Promise<string> =>
-        (
-          await callMCPTool(client, "workflow", {
-            action: "create",
-            workflow: {
-              metadata: { name, version: "1.0.0", description: `${name} for the work area` },
-              nodes: [
-                { id: "start", type: "start", connections: { default: "draft" } },
-                {
-                  id: "draft",
-                  type: "agent-directive",
-                  metadata: { displayName: "Write the draft" },
-                  directive: "Write the draft.",
-                  completionCondition: "The draft is written.",
-                  connections: { success: "end" },
-                },
-                { id: "end", type: "end" },
-              ],
-            },
-          })
-        ).workflowId;
-      often = await create(`Often run ${Date.now()}`);
-      once = await create(`Run once ${Date.now()}`);
-      retired = await create(`Retired ${Date.now()}`);
+      often = await createRunFlow(client, `Often run ${Date.now()}`);
+      once = await createRunFlow(client, `Run once ${Date.now()}`);
+      retired = await createRunFlow(client, `Retired ${Date.now()}`);
 
       // Three runs of one flow (one finished), one run of another, one of a flow deleted later
       finished = await startWorkflowExecutionState(client, often);

@@ -1,0 +1,83 @@
+answers:
+  autonomous:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: autonomous
+  prepare:
+    at: materialize-workspace
+    input: {}
+  confirmation:
+    at: frame-product
+    input:
+      direction: continue
+      requirements_ref: requirements/001.md
+      goal_summary: Identify the pickup branch before confirming a booking.
+      code_scope: development
+      delivery_request: requested
+      program_parts:
+        - title: Branch confirmation
+          kind: development
+      progress_program_outcome: Identify the pickup branch before confirming a booking.
+  picker-first:
+    at: frame-product
+    input:
+      direction: continue
+      requirements_ref: requirements/001.md
+      goal_summary: Identify the pickup branch before confirming a booking.
+      code_scope: development
+      delivery_request: requested
+      program_parts:
+        - title: Branch picker
+          kind: development
+        - title: Branch confirmation
+          kind: development
+      progress_program_outcome: Choose the branch, then confirm the booking.
+  branch-study:
+    at: frame-product
+    input:
+      direction: continue
+      requirements_ref: requirements/001.md
+      goal_summary: Identify the pickup branch before confirming a booking.
+      code_scope: none
+      delivery_request: none
+      program_parts:
+        - title: Available branches
+          kind: other
+        - title: Booking plan
+          kind: other
+      progress_program_outcome: Identify the pickup branch before confirming a booking.
+  ask-who:
+    at: intake
+    input:
+      intake_outcome: clarify
+      question_summary: Who confirms the finding?
+  owner-decides:
+    at: clarify-intake
+    input:
+      answer: I will confirm each use.
+  withdraw-program:
+    at: frame-product
+    input:
+      direction: stop
+      requirements_ref: requirements/001.md
+      goal_summary: Identify the pickup branch before confirming a booking.
+      code_scope: development
+      delivery_request: requested
+      obstacle: No remaining authorized scope.
+      progress_program_outcome: The selection rules are disputed.
+
+sequences:
+  start-program: [autonomous, prepare]
+  announce:
+    - notify: notify-program
+  start-confirmation: [start-program, confirmation, announce]
+  start-picker: [start-program, picker-first, announce]
+  ask:
+    - notify: notify-choice
+  seek-consent:
+    - notify: notify-use
+  advance:
+    - notify: notify-next
+  finish:
+    - notify: notify-finished

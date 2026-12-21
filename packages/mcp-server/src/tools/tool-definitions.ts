@@ -620,7 +620,12 @@ export function getClaudeCodeToolSchema(schema: z.core.JSONSchema.JSONSchema) {
   if (!branches) return schema;
 
   const variants = new Map<string, z.core.JSONSchema._JSONSchema[]>();
+  const hints: string[] = [];
   for (const branch of branches) {
+    const action = branch.properties?.action;
+    if (branch.description && typeof action === "object" && typeof action.const === "string") {
+      hints.push(`${action.const}: ${branch.description}`);
+    }
     for (const [field, value] of Object.entries(branch.properties ?? {})) {
       // The canonical publisher already lifted native files to root.properties.
       if (root.properties && Object.hasOwn(root.properties, field)) continue;
@@ -637,7 +642,11 @@ export function getClaudeCodeToolSchema(schema: z.core.JSONSchema.JSONSchema) {
       Array.from(variants, ([field, values]) => [
         field,
         field === "action"
-          ? { type: "string", enum: schemaOperations(schema) }
+          ? {
+              type: "string",
+              enum: schemaOperations(schema),
+              ...(hints.length ? { description: hints.join("\n") } : {}),
+            }
           : values.length === 1
             ? values[0]
             : { anyOf: values },

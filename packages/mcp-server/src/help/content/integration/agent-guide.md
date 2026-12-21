@@ -36,8 +36,15 @@ analysis. Limit preparation to choosing a suitable workflow and checking that it
 Check permission for any messages the workflow can send. It can send a notification during
 `execute`, even before you receive your first instruction.
 
+To group runs by project and type of work, include optional `tags` in `prepare`.
+
 ```js
-execution({ action: "prepare", workflowId: "moira/robust-task", parentExecutionId: "none" });
+execution({
+  action: "prepare",
+  workflowId: "moira/robust-task",
+  parentExecutionId: "none",
+  tags: ["Atlas", "release"],
+});
 ```
 
 Preparation reserves a Process ID and a Start attempt ID without running a node. Read the expiry and copy the Start attempt ID into `startAttemptId`. For a child, replace `none` with the actual running parent's Process ID at preparation.
@@ -181,11 +188,13 @@ Submit one object matching the presented schema, with every required property pr
 ### List Executions
 
 ```js
-execution({ action: "executions" });
+execution({ action: "executions", tags: ["Atlas", "release"] });
 ```
 
-Returns the first page of active executions for the current user with status, workflow ID, and
-notes. Use `limit` and `offset` for additional pages.
+This returns the first page of your active runs with both `Atlas` and `release`. A note
+mentioning Atlas or a tag like `atlas` or `Atlas-next` cannot satisfy the `Atlas` filter.
+Each result includes status, workflow ID, tags and any note. Use `tags: []` to remove the
+tag filter and `limit` and `offset` for additional pages.
 
 ### Get Current Step
 
@@ -221,13 +230,13 @@ execution({ action: "execution_context", executionId: "abc-123" });
 
 By default, `execution_context` returns the full context. Use it to check `awaitingUser`,
 inspect variables and node states, or investigate an error or interrupted operation.
-It includes the execution `revision` and separate revisions for the task name, parent link,
+It includes the execution `revision` and separate revisions for the task name, tags, parent link,
 context and reminders. Use `progress` for the recorded route.
 
 ### Read revisions for a change
 
-When you know which run to rename, link to a parent or stop and have authority to do so,
-you can get the revisions without loading variables or node states.
+To rename a task, edit tags, change a parent link or stop a run, check your authority
+and use the selected run's `executionId` to get revisions without loading variables or node states.
 
 ```js
 execution({ action: "execution_context", executionId, metadataOnly: true });
@@ -238,7 +247,23 @@ Check the run and pass its `revision` as `expectedRevision`. For `update-task-ti
 child's metadata and pass `metadataRevisions.parent` as `expectedParentRevision`. Set
 `parentExecutionId` to the Process ID of another running workflow you own or `"none"` to detach.
 
-Successful changes to the name, parent link or reminders return the updated target revision
+To replace `release` with `review` on the run above, first check that the response (`current`)
+shows `["Atlas", "release"]` in `tags`. Send the full set you want to keep.
+
+```js
+execution({
+  action: "update-tags",
+  executionId,
+  tags: ["Atlas", "review"],
+  expectedRevision: current.revision,
+  expectedTagsRevision: current.metadataRevisions.tags,
+});
+```
+
+Here `tags: []` clears all saved tags on this run. After a conflict or lost reply,
+[check the saved tags before retrying](/docs/integration/troubleshooting/#a-tag-update-conflicts-or-the-reply-is-lost).
+
+Successful changes to the name, tags, parent link or reminders return the updated target revision
 and preserve the step revision.
 
 ### Follow-up reminders

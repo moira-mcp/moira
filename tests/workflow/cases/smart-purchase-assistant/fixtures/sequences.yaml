@@ -1,0 +1,13 @@
+sequences:
+  research-and-prepare-report:
+    - materialize-workspace
+    - frame-contract-ready
+    - research-evidence-ready
+    - produce-report-ready
+  finish-after-contract-review:
+    - reassess-contract-eligible
+    - review-corrected-contract-pass
+    - research-evidence-ready
+    - produce-report-ready
+    - semantic-review-pass
+    - finalize-result

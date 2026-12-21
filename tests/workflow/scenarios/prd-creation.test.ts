@@ -9,11 +9,9 @@ import {
   type GraphExecutionEngine,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import {
   runScenario,
   type MockInputContext,
-  type ScenarioResult,
   type TestScenario,
 } from "../../helpers/scenario-runner.js";
 
@@ -379,50 +377,34 @@ describe("prd-creation", () => {
       },
     ];
 
-    const results = new Map<string, ScenarioResult>();
-    const paths = new Map<string, string>();
-    beforeAll(async () => {
-      for (const { name, mockInputs, terminal } of cases) {
-        const result = await runScenario(
-          workflow,
-          {
-            name,
-            mockInputs: {
-              "materialize-workspace": ({ directive, executionId }) => {
-                expect(directive).toContain(workspace(executionId));
-                expect(directive).toContain("quality.md");
-                expect(directive).toContain("readiness.md");
-                expect(directive).toContain("handoff.md");
-                paths.set(name, documentPath(executionId));
-                return {};
-              },
-              ...mockInputs,
+    test.each(cases)("$name", async ({ name, mockInputs, steps, terminal, output }) => {
+      let expectedPath = "";
+      const result = await runScenario(
+        workflow,
+        {
+          name,
+          mockInputs: {
+            "materialize-workspace": ({ directive, executionId }) => {
+              expect(directive).toContain(workspace(executionId));
+              expect(directive).toContain("quality.md");
+              expect(directive).toContain("readiness.md");
+              expect(directive).toContain("handoff.md");
+              expectedPath = documentPath(executionId);
+              return {};
             },
-            expect: { status: "completed", reaches: [terminal] },
+            ...mockInputs,
           },
-          { engineSetup: configureMaterialize },
-        );
-        results.set(name, result);
-      }
-    });
-
-    test.each(cases)("$name", ({ name, steps, terminal, output }) => {
-      const result = results.get(name)!;
+          expect: { status: "completed", reaches: [terminal] },
+        },
+        { engineSetup: configureMaterialize },
+      );
       expect(result.error).toBeUndefined();
       expect(result.passed).toBe(true);
       const waits = result.visits.filter((visit) => visit.waited);
       expect(waits.map((visit) => visit.nodeId)).toEqual(["materialize-workspace", ...steps]);
       expect(result.finalContext[terminal]).toStrictEqual(
-        terminal === "end" ? { ...output, prd_path: paths.get(name) } : output,
+        terminal === "end" ? { ...output, prd_path: expectedPath } : output,
       );
-    });
-
-    test("covers every node and branch", () => {
-      const coverage = calculateCoverage(workflow, [...results.values()]);
-      expect(coverage.unvisitedNodes).toEqual([]);
-      expect(coverage.uncoveredBranches).toEqual([]);
-      expect(coverage.nodeCoverage).toBe(100);
-      expect(coverage.branchCoverage).toBe(100);
     });
   });
 });

@@ -1,0 +1,99 @@
+answers:
+  finalize-result:
+    at: finalize-result
+    input:
+      disclose_url: false
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Accepted purchase result with notification status not_requested.
+  finalize-no-workspace-blocked:
+    at: finalize-no-workspace
+    input:
+      result_class: blocked
+      summary: The required safe filesystem workspace is unavailable.
+  publish-artifact-succeeded:
+    at: publish-artifact
+    input:
+      publication_status: succeeded
+      public_url: https://purchase.static.moira-mcp.com/
+      notification_authorized: true
+      notification_summary: The shortlist is ready. Prices may change.
+  finalize-notified-sent:
+    at: finalize-notified
+    input:
+      disclose_url: true
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Accepted purchase result with notification status sent.
+      notification_status: sent
+  finalize-notification-unsent-not-sent:
+    at: finalize-notification-unsent
+    input:
+      disclose_url: false
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Accepted purchase result with notification status not_sent.
+      notification_status: not_sent
+  finalize-notification-error-failed:
+    at: finalize-notification-error
+    input:
+      disclose_url: false
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Accepted purchase result with notification status failed.
+      notification_status: failed
+  publish-artifact-succeeded-2:
+    at: publish-artifact
+    input:
+      publication_status: succeeded
+      public_url: https://purchase.static.moira-mcp.com/
+      notification_authorized: false
+      notification_status: declined
+  finalize-result-2:
+    at: finalize-result
+    input:
+      disclose_url: false
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Accepted purchase result with notification status declined.
+  finalize-notified-sent-2:
+    at: finalize-notified
+    input:
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Upload succeeded. One channel accepted the message and another failed.
+      notification_status: sent
+      disclose_url: false
+  finalize-blocked-blocked:
+    at: finalize-blocked
+    input:
+      result_class: blocked
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: Purchase analysis is blocked by a factual evidence or repair prerequisite.
+  present-result-rework:
+    at: present-result
+    input:
+      decision: rework
+      feedback: Change the valid decision boundary.
+  present-result-accept:
+    at: present-result
+    input:
+      decision: accept
+      publication_authorized: false
+      publication_status: not_requested
+      notification_authorized: false
+      notification_status: not_requested
+  present-result-rework-2:
+    at: present-result
+    input:
+      decision: rework
+      feedback: Refresh one time-sensitive seller term.
+  present-result-rework-3:
+    at: present-result
+    input:
+      decision: rework
+      feedback: Clarify the display trade-off.
+  present-result-abort:
+    at: present-result
+    input:
+      decision: abort
+  finalize-aborted-aborted:
+    at: finalize-aborted
+    input:
+      result_class: aborted
+      artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
+      summary: The interactive user explicitly aborted the purchase analysis.

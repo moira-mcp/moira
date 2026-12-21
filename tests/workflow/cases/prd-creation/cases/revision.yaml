@@ -1,0 +1,31 @@
+cases:
+  - id: a-corrected-prd-needs-a-new-review-and-may-hold-all-implementation
+    title: A corrected PRD needs a new review and may hold all implementation
+    steps:
+      - materialize-workspace
+      - author-draft
+      - review-repair
+      - repair-changed
+      - review-pass
+      - present-current
+    expect:
+      status: completed
+      at: end
+      variables:
+        readiness: not-ready
+  - id: a-reassessed-repair-returns-to-authorship-and-exposes-only-the-new-limited-scope
+    title: A reassessed repair returns to authorship and exposes only the new limited scope
+    steps:
+      - materialize-workspace
+      - author-draft
+      - review-repair
+      - repair-reassess
+      - resolve-source-resolved
+      - author-draft-2
+      - review-pass
+      - present-current-2
+    expect:
+      status: completed
+      at: end
+      variables:
+        readiness: ready-with-limitations

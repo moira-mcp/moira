@@ -1,0 +1,47 @@
+answers:
+  available:
+    at: frame-research
+    input: { corpus_status: ready }
+  propose-plan:
+    at: plan-research
+    input: { plan_outcome: ready }
+  approve-plan:
+    at: review-plan
+    input: { plan_review_outcome: pass }
+  examine:
+    at: research-evidence
+    input: { research_outcome: ready, corpus_status: ready }
+  synthesize:
+    at: synthesize-answer
+    input: { synthesis_outcome: ready }
+  package-report:
+    at: package-completion
+    input:
+      completion_outcome: ready
+      answer_summary: The corpus supports the decision-facing synthesis.
+      limitation_summary: Access and applicability limits remain explicit.
+      result_status: complete
+  validate:
+    at: validate-package
+    input: { validation_outcome: pass }
+  approve-report:
+    at: semantic-review
+    input: { review_outcome: pass }
+  accept:
+    at: interactive-acceptance
+    input: { user_decision: accept }
+  request-rework:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: research
+      revision_request: Test another interpretation.
+
+sequences:
+  study: [available, plan-and-study]
+  plan-and-study: [propose-plan, check-and-study]
+  check-and-study: [approve-plan, examine-and-write]
+  examine-and-write: [examine, synthesize, package-report]
+  review-report: [validate, approve-report]
+  finish: [review-report, deliver]
+  confirm-and-finish: [review-report, accept, deliver]

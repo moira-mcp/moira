@@ -1,0 +1,116 @@
+cases:
+  - id: reassessment-blocked
+    title: Reassessment blocked
+    steps:
+      - start-presentation
+      - at: prepare-source
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: correction-review-replan
+    title: Correction review replan
+    steps:
+      - start-presentation
+      - at: prepare-source
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-corrected-2
+      - corrected-contract-review-replan
+      - reassess-contract-corrected-3
+      - corrected-contract-review-pass
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: prepare-source-replan
+    title: Prepare-source replan
+    steps:
+      - start-presentation
+      - prepare-source-replan
+      - reassess-contract-corrected-4
+      - corrected-contract-review-pass
+      - produce-html
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: develop-content-replan
+    title: Develop-content replan
+    steps:
+      - start-presentation
+      - prepare-source-ready
+      - develop-content-replan
+      - reassess-contract-corrected-5
+      - corrected-contract-review-pass
+      - develop-content-ready
+      - generate-html-ready
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: generate-html-replan
+    title: Generate-html replan
+    steps:
+      - start-presentation
+      - prepare-source-ready
+      - develop-content-ready
+      - generate-html-replan
+      - reassess-contract-corrected-6
+      - corrected-contract-review-pass
+      - generate-html-ready
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: complete-presentation-replan
+    title: Complete-presentation replan
+    steps:
+      - start-presentation
+      - produce-html
+      - complete-presentation-replan
+      - reassess-contract-corrected-7
+      - corrected-contract-review-pass
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: validate-presentation-replan
+    title: Validate-presentation replan
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-replan
+      - reassess-contract-corrected-8
+      - corrected-contract-review-pass
+      - validate-and-deliver
+    expect: complete-report
+  - id: presentation-review-replan
+    title: Presentation-review replan
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-replan
+      - reassess-contract-corrected-9
+      - corrected-contract-review-pass
+      - validate-and-deliver
+    expect: complete-report
+  - id: revise-source-before-preparation
+    title: A process revision reopens the source after independent contract review
+    steps:
+      - start-presentation
+      - at: prepare-source
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-corrected-4
+      - corrected-contract-review-pass
+      - produce-html
+      - complete-reviewed-presentation
+    expect: complete-report
+  - id: revise-validation
+    title: A revised validation criterion keeps the completed presentation available
+    steps:
+      - intake-ready
+      - build-presentation
+      - at: validate-presentation
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-corrected-8
+      - corrected-contract-review-pass
+      - validate-and-deliver
+    expect: complete-report

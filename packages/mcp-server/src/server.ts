@@ -26,6 +26,8 @@ import {
   getBrowserOriginAllowlist,
   isBrowserOriginAllowed,
   getContactEmail,
+  getBuildInfo,
+  formatBuildDescription,
   getLogLevelEnv,
   getMcpPort,
   metricsMiddleware,
@@ -87,6 +89,7 @@ import { readAuthenticatedMcpRequest } from "./authenticated-request.js";
 
 // Initialize logger
 const logger = createLogger({ component: "MCPServer" });
+const buildDescription = formatBuildDescription(getBuildInfo());
 
 function parseBearerToken(authorization: string | undefined): string | undefined {
   if (!authorization || authorization.length > 4096) return undefined;
@@ -126,6 +129,7 @@ async function createMcpServerWithTools(context?: McpPromptContext): Promise<Mcp
       name: "mcp-moira",
       version: MCP_SERVER_VERSION,
       title: "MCP Moira Workflow Engine",
+      description: buildDescription,
     },
     {
       capabilities: {

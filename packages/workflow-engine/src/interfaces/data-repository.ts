@@ -20,6 +20,7 @@ import type {
   ExecutionError,
   ExecutionTaskTitleMutationResult,
 } from "@mcp-moira/shared";
+import type { ExecutionTagsMutationResult } from "@mcp-moira/shared/execution-tags";
 import type {
   CompleteExecutionAttemptInput,
   ClaimStartExecutionAttemptInput,
@@ -295,6 +296,15 @@ export interface IDataRepository {
     expectedTaskIdentityRevision: string,
     taskTitle: string,
   ): Promise<ExecutionTaskTitleMutationResult>;
+
+  /** Replace the owner's tags, including on finished runs, without advancing the step. */
+  updateExecutionTags(
+    executionId: string,
+    userId: string,
+    expectedRevision: number,
+    expectedTagsRevision: string,
+    tags: string[],
+  ): Promise<ExecutionTagsMutationResult>;
 
   /**
    * Raise, replace or clear (null) the agent's open question on a running run it owns. Raising binds

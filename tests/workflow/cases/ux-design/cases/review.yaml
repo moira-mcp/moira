@@ -1,0 +1,16 @@
+cases:
+  - id: a-contract-repair-needs-new-synthesis-and-review
+    title: A contract repair needs new synthesis and review
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable-2
+      - review-design-completed
+      - repair-design-changed-2
+      - create-design-package-reviewable
+      - review-design-completed-2
+      - prepare-accepted-accepted
+    expect:
+      status: completed
+      at: end
+      variables:
+        outcome: accepted

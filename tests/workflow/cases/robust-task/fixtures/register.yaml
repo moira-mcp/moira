@@ -1,0 +1,42 @@
+# The same register may be requested at different decision points.
+answers:
+  no-register-after-decision:
+    at: replan-from-decision
+    input: &noRegister
+      blocked_reason: The bank kept no September posting register. See final/open/001.md.
+      progress_plan_outcome: No independent record of receipts and dates exists.
+
+  use-receipts-revise-plan:
+    at: revise-plan
+    input: &byReceipt
+      current_plan_file: plans/002/plan.md
+      plan_steps:
+        - title: Match entries by register receipt number
+      progress_plan_outcome: Use the posting register to distinguish equal refunds.
+      progress_execution_outcome: Pending
+      progress_step_review_outcome: Pending
+      progress_final_review_outcome: Pending
+
+  no-register-revise-plan: { at: revise-plan, input: *noRegister }
+
+  use-receipts-after-plan-review: { at: replan-from-plan-review, input: *byReceipt }
+
+  no-register-after-plan-review: { at: replan-from-plan-review, input: *noRegister }
+
+  use-receipts-after-plan-reassess: { at: replan-from-plan-reassess, input: *byReceipt }
+
+  no-register-after-plan-reassess: { at: replan-from-plan-reassess, input: *noRegister }
+
+  use-receipts-after-verdict: { at: replan-from-verdict, input: *byReceipt }
+
+  no-register-after-verdict: { at: replan-from-verdict, input: *noRegister }
+
+  use-receipts-after-step-reassess: { at: replan-from-step-reassess, input: *byReceipt }
+
+  no-register-after-step-reassess: { at: replan-from-step-reassess, input: *noRegister }
+
+  no-register-after-final-review: { at: replan-from-final-review, input: *noRegister }
+
+  no-register-after-final-reassess: { at: replan-from-final-reassess, input: *noRegister }
+
+  no-register-after-reality: { at: replan-from-reality, input: *noRegister }

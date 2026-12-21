@@ -125,3 +125,14 @@ export function mapLegacyStatusArray(statuses: LegacyExecutionStatus[]): {
     hasLockedFilter,
   };
 }
+
+/** Selecting running or its legacy alias waiting already includes every locked execution. */
+export function executionStatusFilter(statuses: LegacyExecutionStatus[]): {
+  status: ExecutionStatus[];
+  locked: boolean;
+} {
+  const { dbStatuses, hasLockedFilter } = mapLegacyStatusArray(statuses);
+  const locked = hasLockedFilter && !dbStatuses.includes("running");
+  if (locked) dbStatuses.push("running");
+  return { status: dbStatuses, locked };
+}

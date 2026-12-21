@@ -1,0 +1,80 @@
+answers:
+  repair-report-changed:
+    at: repair-report
+    input:
+      repair_outcome: changed
+      changed_knowledge: The report and HTML now match the accepted evidence and authority.
+      result_class: complete
+      recommendation_summary: Two reviewed laptops fit the stated use and budget.
+      limitations_summary: Live price and availability remain time-sensitive.
+  repair-evidence-changed:
+    at: repair-evidence
+    input:
+      repair_outcome: changed
+      changed_knowledge: Current seller terms and observed dates now support the affected claims.
+  reassess-contract-eligible:
+    at: reassess-contract
+    input:
+      reassessment_outcome: eligible
+      changed_knowledge: The corrected evidence method now distinguishes current and stale prices.
+  review-corrected-contract-pass:
+    at: review-corrected-contract
+    input:
+      contract_review_outcome: pass
+  repair-evidence-reassess:
+    at: repair-evidence
+    input:
+      repair_outcome: reassess
+      outcome_reason: Seller data does not cover the contract region.
+  repair-report-blocked:
+    at: repair-report
+    input:
+      repair_outcome: blocked
+      outcome_reason: The accepted HTML cannot be rendered in this environment.
+  repair-evidence-blocked:
+    at: repair-evidence
+    input:
+      repair_outcome: blocked
+      outcome_reason: Required source access is irreducible.
+  reassess-contract-eligible-2:
+    at: reassess-contract
+    input:
+      reassessment_outcome: eligible
+      changed_knowledge: A corrected criterion distinguishes current seller terms.
+  review-corrected-contract-reassess:
+    at: review-corrected-contract
+    input:
+      contract_review_outcome: reassess
+      outcome_reason: The revised criterion still accepts expired stock.
+  reassess-contract-blocked:
+    at: reassess-contract
+    input:
+      reassessment_outcome: blocked
+      outcome_reason: No lawful evidence source remains available.
+  repair-report-reassess:
+    at: repair-report
+    input:
+      repair_outcome: reassess
+      outcome_reason: The validation method cannot detect stale prices.
+  rework-result-contract:
+    at: rework-result
+    input:
+      rework_owner: contract
+      outcome_reason: The buyer changed the budget.
+  rework-result-evidence:
+    at: rework-result
+    input:
+      rework_owner: evidence
+  review-corrected-contract-blocked:
+    at: review-corrected-contract
+    input:
+      contract_review_outcome: blocked
+      outcome_reason: No independent reviewer can verify the revised criterion.
+  teleport-revise-process:
+    at: teleport-revise-process
+    input:
+      outcome_reason: The owner changed the country of purchase.
+  rework-result-report:
+    at: rework-result
+    input:
+      rework_owner: report

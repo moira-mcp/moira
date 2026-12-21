@@ -1,0 +1,69 @@
+answers:
+  presentation-review-pass:
+    at: presentation-review
+    input:
+      review_outcome: pass
+  finalize-limited-limited:
+    at: finalize-limited
+    input:
+      artifact_path: ./moira-ws/workflow-presentation-generator-${executionId}/final-report.md
+      terminal_status: limited
+  finalize-intake-blocked-blocked:
+    at: finalize-intake-blocked
+    input:
+      terminal_status: blocked
+  finalize-workspace-blocked-blocked:
+    at: finalize-workspace-blocked
+    input:
+      terminal_reason: Workspace materialization failed.
+      terminal_status: blocked
+  finalize-blocked-blocked:
+    at: finalize-blocked
+    input:
+      artifact_path: ./moira-ws/workflow-presentation-generator-${executionId}/final-report.md
+      terminal_status: blocked
+  finalize-complete-complete:
+    at: finalize-complete
+    input:
+      artifact_path: ./moira-ws/workflow-presentation-generator-${executionId}/final-report.md
+      terminal_status: complete
+  finalize-aborted-aborted:
+    at: finalize-aborted
+    input:
+      artifact_path: ./moira-ws/workflow-presentation-generator-${executionId}/final-report.md
+      terminal_status: aborted
+  presentation-review-repair:
+    at: presentation-review
+    input:
+      review_outcome: repair
+      repair_owner: source
+  presentation-review-repair-2:
+    at: presentation-review
+    input:
+      review_outcome: repair
+      repair_owner: content
+  presentation-review-repair-3:
+    at: presentation-review
+    input:
+      review_outcome: repair
+      repair_owner: html
+  presentation-review-repair-4:
+    at: presentation-review
+    input:
+      review_outcome: repair
+      repair_owner: validation
+  presentation-review-repair-5:
+    at: presentation-review
+    input:
+      review_outcome: repair
+      repair_owner: completion
+  presentation-review-blocked:
+    at: presentation-review
+    input:
+      review_outcome: blocked
+      terminal_reason: presentation-review cannot complete.
+  presentation-review-replan:
+    at: presentation-review
+    input:
+      review_outcome: replan
+      revision_request: Replan the presentation-review criterion.

@@ -1,0 +1,80 @@
+answers:
+  validation-finds-copy-error:
+    at: validate-package
+    input: { validation_outcome: repair, repair_owner: content }
+  reviewer-finds-copy-error:
+    at: semantic-review
+    input: { review_outcome: repair, question_notice: false, repair_owner: content }
+  correct-deadline:
+    at: repair-brief-validation
+    input:
+      repair_outcome: changed
+      changed_knowledge: The brief now uses this year's deadline.
+  correct-brief:
+    at: repair-brief-semantic
+    input:
+      repair_outcome: changed
+      changed_knowledge: The brief now uses this year's deadline.
+  revise-brief:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The offer applies to accounting teams only.
+      reentry_owner: brief
+  verify-correction:
+    at: corrected-contract-review
+    input: { contract_review_outcome: pass, revision_request: No active revision request. }
+  accept:
+    at: interactive-acceptance
+    input: { user_decision: accept }
+
+sequences:
+  invalid-text: [local-package, validation-finds-copy-error]
+  invalid-citation:
+    - local-package
+    - answer: validation-finds-copy-error
+      with: { repair_owner: evidence }
+  invalid-brief:
+    - local-package
+    - answer: validation-finds-copy-error
+      with: { repair_owner: brief }
+  misleading-text: [local-package, validate-package-pass, reviewer-finds-copy-error]
+  weak-sources:
+    - local-package
+    - validate-package-pass
+    - answer: reviewer-finds-copy-error
+      with: { repair_owner: evidence }
+  wrong-brief:
+    - local-package
+    - validate-package-pass
+    - answer: reviewer-finds-copy-error
+      with: { repair_owner: brief }
+  reopen-brief: [revise-brief, verify-correction, accepted-draft, finalize-copy]
+  reopen-sources:
+    - answer: revise-brief
+      with:
+        changed_knowledge: Only the current rate card supports an eligibility claim.
+        reentry_owner: evidence
+    - verify-correction
+    - source-and-write
+    - check-copy
+    - finalize-copy
+  reopen-copy:
+    - answer: revise-brief
+      with:
+        changed_knowledge: Both formats must give the deadline in local time.
+        reentry_owner: content
+    - verify-correction
+    - write-copy
+    - check-copy
+    - finalize-copy
+  reopen-summary:
+    - answer: revise-brief
+      with:
+        changed_knowledge: The summary must include the audience restriction.
+        reentry_owner: completion
+    - verify-correction
+    - answer: finish-copy
+      with: { content_summary: Only accounting teams can book the demo. }
+    - check-copy
+    - finalize-copy

@@ -3,7 +3,7 @@
  * Tests that admin can see executions from all users
  */
 
-import { test, expect } from "./fixtures.js";
+import { test, expect, type Page } from "./fixtures.js";
 import { getTestBaseUrl, getTestFetchUrl } from "../utils/test-config.js";
 import {
   createAuthenticatedMCPClient,
@@ -25,6 +25,16 @@ const TEST_USER = {
 
 // Use existing production workflow that's guaranteed to be available
 const TEST_WORKFLOW_ID = "moira/verified-research";
+
+// Other workers can push a run off the first page between the stop and the ensuing reload.
+// Wait for the accepted query as well as the card so a retained result cannot pass the check.
+async function selectRun(page: Page, id: string) {
+  await page.getByTestId("admin-executions-search").fill(id);
+  await expect(page.getByText(`Search: ${id}`)).toBeVisible();
+  const card = page.getByTestId("execution-card").filter({ hasText: id.slice(0, 8) });
+  await expect(card).toBeVisible();
+  return card;
+}
 
 test.describe("Admin Executions Page", () => {
   let testUserCleanup: () => Promise<void>;
@@ -63,7 +73,7 @@ test.describe("Admin Executions Page", () => {
     // Wait for page content to render and execution data to load
     await expect(page.locator('h1:has-text("All Executions")')).toBeVisible({ timeout: 10000 });
 
-    // Wait for execution cards to appear (data may take time to load)
+    const targetCard = await selectRun(page, executionId);
     await expect(
       page
         .locator(`text=${TEST_USER.name}`)
@@ -84,9 +94,6 @@ test.describe("Admin Executions Page", () => {
     );
 
     // Click the card for this exact execution, not an arbitrary card owned by the same user.
-    const shortId = executionId.substring(0, 8);
-    const targetCard = page.getByTestId("execution-card").filter({ hasText: shortId }).first();
-    await expect(targetCard).toBeVisible({ timeout: 10000 });
     await expect(targetCard.getByTestId(`execution-stop-${executionId}`)).toHaveCount(0);
     await targetCard.click();
     await expect(page).toHaveURL(`/admin/executions/${executionId}`, { timeout: 10000 });
@@ -166,9 +173,7 @@ test.describe("Admin Executions Page", () => {
       });
       expect(locked.status()).toBe(200);
       await page.reload();
-      const ownCard = page
-        .getByTestId("execution-card")
-        .filter({ hasText: run.processId.slice(0, 8) });
+      const ownCard = await selectRun(page, run.processId);
       await expect(ownCard.getByTestId(`execution-stop-${run.processId}`)).toBeEnabled();
       const banner = page.getByTestId("locked-executions-widget");
       const stop = banner.getByTestId(`execution-stop-${run.processId}`);
@@ -185,9 +190,7 @@ test.describe("Admin Executions Page", () => {
       await expect(ownCard).toContainText("Stopped");
       await expect(ownCard.getByTestId(`execution-stop-${run.processId}`)).toHaveCount(0);
       await expect(banner.getByTestId(`execution-stop-${run.processId}`)).toHaveCount(0);
-      const foreignCard = page
-        .getByTestId("execution-card")
-        .filter({ hasText: executionId.slice(0, 8) });
+      const foreignCard = await selectRun(page, executionId);
       await expect(foreignCard.getByTestId(`execution-stop-${executionId}`)).toHaveCount(0);
     } finally {
       await ownMcp.cleanup();

@@ -6,11 +6,12 @@ import {
   callMCPToolRaw,
   createAuthenticatedMCPClient,
   createTestUserViaApi,
+  requireMCPResponseId,
   startWorkflowExecutionState,
 } from "../utils/mcp-auth.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 
-describe("Execution task identity through a fresh MCP client", () => {
+describe("Execution metadata through a fresh MCP client", () => {
   let client: Client;
   let other: Client;
   let cleanup: () => Promise<void>;
@@ -209,5 +210,119 @@ describe("Execution task identity through a fresh MCP client", () => {
     });
     expect(unchanged.status).toBe("completed");
     expect(unchanged.taskIdentity).toBeNull();
+  });
+
+  async function prepareTags(tags: string[], note: string) {
+    const prepared = await callMCPToolRaw(client, "execution", {
+      action: "prepare",
+      workflowId,
+      parentExecutionId: "none",
+      note,
+      tags,
+    });
+    return { action: "execute", startAttemptId: requireMCPResponseId(prepared, "Start attempt") };
+  }
+
+  test("editing tags preserves both receipts and the presented step", async () => {
+    const start = await prepareTags(["  alpha  ", "alpha", "beta"], "Independent note");
+    const receipt = await callMCPToolRaw(client, "execution", start);
+    const executionId = requireMCPResponseId(receipt, "Process");
+    const step = {
+      action: "step",
+      processId: executionId,
+      attemptId: requireMCPResponseId(receipt, "Step attempt"),
+      input: { result: "done" },
+    };
+    const context = { action: "execution_context", executionId };
+    const before = await callMCPTool(client, "execution", { ...context, metadataOnly: true });
+    expect(before.tags).toEqual(["alpha", "beta"]);
+    const edit = {
+      action: "update-tags",
+      executionId,
+      expectedRevision: before.revision,
+      expectedTagsRevision: before.metadataRevisions.tags,
+      tags: ["alpha", "review"],
+    };
+    expect(await callMCPToolRaw(other, "execution", edit)).toMatch(/must belong|access denied/i);
+    const changed = await callMCPTool(client, "execution", edit);
+    expect(changed).toMatchObject({ changed: true, tags: edit.tags, revision: before.revision });
+    expect(await callMCPToolRaw(client, "execution", start)).toBe(receipt);
+    const done = await callMCPToolRaw(client, "execution", step);
+    expect(await callMCPToolRaw(client, "execution", step)).toBe(done);
+    const after = await callMCPTool(client, "execution", context);
+    expect(after).toMatchObject({
+      status: "completed",
+      tags: edit.tags,
+      metadataRevisions: { tags: changed.tagsRevision },
+      note: "Independent note",
+    });
+    expect(
+      await callMCPTool(client, "execution", {
+        ...edit,
+        expectedRevision: after.revision,
+        expectedTagsRevision: changed.tagsRevision,
+        tags: [],
+      }),
+    ).toMatchObject({ changed: true, tags: [] });
+  });
+
+  test("exact project and team tags intersect before paging, even when every note names the project", async () => {
+    const project = `Project ${randomUUID()}`;
+    const team = 'R&D, "50%_готово"';
+    const note = `Report on ${project}`;
+    const runs: string[] = [];
+    try {
+      for (const tags of [
+        [team, project],
+        [project],
+        [project + "-next", team],
+        [project.toLowerCase(), team],
+      ]) {
+        const response = await callMCPToolRaw(client, "execution", await prepareTags(tags, note));
+        runs.push(requireMCPResponseId(response, "Process"));
+      }
+      const filter = {
+        action: "executions",
+        workflowId,
+        tags: [project, team],
+        search: note,
+        limit: 1,
+      };
+      expect(await callMCPTool(client, "execution", filter)).toMatchObject({
+        total: 1,
+        executions: [{ executionId: runs[0], tags: [team, project] }],
+      });
+      expect(await callMCPTool(client, "execution", { ...filter, offset: 1 })).toEqual({
+        total: 1,
+        executions: [],
+      });
+      expect(await callMCPTool(other, "execution", filter)).toEqual({ total: 0, executions: [] });
+      expect(await callMCPTool(client, "execution", { ...filter, tags: [project] })).toMatchObject({
+        total: 2,
+      });
+      expect(await callMCPTool(client, "execution", { ...filter, tags: [] })).toMatchObject({
+        total: 4,
+      });
+      expect(await callMCPTool(client, "execution", { ...filter, status: ["completed"] })).toEqual({
+        total: 0,
+        executions: [],
+      });
+    } finally {
+      for (const executionId of runs) {
+        const header = await callMCPTool(client, "execution", {
+          action: "execution_context",
+          executionId,
+          metadataOnly: true,
+        });
+        expect(
+          await callMCPTool(client, "execution", {
+            action: "stop-execution",
+            executionId,
+            expectedRevision: header.revision,
+            reason: "Test complete",
+          }),
+        ).toMatchObject({ stopped: true });
+      }
+    }
   });
 });

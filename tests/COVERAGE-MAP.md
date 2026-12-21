@@ -49,6 +49,22 @@ then verifies ordinary continuation where the paused contract is compatible or e
 diagnosis and recovery on the same execution where it changed. Task state, captured originals and
 caller-owned guide/evidence files remain distinct from the current catalog definition.
 
+[Execution tags](integration/execution-tags.test.ts) covers guarded edits in both stores and
+preservation across concurrent writes. [Migration](integration/execution-attempt-persistence-migration.test.ts)
+checks existing runs and attempts. [MCP metadata](mcp-tools/execution-task-identity.test.ts)
+checks tag selection and replay through the SDK. [Execution selection](integration/execution-overview-selection.test.ts)
+checks lock filtering, status combinations and totals across pages.
+
+[HTTP metadata](api/execution-task-identity.test.ts) distinguishes inspection from ownership,
+checks tag replacement on finished runs and verifies filtered counts. [Browser and agent](e2e/execution-tags.spec.ts)
+follows one run from creation through filtering and editing to a refused stale edit and a replayed
+step. [Inspector lifetime](unit/web-frontend/execution-inspector-lifetime.test.tsx) covers retained
+drafts, missing definitions and changes of access. [List results](unit/web-frontend/list-retained-regions.test.tsx)
+checks refresh during an older read, paging across filter changes and removal of operator
+data after a role change.
+[Home summary](api/dashboard-summary.test.ts) distinguishes recent finishes from recent
+edits to older runs and checks the public list's sort options independently.
+
 | Level       | Boundary and suite                                                                                                                                                                                                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Integration | Persisted task name independent of notes, guarded updates, no-op bytes/activity and concurrent writers: [identity](integration/execution-task-identity.test.ts). Bundled flow compatibility uses [catalog identity](integration/catalog-task-identity.test.ts) and complete earlier-definition fixtures. |
@@ -67,6 +83,17 @@ caller-owned guide/evidence files remain distinct from the current catalog defin
 | Unit / E2E  | Draft operations, diagnostics, save gates and graphical edits: [frontend unit](unit/web-frontend/), [flow page](e2e/flow-page.spec.ts). Browser effects complement pure edit operations. Saved definition history has its own [versioned-content owners](#versioned-content-and-sharing).                                                                |
 
 ## Engine execution and scenarios
+
+[Local simulation](workflow/engine/graph-simulation.test.ts) covers isolated handler execution,
+refusals, jumps, distinct exits, virtual actions and bounded loops.
+[Catalog simulation](workflow/scenarios/catalog-simulation.test.ts) exercises the
+[external cases](workflow/cases/) for every bundled graph and checks outcomes separately
+from observed nodes and exits. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
+cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
+cover possible missing reads through joins, guards, loops and jumps.
+[Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,
+search, rejection, open questions and revision comparisons.
+See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
 [Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,
 acceptance of finished parts, repair of a broken interaction, missing evidence, changed
@@ -148,6 +175,11 @@ themselves establish each named control's full behavior; use the boundary-specif
 | E2E   | Platform-dependent image comparison: [visual regression](e2e/visual-regression.spec.ts), behind its external opt-in and actual baseline preparation.                                                                                                                                                                                               |
 
 ## HTTP, observability and security
+
+[Image packaging](unit/config/docker-image-contract.test.ts) checks release selection.
+[Build metadata](unit/shared/build-info.test.ts) covers rebuilt, modified and incomplete builds.
+[MCP initialization](api/auth/mcp-version-check.test.ts) compares the SDK response with
+HTTP discovery, the version endpoint, both health responses and upgrade guidance.
 
 | Level             | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

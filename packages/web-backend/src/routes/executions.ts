@@ -24,8 +24,6 @@ import { AuthenticatedRequest } from "../types/express-types.js";
 import {
   ConflictError,
   getLockService,
-  mapLegacyStatusArray,
-  LegacyExecutionStatus,
   workflow,
   getDatabase,
   ExecutionNotificationRepository,
@@ -46,10 +44,13 @@ import {
   type OverviewSort,
   type OverviewStatusFilter,
 } from "@mcp-moira/shared";
+import { executionTagsRevision, normalizeExecutionTags } from "@mcp-moira/shared/execution-tags";
 import { overviewPage, overviewRows } from "../services/execution-overview.js";
 import { changeCursor, changesAfter } from "../services/execution-change-stream.js";
+import { parseExecutionStatusQuery } from "../utils/execution-status-query.js";
 import { executionTaskTitles, withExecutionTaskTitles } from "../utils/execution-task-titles.js";
 import {
+  executionResponseFields,
   resolveOverviewQuery,
   OVERVIEW_IDLE_MS,
   type OverviewPeriod,
@@ -302,10 +303,19 @@ router.post(
   }),
 );
 
+/** Repeated tag parameters preserve commas inside a tag. Reject array syntax instead of ignoring it. */
+function executionTagFilter(query: Request["query"]): string[] | undefined {
+  if (Object.keys(query).some((key) => key === "tags" || /^tags?\[/.test(key))) {
+    throw createApiError.badRequest("Repeat the tag parameter for each selected tag");
+  }
+  if (query.tag === undefined) return undefined;
+  return normalizeExecutionTags(typeof query.tag === "string" ? [query.tag] : query.tag);
+}
+
 /**
  * GET /api/executions
  * List user's executions with filters, sorting, and pagination (admins see all)
- * Query params: status, workflowId, search, sort, sortOrder, limit, offset, mine
+ * Query params: status, tag (repeatable), workflowId, search, sort, sortOrder, limit, offset, mine
  */
 router.get(
   "/",
@@ -314,32 +324,8 @@ router.get(
     const userInfo = (req as AuthenticatedRequest).userInfo;
     const isAdmin = userInfo?.isAdmin || false;
 
-    // Parse query parameters
-    // Issue #386: Map legacy statuses for backward compatibility
-    // Old clients may send "failed" or "waiting" - map to new status values
-    const statusParam = req.query.status as string | undefined;
-    const rawStatus = statusParam
-      ? (statusParam
-          .split(",")
-          .filter((s) =>
-            ["running", "waiting", "completed", "failed", "locked"].includes(s),
-          ) as LegacyExecutionStatus[])
-      : undefined; // No default - return all statuses for API (unlike MCP which defaults to active)
-
-    let dbStatuses: ReturnType<typeof mapLegacyStatusArray>["dbStatuses"] | undefined;
-    let hasLockedFilter = false;
-    let originalIncludedRunning = false;
-    if (rawStatus) {
-      const mapped = mapLegacyStatusArray(rawStatus);
-      dbStatuses = mapped.dbStatuses;
-      hasLockedFilter = mapped.hasLockedFilter;
-      originalIncludedRunning = dbStatuses.includes("running");
-      // If filtering by "locked", ensure "running" is included (locked = running + lock)
-      if (hasLockedFilter && !originalIncludedRunning) {
-        dbStatuses = [...dbStatuses, "running"];
-      }
-    }
-
+    const statusFilter = parseExecutionStatusQuery(req.query.status);
+    const tags = executionTagFilter(req.query);
     const workflowId = req.query.workflowId as string | undefined;
     const search = req.query.search as string | undefined;
     const sort = (req.query.sort as "createdAt" | "updatedAt") || "createdAt";
@@ -348,25 +334,19 @@ router.get(
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
     // `mine=true` narrows an admin's list to their own runs, as every other user's list already is.
     const mine = req.query.mine === "true";
-    const includeStopped = statusParam?.split(",").includes("stopped")
-      ? true
-      : rawStatus?.length
-        ? false
-        : undefined;
 
     // Get executions with filters
     const result = await withExecutionTaskTitles((db) =>
       new ExecutionRepository(db).listSummaries({
         userId: isAdmin && !mine ? undefined : userId, // Admins see all unless `mine`, users see only their own
-        status: dbStatuses,
+        ...statusFilter,
+        tags,
         workflowId,
         search,
         sort,
         sortOrder,
         limit,
         offset,
-        locked: hasLockedFilter && !originalIncludedRunning,
-        includeStopped,
         actorId: userId,
       }),
     );
@@ -545,7 +525,6 @@ router.get(
     // Lock enrichment for detail endpoint
     const lockService = getLockService();
     const activeLock = await lockService.getActiveLock(executionId);
-    const isLocked = execution.status === "running" && activeLock !== null;
     const management = await readExecutionManagement(
       repository,
       [execution],
@@ -565,8 +544,7 @@ router.get(
           workflowId: execution.workflowId,
           workflowName: workflowNameMap.get(execution.workflowId) || null,
           userId: execution.userId,
-          status: isLocked ? ("locked" as const) : execution.status,
-          ...management.get(executionId),
+          ...executionResponseFields(execution.status, management.get(executionId)!),
           currentNodeId: execution.currentNodeId,
           waitingForInputNodeId: execution.waitingForInputNodeId,
           note: execution.note,
@@ -575,6 +553,9 @@ router.get(
             workflowNameMap.get(execution.workflowId) ??
             "Workflow unavailable",
           taskIdentity: execution.taskIdentity ?? null,
+          tags: execution.tags ?? [],
+          canActOnExecution: await mayActOnExecution(userId, execution),
+          canEditTags: execution.userId === userId,
           stopReason: execution.stopReason ?? null,
           parentExecutionId: execution.parentExecutionId ?? null,
           metadataRevisions: {
@@ -582,6 +563,7 @@ router.get(
             context: metadataRevision(execution.globalContext),
             reminders: metadataRevision(execution.reminders ?? []),
             taskIdentity: metadataRevision(execution.taskIdentity ?? null),
+            tags: executionTagsRevision(execution.tags, execution.tagsChangeId),
           },
           reminders: execution.reminders ?? [],
           context: execution.globalContext,
@@ -661,6 +643,39 @@ router.put(
       expectedRevision,
       expectedTaskIdentityRevision,
       taskTitle,
+    );
+    res.json({ success: true, data: result, timestamp: new Date().toISOString() });
+  }),
+);
+
+const executionTagsRequest = z.strictObject({
+  tags: z.array(z.string()),
+  expectedRevision: z.number().int().nonnegative(),
+  expectedTagsRevision: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+router.put(
+  "/:id/tags",
+  asyncHandler(async (req: Request, res: Response) => {
+    const body = executionTagsRequest.safeParse(req.body);
+    if (!body.success) {
+      throw createApiError.validationFailed(
+        "Provide tags, a non-negative integer expectedRevision and expectedTagsRevision",
+      );
+    }
+    const userId = (req as AuthenticatedRequest).userId;
+    const [execution] = await repository.getExecutionManagementHeaders([req.params.id]);
+    if (!execution) throw createApiError.notFound("Execution not found");
+    if (execution.userId !== userId) {
+      throw createApiError.forbidden("Only the execution owner can edit tags");
+    }
+    const { tags, expectedRevision, expectedTagsRevision } = body.data;
+    const result = await repository.updateExecutionTags(
+      execution.executionId,
+      userId,
+      expectedRevision,
+      expectedTagsRevision,
+      tags,
     );
     res.json({ success: true, data: result, timestamp: new Date().toISOString() });
   }),

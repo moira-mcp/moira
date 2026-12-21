@@ -1,0 +1,64 @@
+answers:
+  author-draft:
+    at: author
+    input:
+      author_outcome: draft
+      prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+      readiness: ready
+      handoff:
+        eligible_ids:
+          - REQ-1
+        held_ids: []
+        question_ids: []
+        gap_ids: []
+        limitation_ids: []
+        withdrawal_ids:
+          - D3
+        return_owner: Checkout lead
+  author-source-gap:
+    at: author
+    input:
+      author_outcome: source_gap
+      source_issue: The signed brief is missing.
+  resolve-source-blocked:
+    at: resolve-source
+    input:
+      source_outcome: blocked
+      blocked_reason: Obtain the signed brief before authoring a PRD.
+      return_owner: Product owner
+  resolve-source-blocked-2:
+    at: resolve-source
+    input:
+      source_outcome: blocked
+      blocked_reason: Confirm whether the owner withdrew the retry receipt requirement.
+      return_owner: Receipt owner
+  resolve-source-resolved:
+    at: resolve-source
+    input:
+      source_outcome: resolved
+      changed_knowledge: Brief D4 holds REQ-1 and adds independent analysis under REQ-2.
+  author-draft-2:
+    at: author
+    input:
+      author_outcome: draft
+      prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+      readiness: ready-with-limitations
+      handoff:
+        eligible_ids:
+          - REQ-2
+        held_ids:
+          - REQ-1
+        question_ids:
+          - Q-retention
+        gap_ids:
+          - G-provider-terms
+        limitation_ids:
+          - L-retry-window
+        withdrawal_ids:
+          - D3
+        return_owner: Checkout lead
+  resolve-source-resolved-2:
+    at: resolve-source
+    input:
+      source_outcome: resolved
+      changed_knowledge: Signed brief D3 is available.

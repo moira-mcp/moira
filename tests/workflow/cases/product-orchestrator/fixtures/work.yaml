@@ -1,0 +1,83 @@
+answers:
+  link-engineer:
+    at: link-work
+    input:
+      binding: linked
+      expected_id: engineer
+      child_id: engineer
+      actual_workflow: moira/software-development-flow
+  selector-ready:
+    at: collect-result
+    input:
+      stage: development
+      candidate_ref: selector-v2
+      for_requirements: requirements/001.md
+      for_assignment: pickup-selector
+      observed_id: engineer
+      engineering: passed
+      local_closure: settled
+      finding: The completed developer report confirms the selected branch.
+      for_part: 1
+  link-picker:
+    at: link-work
+    input:
+      binding: linked
+      expected_id: picker
+      child_id: picker
+      actual_workflow: moira/software-development-flow
+  picker-ready:
+    at: collect-result
+    input:
+      stage: development
+      candidate_ref: picker-v1
+      for_requirements: requirements/001.md
+      for_assignment: choose-branch
+      observed_id: picker
+      engineering: passed
+      local_closure: settled
+      finding: The picker retains the selected branch.
+      for_part: 1
+  link-analyst:
+    at: link-work
+    input:
+      binding: linked
+      expected_id: analyst
+      child_id: analyst
+      actual_workflow: moira/verified-research
+  branch-list:
+    at: collect-result
+    input:
+      stage: support
+      for_part: 1
+      finding: The branch list is available.
+      observed_id: analyst
+      candidate_ref: finding
+      for_assignment: lookup
+      for_requirements: requirements/001.md
+  closed-branches:
+    at: collect-result
+    input:
+      stage: change
+      cause: Branch selection now excludes closed branches.
+  booking-plan:
+    at: collect-result
+    input:
+      stage: direct
+      for_part: 2
+      finding: The plan lists all active branches.
+      candidate_ref: plan
+      for_assignment: whole-plan
+      for_requirements: requirements/001.md
+
+sequences:
+  assign-engineer: [select-engineer, link-engineer]
+  build-confirmation: [assign-engineer, selector-ready]
+  build-picker: [select-picker, link-picker, picker-ready]
+  study-branches: [link-analyst, branch-list, accept-list]
+  review-selector: [start-confirmation, build-confirmation]
+  verify-selector: [review-selector, accept-selector]
+  build-second-part:
+    - assign-engineer
+    - answer: selector-ready
+      with: { for_part: 2 }
+    - accept-selector

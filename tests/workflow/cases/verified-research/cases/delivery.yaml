@@ -1,0 +1,74 @@
+cases:
+  - id: autonomous-complete
+    title: Autonomous complete
+    fixtures:
+      notification: delivered
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - interactive-acceptance
+      variables:
+        notification_status: delivered
+        terminal_status: complete
+        end:
+          terminal_status: complete
+          review_status: accepted
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          answer_summary: A regional token bucket can enforce per-region quotas.
+          limitation_summary: Regional quotas do not guarantee a precise global limit.
+          storage_limitation: ""
+          notification_status: delivered
+  - id: known-storage-constraint-after-clarification
+    title: Known storage constraint after clarification
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-clarify
+      - clarify-question-ready-2
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - interactive-acceptance-accept
+      - finalize-limited-limited-2
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - materialize-workspace
+        - set-scope-initial
+        - end
+      variables:
+        storage_selected: true
+        storage_mode: memory
+        storage_limitation:
+          No writable workspace was established for this run. The report is available only in the
+          working conversation.
+        terminal_status: limited
+  - id: neither-form-of-retention-is-available-after-delivery
+    title: Neither form of retention is available after delivery
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-4
+      - materialize-workspace
+      - set-scope-initial
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids:
+        - frame-research
+        - research-evidence
+        - notify-result-ready
+      variables:
+        storage_selected: false
+        terminal_status: blocked
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason:
+            No workspace was established and private retention in the working conversation is not
+            authorized.

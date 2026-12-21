@@ -230,11 +230,23 @@ describe("Coverage Calculator", () => {
       expect: { status: "completed" },
     });
     expect(result.passed).toBe(true);
-    expect(result.visitedNodes).toEqual(["start", "input", "jump", "end"]);
-    expect(result.visits.map((v) => v.exitKey)).toEqual(["default", null, "success", null]);
+    expect(result.visitedNodes).toEqual(["start", "input", "jump", "jump", "end"]);
+    expect(result.visits.map((v) => v.exitKey)).toEqual(["default", null, null, "success", null]);
     expect(calculateCoverage(workflow, [result]).uncoveredBranches).toEqual([
       { nodeId: "input", branch: "success" },
     ]);
+  });
+
+  test("the scenario runner cannot jump to an ordinary end to bypass a decision", async () => {
+    const result = await runScenario(branchingWorkflow, {
+      name: "bypass",
+      mockInputs: {},
+      teleportAfter: { afterNode: "input", teleportTo: "yes-end" },
+      expect: { status: "completed" },
+    });
+    expect(result.passed).toBe(false);
+    expect(result.error).toContain("not a teleport node");
+    expect(result.visitedNodes).toEqual(["start", "input"]);
   });
 
   test("runner validation failure retains the returned engine cycle's open visit and earlier exits", async () => {

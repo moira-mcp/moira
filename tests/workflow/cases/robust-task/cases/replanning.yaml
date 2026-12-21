@@ -1,0 +1,148 @@
+# A new plan must preserve accepted work and return for approval.
+cases:
+  - id: replan-after-close
+    title: Final review adds a date check and the corrected plan needs fresh approval
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - final-needs-dates
+      - answer: add-date-check
+        with:
+          plan_steps: &overwritten
+            - title: Redo the whole reconciliation
+            - title: Check posting dates
+        reject:
+          rule: xPreservePlanPrefix
+          because: The replacement cannot overwrite accepted matches.
+      - add-date-check
+      - missing-cutoff
+      - answer: include-cutoff
+        with: { plan_steps: *overwritten }
+        reject:
+          rule: xPreservePlanPrefix
+          because: A correction must also preserve the accepted matches.
+      - include-cutoff
+      - at: review-plan
+        input:
+          review_outcome: pass
+          progress_plan_outcome: The cutoff is now clear.
+        reject:
+          rule: required
+          field: goal_summary
+          because: A passing review must state the revised goal.
+      - review-dates
+      - notify: notify-plan-approval
+      - approve
+      - check-cutoff
+      - accept-cutoff
+      - sign-off-again
+      - deliver
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        current_plan_file: plans/003/plan.md
+        plan_review_round: 2
+        current_step: 3
+        current_step_title: Verify posting dates through September 30
+        evidence_file: steps/2/plans/003/attempts/1/evidence.md
+        delivery_status: complete
+
+  - id: replan-after-retries
+    title: After two result fixes and one evidence fix the bookkeeper changes the source
+    given: { max_retries: 2 }
+    steps:
+      - exhaust-date-corrections
+      - notify: notify-escalation
+      - choose-register
+      - answer: switch-to-register
+        with: { operating_mode: autonomous }
+        reject:
+          rule: additionalProperties
+          field: operating_mode
+          because: Changing sources cannot silently switch to autonomous decisions.
+      - switch-to-register
+      - review-dates
+      - notify: notify-plan-approval
+      - approve
+      - check-register
+      - accept-register
+      - sign-off
+      - deliver
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        operating_mode: interactive
+        current_plan_file: plans/003/plan.md
+        plan_review_round: 1
+        current_step: 3
+        current_step_title: Check dates against the posting register
+        evidence_file: steps/2/plans/003/attempts/1/evidence.md
+        delivery_status: complete
+
+  - id: register-unavailable
+    title: If the chosen register was never kept the disputed dates remain open on the previous plan
+    given: { max_retries: 2 }
+    steps:
+      - exhaust-date-corrections
+      - notify: notify-escalation
+      - choose-register
+      - no-register-after-decision
+      - report-missing-dates
+    expect:
+      status: completed
+      variables:
+        current_plan_file: plans/002/plan.md
+        current_step: 2
+        total_steps: 2
+        plan_review_round: 2
+        step_retry: 2
+        evidence_retry: 1
+        delivery_status: incomplete
+
+  - id: closed-work-only
+    title: A replacement containing only accepted matches cannot erase the exhausted date check
+    given: { max_retries: 2 }
+    steps:
+      - exhaust-date-corrections
+      - notify: notify-escalation
+      - choose-register
+      - answer: switch-to-register
+        with:
+          plan_steps: &acceptedOnly
+            - title: Match September entries
+          progress_plan_outcome: Only accepted matches remain in this proposal.
+      - report-missing-dates
+    expect:
+      status: completed
+      variables:
+        current_step: 2
+        total_steps: 1
+        plan_review_round: 2
+        step_retry: 2
+        evidence_retry: 1
+        delivery_status: incomplete
+
+  - id: repair-deletes-date-check
+    title: Removing the last open item during plan repair also forces incomplete delivery
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - final-needs-dates
+      - add-date-check
+      - missing-cutoff
+      - answer: include-cutoff
+        with:
+          plan_steps: *acceptedOnly
+          progress_plan_outcome: The revision lost the date check.
+      - report-missing-dates
+    expect:
+      status: completed
+      variables:
+        current_step: 2
+        total_steps: 1
+        plan_review_round: 1
+        delivery_status: incomplete

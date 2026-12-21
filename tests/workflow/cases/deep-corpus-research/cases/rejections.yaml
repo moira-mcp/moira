@@ -1,0 +1,56 @@
+cases:
+  - id: contradictory-research
+    title: Reject a conflicting corpus state and revision requests without a concrete reason
+    steps:
+      - approved
+      - answer: examine
+        with: { corpus_status: replan }
+        reject:
+          { rule: enum, field: corpus_status, because: Ready research cannot require a new corpus. }
+      - at: research-evidence
+        input: { research_outcome: replan }
+        reject: { rule: required, field: revision_request, because: The reviewer needs a cause. }
+      - at: research-evidence
+        input: { research_outcome: replan, revision_request: No active revision request. }
+        reject:
+          {
+            rule: not,
+            field: revision_request,
+            because: A neutral placeholder cannot justify replanning.,
+          }
+      - examine-and-write
+      - finish
+    expect: full-report
+
+  - id: incomplete-review
+    title: Supply a cause for corpus repair and identify the person responsible for corrections
+    steps:
+      - propose
+      - at: review-plan
+        input: { plan_review_outcome: corpus_repair }
+        reject:
+          {
+            rule: required,
+            field: revision_request,
+            because: Reopening the archive needs a reason.,
+          }
+      - check-and-study
+      - validate
+      - at: semantic-review
+        input: { review_outcome: repair }
+        reject: { rule: required, field: repair_owner, because: A correction needs an owner. }
+      - approve-report
+      - deliver
+    expect: full-report
+
+  - id: incomplete-feedback
+    title: Request a specific change before revisiting the corpus
+    steps:
+      - consult
+      - at: interactive-acceptance
+        input: { user_decision: rework, rework_owner: corpus }
+        reject:
+          { rule: required, field: revision_request, because: The owner must identify the change. }
+      - accept
+      - deliver
+    expect: full-report

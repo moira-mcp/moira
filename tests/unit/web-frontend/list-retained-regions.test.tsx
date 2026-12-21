@@ -21,6 +21,7 @@ import { Executions } from "../../../packages/web-frontend/src/pages/Executions"
 import { GuideProvider } from "../../../packages/web-frontend/src/guides/GuideContext";
 import { FeaturesProvider } from "../../../packages/web-frontend/src/hooks/useFeatures";
 import {
+  observeReadCapabilities,
   observeReadSession,
   retireReads,
   suspendReadSession,
@@ -317,6 +318,129 @@ test.each([AdminExecutions, Executions])(
     expect(screen.getByText(empty)).toBeInTheDocument();
   },
 );
+
+test("refresh after an external tag change starts a fresh read even with an identical query in flight", async () => {
+  const originalAdapter = axios.defaults.adapter;
+  const old = deferred<void>();
+  const requests: string[] = [];
+  axios.defaults.adapter = async (config) => {
+    const url = new URL(config.url!, "http://localhost");
+    const executions = [];
+    if (url.searchParams.get("tag") === "Atlas") {
+      requests.push(url.search);
+      if (requests.length === 1) {
+        await old.promise;
+        executions.push({
+          executionId: "initial",
+          workflowName: "Old result",
+          status: "completed",
+          tags: ["Atlas"],
+        });
+      }
+    }
+    const data = { executions, total: executions.length, limit: 10, offset: 0 };
+    return { config, status: 200, statusText: "OK", headers: {}, data: { success: true, data } };
+  };
+  try {
+    const client = new MoiraApiClient();
+    jest.spyOn(apiClient, "getExecutions").mockImplementation(client.getExecutions.bind(client));
+    show(Executions);
+    await screen.findByText("No executions yet");
+    const input = screen.getByTestId("execution-tag-filter");
+    fireEvent.change(input, { target: { value: "Atlas" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("No executions match your filters");
+    expect(requests).toEqual([requests[0], requests[0]]);
+    await act(async () => old.resolve());
+    expect(screen.queryByText("Old result")).toBeNull();
+    expect(screen.getByText("No executions match your filters")).toBeInTheDocument();
+  } finally {
+    old.resolve();
+    axios.defaults.adapter = originalAdapter;
+  }
+});
+
+test("a retained page cannot supply an offset to a pending or failed tag filter", async () => {
+  const first = deferred<Awaited<ReturnType<typeof apiClient.getExecutions>>>();
+  const offsets: number[] = [];
+  jest.spyOn(apiClient, "getExecutions").mockImplementation(async (query) => {
+    const limit = query?.limit ?? 20;
+    const offset = query?.offset ?? 0;
+    if (query?.status?.includes("locked")) return { executions: [], total: 0, limit, offset };
+    if (query?.tags?.includes("Atlas")) {
+      offsets.push(offset);
+      if (offsets.length === 1) return first.promise;
+    }
+    const title = query?.tags?.includes("Atlas") ? "Filtered" : "Original";
+    const executions = [{ executionId: "abc", workflowName: title, status: "completed" }];
+    return { executions, total: 9 * limit, limit, offset } as Awaited<
+      ReturnType<typeof apiClient.getExecutions>
+    >;
+  });
+  show(Executions);
+  const next = await screen.findByTestId("pagination-next");
+  fireEvent.click(next);
+  await waitFor(() =>
+    expect(screen.getByTestId("data-list-pagination")).toHaveTextContent("2 / 9"),
+  );
+  const input = screen.getByTestId("execution-tag-filter");
+  fireEvent.change(input, { target: { value: "Atlas" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  fireEvent.click(next);
+  expect(offsets).toEqual([0]);
+  await act(async () => first.reject(new Error("Tag search failed")));
+  expect(await screen.findByText("Tag search failed")).toBeVisible();
+  expect(screen.getByText("Original")).toBeVisible();
+  expect(screen.getByTestId("pagination-next")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("pagination-last"));
+  expect(offsets).toEqual([0]);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Filtered")).toBeVisible();
+  expect(offsets).toEqual([0, 0]);
+  expect(screen.getByTestId("data-list-pagination")).toHaveTextContent("1 / 9");
+  expect(screen.getByTestId("pagination-next")).toBeEnabled();
+});
+
+test("the same reader loses operator results and selected tags even if the new list fails", async () => {
+  const admission = (admin: boolean) =>
+    observeReadCapabilities(JSON.stringify(["reader", admin]), "user");
+  admission(true);
+  let operator = true;
+  jest.spyOn(apiClient, "getExecutions").mockImplementation(async (query) => {
+    if (query?.status?.includes("locked"))
+      return { executions: [], total: 0, limit: 10, offset: 0 };
+    if (!operator) throw new Error("New list unavailable");
+    return {
+      executions: [
+        {
+          executionId: "other-run",
+          workflowId: "other-workflow",
+          workflowName: "Other account",
+          userId: "other",
+          status: "completed",
+          tags: ["Private project"],
+        },
+      ],
+      total: 125,
+      limit: 10,
+      offset: 0,
+    } as Awaited<ReturnType<typeof apiClient.getExecutions>>;
+  });
+  show(Executions);
+  const tag = await screen.findByTestId("execution-filter-by-tag");
+  fireEvent.click(tag);
+  await screen.findByRole("button", { name: /Remove tag.*Private project/ });
+  expect(screen.getByTestId("data-list-pagination")).toHaveTextContent("125");
+  operator = false;
+  act(() => admission(false));
+  expect(screen.queryByText("Other account")).toBeNull();
+  expect(screen.queryByText("Private project")).toBeNull();
+  expect(await screen.findByText("New list unavailable")).toBeInTheDocument();
+  expect(screen.queryByTestId("execution-card")).toBeNull();
+  expect(screen.queryByTestId("data-list-pagination")).toBeNull();
+});
 
 test("nonempty users keep their accepted page/count and an open editor across a failed new page", async () => {
   const user = {

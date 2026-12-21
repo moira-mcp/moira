@@ -15,10 +15,14 @@ import {
 } from "./auth/mcp-catalog-lifecycle.js";
 import { evaluateMcpToolsRevision } from "./auth/mcp-tools-revision.js";
 import { MCP_TOOLS_REVISION, type McpToolName } from "./tools/tool-definitions.js";
-import { PUBLIC_TOOL_INPUT_SCHEMAS, publicToolLogContext } from "./tools/public-tool-contract.js";
+import {
+  PUBLIC_TOOL_INPUT_SCHEMAS,
+  publicArgumentError,
+  publicToolLogContext,
+} from "./tools/public-tool-contract.js";
 import { extractPromptContext } from "./utils/prompt-context.js";
 
-export const MCP_SERVER_VERSION = getMcpServerVersion() || "0.0.0";
+export const MCP_SERVER_VERSION = getMcpServerVersion();
 const logger = createLogger({ component: "MCPServer" });
 
 export type AuthenticatedCatalogCredential = (
@@ -63,7 +67,7 @@ export async function handleAuthenticatedMcpRequest(
       res.status(400).json({
         jsonrpc: "2.0",
         id: req.body?.id ?? null,
-        error: { code: -32602, message: "Invalid tool action parameters" },
+        error: { code: -32602, message: publicArgumentError(toolName, toolArgs?.action) },
       });
       return;
     }

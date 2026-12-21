@@ -8,12 +8,7 @@
 
 import { findCatalogEntryBySlug } from "@mcp-moira/shared";
 import { GraphValidator, type WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
-import {
-  runScenario,
-  type ScenarioResult,
-  type TestScenario,
-} from "../../helpers/scenario-runner.js";
+import { runScenario, type ScenarioResult } from "../../helpers/scenario-runner.js";
 
 type PlanRisk = {
   id: string;
@@ -92,10 +87,6 @@ async function runInvalidPlan(input: Record<string, unknown>): Promise<ScenarioR
   });
 }
 
-function compactRoute(result: ScenarioResult): string[] {
-  return result.visitedNodes.filter((id, index, all) => id !== all[index - 1]);
-}
-
 describe("test-planning", () => {
   let workflow: WorkflowGraph;
 
@@ -106,9 +97,16 @@ describe("test-planning", () => {
   test("validates clean and repair routing", async () => {
     const validation = await new GraphValidator().validateUnified(workflow);
     expect(validation.issues.filter((issue) => issue.severity === "error")).toEqual([]);
-    expect(node(workflow, "review-gate").connections).toEqual({
-      true: "present",
-      default: "repair",
+    const afterReview = node(workflow, "review").connections.success;
+    expect(node(workflow, afterReview)).toMatchObject({
+      type: "condition",
+      cases: [
+        {
+          when: { operator: "eq", left: { contextPath: "issues_count" }, right: 0 },
+          output: "true",
+        },
+      ],
+      connections: { true: "present", default: "repair" },
     });
     expect(node(workflow, "repair").connections).toEqual({ success: "review" });
     expect(node(workflow, "end").finalOutput).toEqual(["workspace_path", "result_summary"]);
@@ -176,85 +174,5 @@ describe("test-planning", () => {
     expect(result.status).toBe("failed");
     expect(result.error).toContain("Input validation failed for node 'plan'");
     expect(result.visitedNodes).not.toContain("review");
-  });
-
-  test("delivers a valid plan only after a zero-finding independent review", async () => {
-    const result = await runScenario(workflow, {
-      name: "clean reviewed plan",
-      mockInputs: {
-        plan: validPlanInput(),
-        review: { issues_count: 0 },
-        present: {
-          result_summary:
-            "Accepted plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md; no remaining limitations.",
-        },
-      },
-      expect: { status: "completed", avoids: ["repair"] },
-    });
-
-    expect(result.passed).toBe(true);
-    expect(compactRoute(result)).toEqual([
-      "start",
-      "plan",
-      "review",
-      "review-gate",
-      "present",
-      "end",
-    ]);
-    expect(result.finalContext.workspace_path).toBe("./moira-ws/test-planning-checkout_20260820");
-    expect(result.finalContext).not.toHaveProperty("contract_path");
-    expect(result.finalContext).not.toHaveProperty("plan_path");
-  });
-
-  test("repairs a contract/Markdown mismatch, re-reviews, and covers every route", async () => {
-    const repairedContract = validContract("Retry preserves a single charge and order");
-    const repairScenario: TestScenario = {
-      name: "projection mismatch repaired",
-      description: "The independent report blocks delivery until regenerated artifacts pass",
-      mockInputs: {
-        plan: validPlanInput(),
-        review: [{ issues_count: 1 }, { issues_count: 0 }],
-        repair: { plan_contract: repairedContract },
-        present: {
-          result_summary:
-            "Accepted repaired plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md.",
-        },
-      },
-      expect: { status: "completed", reaches: ["repair", "present"] },
-    };
-    const repaired = await runScenario(workflow, repairScenario);
-
-    expect(repaired.passed).toBe(true);
-    expect(compactRoute(repaired)).toEqual([
-      "start",
-      "plan",
-      "review",
-      "review-gate",
-      "repair",
-      "review",
-      "review-gate",
-      "present",
-      "end",
-    ]);
-    expect(repaired.inputSubmissionCounts.review).toBe(2);
-    expect(repaired.inputSubmissionCounts.repair).toBe(1);
-    expect(compactRoute(repaired).indexOf("present")).toBeGreaterThan(
-      compactRoute(repaired).indexOf("repair"),
-    );
-
-    const clean = await runScenario(workflow, {
-      name: "clean route for coverage",
-      mockInputs: {
-        plan: validPlanInput(),
-        review: { issues_count: 0 },
-        present: { result_summary: "Accepted test-plan.md with no remaining limitation." },
-      },
-      expect: { status: "completed", avoids: ["repair"] },
-    });
-    const coverage = calculateCoverage(workflow, [clean, repaired], { includeGapAnalysis: true });
-    expect(coverage.nodeCoverage).toBe(100);
-    expect(coverage.branchCoverage).toBe(100);
-    expect(coverage.unvisitedNodes).toEqual([]);
-    expect(coverage.uncoveredBranches).toEqual([]);
   });
 });

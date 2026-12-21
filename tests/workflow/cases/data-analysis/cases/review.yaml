@@ -1,0 +1,52 @@
+cases:
+  - id: coverage-contained-result-repair
+    title: Contained result repair
+    steps:
+      - capture-context-autonomous
+      - frame-problem
+      - analyze-reviewed-data
+      - review-result-inline-3
+      - repair-result-inline-contained
+      - review-result-inline
+    expect: autonomous-report
+  - id: coverage-file-readiness-repair
+    title: File readiness repair
+    steps:
+      - capture-context-autonomous-2
+      - materialize-workspace
+      - collect-and-prepare-sources
+      - review-data-file
+      - repair-data-file
+      - review-data-file-2
+      - analyze-and-synthesize-2
+      - review-result-file
+    expect: filesystem-report
+  - id: inline-final-data-repair
+    title: Inline final data repair
+    steps:
+      - capture-context-autonomous
+      - frame-problem
+      - analyze-reviewed-data
+      - review-result-inline-4
+      - repair-result-inline-data
+      - prepare-data
+      - review-data-inline
+      - analyze-and-synthesize
+      - review-result-inline
+    expect: autonomous-report
+  - id: file-final-source-repair
+    title: File final source repair
+    steps:
+      - capture-context-autonomous-2
+      - materialize-workspace
+      - collect-and-prepare-sources
+      - review-data-file-2
+      - analyze-and-synthesize-2
+      - review-result-file-2
+      - repair-result-file-source
+      - acquire-sources
+      - prepare-data
+      - review-data-file-2
+      - analyze-and-synthesize-2
+      - review-result-file
+    expect: filesystem-report

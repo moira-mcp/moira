@@ -1,0 +1,126 @@
+cases:
+  - id: trace-the-wrong-deadline-to-the-brief
+    title: A broken deadline reference leads from text validation through the source list to the brief
+    steps:
+      - invalid-text
+      - at: repair-content-validation
+        input: { repair_outcome: evidence }
+        reject:
+          {
+            rule: required,
+            field: changed_knowledge,
+            because: Explain why the source list is wrong.,
+          }
+      - at: repair-content-validation
+        input:
+          { repair_outcome: evidence, changed_knowledge: The register cites an expired policy. }
+      - at: repair-evidence-validation
+        input: { repair_outcome: brief, changed_knowledge: The brief selected last year's terms. }
+      - correct-deadline
+      - source-and-write
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: trace-the-wrong-deadline-to-the-brief-2
+    title: A reviewer traces a misleading deadline through the source list to last year's brief
+    steps:
+      - misleading-text
+      - at: repair-content-semantic
+        input:
+          { repair_outcome: evidence, changed_knowledge: The register cites an expired policy. }
+      - at: repair-evidence-semantic
+        input: { repair_outcome: brief, changed_knowledge: The brief selected last year's terms. }
+      - correct-brief
+      - source-and-write
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: repair-content-validation-changed
+    title: Repair the broken demo link in the copy before repeating completion and both reviews
+    steps:
+      - invalid-text
+      - at: repair-content-validation
+        input:
+          { repair_outcome: changed, changed_knowledge: Both links now point to the demo form. }
+      - finish-copy
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: repair-content-semantic-changed
+    title: The reviewer catches a missing invitation to book the demo
+    steps:
+      - local-package
+      - validate-package-pass
+      - at: semantic-review
+        input: { review_outcome: repair, question_notice: false }
+        reject: { rule: required, field: repair_owner, because: Name who must fix the omission. }
+      - reviewer-finds-copy-error
+      - at: repair-content-semantic
+        input: { repair_outcome: changed, changed_knowledge: The email now explains how to book. }
+      - finish-copy
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: repair-evidence-validation-changed
+    title: Correcting a broken citation requires rewriting both formats
+    steps:
+      - invalid-citation
+      - at: repair-evidence-validation
+        input: { repair_outcome: changed, changed_knowledge: Updated the expired terms link. }
+      - write-copy
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: repair-evidence-semantic-changed
+    title: Distinguish a customer claim from verified terms before redrafting
+    steps:
+      - weak-sources
+      - at: repair-evidence-semantic
+        input:
+          {
+            repair_outcome: changed,
+            changed_knowledge: Only the official terms establish eligibility.,
+          }
+      - write-copy
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: repair-brief-validation-changed
+    title: The package check finds a stale deadline in the brief
+    steps: [invalid-brief, correct-deadline, source-and-write, check-copy, finalize-copy]
+    expect: local-result
+
+  - id: repair-brief-semantic-changed
+    title: The reviewer finds a stale deadline in the brief
+    steps: [wrong-brief, correct-brief, source-and-write, check-copy, finalize-copy]
+    expect: local-result
+
+  - id: missing-date
+    title: A missing date in both formats comes directly from the brief
+    steps:
+      - invalid-text
+      - at: repair-content-validation
+        input: { repair_outcome: brief, changed_knowledge: The brief omitted the deadline field. }
+      - correct-deadline
+      - source-and-write
+      - check-copy
+      - finalize-copy
+    expect: local-result
+
+  - id: misleading-date
+    title: Both writers followed a misleading brief even though the sources were correct
+    steps:
+      - misleading-text
+      - at: repair-content-semantic
+        input: { repair_outcome: brief, changed_knowledge: The brief reversed the dates. }
+      - correct-brief
+      - source-and-write
+      - check-copy
+      - finalize-copy
+    expect: local-result

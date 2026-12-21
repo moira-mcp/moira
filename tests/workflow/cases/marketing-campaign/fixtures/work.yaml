@@ -1,0 +1,24 @@
+answers:
+  strategy:
+    at: frame-strategy
+    input: { strategy_outcome: ready, revision_request: No active revision request. }
+  evidence:
+    at: build-evidence
+    input: { evidence_status: ready, revision_request: No active revision request. }
+  draft:
+    at: create-package
+    input: { package_outcome: ready, revision_request: No active revision request. }
+  complete:
+    at: complete-package
+    input:
+      completion_outcome: ready
+      result_status: complete
+      campaign_summary: The copy invites local retailers to book a team plan demo.
+      limitation_summary: The offer applies to the team plan only.
+      revision_request: No active revision request.
+
+sequences:
+  prepare-copy: [strategy, evidence, draft, complete]
+  first-draft: [start-campaign, prepare-copy]
+  validated-draft: [first-draft, validate]
+  ask-owner: [start-interactive, prepare-copy, validate, review]

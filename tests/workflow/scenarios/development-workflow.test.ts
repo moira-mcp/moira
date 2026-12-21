@@ -438,7 +438,7 @@ const scenarios: TestScenario[] = [
         ][visitCount];
       },
     },
-    ["prepare-plan-unit-implementation", "advance-plan-unit", "end"],
+    ["prepare-plan-unit-implementation", "validate-feature-wide", "end"],
     ["checkpoint-plan-unit", "finalize-feature"],
   ),
   flow(
@@ -458,7 +458,7 @@ const scenarios: TestScenario[] = [
       "create-plan": { plan_units: TWO_UNITS },
       "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
     }),
-    ["advance-plan-unit", "review-final-semantics", "finalize-feature", "end"],
+    ["checkpoint-plan-unit", "review-final-semantics", "finalize-feature", "end"],
     [
       "repair-user-feedback",
       "approve-plan",
@@ -470,6 +470,16 @@ const scenarios: TestScenario[] = [
     feedbackRoute,
     {
       "create-plan": { plan_units: TWO_UNITS },
+      "prepare-plan-unit-implementation": ({ variables, visitCount }) => {
+        expect(variables).toMatchObject({
+          current_step_index: [1, 2][visitCount],
+          completed_units: [0, 1][visitCount],
+          current_iteration: 1,
+          previous_iteration: 0,
+          product_review_iteration: 0,
+        });
+        return { preparation_outcome: "ready", visual_mode: "disabled", approval_required: true };
+      },
       "review-plan-unit-with-user": [
         { acceptance_decision: "rejected", user_feedback: "user-feedback.md#selection" },
         { acceptance_decision: "rejected", user_feedback: "user-feedback.md#empty-selection" },
@@ -482,8 +492,18 @@ const scenarios: TestScenario[] = [
         );
         return { resolution: "in_plan" };
       },
+      "complete-plan-unit": ({ variables, visitCount }) => {
+        expect(variables).toMatchObject({
+          current_step_index: [1, 1, 1, 2][visitCount],
+          current_iteration: [1, 2, 3, 1][visitCount],
+          previous_iteration: [0, 1, 2, 0][visitCount],
+          completed_units: [0, 0, 0, 1][visitCount],
+        });
+        return { completion_outcome: "ready" };
+      },
     },
-    ["repair-user-feedback", "advance-plan-unit", "review-final-semantics", "end"],
+    ["repair-user-feedback", "review-final-semantics", "end"],
+    ["checkpoint-plan-unit"],
   ),
   flow(
     limitedRoute,
@@ -518,9 +538,8 @@ const scenarios: TestScenario[] = [
     "autonomous run reaches the final report without a requirements gate",
     autonomousInputs(),
     [
-      "route-operating-mode-requirements",
       "assess-project-health",
-      "route-plan-activation-mode",
+      "notify-implementation-started",
       "activate-reviewed-plan",
       "create-final-report",
       "end",
@@ -551,15 +570,13 @@ const scenarios: TestScenario[] = [
       "teleport-replan": {
         replan_rationale: "R".repeat(8000),
       },
+      "revise-plan-for-teleport": ({ variables, directive }) => {
+        expect(variables).toMatchObject({ previous_plan_revision: 1, plan_revision: 2 });
+        expect(directive).toContain("R".repeat(8000));
+        return {};
+      },
     },
-    [
-      "teleport-replan",
-      "advance-plan-revision-for-teleport",
-      "revise-plan-for-teleport",
-      "review-plan",
-      "implement-plan-unit",
-      "end",
-    ],
+    ["teleport-replan", "revise-plan-for-teleport", "review-plan", "implement-plan-unit", "end"],
     ["revise-plan-for-replan"],
     { teleportAfter: { afterNode: "implement-plan-unit", teleportTo: "teleport-replan" } },
   ),
@@ -603,27 +620,25 @@ const scenarios: TestScenario[] = [
     },
     [
       "validate-runtime",
-      "route-unit-html-report",
       "create-and-upload-step-report",
       "notify-report-ready",
-      "route-checkpoint-authority",
+      "validate-feature-wide",
       "create-final-report",
       "end",
     ],
-    ["route-unit-approval-required", "notify-unit-approval", "review-plan-unit-with-user"],
+    [
+      "notify-unit-approval-report",
+      "notify-unit-approval",
+      "review-plan-unit-with-user",
+      "checkpoint-plan-unit",
+    ],
   ),
   flow(
     "an autonomous replan announces closure after the agent decides",
     autonomousInputs({
       "review-architecture": [{ review_outcome: "replan" }, { review_outcome: "pass" }],
     }),
-    [
-      "route-closure-mode",
-      "approve-current-unit-closure",
-      "notify-unit-closure-agent",
-      "revise-plan-for-replan",
-      "end",
-    ],
+    ["approve-current-unit-closure", "notify-unit-closure-agent", "revise-plan-for-replan", "end"],
     ["notify-unit-closure"],
   ),
   flow(
@@ -642,7 +657,7 @@ const scenarios: TestScenario[] = [
       "review-plan-unit-with-user",
       "end",
     ],
-    ["notify-report-ready", "route-unit-approval-required", "notify-unit-approval"],
+    ["notify-report-ready", "notify-unit-approval"],
   ),
   flow(
     "screenshot validation runs without an HTML report or unit approval",
@@ -656,8 +671,8 @@ const scenarios: TestScenario[] = [
     },
     [
       "validate-runtime",
-      "route-unit-html-report",
-      "route-unit-approval-required",
+      "review-unit-completeness",
+      "validate-feature-wide",
       "create-final-report",
       "end",
     ],
@@ -740,6 +755,10 @@ const scenarios: TestScenario[] = [
   flow(
     "cheap test and architecture repairs invalidate all later evidence",
     {
+      "complete-plan-unit": ({ variables, visitCount }) => {
+        expect(variables.current_iteration).toBe([1, 2, 3, 4][visitCount]);
+        return { completion_outcome: "ready" };
+      },
       "validate-cheap": [cheapFailure, cheapPass, cheapPass, cheapPass],
       "repair-cheap-validation": ({ directive }) => {
         expect(directive).toContain(cheapFailure.observation);
@@ -786,12 +805,7 @@ const scenarios: TestScenario[] = [
       ],
       "repair-unit-completeness": { repair_outcome: "changed", mutation_scope: "gate_local" },
     },
-    [
-      "repair-unit-completeness",
-      "mark-current-evidence-iteration",
-      "review-unit-completeness",
-      "end",
-    ],
+    ["repair-unit-completeness", "review-unit-completeness", "end"],
   ),
   flow(
     "architecture replan requires approved closure and a new reviewed plan",
@@ -807,7 +821,7 @@ const scenarios: TestScenario[] = [
       "approve-current-unit-closure",
       "revise-plan-for-replan",
       "review-plan",
-      "advance-plan-unit",
+      "validate-feature-wide",
       "end",
     ],
   ),
@@ -878,7 +892,7 @@ const scenarios: TestScenario[] = [
       ],
       "repair-user-feedback": { resolution: "in_plan" },
     },
-    ["repair-user-feedback", "advance-evidence-iteration", "end"],
+    ["repair-user-feedback", "complete-plan-unit", "end"],
   ),
   flow(
     "material per-unit feedback creates a reviewed plan revision",
@@ -891,14 +905,14 @@ const scenarios: TestScenario[] = [
       "repair-user-feedback": { resolution: "replan" },
       "revise-plan-for-replan": { plan_units: TWO_UNITS },
     },
-    ["repair-user-feedback", "advance-plan-revision-for-replan", "review-plan", "end"],
+    ["repair-user-feedback", "revise-plan-for-replan", "review-plan", "end"],
   ),
   flow(
     "multiple approved units advance without a report-only turn",
     {
       "create-plan": { plan_units: TWO_UNITS },
     },
-    ["advance-plan-unit", "update-unit-documentation", "end"],
+    ["prepare-plan-unit-implementation", "update-unit-documentation", "end"],
   ),
   flow(
     "documentation discovery of a product defect restarts product evidence",
@@ -908,7 +922,7 @@ const scenarios: TestScenario[] = [
         { documentation_outcome: "ready" },
       ],
     },
-    ["update-unit-documentation", "advance-evidence-iteration", "validate-cheap", "end"],
+    ["update-unit-documentation", "complete-plan-unit", "validate-cheap", "end"],
   ),
   flow(
     "documentation discovery of an invalid plan returns through approved replanning",
@@ -919,13 +933,7 @@ const scenarios: TestScenario[] = [
       ],
       "approve-plan": [approvedPlan, approvedPlan],
     },
-    [
-      "update-unit-documentation",
-      "approve-current-unit-closure",
-      "advance-plan-revision-for-replan",
-      "revise-plan-for-replan",
-      "end",
-    ],
+    ["update-unit-documentation", "approve-current-unit-closure", "revise-plan-for-replan", "end"],
   ),
   flow(
     "feature-wide and final semantic defects repair through stale gates",
@@ -1091,7 +1099,7 @@ const scenarios: TestScenario[] = [
       "repair-finalization-repository": { repair_outcome: "gate_local" },
     },
     ["repair-finalization-repository", "finalize-feature", "end"],
-    ["advance-evidence-iteration"],
+    ["revise-plan-for-replan"],
   ),
   flow(
     "a formatting hook sends the recorded edition back through validation and independent review",
@@ -1128,7 +1136,7 @@ const scenarios: TestScenario[] = [
       },
     },
     ["repair-finalization-repository", "finalize-feature", "end"],
-    ["advance-plan-revision-for-replan", "advance-evidence-iteration"],
+    ["revise-plan-for-replan"],
   ),
   flow(
     "contained feature-wide and final-semantic repairs return to their own gates",
@@ -1176,7 +1184,7 @@ const scenarios: TestScenario[] = [
       "review-final-semantics",
       "end",
     ],
-    ["advance-evidence-iteration"],
+    ["revise-plan-for-replan"],
   ),
   flow(
     "plan reviewer can reject an invalid criterion before implementation",
@@ -1184,7 +1192,7 @@ const scenarios: TestScenario[] = [
       "review-plan": [{ review_outcome: "replan" }, { review_outcome: "pass" }],
       "approve-plan": [approvedPlan, approvedPlan],
     },
-    ["review-plan", "advance-plan-revision-for-replan", "end"],
+    ["review-plan", "revise-plan-for-replan", "end"],
   ),
   flow(
     "plan repair can discover that replanning is required",
@@ -1193,7 +1201,7 @@ const scenarios: TestScenario[] = [
       "repair-plan": { repair_outcome: "replan" },
       "approve-plan": [approvedPlan, approvedPlan],
     },
-    ["repair-plan", "advance-plan-revision-for-replan", "end"],
+    ["repair-plan", "revise-plan-for-replan", "end"],
   ),
   flow(
     "cheap verification-only repair restarts verification without a new product iteration",
@@ -1204,7 +1212,7 @@ const scenarios: TestScenario[] = [
         mutation_scope: "verification_only",
       },
     },
-    ["repair-cheap-validation", "mark-verification-only-iteration", "review-architecture", "end"],
+    ["repair-cheap-validation", "validate-cheap", "review-architecture", "end"],
   ),
   flow(
     "cheap repair can require replanning",
@@ -1247,7 +1255,7 @@ const scenarios: TestScenario[] = [
       "validate-runtime": [runtimeFailure, runtimePass, runtimePass],
       "repair-runtime": { repair_outcome: "changed", mutation_scope: "verification_only" },
     },
-    ["repair-runtime", "mark-verification-only-iteration", "validate-expensive", "end"],
+    ["repair-runtime", "validate-cheap", "validate-expensive", "end"],
   ),
   flow(
     "runtime repair can require replanning",
@@ -1264,7 +1272,7 @@ const scenarios: TestScenario[] = [
       "validate-expensive": [broadFailure, broadPass, broadPass],
       "repair-expensive": { repair_outcome: "changed", mutation_scope: "verification_only" },
     },
-    ["repair-expensive", "mark-verification-only-iteration", "validate-runtime", "end"],
+    ["repair-expensive", "validate-cheap", "validate-runtime", "end"],
   ),
   flow(
     "expensive repair can require replanning",
@@ -1296,7 +1304,7 @@ const scenarios: TestScenario[] = [
         mutation_scope: "verification_only",
       },
     },
-    ["repair-unit-completeness", "mark-verification-only-iteration", "validate-runtime", "end"],
+    ["repair-unit-completeness", "validate-cheap", "validate-runtime", "end"],
   ),
   flow(
     "completeness repair can require replanning",
@@ -1327,7 +1335,7 @@ const scenarios: TestScenario[] = [
       ],
       "approve-plan": [approvedPlan, approvedPlan],
     },
-    ["review-final-semantics", "advance-plan-revision-for-replan", "end"],
+    ["review-final-semantics", "revise-plan-for-replan", "end"],
   ),
   flow(
     "finalization repair can require replanning",
@@ -1343,7 +1351,7 @@ const scenarios: TestScenario[] = [
       ],
       "repair-finalization-repository": { repair_outcome: "replan" },
     },
-    ["repair-finalization-repository", "advance-plan-revision-for-replan", "end"],
+    ["repair-finalization-repository", "revise-plan-for-replan", "end"],
   ),
 ];
 
@@ -1378,7 +1386,14 @@ describe("software-development-flow", () => {
     [
       "revise-plan-for-teleport",
       { "create-plan": { plan_units: TWO_UNITS } },
-      { teleportAfter: { afterNode: "advance-plan-unit", teleportTo: "teleport-replan" } },
+      {
+        // Jump at the second presentation, after the first unit's presentation and answer.
+        teleportAfter: {
+          afterNode: "prepare-plan-unit-implementation",
+          visitNumber: 3,
+          teleportTo: "teleport-replan",
+        },
+      },
     ],
     [
       "revise-plan-after-feedback",
@@ -1420,7 +1435,7 @@ describe("software-development-flow", () => {
     [
       "review-unit-completeness",
       { review_outcome: "pass", candidate_ref: "tree:383c25c" },
-      "route-unit-html-report",
+      "notify-unit-approval",
     ],
     [
       "review-final-semantics",
@@ -1441,6 +1456,7 @@ describe("software-development-flow", () => {
         { engineSetup: useScenarioMaterializeGrant },
       );
       expect(result.error).toContain(`Input validation failed for node '${nodeId}'`);
+      expect(result.visitedNodes.at(-1)).toBe(nodeId);
       expect(result.visitedNodes).not.toContain(next);
     },
   );
@@ -1553,12 +1569,6 @@ describe("software-development-flow", () => {
     expect(presentingNode(workflow, "activate-reviewed-plan").directive).toContain(
       "exact executable unit count ({{total_steps}})",
     );
-    expect(
-      workflow.nodes.find((node) => node.id === "route-plan-activation-mode")?.connections,
-    ).toEqual({
-      true: "notify-plan-approval",
-      default: "notify-implementation-started",
-    });
 
     const preparation = inputSchemaOf(presentingNode(workflow, "prepare-plan-unit-implementation"));
     expect(preparation.properties?.visual_mode.enum).toEqual([
@@ -1572,9 +1582,6 @@ describe("software-development-flow", () => {
     const teleportReplan = presentingNode(workflow, "revise-plan-for-teleport");
     expect(sharedReplan.directive).not.toContain("{{teleport-replan.replan_rationale}}");
     expect(teleportReplan.directive).toContain("{{teleport-replan.replan_rationale}}");
-    expect(workflow.nodes.find((node) => node.id === "teleport-replan")?.connections).toEqual({
-      success: "advance-plan-revision-for-teleport",
-    });
     const teleportSchema = presentingNode(workflow, "teleport-replan").inputSchema as {
       additionalProperties: boolean;
       required: string[];
@@ -1726,41 +1733,6 @@ describe("software-development-flow", () => {
     expect(completeness.directive).toContain("standards/evidence.md");
     const start = workflow.nodes.find((node) => node.id === "start");
     expect(start).not.toHaveProperty("initialData");
-    expect(workflow.nodes.find((node) => node.id === "route-vcs-authority")?.connections).toEqual({
-      true: "finalize-feature",
-      default: "reconcile-completion",
-    });
-    expect(presentingNode(workflow, "review-plan-unit-with-user")).toMatchObject({
-      connections: {
-        success: "route-checkpoint-authority",
-        "repair-user-feedback": "repair-user-feedback",
-      },
-      cases: [
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "review-plan-unit-with-user.acceptance_decision" },
-            right: "rejected",
-          },
-          output: "repair-user-feedback",
-        },
-      ],
-    });
-    expect(
-      workflow.nodes.find((node) => node.id === "route-unit-html-report")?.connections,
-    ).toEqual({
-      true: "create-and-upload-step-report",
-      default: "route-unit-approval-required",
-    });
-    expect(
-      workflow.nodes.find((node) => node.id === "route-unit-approval-required")?.connections,
-    ).toEqual({ true: "notify-unit-approval", default: "route-checkpoint-authority" });
-    expect(
-      workflow.nodes.find((node) => node.id === "route-checkpoint-authority")?.connections,
-    ).toEqual({
-      true: "checkpoint-plan-unit",
-      default: "route-plan-complete",
-    });
     expect(presentingNode(workflow, "validate-expensive")).toMatchObject({
       connections: {
         success: "update-unit-documentation",
@@ -1776,51 +1748,6 @@ describe("software-development-flow", () => {
           output: "repair-expensive",
         },
       ]),
-    });
-    expect(presentingNode(workflow, "update-unit-documentation")).toMatchObject({
-      connections: {
-        success: "review-unit-completeness",
-        "approve-current-unit-closure": "route-closure-mode",
-        "advance-evidence-iteration": "advance-evidence-iteration",
-      },
-      cases: [
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "update-unit-documentation.documentation_outcome" },
-            right: "replan",
-          },
-          output: "approve-current-unit-closure",
-        },
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "update-unit-documentation.documentation_outcome" },
-            right: "product_repair",
-          },
-          output: "advance-evidence-iteration",
-        },
-      ],
-    });
-    expect(workflow.nodes.find((node) => node.id === "route-plan-complete")?.connections).toEqual({
-      true: "validate-feature-wide",
-      default: "advance-plan-unit",
-    });
-    expect(presentingNode(workflow, "report-and-accept-feature")).toMatchObject({
-      connections: {
-        success: "advance-plan-revision-after-feedback",
-        "route-vcs-authority": "route-vcs-authority",
-      },
-      cases: [
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "report-and-accept-feature.feature_decision" },
-            right: "accepted",
-          },
-          output: "route-vcs-authority",
-        },
-      ],
     });
     expect(
       workflow.nodes.find((node) => node.id === "notify-workflow-complete")?.connections,
@@ -1839,7 +1766,6 @@ describe("software-development-flow", () => {
     expect(checkpoint.directive).toContain("complete without an empty commit");
     expect(checkpoint.directive).toContain("leave this node incomplete");
     expect(inputSchemaOf(checkpoint).properties).toEqual({});
-    expect(checkpoint.connections).toEqual({ success: "route-plan-complete" });
 
     const runtime = presentingNode(workflow, "validate-runtime");
     expect(runtime.directive).toContain("unit's current `visual_mode`");
@@ -1885,47 +1811,6 @@ describe("software-development-flow", () => {
       "result_file",
       "progress_finalize_outcome",
     ]);
-    expect(finalSemanticReview).toMatchObject({
-      connections: {
-        success: "create-final-report",
-        "advance-plan-revision-for-replan": "advance-plan-revision-for-replan",
-        "repair-final-semantics": "repair-final-semantics",
-      },
-      cases: expect.arrayContaining([
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "review-final-semantics.review_outcome" },
-            right: "replan",
-          },
-          output: "advance-plan-revision-for-replan",
-        },
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "review-final-semantics.review_outcome" },
-            right: "repair",
-          },
-          output: "repair-final-semantics",
-        },
-      ]),
-    });
-    expect(finalSemanticRepair).toMatchObject({
-      connections: {
-        success: "validate-feature-wide",
-        "advance-plan-revision-for-replan": "advance-plan-revision-for-replan",
-      },
-      cases: [
-        {
-          when: {
-            operator: "eq",
-            left: { contextPath: "repair-final-semantics.repair_outcome" },
-            right: "replan",
-          },
-          output: "advance-plan-revision-for-replan",
-        },
-      ],
-    });
     const finalReport = presentingNode(workflow, "create-final-report");
     expect(finalReport.directive).toContain("{{review-final-semantics.review_file}}");
     const closure = String(workflow.variableRegistry?.closure_standards?.default);
@@ -1959,15 +1844,8 @@ describe("software-development-flow", () => {
       "findings_history",
       "repair_reach",
       "verification_resume_stage",
-      "record-executable-documentation-change",
       "proof_token",
       "pending_stage",
-      "reconcile-documentation",
-      "validate-documentation",
-      "repair-documentation",
-      "validate-requirements-coverage",
-      "revise-plan-for-coverage",
-      "repair-checkpoint-repository",
       "checkpoint.md",
       "final-semantic-review.md",
       "behavior inventory",
@@ -2213,11 +2091,12 @@ describe("software-development-flow", () => {
           "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
           "checkpoint-plan-unit": { progress_checkpoint_outcome: outcome },
         },
-        ["checkpoint-plan-unit", "route-plan-complete", "end"],
+        ["checkpoint-plan-unit", "validate-feature-wide", "end"],
       ),
       { engineSetup: useScenarioMaterializeGrant },
     );
     expect(result.passed).toBe(true);
+    expect(result.finalContext.completed_units).toBe(1);
     expect(result.finalContext.progress_checkpoint_outcome).toBe(outcome);
   });
 
@@ -2228,7 +2107,8 @@ describe("software-development-flow", () => {
         "required checkpoint failure",
         {
           "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
-          "checkpoint-plan-unit": () => {
+          "checkpoint-plan-unit": ({ variables }) => {
+            expect(variables.completed_units).toBe(0);
             throw new Error("required commit failed");
           },
         },
@@ -2238,7 +2118,8 @@ describe("software-development-flow", () => {
     );
     expect(result.status).toBe("failed");
     expect(result.error).toContain("required commit failed");
-    expect(result.visitedNodes).not.toContain("route-plan-complete");
+    expect(result.visitedNodes.at(-1)).toBe("checkpoint-plan-unit");
+    expect(result.visitedNodes).not.toContain("validate-feature-wide");
   });
 
   test("rejects a passing final review with a positive gap count", async () => {
@@ -2259,7 +2140,8 @@ describe("software-development-flow", () => {
     );
     expect(result.status).toBe("failed");
     expect(result.error).toContain("Input validation failed for node 'review-final-semantics'");
-    expect(result.visitedNodes).not.toContain("advance-plan-revision-for-replan");
+    expect(result.visitedNodes.at(-1)).toBe("review-final-semantics");
+    expect(result.visitedNodes).not.toContain("revise-plan-for-replan");
   });
 
   test("a verification-only repair after architecture reruns downstream gates but skips architecture", async () => {
@@ -2356,10 +2238,15 @@ describe("software-development-flow", () => {
       if (!result) throw new Error(`Missing scenario: ${scenarioName}`);
       return result;
     };
-    // Drop open waits while retaining each actual self-loop, including cursor corrections.
+    // Compare actions and notifications, including self-loops. Coverage still sees every exit.
+    const internal = new Set(
+      workflow.nodes
+        .filter(({ type }) => type === "condition" || type === "expression")
+        .map(({ id }) => id),
+    );
     const routeFor = (scenarioName: string): string[] =>
       resultFor(scenarioName)
-        .visits.filter((visit) => !visit.waited)
+        .visits.filter((visit) => !visit.waited && !internal.has(visit.nodeId))
         .map((visit) => visit.nodeId);
     const expectOrdered = (route: string[], nodes: readonly string[], after = -1): number => {
       let cursor = after;
@@ -2372,6 +2259,14 @@ describe("software-development-flow", () => {
     };
     const positions = (route: string[], nodeId: string): number[] =>
       route.flatMap((candidate, index) => (candidate === nodeId ? [index] : []));
+
+    for (const result of results) {
+      const revisions = routeFor(result.scenario).filter((id) => id.startsWith("revise-plan-"));
+      expect({ name: result.scenario, revision: result.finalContext.plan_revision }).toEqual({
+        name: result.scenario,
+        revision: 1 + revisions.length,
+      });
+    }
 
     const activation = routeFor(activationRoute);
     const firstActivation = activation.indexOf("activate-reviewed-plan");
@@ -2408,7 +2303,7 @@ describe("software-development-flow", () => {
     expectOrdered(accepted, [
       "review-unit-completeness",
       "checkpoint-plan-unit",
-      "advance-plan-unit",
+      "prepare-plan-unit-implementation",
       "implement-plan-unit",
       "review-unit-completeness",
       "checkpoint-plan-unit",
@@ -2418,11 +2313,14 @@ describe("software-development-flow", () => {
     ]);
 
     const feedback = routeFor(feedbackRoute);
-    const firstUnit = feedback.slice(0, feedback.indexOf("advance-plan-unit"));
+    const preparations = positions(feedback, "prepare-plan-unit-implementation");
+    expect(preparations).toHaveLength(2);
+    const firstUnit = feedback.slice(0, preparations[1]);
     expect(
       positions(firstUnit, "review-unit-completeness").map((index) => firstUnit[index + 1]),
-    ).toEqual(["route-unit-html-report", "route-unit-html-report", "route-unit-html-report"]);
-    expect(positions(firstUnit, "route-checkpoint-authority")).toHaveLength(1);
+    ).toEqual(["notify-unit-approval", "notify-unit-approval", "notify-unit-approval"]);
+    expect(firstUnit.at(-1)).toBe("review-plan-unit-with-user");
+    expect(resultFor(feedbackRoute).finalContext.completed_units).toBe(2);
     expectOrdered(firstUnit, [
       "review-plan-unit-with-user",
       "repair-user-feedback",
@@ -2433,16 +2331,13 @@ describe("software-development-flow", () => {
       "complete-plan-unit",
       "review-unit-completeness",
       "review-plan-unit-with-user",
-      "route-checkpoint-authority",
     ]);
 
     const limitedWork = routeFor(limitedRoute);
     const lastReview = limitedWork.indexOf("review-final-semantics");
-    expect(limitedWork.slice(lastReview, lastReview + 5)).toEqual([
+    expect(limitedWork.slice(lastReview, lastReview + 3)).toEqual([
       "review-final-semantics",
       "create-final-report",
-      "route-final-acceptance-mode",
-      "route-vcs-authority",
       "reconcile-completion",
     ]);
     expect(resultFor(limitedRoute).finalContext.end).toEqual({
@@ -2484,7 +2379,7 @@ describe("software-development-flow", () => {
     expectOrdered(routeFor("an autonomous replan announces closure after the agent decides"), [
       "approve-current-unit-closure",
       "notify-unit-closure-agent",
-      "advance-plan-revision-for-replan",
+      "revise-plan-for-replan",
     ]);
     expectOrdered(routeFor("expensive repository failure repairs and external blocker retries"), [
       "validate-expensive",
@@ -2550,7 +2445,28 @@ describe("software-development-flow", () => {
       "validate-expensive",
       "update-unit-documentation",
       "review-unit-completeness",
+      "notify-unit-approval",
+      "review-plan-unit-with-user",
+      "validate-feature-wide",
+      "review-final-semantics",
+      "create-final-report",
+      "notify-final-approval",
+      "report-and-accept-feature",
+      "reconcile-completion",
     ]);
+    expect(ordinary).not.toContain("checkpoint-plan-unit");
+
+    for (const name of [
+      "a contained finalization repair returns to reconciliation instead of the whole chain",
+      "a formatting hook sends the recorded edition back through validation and independent review",
+      "contained feature-wide and final-semantic repairs return to their own gates",
+    ]) {
+      expect(resultFor(name).finalContext).toMatchObject({
+        plan_revision: 1,
+        current_iteration: 1,
+        previous_iteration: 0,
+      });
+    }
 
     const multipleUnits = routeFor("multiple approved units advance without a report-only turn");
     const unitPreparation = positions(multipleUnits, "prepare-plan-unit-implementation");
@@ -2633,6 +2549,10 @@ describe("software-development-flow", () => {
       ["runtime repository failure repairs and runtime external blocker retries", "repair-runtime"],
       ["expensive repository failure repairs and external blocker retries", "repair-expensive"],
       ["per-unit rejection can repair within the approved plan", "repair-user-feedback"],
+      [
+        "documentation discovery of a product defect restarts product evidence",
+        "update-unit-documentation",
+      ],
     ] as const;
     for (const [scenarioName, repairNode] of productRepairOrigins) {
       const route = routeFor(scenarioName);
@@ -2643,24 +2563,26 @@ describe("software-development-flow", () => {
       expect(completionIndex).toBeGreaterThan(repairIndex);
       expect(cheapValidationIndex).toBeGreaterThan(completionIndex);
     }
+    for (const name of new Set(productRepairOrigins.map(([scenario]) => scenario))) {
+      const repairs = productRepairOrigins.filter(([scenario]) => scenario === name);
+      expect(resultFor(name).finalContext).toMatchObject({
+        current_iteration: repairs.length + 1,
+        previous_iteration: repairs.length,
+      });
+    }
 
     const verificationTailWithArchitecture = [
-      "mark-verification-only-iteration",
       "validate-cheap",
       "review-test-adequacy",
-      "route-current-verification-only",
       "review-architecture",
-      "mark-product-review-current",
       "validate-runtime",
       "validate-expensive",
       "update-unit-documentation",
       "review-unit-completeness",
     ] as const;
     const verificationTailWithoutArchitecture = [
-      "mark-verification-only-iteration",
       "validate-cheap",
       "review-test-adequacy",
-      "route-current-verification-only",
       "validate-runtime",
       "validate-expensive",
       "update-unit-documentation",
@@ -2677,7 +2599,7 @@ describe("software-development-flow", () => {
       ],
       [
         "a contained completeness repair goes back to the same reviewer",
-        ["repair-unit-completeness", "mark-current-evidence-iteration", "review-unit-completeness"],
+        ["repair-unit-completeness", "review-unit-completeness"],
       ],
       [
         "cheap verification-only repair restarts verification without a new product iteration",
@@ -2703,6 +2625,11 @@ describe("software-development-flow", () => {
       const boundaryIndex = route.indexOf(expectedCone[expectedCone.length - 1], repairIndex + 1);
       expect(boundaryIndex).toBeGreaterThan(repairIndex);
       expect(route.slice(repairIndex, boundaryIndex + 1)).toEqual(expectedCone);
+      expect(resultFor(scenarioName).finalContext).toMatchObject({
+        current_iteration: 1,
+        previous_iteration: expectedCone[0] === "repair-architecture" ? 0 : 1,
+        product_review_iteration: 1,
+      });
     }
 
     const coverage = calculateCoverage(workflow, results, { includeGapAnalysis: true });

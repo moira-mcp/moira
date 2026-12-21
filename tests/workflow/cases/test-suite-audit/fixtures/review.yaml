@@ -1,0 +1,176 @@
+answers:
+  review-taxonomy:
+    at: review-taxonomy
+    input:
+      issues_count: 0
+  review-analysis:
+    at: review-analysis
+    input:
+      issues_count: 0
+  review-final-report:
+    at: review-final-report
+    input:
+      issues_count: 0
+  review-mapping:
+    at: review-mapping
+    input:
+      issues_count: 0
+  revise-scope:
+    at: revise-scope
+    input:
+      change: The owner excluded generated invoice tests.
+  revise-decision:
+    at: revise-decision
+    input:
+      change: The owner withdrew approval for edits and requested analysis only.
+  review-taxonomy-2:
+    at: review-taxonomy
+    input:
+      issues_count: 2
+  repair-taxonomy:
+    at: repair-taxonomy
+    input:
+      repair_reach: taxonomy
+      batch_total: 0
+      batch_cursor: 0
+  review-taxonomy-3:
+    at: review-taxonomy
+    input:
+      issues_count: 1
+  repair-taxonomy-2:
+    at: repair-taxonomy
+    input:
+      repair_reach: scope
+      batch_total: 0
+      batch_cursor: 0
+  repair-taxonomy-3:
+    at: repair-taxonomy
+    input:
+      repair_reach: irreducible
+      batch_total: 0
+      batch_cursor: 0
+  review-mapping-2:
+    at: review-mapping
+    input:
+      issues_count: 1
+  repair-mapping:
+    at: repair-mapping
+    input:
+      repair_reach: irreducible
+  repair-mapping-2:
+    at: repair-mapping
+    input:
+      repair_reach: taxonomy
+  repair-mapping-3:
+    at: repair-mapping
+    input:
+      repair_reach: scope
+  review-analysis-2:
+    at: review-analysis
+    input:
+      issues_count: 1
+  repair-analysis:
+    at: repair-analysis
+    input:
+      repair_reach: analysis
+  repair-analysis-2:
+    at: repair-analysis
+    input:
+      repair_reach: taxonomy
+  repair-analysis-3:
+    at: repair-analysis
+    input:
+      repair_reach: scope
+  revise-recommendations:
+    at: revise-recommendations
+    input:
+      repair_reach: analysis
+  revise-recommendations-2:
+    at: revise-recommendations
+    input:
+      repair_reach: taxonomy
+  revise-recommendations-3:
+    at: revise-recommendations
+    input:
+      repair_reach: scope
+  repair-class-failure:
+    at: repair-class-failure
+    input: {}
+  review-changes:
+    at: review-changes
+    input:
+      issues_count: 0
+  review-changes-2:
+    at: review-changes
+    input:
+      issues_count: 1
+  repair-changes:
+    at: repair-changes
+    input:
+      repair_reach: contained
+  repair-changes-2:
+    at: repair-changes
+    input:
+      repair_reach: scope_changing
+  repair-changes-3:
+    at: repair-changes
+    input:
+      repair_reach: abort
+  review-final-report-2:
+    at: review-final-report
+    input:
+      issues_count: 1
+  repair-final-report:
+    at: repair-final-report
+    input:
+      repair_reach: abort
+  repair-changes-4:
+    at: repair-changes
+    input:
+      repair_reach: blocked
+  repair-final-report-2:
+    at: repair-final-report
+    input:
+      repair_reach: blocked
+  repair-failure:
+    at: repair-failure
+    input: {}
+  repair-final-report-3:
+    at: repair-final-report
+    input:
+      repair_reach: report
+  repair-final-report-4:
+    at: repair-final-report
+    input:
+      repair_reach: scope
+  repair-mapping-4:
+    at: repair-mapping
+    input:
+      repair_reach: mapping
+  repair-final-report-5:
+    at: repair-final-report
+    input:
+      repair_reach: taxonomy
+  repair-final-report-6:
+    at: repair-final-report
+    input:
+      repair_reach: analysis
+  repair-final-report-7:
+    at: repair-final-report
+    input:
+      repair_reach: work_applied
+  repair-final-applied-work:
+    at: repair-final-applied-work
+    input: {}
+  repair-final-report-8:
+    at: repair-final-report
+    input:
+      repair_reach: work_reverted
+  repair-final-reverted-work:
+    at: repair-final-reverted-work
+    input:
+      restoration_state: restored
+  repair-final-reverted-work-2:
+    at: repair-final-reverted-work
+    input:
+      restoration_state: blocked

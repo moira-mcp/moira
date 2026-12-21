@@ -769,6 +769,8 @@ export const workflowExecution = sqliteTable(
     errors: text("errors"), // JSON array of ExecutionError (Issue #386)
     note: text("note"), // Arbitrary execution note (max 500 chars), independent of task identity
     taskIdentity: text("taskIdentity"), // JSON ExecutionTaskIdentity; null before a task is named
+    tags: text("tags").notNull().default("[]"), // JSON array of execution tags
+    tagsChangeId: text("tagsChangeId"), // Distinguishes edits that restore an earlier set
     parentExecutionId: text("parentExecutionId"), // Links to parent execution for continuation
     revision: integer("revision").notNull().default(0), // Workflow-step generation
     reminders: text("reminders").notNull().default("[]"), // JSON ExecutionReminder[]

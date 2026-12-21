@@ -1,0 +1,191 @@
+# Decisions after reaching a correction or review limit.
+cases:
+  - id: result-limit
+    title: The third correction needs permission and its failure requires a second decision
+    given: { max_retries: 2, max_review_rounds: 4 }
+    steps:
+      - start-approved-work
+      - match-entries
+      - mismatch
+      - at: repair-step
+        input:
+          repair_outcome: changed
+          evidence_file: steps/1/plans/001/attempts/2/evidence.md
+          progress_step_review_outcome: A revised match is ready.
+        reject:
+          rule: required
+          field: progress_execution_outcome
+          because: A changed result must update the account of the work.
+      - rematch
+      - answer: mismatch
+        with:
+          verdict_file: steps/1/plans/001/attempts/2/verdict.md
+          failure_summary: The September refund now appears twice.
+      - answer: rematch
+        with:
+          evidence_file: steps/1/plans/001/attempts/3/evidence.md
+          progress_execution_outcome: Removed a duplicate refund from the matching list.
+      - answer: mismatch
+        with:
+          verdict_file: steps/1/plans/001/attempts/3/verdict.md
+          failure_summary: Two refunds share the same booking reference.
+      - notify: notify-escalation
+      - allow-rematch
+      - answer: rematch
+        with:
+          evidence_file: steps/1/plans/001/attempts/4/evidence.md
+          progress_execution_outcome: Paired the refunds using the new receipt numbers.
+      - answer: mismatch
+        with:
+          verdict_file: steps/1/plans/001/attempts/4/verdict.md
+          failure_summary: One receipt is missing from the bank export.
+      - notify: notify-escalation
+      - stop-matching
+      - report-gap
+    expect:
+      status: completed
+      variables:
+        step_retry: 3
+        evidence_retry: 0
+        current_step: 1
+        delivery_status: incomplete
+
+  - id: evidence-limit
+    title: Switching to a result correction still requires a decision after two evidence corrections
+    given: { max_retries: 2 }
+    steps:
+      - open-ledger-autonomously
+      - plan-reconciliation
+      - review-plan
+      - notify: notify-work-started
+      - match-entries
+      - missing-receipt
+      - answer: rematch
+        with:
+          progress_execution_outcome: Linked each refund to the corresponding statement receipt.
+          progress_step_review_outcome: The evidence index is ready for review.
+      - answer: missing-receipt
+        with:
+          verdict_file: steps/1/plans/001/attempts/2/verdict.md
+          failure_summary: The receipt links expire when the statement is closed.
+      - answer: rematch
+        with:
+          evidence_file: steps/1/plans/001/attempts/3/evidence.md
+          progress_execution_outcome: Replaced temporary links with archived receipt numbers.
+          progress_step_review_outcome: The new index uses permanent references.
+      - answer: mismatch
+        with: { verdict_file: steps/1/plans/001/attempts/3/verdict.md }
+      - allow-rematch
+      - notify: notify-retry-decided
+      - answer: rematch
+        with:
+          evidence_file: steps/1/plans/001/attempts/4/evidence.md
+          progress_execution_outcome: Matched the disputed refund by receipt number.
+      - answer: missing-receipt
+        with: { verdict_file: steps/1/plans/001/attempts/4/verdict.md }
+      - stop-matching
+      - notify: notify-retry-decided
+      - report-gap
+    expect:
+      status: completed
+      variables: { step_retry: 1, evidence_retry: 2, delivery_status: incomplete }
+
+  - id: plan-limit
+    title: A failed extra plan correction returns to the bookkeeper before any matching
+    given: { max_review_rounds: 2 }
+    steps:
+      - open-ledger
+      - plan-reconciliation
+      - missing-dates
+      - split-date-check
+      - missing-cutoff
+      - notify: notify-plan-review-limit
+      - at: ask-plan-review-limit
+        input:
+          decision: repair
+          decision_summary: The bank just confirmed the cutoff day.
+          progress_plan_outcome: The bookkeeper permits one update to the cutoff.
+      - answer: include-cutoff
+        with: { progress_execution_outcome: Pending, progress_step_review_outcome: Pending }
+      - answer: missing-cutoff
+        with:
+          failure_summary: The cutoff still lacks the bank's time zone.
+      - notify: notify-plan-review-limit
+      - stop-planning
+      - report-gap
+    expect:
+      status: completed
+      variables:
+        current_plan_file: plans/003/plan.md
+        plan_review_round: 3
+        current_step: 1
+        delivery_status: incomplete
+
+  - id: autonomous-plan-limit
+    title: The agent announces the decision to stop planning before an incomplete handoff
+    given: { max_review_rounds: 1 }
+    steps:
+      - open-ledger-autonomously
+      - plan-reconciliation
+      - missing-cutoff
+      - stop-planning
+      - notify: notify-plan-limit-decided
+      - report-gap
+    expect:
+      status: completed
+      variables: { plan_review_round: 1, delivery_status: incomplete }
+
+  - id: final-limit
+    title: A failed extra correction to the final report needs another explicit decision
+    given: { max_review_rounds: 2 }
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - report-lacks-receipt
+      - at: fix-final-review
+        input:
+          repair_outcome: changed
+          progress_final_review_outcome: Attached the receipt index to the report.
+      - answer: report-lacks-receipt
+        with:
+          review_file: final/reviews/002-review.md
+          failure_summary: The refund receipt is illegible.
+      - notify: notify-final-review-limit
+      - at: ask-final-review-limit
+        input:
+          decision: repair
+          decision_summary: A higher resolution scan is available.
+          progress_final_review_outcome: The bookkeeper requested one new scan.
+      - at: fix-final-review
+        input:
+          repair_outcome: changed
+          progress_final_review_outcome: Attached the original scan.
+      - answer: report-lacks-receipt
+        with:
+          review_file: final/reviews/003-review.md
+          failure_summary: The original scan is also missing the receipt number.
+      - notify: notify-final-review-limit
+      - accept-open-report
+      - report-gap
+    expect:
+      status: completed
+      variables: { final_review_round: 3, delivery_status: incomplete }
+
+  - id: autonomous-final-limit
+    title: The agent reports its decision to leave the missing refund receipt open
+    given: { max_review_rounds: 1 }
+    steps:
+      - open-ledger-autonomously
+      - plan-reconciliation
+      - review-plan
+      - notify: notify-work-started
+      - match-entries
+      - accept-matches
+      - report-lacks-receipt
+      - accept-open-report
+      - notify: notify-final-limit-decided
+      - report-gap
+    expect:
+      status: completed
+      variables: { final_review_round: 1, delivery_status: incomplete }

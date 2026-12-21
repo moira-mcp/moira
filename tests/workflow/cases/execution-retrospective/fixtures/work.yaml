@@ -1,0 +1,34 @@
+answers:
+  resolve-subject-and-workspace-clarify:
+    at: resolve-subject-and-workspace
+    input:
+      subject_outcome: clarify
+      question: Which run should be examined?
+  resolve-subject-and-workspace-ready:
+    at: resolve-subject-and-workspace
+    input:
+      subject_outcome: ready
+      subject_execution_id: fd7577a1-0780-400a-a828-5d4ec886108f
+      workspace_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239
+      review_question: Which source did the agent use after replanning?
+  acquire-and-reconstruct-evidence:
+    at: acquire-and-reconstruct-evidence
+    input:
+      evidence_state: sufficient
+  evaluate-and-diagnose:
+    at: evaluate-and-diagnose
+    input: {}
+  synthesize-retrospective:
+    at: synthesize-retrospective
+    input: {}
+  acquire-and-reconstruct-evidence-2:
+    at: acquire-and-reconstruct-evidence
+    input:
+      evidence_state: unavailable
+  write-no-data-report:
+    at: write-no-data-report
+    input: {}
+  acquire-and-reconstruct-evidence-3:
+    at: acquire-and-reconstruct-evidence
+    input:
+      evidence_state: partial

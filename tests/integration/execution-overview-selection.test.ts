@@ -5,6 +5,7 @@ import {
   ExecutionNotificationRepository,
   WorkflowRepository,
   getDatabase,
+  getLockService,
   getSqliteInstance,
   getWorkflowService,
   metadataRevision,
@@ -189,6 +190,61 @@ describe("current owned work before exact pagination", () => {
       idleActivityAt: NOW,
     });
     expect(overview.page(query({ userId: OWNER, search: "target", idle: "1d" })).total).toBe(0);
+  });
+
+  test("MCP counts and pages only matching owner locks while keeping completed and running filters distinct", async () => {
+    MCPEngine.getInstance(new DatabaseRepository());
+    insert("ordinary", { created: NOW, note: "Payroll" });
+    insert("done", { created: NOW - DAY, note: "Payroll", status: "completed" });
+    insert("first", { created: NOW - 2 * DAY, note: "Payroll" });
+    insert("second", { created: NOW - 3 * DAY, note: "Payroll", status: "waiting" });
+    insert("unrelated", { note: "Accounting" });
+    insert("foreign", { owner: OTHER, note: "Payroll" });
+    for (const id of ["first", "second", "unrelated", "foreign"]) {
+      await getLockService().createLock({
+        executionId: PREFIX + id,
+        nodeId: "work",
+        reason: "Review",
+        lockedBy: id === "foreign" ? OTHER : OWNER,
+      });
+    }
+
+    async function list(
+      status: Parameters<typeof getSessionInfo>[0]["status"],
+      limit = 10,
+      offset = 0,
+    ) {
+      const result = await requestContext.run({ userId: OWNER }, () =>
+        getSessionInfo({
+          action: "executions",
+          status,
+          search: "Payroll",
+          sort: "createdAt",
+          limit,
+          offset,
+        }),
+      );
+      expect(result.success).toBe(true);
+      return result.data;
+    }
+
+    const first = { executionId: PREFIX + "first", status: "locked" };
+    const second = { executionId: PREFIX + "second", status: "locked" };
+    expect(await list(["locked"], 1)).toMatchObject({ total: 2, executions: [first] });
+    expect(await list(["locked"], 1, 1)).toMatchObject({ total: 2, executions: [second] });
+    const detail = await requestContext.run({ userId: OWNER }, () =>
+      getSessionInfo({ action: "execution_context", executionId: second.executionId }),
+    );
+    expect(detail).toMatchObject({ success: true, data: { ...second, displayStatus: "locked" } });
+    expect(await list(["locked"], 1, 2)).toMatchObject({ total: 2, executions: [] });
+    expect(await list(["locked", "completed"])).toMatchObject({
+      total: 3,
+      executions: [{ executionId: PREFIX + "done", status: "completed" }, first, second],
+    });
+    expect(await list(["running"])).toMatchObject({
+      total: 3,
+      executions: [{ executionId: PREFIX + "ordinary", status: "running" }, first, second],
+    });
   });
 
   test("same-hour roots and siblings use creation and ID; only a newer UTC hour moves an existing row", async () => {

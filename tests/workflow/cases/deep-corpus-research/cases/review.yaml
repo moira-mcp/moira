@@ -1,0 +1,107 @@
+cases:
+  - id: plan-validation-changed
+    title: Plan validation requires a correction before the report can pass
+    steps:
+      - packaged
+      - validate-plan-gap
+      - at: repair-plan-from-validation
+        input:
+          {
+            repair_outcome: changed,
+            changed_knowledge: A comparison case now distinguishes the alternatives.,
+          }
+      - check-and-study
+      - finish
+    expect: full-report
+
+  - id: plan-semantic-review-changed
+    title: Independent plan review requires a correction before the report can pass
+    steps:
+      - validated
+      - question-plan
+      - at: repair-plan-from-semantic-review
+        input:
+          { repair_outcome: changed, changed_knowledge: The plan includes a disconfirming example. }
+      - check-and-study
+      - finish
+    expect: full-report
+
+  - id: package-semantic-review-changed
+    title: Independent report review requires a correction before the report can pass
+    steps:
+      - validated
+      - question-package
+      - at: repair-answer-from-semantic-review
+        input:
+          {
+            repair_outcome: changed,
+            changed_knowledge: The report distinguishes quotations from conclusions.,
+          }
+      - package-report
+      - finish
+    expect: full-report
+
+  - id: evidence-semantic-review-changed
+    title: Independent evidence review requires a correction before the report can pass
+    steps:
+      - validated
+      - question-evidence
+      - at: repair-evidence-from-semantic-review
+        input:
+          {
+            repair_outcome: changed,
+            changed_knowledge: New source records require rebuilding the corpus.,
+          }
+      - study
+      - finish
+    expect: full-report
+
+  - id: plan-review-changed
+    title: Review of the proposed plan requires a correction before the report can pass
+    steps:
+      - propose
+      - challenge-plan
+      - at: repair-plan
+        input:
+          { repair_outcome: changed, changed_knowledge: The plan now inspects the omitted archive. }
+      - check-and-study
+      - finish
+    expect: full-report
+
+  - id: package-validation-changed
+    title: Report validation requires a correction before the report can pass
+    steps:
+      - packaged
+      - validate-package-gap
+      - at: repair-answer
+        input:
+          { repair_outcome: changed, changed_knowledge: Every conclusion now points to its source. }
+      - package-report
+      - finish
+    expect: full-report
+
+  - id: evidence-validation-changed
+    title: Evidence validation requires a correction before the report can pass
+    steps:
+      - packaged
+      - validate-evidence-gap
+      - at: repair-evidence
+        input:
+          { repair_outcome: changed, changed_knowledge: Duplicate observations have been removed. }
+      - study
+      - finish
+    expect: full-report
+
+  - id: plan-review-corpus-repair
+    title: Reopen the corpus when plan review finds a missing primary source
+    steps:
+      - propose
+      - at: review-plan
+        input:
+          plan_review_outcome: corpus_repair
+          revision_request: The corpus omits primary material.
+      - at: frame-research-from-plan-review
+        input: { corpus_status: ready }
+      - plan-and-study
+      - finish
+    expect: full-report

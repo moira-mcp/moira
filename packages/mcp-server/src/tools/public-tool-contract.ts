@@ -1,7 +1,9 @@
+import { Ajv } from "ajv";
 import { z } from "zod";
 import { sanitizeInput } from "@mcp-moira/shared/logging/sanitize-input";
 import { wrapToolSchemaWithAutoparse } from "../utils/flexible-json-parser.js";
 import {
+  EXECUTION_TAGS_HINT,
   getSessionInfoSchema,
   helpSchema,
   listWorkflowsSchema,
@@ -44,6 +46,17 @@ function branch(
 function union(branches: z.ZodTypeAny[]) {
   if (branches.length < 2) throw new Error("Grouped tools need multiple action branches");
   return z.union(branches as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]]);
+}
+
+// Clients may select just the first object for a given action. Keep every field on
+// that object and use the same cross-field rule for discovery and server admission.
+const combinations = new Ajv({ ownProperties: true });
+function constrained<T extends z.ZodObject>(
+  fields: T,
+  rule: z.core.JSONSchema.JSONSchema & { description: string },
+) {
+  const accepts = combinations.compile({ type: "object", ...rule });
+  return fields.refine((value) => accepts(value), rule.description).meta(rule);
 }
 
 const w = (
@@ -99,8 +112,10 @@ const workflowBranches = [
   w("diff", ["workflowId", "compareWorkflowId"]),
   w("copy", ["workflowId"], ["newName"]),
   w("clone-node", ["workflowId", "nodeId"], ["newId"]),
-  w("move-node", ["workflowId", "nodeId", "targetIndex"]),
-  w("move-node", ["workflowId", "nodeId", "afterNodeId"]),
+  constrained(w("move-node", ["workflowId", "nodeId"], ["targetIndex", "afterNodeId"]), {
+    description: "Choose exactly one position using targetIndex or afterNodeId.",
+    oneOf: [{ required: ["targetIndex"] }, { required: ["afterNodeId"] }],
+  }),
   w("list-nodes", ["workflowId"], ["typeFilter", "includePreview", "previewLength"]),
   w("get-nodes", ["workflowId"], [], {
     nodeIds: manageWorkflowSchema.shape.nodeIds.unwrap().min(1),
@@ -120,18 +135,22 @@ const workflowBranches = [
   branch(tokenSchema, "download", ["workflowId"], ["ttlMinutes"]),
   branch(manageReconciliationSchema, "reconciliation_status"),
   branch(manageReconciliationSchema, "reconciliation_get", ["reference"]),
-  branch(manageReconciliationSchema, "reconciliation_resolve", [
-    "reference",
-    "selection",
-    "revision",
-    "rationale",
-  ]),
-  branch(
-    manageReconciliationSchema,
-    "reconciliation_resolve",
-    ["reference", "revision", "rationale", "mergedGraph", "visibility"],
-    [],
-    { selection: z.literal("current") },
+  constrained(
+    branch(
+      manageReconciliationSchema,
+      "reconciliation_resolve",
+      ["reference", "selection", "revision", "rationale"],
+      ["mergedGraph", "visibility"],
+    ),
+    {
+      description:
+        "Supply mergedGraph and visibility together only with selection=current, or omit both.",
+      if: { anyOf: [{ required: ["mergedGraph"] }, { required: ["visibility"] }] },
+      then: {
+        required: ["mergedGraph", "visibility"],
+        properties: { selection: { const: "current" } },
+      },
+    },
   ),
 ];
 const prepare = startRequestSchema.options[0].extend({
@@ -139,16 +158,7 @@ const prepare = startRequestSchema.options[0].extend({
     'Workflow ID to prepare; discover accessible definitions with workflow({action:"list"})',
   ),
 });
-const prepareBranches = [
-  prepare.omit({ skipNotificationCheck: true }),
-  ...[false, true].map((value) =>
-    prepare.extend({
-      skipNotificationCheck: z.literal(value),
-      skipTelegramCheck: z.literal(value).optional(),
-    }),
-  ),
-];
-const step = branch(stepSchema, "step", ["processId", "attemptId"], [], {
+const step = branch(stepSchema, "step", ["processId", "attemptId"], ["input", "teleportTo"], {
   processId: stepSchema.shape.processId.describe(
     "Process ID from successful execution execute or a previous execution step response",
   ),
@@ -157,12 +167,36 @@ const step = branch(stepSchema, "step", ["processId", "attemptId"], [], {
   ),
 });
 const executionBranches = [
-  ...prepareBranches,
+  constrained(prepare, {
+    description:
+      "Use skipNotificationCheck. If the deprecated skipTelegramCheck is also present the values must match. " +
+      "The tags array is optional. " +
+      EXECUTION_TAGS_HINT,
+    if: { required: ["skipNotificationCheck", "skipTelegramCheck"] },
+    then: {
+      anyOf: [true, false].map((value) => ({
+        properties: {
+          skipNotificationCheck: { const: value },
+          skipTelegramCheck: { const: value },
+        },
+      })),
+    },
+  }),
   startRequestSchema.options[1],
-  step.extend({ input: stepSchema.shape.input }),
-  step.extend({ teleportTo: stepSchema.shape.teleportTo.unwrap() }),
+  constrained(step, {
+    description:
+      "Use the returned nonblank processId and attemptId. To jump, send a nonblank teleportTo without input. For an ordinary step omit teleportTo.",
+    not: { required: ["input", "teleportTo"] },
+  }),
   e("user"),
-  e("executions", [], ["status", "workflowId", "search", "sort", "sortOrder", "limit", "offset"]),
+  e(
+    "executions",
+    [],
+    ["status", "workflowId", "search", "tags", "sort", "sortOrder", "limit", "offset"],
+  ).describe(
+    "Match all supplied tags exactly, including case. Omit tags or use [] to remove this filter. " +
+      EXECUTION_TAGS_HINT,
+  ),
   e("execution_context", ["executionId"], ["metadataOnly"]),
   ...["current_step", "diagnose", "materialize"].map((action) => e(action, ["executionId"])),
   e("acknowledge-guidance", ["executionId"], [], {
@@ -172,6 +206,10 @@ const executionBranches = [
   e("cancel-execution", ["executionId", "expectedRevision"]),
   e("stop-execution", ["executionId", "expectedRevision", "reason"]),
   e("update-note", ["executionId", "note"]),
+  e("update-tags", ["executionId", "tags", "expectedRevision", "expectedTagsRevision"]).describe(
+    "Supply executionId and the full tags array ([] clears all). Copy revision and metadataRevisions.tags from execution_context to expectedRevision and expectedTagsRevision respectively. " +
+      EXECUTION_TAGS_HINT,
+  ),
   e("update-task-title", [
     "executionId",
     "taskTitle",
@@ -214,8 +252,11 @@ const executionBranches = [
     [],
     { variableValue: presentValue },
   ),
-  e("await-user", ["executionId", "question"], ["options"]),
-  e("await-user", ["executionId", "resolve"]),
+  constrained(e("await-user", ["executionId"], ["question", "options", "resolve"]), {
+    description: "Send question with optional options, or resolve=true alone with the executionId.",
+    oneOf: [{ required: ["question"] }, { required: ["resolve"] }],
+    dependencies: { options: ["question"] },
+  }),
   e("progress", ["executionId"], ["at"]),
   e(
     "progress-image-token",
@@ -357,15 +398,35 @@ export const PUBLIC_TOOL_SCHEMAS = {
     a("stats"),
   ]),
   settings: union([
-    branch(settingsSchema, "get"),
-    branch(settingsSchema, "get", ["key"]),
-    branch(settingsSchema, "get", ["category"]),
+    constrained(branch(settingsSchema, "get", [], ["key", "category"]), {
+      description: "Select one key or category, or omit both to read all settings.",
+      not: { required: ["key", "category"] },
+    }),
     branch(settingsSchema, "set", ["key"], [], { value: presentValue }),
     branch(settingsSchema, "list", [], ["category"]),
   ]),
   help: helpSchema.strict(),
 } as const;
 export type PublicToolName = keyof typeof PUBLIC_TOOL_SCHEMAS;
+
+/** Only publish trusted catalog text. Never echo the raw input or union errors. */
+export function publicArgumentError(name: unknown, action: unknown): string {
+  const generic = "Invalid tool action parameters";
+  if (
+    typeof name !== "string" ||
+    !Object.hasOwn(PUBLIC_TOOL_SCHEMAS, name) ||
+    typeof action !== "string"
+  )
+    return generic;
+  const schema = PUBLIC_TOOL_SCHEMAS[name as PublicToolName];
+  if (!(schema instanceof z.ZodUnion)) return generic;
+  const branch = schema.options.find(
+    (option) => option instanceof z.ZodObject && option.shape.action?.value === action,
+  );
+  return branch instanceof z.ZodObject && branch.description
+    ? generic + ". " + branch.description
+    : generic;
+}
 /** One input projection for HTTP admission, SDK validation and internal dispatch. */
 export const PUBLIC_TOOL_INPUT_SCHEMAS = Object.fromEntries(
   Object.entries(PUBLIC_TOOL_SCHEMAS).map(([name, schema]) => [

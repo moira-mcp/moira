@@ -1,0 +1,166 @@
+answers:
+  prepare-source-ready:
+    at: prepare-source
+    input:
+      source_outcome: ready
+      revision_request: No active revision request.
+  develop-content-ready:
+    at: develop-content
+    input:
+      content_outcome: ready
+      revision_request: No active revision request.
+  generate-html-ready:
+    at: generate-html
+    input:
+      html_outcome: ready
+      revision_request: No active revision request.
+  complete-presentation-ready:
+    at: complete-presentation
+    input:
+      completion_outcome: ready
+      result_status: limited
+      presentation_summary: The local self-contained presentation faithfully explains the workflow.
+      limitation_summary: No material limitations remain beyond those stated in the presentation.
+      revision_request: No active revision request.
+  validate-presentation-pass:
+    at: validate-presentation
+    input:
+      validation_outcome: pass
+      revision_request: No active revision request.
+  prepare-source-blocked:
+    at: prepare-source
+    input:
+      source_outcome: blocked
+      terminal_reason: The complete source cannot be acquired.
+  complete-presentation-ready-2:
+    at: complete-presentation
+    input:
+      completion_outcome: ready
+      result_status: complete
+      presentation_summary: The local self-contained presentation faithfully explains the workflow.
+      limitation_summary: No material limitations remain beyond those stated in the presentation.
+      revision_request: No active revision request.
+  interactive-acceptance-rework:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: content
+      revision_request: Clarify the business inference labels.
+  interactive-acceptance-accept:
+    at: interactive-acceptance
+    input:
+      user_decision: accept
+  interactive-acceptance-abort:
+    at: interactive-acceptance
+    input:
+      user_decision: abort
+  validate-presentation-repair:
+    at: validate-presentation
+    input:
+      validation_outcome: repair
+      repair_owner: source
+  validate-presentation-repair-2:
+    at: validate-presentation
+    input:
+      validation_outcome: repair
+      repair_owner: content
+  validate-presentation-repair-3:
+    at: validate-presentation
+    input:
+      validation_outcome: repair
+      repair_owner: html
+  validate-presentation-repair-4:
+    at: validate-presentation
+    input:
+      validation_outcome: repair
+      repair_owner: validation
+  validate-presentation-repair-5:
+    at: validate-presentation
+    input:
+      validation_outcome: repair
+      repair_owner: completion
+  prepare-source-replan:
+    at: prepare-source
+    input:
+      source_outcome: replan
+      revision_request: Replan the source criterion.
+  develop-content-blocked:
+    at: develop-content
+    input:
+      content_outcome: blocked
+      terminal_reason: develop-content is irreducibly blocked.
+  develop-content-replan:
+    at: develop-content
+    input:
+      content_outcome: replan
+      revision_request: Replan the content criterion.
+  generate-html-blocked:
+    at: generate-html
+    input:
+      html_outcome: blocked
+      terminal_reason: generate-html is irreducibly blocked.
+  generate-html-replan:
+    at: generate-html
+    input:
+      html_outcome: replan
+      revision_request: Replan the html criterion.
+  complete-presentation-blocked:
+    at: complete-presentation
+    input:
+      completion_outcome: blocked
+      terminal_reason: complete-presentation is irreducibly blocked.
+  complete-presentation-replan:
+    at: complete-presentation
+    input:
+      completion_outcome: replan
+      revision_request: Replan the completion criterion.
+  validate-presentation-blocked:
+    at: validate-presentation
+    input:
+      validation_outcome: blocked
+      terminal_reason: validate-presentation cannot complete.
+  validate-presentation-replan:
+    at: validate-presentation
+    input:
+      validation_outcome: replan
+      revision_request: Replan the validate-presentation criterion.
+  interactive-acceptance-rework-2:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: source
+      revision_request: Rework the source stage.
+  interactive-acceptance-rework-3:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: html
+      revision_request: Rework the html stage.
+  interactive-acceptance-rework-4:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: validation
+      revision_request: Rework the validation stage.
+  interactive-acceptance-rework-5:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: completion
+      revision_request: Rework the completion stage.
+  interactive-acceptance-rework-6:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: contract
+      revision_request: Rework the contract stage.
+
+outcomes:
+  complete-report:
+    status: completed
+    at: end-complete
+    variables:
+      terminal_status: complete
+      artifact_path: ./moira-ws/workflow-presentation-generator-${executionId}/final-report.md
+      presentation_summary: The local self-contained presentation faithfully explains the workflow.
+      limitation_summary: No material limitations remain beyond those stated in the presentation.

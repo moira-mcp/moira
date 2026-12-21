@@ -1,0 +1,5 @@
+# Reconcile September's ledger against the bank statement.
+# Read related examples in robust-task/cases/ and shared answers in robust-task/fixtures/.
+# Run npm run simulate -- --list or expand one case with --case ID --expand.
+workflow: robust-task
+layout: grouped

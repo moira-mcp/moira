@@ -1,0 +1,107 @@
+answers:
+  frame-idea-ready:
+    at: frame-idea
+    input:
+      framing_outcome: ready
+  research-evidence-ready:
+    at: research-evidence
+    input:
+      research_outcome: ready
+  analyze-feasibility:
+    at: analyze-feasibility
+    input: {}
+  synthesize-package:
+    at: synthesize-package
+    input: {}
+  package-completion-ready:
+    at: package-completion
+    input:
+      completion_outcome: ready
+      recommendation_summary: Run the named evidence-reducing experiment.
+      limitations_summary: Material uncertainty remains explicit.
+  validate-package-pass:
+    at: validate-package
+    input:
+      validation_outcome: pass
+  semantic-review-pass:
+    at: semantic-review
+    input:
+      review_outcome: pass
+  frame-idea-blocked:
+    at: frame-idea
+    input:
+      framing_outcome: blocked
+      outcome_reason: Prerequisite unavailable.
+  research-evidence-replan:
+    at: research-evidence
+    input:
+      research_outcome: replan
+      outcome_reason: Source criterion invalid.
+  research-evidence-blocked:
+    at: research-evidence
+    input:
+      research_outcome: blocked
+      outcome_reason: Required corpus unavailable.
+  package-completion-replan:
+    at: package-completion
+    input:
+      completion_outcome: replan
+      outcome_reason: Decision contract is invalid.
+  package-completion-blocked:
+    at: package-completion
+    input:
+      completion_outcome: blocked
+      outcome_reason: HTML cannot be created.
+  validate-package-package-repair:
+    at: validate-package
+    input:
+      validation_outcome: package_repair
+      cause_summary: External CSS remains.
+  validate-package-replan:
+    at: validate-package
+    input:
+      validation_outcome: replan
+      cause_summary: Criterion cannot distinguish states.
+  validate-package-blocked:
+    at: validate-package
+    input:
+      validation_outcome: blocked
+      cause_summary: Parser unavailable.
+  validate-package-package-repair-2:
+    at: validate-package
+    input:
+      validation_outcome: package_repair
+      cause_summary: Mixed cause.
+  validate-package-package-repair-3:
+    at: validate-package
+    input:
+      validation_outcome: package_repair
+      cause_summary: Irreducible defect.
+  semantic-review-repair:
+    at: semantic-review
+    input:
+      review_outcome: repair
+      repair_owner: package
+  semantic-review-repair-2:
+    at: semantic-review
+    input:
+      review_outcome: repair
+      repair_owner: evidence
+  semantic-review-replan:
+    at: semantic-review
+    input:
+      review_outcome: replan
+  semantic-review-blocked:
+    at: semantic-review
+    input:
+      review_outcome: blocked
+  frame-idea-replan:
+    at: frame-idea
+    input:
+      framing_outcome: replan
+      outcome_reason: Contract invalid.
+  frame-idea-replan-2:
+    at: frame-idea
+    input:
+      framing_outcome: replan
+      outcome_reason: User stopped.

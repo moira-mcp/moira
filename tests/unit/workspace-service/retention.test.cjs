@@ -117,7 +117,7 @@ test("the physical collector retires terminal stdin after its observer exits, pr
   const before = compact.map((name) => readFileSync(join(p.directory, name)));
   expect(existsSync(p.member)).toBe(true);
   const originalInput = statSync(join(p.directory, "input"));
-  expect(readFileSync(join(p.directory, "input"))).toEqual(bytes);
+  expect(readFileSync(join(p.directory, "input")).equals(bytes)).toBe(true);
   await stop(value);
   writeFileSync(join(value.root, "release"), "release");
   // No collection/owner process is available to perform this cleanup.
@@ -129,7 +129,7 @@ test("the physical collector retires terminal stdin after its observer exits, pr
     ino: originalInput.ino,
     nlink: 1,
   });
-  expect(readFileSync(join(p.engine, "stdout.log"))).toEqual(bytes);
+  expect(readFileSync(join(p.engine, "stdout.log")).equals(bytes)).toBe(true);
   expect(compact.map((name) => readFileSync(join(p.directory, name)))).toEqual(before);
   const resultBytes = readFileSync(join(p.engine, "result.json"));
   await start(value);
@@ -141,7 +141,8 @@ test("the physical collector retires terminal stdin after its observer exits, pr
   expect(changed.status).toBe(409);
   expect(readFileSync(join(value.root, "effects"), "utf8")).toBe("once\n");
   expect(readFileSync(join(p.engine, "result.json"))).toEqual(resultBytes);
-  expect((await call(value, "GET", `/v1/operations/${id}/output`)).bytes).toEqual(bytes);
+  const output = await call(value, "GET", `/v1/operations/${id}/output`);
+  expect(output.bytes.equals(bytes)).toBe(true);
 });
 
 test.each(["legacy-identity", "same-content-replacement", "invalid-metadata", "unlink-failure"])(
@@ -183,14 +184,14 @@ test.each(["legacy-identity", "same-content-replacement", "invalid-metadata", "u
     expect(await json(value, "GET", `/v1/operations/${id}?waitMs=5000`)).toMatchObject({
       state: "succeeded",
     });
-    expect(readFileSync(input)).toEqual(original);
+    expect(readFileSync(input).equals(original)).toBe(true);
     expect(existsSync(p.member)).toBe(true);
     await stop(value);
     value.environment = {};
     await start(value);
     expect(await json(value, "GET", `/v1/operations/${id}`)).toMatchObject({ state: "succeeded" });
-    expect(existsSync(input) ? readFileSync(input) : null).toEqual(
-      mode === "unlink-failure" ? null : original,
+    expect(existsSync(input) ? readFileSync(input).equals(original) : null).toBe(
+      mode === "unlink-failure" ? null : true,
     );
     expect(existsSync(input) ? statSync(input).ino : null).toBe(
       mode === "unlink-failure" ? null : identity.ino,

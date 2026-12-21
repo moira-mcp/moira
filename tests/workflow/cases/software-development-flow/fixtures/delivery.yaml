@@ -1,0 +1,61 @@
+answers:
+  confirm-requirements:
+    at: confirm-requirements
+    input:
+      progress_intake_outcome: "intake: confirm-requirements completed"
+      requirements_approval: yes
+  approve-plan:
+    at: approve-plan
+    input:
+      progress_plan_outcome: "plan-approval: approve-plan completed"
+      plan_approval: yes
+  report-and-accept-feature-accepted:
+    at: report-and-accept-feature
+    input:
+      progress_finalize_outcome: "final-review: report-and-accept-feature completed"
+      feature_decision: accepted
+  approve-current-unit-closure-end-workflow:
+    at: approve-current-unit-closure
+    input:
+      progress_plan_outcome: "replan: approve-current-unit-closure completed"
+      closure_decision: end_workflow
+  finalize-feature-repository-failure:
+    at: finalize-feature
+    input:
+      progress_finalize_outcome: "finalize: finalize-feature completed"
+      finalization_outcome: repository_failure
+  finalize-feature-pass:
+    at: finalize-feature
+    input:
+      progress_finalize_outcome: "finalize: finalize-feature completed"
+      finalization_outcome: pass
+  finalize-feature-external-blocker:
+    at: finalize-feature
+    input:
+      progress_finalize_outcome: "finalize: finalize-feature completed"
+      blocker_summary: The service the change depends on is unavailable
+      finalization_outcome: external_blocker
+  approve-current-unit-closure-approved:
+    at: approve-current-unit-closure
+    input:
+      progress_plan_outcome: "replan: approve-current-unit-closure completed"
+      closure_summary: The export needs a revised data contract.
+      closure_decision: approved
+  confirm-requirements-2:
+    at: confirm-requirements
+    input:
+      progress_intake_outcome: "intake: confirm-requirements completed"
+      requirements_approval: no
+      user_feedback: requirements-feedback.md#stable-api
+  approve-plan-2:
+    at: approve-plan
+    input:
+      progress_plan_outcome: "plan-approval: approve-plan completed"
+      plan_approval: no
+      user_feedback: plans/1/user-feedback.md#split
+  report-and-accept-feature-rejected:
+    at: report-and-accept-feature
+    input:
+      progress_finalize_outcome: "final-review: report-and-accept-feature completed"
+      feature_decision: rejected
+      user_feedback: final-user-feedback.md#guide

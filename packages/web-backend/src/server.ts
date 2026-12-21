@@ -28,7 +28,7 @@ import {
   getAppPrefix,
   getWebBackendPort,
   getNodeEnv,
-  getMcpServerVersion,
+  getBuildInfo,
   metricsMiddleware,
   createMetricsServer,
   getMetricsPort,
@@ -411,6 +411,15 @@ class MoiraApiServer {
     // Public health check (no auth required for Docker healthcheck)
     this.app.use("/api/health", healthRoutes);
 
+    const buildInfo = getBuildInfo();
+    this.app.get("/api/version", apiLimiter, (_req, res) => {
+      res.set("Cache-Control", "no-store").json({
+        success: true,
+        data: buildInfo,
+        timestamp: new Date().toISOString(),
+      });
+    });
+
     // Public deployment-mode + feature flags (read pre-auth by login/register UI)
     this.app.use("/api/features", apiLimiter, featuresRoutes);
 
@@ -485,10 +494,11 @@ class MoiraApiServer {
     this.app.get("/api", (req, res) => {
       res.json({
         name: "MCP Moira Web UI API",
-        version: getMcpServerVersion(),
+        version: buildInfo.version,
         description: "HTTP API entry points; protected resources require account admission",
         endpoints: {
           health: "GET /api/health",
+          version: "GET /api/version",
           config: "GET /api/health/config",
           features: "GET /api/features",
           currentUser: "GET /api/user/me",

@@ -1,0 +1,17 @@
+workflow: example-simple-steps
+cases:
+  - id: rename-file
+    title: The agent checks the new filename before reporting the change
+    fixtures:
+      playbooks:
+        "@moira/clear-report": State the change and how you checked it.
+    steps:
+      - at: understand-task
+        input: { task: Rename draft.txt to notes.txt. }
+      - at: do-task
+        input: { result: Renamed the file. }
+      - at: check-result
+        input: { check: The folder lists notes.txt and no longer lists draft.txt. }
+      - at: report
+        input: { report: Renamed draft.txt to notes.txt and verified the folder listing. }
+    expect: { status: completed, at: end, variables: {} }

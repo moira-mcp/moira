@@ -6,8 +6,10 @@
 
 import React from "react";
 import { useTranslation } from "react-i18next";
-import { Play, AlertTriangle, Clock, Lock } from "lucide-react";
+import { Play, AlertTriangle, Clock, Lock, Check, Tag } from "lucide-react";
+import { MAX_EXECUTION_TAGS } from "@mcp-moira/shared/tag-limits";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { StatusBadge, isExecutionStatus } from "@/components/status-badge";
 import { type NormalizedExecution } from "./normalize-execution";
 import { formatRelativeTime } from "./format-utils";
@@ -17,12 +19,14 @@ import { useExecutionStopAction } from "../execution/ExecutionStop";
 interface ExecutionCardProps {
   execution: NormalizedExecution;
   onClick?: (execution: NormalizedExecution) => void;
+  tagFilter?: { tags: string[]; onToggle: (tag: string) => void };
   compact?: boolean;
 }
 
 export const ExecutionCard: React.FC<ExecutionCardProps> = ({
   execution,
   onClick,
+  tagFilter,
   compact = false,
 }) => {
   const { t } = useTranslation();
@@ -75,6 +79,49 @@ export const ExecutionCard: React.FC<ExecutionCardProps> = ({
       }
       meta={
         <>
+          {!!execution.tags?.length && (
+            <span className="flex max-w-full flex-wrap gap-1">
+              {execution.tags.map((tag) => {
+                const text = (
+                  <bdi className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{tag}</bdi>
+                );
+                if (!tagFilter) {
+                  return (
+                    <span key={tag} className="max-w-full rounded-md bg-muted px-2 py-0.5">
+                      {text}
+                    </span>
+                  );
+                }
+                const selected = tagFilter.tags.includes(tag);
+                const full = !selected && tagFilter.tags.length >= MAX_EXECUTION_TAGS;
+                const label = t("pages.executionTags.filterBy", { tag });
+                const Icon = selected ? Check : Tag;
+                return (
+                  <Button
+                    key={tag}
+                    type="button"
+                    size="sm"
+                    variant={selected ? "secondary" : "outline"}
+                    className="h-auto min-h-6 max-w-full gap-1 py-0.5 text-left text-xs text-foreground aria-disabled:opacity-50 has-[>svg]:px-2"
+                    aria-pressed={selected}
+                    aria-disabled={full}
+                    aria-label={label}
+                    data-hint={
+                      full ? t("pages.executionTags.limit", { max: MAX_EXECUTION_TAGS }) : label
+                    }
+                    data-testid="execution-filter-by-tag"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (!full) tagFilter.onToggle(tag);
+                    }}
+                  >
+                    <Icon className="size-3" aria-hidden="true" />
+                    {text}
+                  </Button>
+                );
+              })}
+            </span>
+          )}
           {execution.createdAt != null && (
             <span>
               {t("adminOverview.runCreated", { when: formatRelativeTime(execution.createdAt) })}

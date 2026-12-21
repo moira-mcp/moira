@@ -1,0 +1,108 @@
+cases:
+  - id: clean
+    title: Autonomous acceptance leaves local tests uncommitted without permission
+    steps: [run-checks, semantic-review-pass, close-result-complete]
+    expect:
+      status: completed
+      at: end
+      avoids: [present-result]
+      variables:
+        end:
+          delivery_status: complete
+          artifact_path: ./moira-ws/test-generation-${executionId}/final-report.md
+          summary: Duplicate invoice coverage passed review.
+          commit_status: not_authorized
+          push_status: not_authorized
+
+  - id: authorized-push
+    title: Record both the accepted commit and its separately authorized push
+    steps:
+      - answer: intake-autonomous
+        with: { commit_authorized: true, push_authorized: true }
+      - materialize-workspace
+      - plan-change-eligible
+      - review-plan-pass
+      - implement-change-ready
+      - producer-completion-ready
+      - pass-gates
+      - answer: close-result-complete
+        with: { commit_status: committed, push_status: pushed }
+    expect:
+      status: completed
+      at: end
+      variables: { delivery_status: complete, commit_status: committed, push_status: pushed }
+
+  - id: product-handoff
+    title: Implementing the test exposes a missing production interface
+    steps: [accept-plan, implement-change-handoff, handoff]
+    expect: needs-product-work
+
+  - id: intake-handoff
+    title: Changing how duplicates are handled needs a production handoff before design
+    steps:
+      - answer: intake-autonomous
+        with: { preliminary_outcome: handoff }
+        reject: { rule: required, field: outcome_reason, because: Explain the scope change. }
+      - answer: intake-autonomous
+        with:
+          preliminary_outcome: handoff
+          outcome_reason: The request also changes the duplicate policy.
+      - materialize-workspace
+      - handoff
+    expect: needs-product-work
+
+  - id: design-handoff
+    title: Designing the test reveals that only a new importer API could expose a rejection
+    steps:
+      - open-workspace
+      - at: plan-change
+        input: { planning_outcome: handoff, outcome_reason: A new result API is required. }
+      - handoff
+    expect: needs-product-work
+
+  - id: completion-handoff
+    title: Checking the finished suite exposes a production change needed for batch imports
+    steps:
+      - implement-tests
+      - at: producer-completion
+        input: { completion_outcome: handoff, outcome_reason: Batch rejection is unobservable. }
+      - handoff
+    expect: needs-product-work
+
+  - id: reproduced-product-defect
+    title: A reproduced double charge goes to product work without weakening the test
+    steps:
+      - finish-tests
+      - at: validate-change
+        input: { validation_outcome: handoff, cause_summary: Two invoices were charged. }
+      - handoff
+    expect: needs-product-work
+
+  - id: owner-requests-product-change
+    title: A request to change importer behavior after review exceeds test authority
+    steps:
+      - request-acceptance
+      - answer: present-result-rework
+        with: { feedback: Reject duplicates across suppliers too. }
+      - at: rework-result
+        input: { rework_outcome: handoff, outcome_reason: The policy must change. }
+      - handoff
+    expect: needs-product-work
+
+  - id: owner-aborts
+    title: The owner stops after reviewing the result and no commit follows
+    steps:
+      - request-acceptance
+      - at: present-result
+        input: { decision: abort }
+      - at: finalize-aborted
+        input:
+          delivery_status: aborted
+          artifact_path: ./moira-ws/test-generation-${executionId}/final-report.md
+          summary: The owner stopped delivery.
+          vcs_status: not_applicable
+    expect:
+      status: completed
+      at: end-aborted
+      avoids: [close-result]
+      variables: { delivery_status: aborted, vcs_status: not_applicable }

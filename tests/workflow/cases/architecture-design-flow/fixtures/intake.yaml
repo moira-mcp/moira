@@ -1,0 +1,50 @@
+answers:
+  order-tracking:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: autonomous
+      scenario_type: new
+      architecture_goal: Design a maintainable order-tracking architecture.
+      decision_use: Approve system boundaries and significant decisions.
+      architecture_scope: [Order tracking, Operational reliability]
+      delivery_scope: workspace
+  billing:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: autonomous
+      scenario_type: existing
+      architecture_goal: Analyze the billing architecture.
+      decision_use: Prioritize incremental improvements.
+      architecture_scope: [Current boundaries, Operational risks]
+      source_path: /workspace/billing
+      delivery_scope: workspace
+  ask-about-approval:
+    at: intake
+    input:
+      intake_outcome: clarify
+      question: Should I wait for your acceptance before handing over the package?
+  workspace:
+    at: materialize-workspace
+    input: {}
+  contract:
+    at: initialize-contract
+    input:
+      contract_outcome: ready
+      artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+      package_path: ./moira-ws/architecture-design-flow-${executionId}/package
+
+sequences:
+  start-new: [order-tracking, workspace, contract]
+  start-existing: [billing, workspace, contract]
+  start-project:
+    - answer: order-tracking
+      with: { delivery_scope: project, delivery_target: /workspace/project/docs/architecture }
+    - workspace
+    - contract
+  start-interactive:
+    - answer: order-tracking
+      with: { operating_mode: interactive }
+    - workspace
+    - contract

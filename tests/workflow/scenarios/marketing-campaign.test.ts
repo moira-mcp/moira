@@ -31,7 +31,6 @@ const ownerCase = (nodeId: string, verdictField: string, ownerField: string, own
   },
   output: owner,
 });
-const changed = { repair_outcome: "changed", changed_knowledge: "The reproduced class changed." };
 const completion = {
   completion_outcome: "ready",
   result_status: "complete",
@@ -39,13 +38,6 @@ const completion = {
   limitation_summary: "Evidence and applicability limits remain explicit.",
   revision_request: sentinel,
 };
-
-function terminal(status: "complete" | "limited" | "blocked" | "aborted"): MockInput {
-  return ({ executionId }) => ({
-    artifact_path: `./moira-ws/marketing-campaign-${executionId}/final-report.md`,
-    terminal_status: status,
-  });
-}
 
 function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockInput> {
   return {
@@ -63,47 +55,18 @@ function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockI
     "complete-package": completion,
     "validate-package": { validation_outcome: "pass" },
     "semantic-review": { review_outcome: "pass" },
-    "repair-package-validation": changed,
-    "repair-package-semantic": changed,
-    "repair-evidence-validation": changed,
-    "repair-evidence-semantic": changed,
-    "repair-strategy-validation": changed,
-    "repair-strategy-semantic": changed,
-    "reassess-contract": {
-      reassessment_outcome: "corrected",
-      changed_knowledge: "The cumulative supplement preserves prior accepted corrections.",
-      reentry_owner: "completion",
-    },
     "corrected-contract-review": { contract_review_outcome: "pass", revision_request: sentinel },
-    "interactive-acceptance": { user_decision: "accept" },
-    "finalize-complete": terminal("complete"),
-    "finalize-limited": terminal("limited"),
-    "finalize-blocked": terminal("blocked"),
-    "finalize-aborted": terminal("aborted"),
-    "finalize-workspace-blocked": {
-      terminal_reason: "Workspace unavailable.",
-      terminal_status: "blocked",
-    },
-    "finalize-intake-blocked": { terminal_status: "blocked" },
+    "finalize-complete": ({ executionId }) => ({
+      artifact_path: `./moira-ws/marketing-campaign-${executionId}/final-report.md`,
+      terminal_status: "complete",
+    }),
     "revise-process": { revision_request: "The campaign criterion cannot distinguish states." },
     ...overrides,
   };
 }
 
-function configureMaterialize(engine: GraphExecutionEngine, error = false): void {
+function configureMaterialize(engine: GraphExecutionEngine): void {
   const handlers = (engine as unknown as { nodeHandlers: Map<string, any> }).nodeHandlers;
-  if (error) {
-    handlers.set("materialize", {
-      getNodeType: () => "materialize",
-      execute: async (current: { id: string }) => ({
-        nodeId: current.id,
-        action: "continue",
-        outputPath: "error",
-        data: {},
-      }),
-    });
-    return;
-  }
   handlers.set(
     "materialize",
     new MaterializeHandler(
@@ -113,16 +76,8 @@ function configureMaterialize(engine: GraphExecutionEngine, error = false): void
   );
 }
 
-async function run(scenario: TestScenario, materializeError = false): Promise<ScenarioResult> {
-  return runScenario(workflow(), scenario, {
-    engineSetup: (engine) => configureMaterialize(engine, materializeError),
-  });
-}
-
-function routeVisits(result: ScenarioResult): string[] {
-  return result.visitedNodes.filter(
-    (node, index, visits) => index === 0 || node !== visits[index - 1],
-  );
+async function run(scenario: TestScenario): Promise<ScenarioResult> {
+  return runScenario(workflow(), scenario, { engineSetup: configureMaterialize });
 }
 
 describe("marketing-campaign", () => {
@@ -134,15 +89,22 @@ describe("marketing-campaign", () => {
       errors: [],
     });
     expect(graph.nodes.some((node) => node.type === "telegram-notification")).toBe(false);
-    expect(graph.nodes.filter((node) => node.type === "condition").map((node) => node.id)).toEqual([
-      "route-reentry-strategy",
-      "route-mode",
-      "route-final-status",
-    ]);
   });
 
   test("routes each validated answer directly and keeps the post-review re-entry gate", () => {
     const graph = workflow();
+    const conditions = graph.nodes.filter((node) => node.type === "condition");
+    function decisionAfter(id: string) {
+      const source = graph.nodes.find((node) => node.id === id);
+      if (source?.type !== "agent-directive") throw new Error(`Missing directive: ${id}`);
+      const decision = conditions.find((node) => node.id === source.connections.success);
+      if (!decision) throw new Error(`Missing decision after ${id}`);
+      return decision.id;
+    }
+    const reentry = decisionAfter("corrected-contract-review");
+    const mode = decisionAfter("semantic-review");
+    const finalStatus = decisionAfter("interactive-acceptance");
+    expect(conditions).toHaveLength(3);
     const expectedRoutes: Array<{
       id: string;
       cases: unknown[];
@@ -176,7 +138,7 @@ describe("marketing-campaign", () => {
       ...(
         [
           ["validate-package", "validation_outcome", "semantic-review", "validation"],
-          ["semantic-review", "review_outcome", "route-mode", "semantic"],
+          ["semantic-review", "review_outcome", mode, "semantic"],
         ] as const
       ).map(([id, field, next, source]) => ({
         id,
@@ -237,13 +199,13 @@ describe("marketing-campaign", () => {
           },
         ],
         connections: {
-          success: "route-reentry-strategy",
+          success: reentry,
           replan: "reassess-contract",
           blocked: "finalize-blocked",
         },
       },
       {
-        id: "route-reentry-strategy",
+        id: reentry,
         cases: (["strategy", "evidence", "package"] as const).map((owner) => ({
           when: eq("reentry_owner", owner),
           output: owner,
@@ -256,6 +218,16 @@ describe("marketing-campaign", () => {
         },
       },
       {
+        id: mode,
+        cases: [{ when: eq("operating_mode", "interactive"), output: "true" }],
+        connections: { true: "interactive-acceptance", default: finalStatus },
+      },
+      {
+        id: finalStatus,
+        cases: [{ when: eq("result_status", "complete"), output: "true" }],
+        connections: { true: "finalize-complete", default: "finalize-limited" },
+      },
+      {
         id: "interactive-acceptance",
         cases: [
           { when: eq("interactive-acceptance.user_decision", "abort"), output: "abort" },
@@ -264,7 +236,7 @@ describe("marketing-campaign", () => {
           ),
         ],
         connections: {
-          success: "route-final-status",
+          success: finalStatus,
           abort: "finalize-aborted",
           strategy: "frame-strategy",
           evidence: "build-evidence",
@@ -340,204 +312,21 @@ describe("marketing-campaign", () => {
         teleportAfter: { afterNode: "frame-strategy", teleportTo: "revise-process" },
         expect: {
           status: "completed",
-          reaches: ["corrected-contract-review", "route-reentry-strategy", "end"],
+          reaches: ["end"],
+          contextContains: { reentry_owner: owner },
         },
       });
       expect(result.passed).toBe(true);
-      const route = routeVisits(result);
-      const reviewVisit = route.indexOf("corrected-contract-review");
-      expect(reviewVisit).toBeGreaterThanOrEqual(0);
-      expect(route[reviewVisit + 1]).toBe("route-reentry-strategy");
-      expect(route[reviewVisit + 2]).toBe(target);
+      const prompts = result.visits.filter(({ waited }) => waited).map(({ nodeId }) => nodeId);
+      const restart = prompts.indexOf("reassess-contract");
+      expect(prompts.slice(restart, restart + 3)).toEqual([
+        "reassess-contract",
+        "corrected-contract-review",
+        target,
+      ]);
+      expect(result.finalContext["corrected-contract-review"]).toMatchObject({
+        contract_review_outcome: "pass",
+      });
     },
   );
-
-  test("executes principal outcomes and repair cones", async () => {
-    const cases: Array<{ scenario: TestScenario; materializeError?: boolean }> = [
-      {
-        scenario: {
-          name: "complete",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["end"] },
-        },
-      },
-      {
-        scenario: {
-          name: "limited",
-          mockInputs: inputs({
-            "build-evidence": { evidence_status: "limited", revision_request: sentinel },
-            "complete-package": { ...completion, result_status: "limited" },
-          }),
-          expect: { status: "completed", reaches: ["end-limited"] },
-        },
-      },
-      {
-        scenario: {
-          name: "pre-workspace blocked",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "blocked",
-              operating_mode: "autonomous",
-              terminal_reason: "Authority missing.",
-            },
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["end-intake-blocked"],
-            avoids: ["materialize-workspace", "finalize-blocked"],
-          },
-        },
-      },
-      {
-        materializeError: true,
-        scenario: {
-          name: "workspace blocked",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["end-workspace-blocked"] },
-        },
-      },
-      {
-        scenario: {
-          name: "strategy blocked after workspace",
-          mockInputs: inputs({
-            "frame-strategy": {
-              strategy_outcome: "blocked",
-              terminal_reason: "No authorized offer.",
-            },
-          }),
-          expect: { status: "completed", reaches: ["end-blocked"], avoids: ["build-evidence"] },
-        },
-      },
-      {
-        scenario: {
-          name: "evidence blocked",
-          mockInputs: inputs({
-            "build-evidence": { evidence_status: "blocked", terminal_reason: "No usable proof." },
-          }),
-          expect: { status: "completed", reaches: ["end-blocked"], avoids: ["create-package"] },
-        },
-      },
-      {
-        scenario: {
-          name: "evidence replan and replay",
-          mockInputs: inputs({
-            "build-evidence": [
-              { evidence_status: "replan", revision_request: "Correct the proof criterion." },
-              { evidence_status: "ready", revision_request: sentinel },
-            ],
-            "reassess-contract": {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "The proof criterion is now usable.",
-              reentry_owner: "evidence",
-            },
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["reassess-contract", "route-reentry-strategy", "end"],
-          },
-        },
-      },
-      {
-        scenario: {
-          name: "interactive abort",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "interactive",
-              campaign_goal: "Goal",
-              campaign_use: "Use",
-              campaign_scope: ["Email"],
-            },
-            "interactive-acceptance": { user_decision: "abort" },
-          }),
-          expect: { status: "completed", reaches: ["end-aborted"], avoids: ["route-final-status"] },
-        },
-      },
-      {
-        scenario: {
-          name: "interactive evidence rework",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "interactive",
-              campaign_goal: "Goal",
-              campaign_use: "Use",
-              campaign_scope: ["Email"],
-            },
-            "interactive-acceptance": [
-              {
-                user_decision: "rework",
-                rework_owner: "evidence",
-                revision_request: "Separate customer assertions.",
-              },
-              { user_decision: "accept" },
-            ],
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["interactive-acceptance", "build-evidence", "end"],
-          },
-        },
-      },
-      {
-        scenario: {
-          name: "process revision",
-          mockInputs: inputs({
-            "reassess-contract": {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "The cumulative method changed.",
-              reentry_owner: "strategy",
-            },
-          }),
-          teleportAfter: { afterNode: "frame-strategy", teleportTo: "revise-process" },
-          expect: {
-            status: "completed",
-            reaches: ["revise-process", "corrected-contract-review", "end"],
-          },
-        },
-      },
-    ];
-
-    for (const owner of ["package", "evidence", "strategy"] as const) {
-      for (const source of ["validation", "semantic"] as const) {
-        const repair = `repair-${owner}-${source}`;
-        cases.push({
-          scenario: {
-            name: `${repair} changed`,
-            mockInputs: inputs(
-              source === "validation"
-                ? {
-                    "validate-package": [
-                      { validation_outcome: "repair", repair_owner: owner },
-                      { validation_outcome: "pass" },
-                    ],
-                  }
-                : {
-                    "validate-package": [
-                      { validation_outcome: "pass" },
-                      { validation_outcome: "pass" },
-                    ],
-                    "semantic-review": [
-                      { review_outcome: "repair", repair_owner: owner },
-                      { review_outcome: "pass" },
-                    ],
-                  },
-            ),
-            expect: { status: "completed", reaches: [repair, "complete-package", "end"] },
-          },
-        });
-      }
-    }
-
-    for (const current of cases) {
-      const result = await run(current.scenario, current.materializeError);
-      if (!result.passed) throw new Error(`${current.scenario.name}: ${JSON.stringify(result)}`);
-      if (current.scenario.name === "interactive evidence rework") {
-        expect(routeVisits(result).filter((node) => node === "build-evidence")).toHaveLength(2);
-      }
-      if (current.scenario.name === "evidence replan and replay") {
-        expect(routeVisits(result).filter((node) => node === "build-evidence")).toHaveLength(2);
-      }
-    }
-  });
 });

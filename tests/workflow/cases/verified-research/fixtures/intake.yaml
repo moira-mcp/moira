@@ -1,0 +1,119 @@
+answers:
+  intake-actionable:
+    at: intake
+    input:
+      intake_outcome: actionable
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - current primary sources
+      operating_mode: autonomous
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Public sources only; no personal data; licences permitting quotation.
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}
+  intake-actionable-2:
+    at: intake
+    input:
+      intake_outcome: actionable
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - current primary sources
+      operating_mode: interactive
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Public sources only; no personal data; licences permitting quotation.
+  intake-clarify:
+    at: intake
+    input:
+      intake_outcome: clarify
+      clarification_request: Which jurisdiction controls applicability?
+      operating_mode: interactive
+  clarify-question-ready:
+    at: clarify-question
+    input:
+      clarification_outcome: ready
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - EU
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Public sources only; no personal data; licences permitting quotation.
+  clarify-question-blocked:
+    at: clarify-question
+    input:
+      clarification_outcome: blocked
+      terminal_reason: The required jurisdiction was not supplied.
+  intake-blocked:
+    at: intake
+    input:
+      intake_outcome: blocked
+      terminal_reason: No research question was supplied.
+      operating_mode: autonomous
+  clarify-question-ready-2:
+    at: clarify-question
+    input:
+      clarification_outcome: ready
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - EU
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Public sources only; no personal data; licences permitting quotation.
+      without_workspace: true
+  intake-actionable-3:
+    at: intake
+    input:
+      intake_outcome: actionable
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - current primary sources
+      operating_mode: autonomous
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Local files only. No retention in conversation.
+  intake-actionable-4:
+    at: intake
+    input:
+      intake_outcome: actionable
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - current primary sources
+      operating_mode: autonomous
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Local files only.
+  intake-actionable-5:
+    at: intake
+    input:
+      intake_outcome: actionable
+      research_question: Which API rate-limiting approach fits a multi-region service?
+      research_use: Choose a production architecture with explicit trade-offs.
+      research_scope:
+        - HTTP APIs
+        - multi-region consistency
+        - current primary sources
+      operating_mode: autonomous
+      output_language: English
+      target_audience: Platform engineers choosing a production architecture.
+      confidentiality_ceiling: Public sources only; no personal data; licences permitting quotation.
+      without_workspace: true

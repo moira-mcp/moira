@@ -1,0 +1,11 @@
+sequences:
+  review-interactive-package:
+    - materialize-workspace
+    - inspect-inputs-ready
+    - capture-design-contract-interactive
+    - create-design-package-reviewable
+    - review-design-completed-2
+  start-autonomous-design:
+    - materialize-workspace
+    - inspect-inputs-ready
+    - capture-design-contract-autonomous-2

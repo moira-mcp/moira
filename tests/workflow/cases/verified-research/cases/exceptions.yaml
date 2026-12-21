@@ -1,0 +1,250 @@
+cases:
+  - id: deliver-a-limited-answer
+    title: Deliver a limited answer
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-limited
+      - synthesize-answer-ready
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-pass
+      - finalize-limited-limited
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        terminal_status: limited
+  - id: two-requests-for-the-same-owner-without-a-workspace
+    title: Two requests for the same owner without a workspace
+    fixtures:
+      materializeError: true
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-2
+      - fallback-to-memory
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - interactive-acceptance-rework
+      - synthesize-answer-ready
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-pass
+      - interactive-acceptance-rework-2
+      - synthesize-answer-ready
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-pass
+      - interactive-acceptance-accept
+      - finalize-limited-limited-2
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        terminal_status: limited
+  - id: interactive-clarification-remains-blocked
+    title: Interactive clarification remains blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-clarify
+      - clarify-question-blocked
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids:
+        - materialize-workspace
+        - research-evidence
+      variables:
+        terminal_status: blocked
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason: The required jurisdiction was not supplied.
+  - id: intake-blocked
+    title: Intake blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-blocked
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids:
+        - clarify-question
+        - materialize-workspace
+        - research-evidence
+      variables:
+        terminal_status: blocked
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason: No research question was supplied.
+  - id: file-delivery-failed-without-authority-for-in-memory-retention
+    title: File delivery failed without authority for in-memory retention
+    fixtures:
+      materializeError: true
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-3
+      - fallback-to-memory-2
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids:
+        - frame-research
+        - research-evidence
+        - reassess-contract
+      variables:
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason:
+            No workspace was established and private retention in the working conversation is
+            not authorized.
+        terminal_status: blocked
+  - id: framing-blocked
+    title: Framing blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: evidence-blocked
+    title: Evidence blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-blocked
+      - finalize-blocked-blocked-2
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: synthesis-blocked
+    title: Synthesis blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-ready
+      - synthesize-answer-blocked
+      - finalize-blocked-blocked-3
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: completion-blocked
+    title: Completion blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-ready
+      - synthesize-answer-ready
+      - package-completion-blocked
+      - finalize-blocked-blocked-4
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: validation-blocked
+    title: Validation blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-blocked
+      - finalize-blocked-blocked-5
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: answer-repair-blocked
+    title: Answer repair blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-package-repair
+      - repair-answer-blocked
+      - finalize-blocked-blocked-7
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: evidence-repair-blocked
+    title: Evidence repair blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-repair
+      - repair-evidence-blocked
+      - finalize-blocked-blocked-8
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: contract-review-blocked
+    title: Contract review blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-blocked
+      - finalize-blocked-blocked-9
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: interactive-abort
+    title: Interactive abort
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - interactive-acceptance-abort
+      - finalize-aborted-aborted
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        terminal_status: aborted
+  - id: evidence-unobtainable-inside-the-ceiling-blocks-the-run
+    title: Evidence unobtainable inside the ceiling blocks the run
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-ready
+      - review-source-policy-blocked
+      - finalize-blocked-blocked-11
+    expect:
+      status: completed
+      at: end-blocked
+      avoids:
+        - research-evidence
+      variables:
+        terminal_status: blocked

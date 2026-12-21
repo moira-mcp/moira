@@ -1,0 +1,16 @@
+answers:
+  present-current:
+    at: present
+    input:
+      present_outcome: current
+      result_summary: Hold REQ-1 until the provider confirms key retention.
+  present-current-2:
+    at: present
+    input:
+      present_outcome: current
+      result_summary: Only historical analysis REQ-2 is independent of key retention.
+  present-stale:
+    at: present
+    input:
+      present_outcome: stale
+      source_issue: The owner reopened REQ-3 after review of D3.

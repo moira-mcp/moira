@@ -1,0 +1,202 @@
+workflow: telegram-setup
+answers:
+  test-existing:
+    at: resolve-setup
+    input:
+      setup_path: test_existing
+      outcome_summary: The user asked to test the saved settings.
+  set-up:
+    at: resolve-setup
+    input:
+      setup_path: configure
+      outcome_summary: The user chose to set up a new bot.
+  settings-verified:
+    at: configure-settings
+    input:
+      configuration_outcome: configured
+      configuration_summary: Masked settings match the intended bot and chat.
+  received:
+    at: confirm-received
+    input:
+      receipt_status: received
+      receipt_summary: The user saw the test in the intended chat.
+  missing:
+    at: confirm-received
+    input:
+      receipt_status: not_received
+      receipt_summary: The user checked the chat and found no test message.
+
+sequences:
+  test-saved-settings:
+    - test-existing
+    - notify: test-notification
+  test-new-settings:
+    - settings-verified
+    - notify: test-notification
+
+cases:
+  - id: decline
+    title: Declining setup ends without changing settings or attempting delivery
+    steps:
+      - at: resolve-setup
+        input:
+          setup_path: skip
+          outcome_summary: The user declined setup.
+    expect:
+      status: completed
+      at: end-skipped
+      avoids: [configure-settings, test-notification]
+      variables: {}
+
+  - id: settings-unavailable
+    title: Missing access blocks setup before any test
+    steps:
+      - at: resolve-setup
+        input:
+          setup_path: blocked
+          outcome_summary: Cannot inspect settings.
+          blocker_reason: The current account lacks access.
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [configure-settings, test-notification]
+      variables: {}
+
+  - id: settings-mismatch
+    title: A failed settings check requires a reason and blocks the test
+    steps:
+      - set-up
+      - at: configure-settings
+        input: { configuration_outcome: blocked }
+        reject:
+          rule: required
+          field: blocker_reason
+          because: The user needs to know why configuration stopped.
+      - at: configure-settings
+        input:
+          configuration_outcome: blocked
+          blocker_reason: The saved chat differs from the intended chat.
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [test-notification]
+      variables: {}
+
+  - id: new-bot
+    title: A test of the new bot needs explicit receipt confirmation
+    fixtures: { telegram: [sent] }
+    steps:
+      - set-up
+      - test-new-settings
+      - at: confirm-received
+        input: { receipt_summary: Telegram accepted the send. }
+        reject:
+          rule: required
+          field: receipt_status
+          because: Only the user can confirm receipt in the intended chat.
+      - received
+    expect: { status: completed, at: end-success, variables: {} }
+
+  - id: repeated-error
+    title: A second error asks for a fresh decision and the user stops
+    fixtures: { telegram: [error, error] }
+    steps:
+      - test-saved-settings
+      - at: recovery-send-error
+        input:
+          recovery_action: retry
+          recovery_summary: Retry now that the connection is back.
+          changed_evidence: The user confirmed that connectivity was restored.
+      - notify: test-notification
+      - at: recovery-send-error
+        input:
+          recovery_action: finish_incomplete
+          recovery_summary: The send still fails.
+    expect:
+      status: completed
+      at: end-incomplete-send-error
+      avoids: [confirm-received]
+      variables: {}
+
+  - id: still-disabled
+    title: A skipped retry ends without asking about receipt
+    fixtures: { telegram: [skipped, skipped] }
+    steps:
+      - test-saved-settings
+      - at: recovery-not-sent
+        input:
+          recovery_action: retry
+          recovery_summary: The user asked for a second test.
+          changed_evidence: The user enabled notifications in settings.
+      - notify: test-notification
+      - at: recovery-not-sent
+        input:
+          recovery_action: finish_incomplete
+          recovery_summary: The second test was also skipped.
+    expect:
+      status: completed
+      at: end-incomplete-not-sent
+      avoids: [confirm-received]
+      variables: {}
+
+  - id: missing-after-retry
+    title: The user must check the chat again after a second accepted send
+    fixtures: { telegram: [sent, sent] }
+    steps:
+      - test-saved-settings
+      - missing
+      - at: recovery-not-received
+        input:
+          recovery_action: retry
+          recovery_summary: Retry after opening the chat.
+          changed_evidence: The user sent the initial bot message.
+      - notify: test-notification
+      - missing
+      - at: recovery-not-received
+        input:
+          recovery_action: finish_incomplete
+          recovery_summary: Neither test reached the intended chat.
+    expect: { status: completed, at: end-incomplete-not-received, variables: {} }
+
+  - id: replace-rejected-bot
+    title: Replacing a rejected bot requires a new settings check before sending
+    fixtures: { telegram: [error, sent] }
+    steps:
+      - test-saved-settings
+      - at: recovery-send-error
+        input:
+          recovery_action: reconfigure
+          recovery_summary: Replace the rejected bot.
+          changed_evidence: The user created a replacement bot.
+      - test-new-settings
+      - received
+    expect: { status: completed, at: end-success, variables: {} }
+
+  - id: replace-unavailable-bot
+    title: After a skipped test the user can replace the bot and confirm delivery
+    fixtures: { telegram: [skipped, sent] }
+    steps:
+      - test-saved-settings
+      - at: recovery-not-sent
+        input:
+          recovery_action: reconfigure
+          recovery_summary: Configure a working bot.
+          changed_evidence: The user selected another bot.
+      - test-new-settings
+      - received
+    expect: { status: completed, at: end-success, variables: {} }
+
+  - id: replace-chat
+    title: After non-receipt the user can correct the chat and verify a new test
+    fixtures: { telegram: [sent, sent] }
+    steps:
+      - test-saved-settings
+      - missing
+      - at: recovery-not-received
+        input:
+          recovery_action: reconfigure
+          recovery_summary: Change the destination before testing again.
+          changed_evidence: The user identified the intended chat.
+      - test-new-settings
+      - received
+    expect: { status: completed, at: end-success, variables: {} }

@@ -14,6 +14,7 @@
  */
 
 import { test, expect, type Locator, type Page } from "./fixtures.js";
+import type { ExecutionSummary } from "@mcp-moira/shared";
 import { loginAsAdmin } from "./helpers/auth-helper.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 
@@ -35,6 +36,7 @@ interface VisualPage {
   path: string;
   waitFor: string;
   requiresAuth?: false;
+  prepare?: (page: Page) => Promise<void>;
   /**
    * Capture everything `main` scrolls through. Only for a page whose length does not depend on
    * data (Settings pages its lists); a data page is captured at a fixed tall height instead, so a
@@ -90,9 +92,51 @@ const PAGES: VisualPage[] = [
   {
     name: "executions",
     path: "/executions",
-    waitFor: "main",
-    volatile: dataList,
-    captureStyle: DATA_LIST_STYLE,
+    waitFor: '[data-testid="execution-filter-by-tag"]',
+    // A fixed page keeps the page count and locked-run banner independent of other tests.
+    // Compare the card and its tags as well as the filters, with no mask over the list.
+    prepare: async (page) => {
+      const run: ExecutionSummary = {
+        executionId: "81ce12d4-5355-4557-a48e-b02feed14937",
+        workflowId: "74f44888-9086-412d-8bc9-b67c21500437",
+        workflowName: "Release review",
+        taskTitle: "Check the mobile checkout",
+        taskIdentity: null,
+        userId: "reviewer",
+        userName: "Alex",
+        userEmail: null,
+        status: "completed",
+        displayStatus: "completed",
+        revision: 3,
+        stopReason: null,
+        stopCapability: { available: false, revision: 3, reason: "terminal" },
+        currentNodeId: null,
+        waitingForInputNodeId: null,
+        note: null,
+        tags: ["Atlas", "QA, mobile"],
+        createdAt: null,
+        updatedAt: null,
+        completedAt: null,
+        lastStepAt: null,
+        error: null,
+        errorCount: 0,
+        hasActiveLock: false,
+      };
+      await page.route(
+        (url) => url.pathname === "/api/executions",
+        (route) => {
+          const query = new URL(route.request().url()).searchParams;
+          const executions = query.get("status") === "locked" ? [] : [run];
+          const data = {
+            executions,
+            total: executions.length,
+            limit: Number(query.get("limit")),
+            offset: 0,
+          };
+          return route.fulfill({ json: { success: true, data } });
+        },
+      );
+    },
   },
   {
     name: "notes",
@@ -209,6 +253,7 @@ test.describe("Visual Regression Screenshots", () => {
             localStorage.setItem("theme", value);
           }, theme);
 
+          await visual.prepare?.(page);
           await page.goto(`${BASE_URL}${visual.path}?lang=en`);
           await expect(page.locator(visual.waitFor).first()).toBeVisible({ timeout: 15000 });
           await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));

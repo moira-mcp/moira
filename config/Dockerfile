@@ -149,11 +149,31 @@ ENV APP_BASE_PATH=${APP_BASE_PATH}
 ARG BUILD_ID=default
 ARG GIT_COMMIT=unknown
 ARG BUILD_TIME=unknown
-RUN echo "commit: ${GIT_COMMIT}" > /app/BUILD_INFO && \
-    echo "build_time: ${BUILD_TIME}" >> /app/BUILD_INFO && \
-    echo "build_id: ${BUILD_ID}" >> /app/BUILD_INFO && \
-    echo "app_base_path: ${APP_BASE_PATH}" >> /app/BUILD_INFO && \
-    echo "configuration: runtime-env" >> /app/BUILD_INFO
+ARG RELEASE_VERSION=""
+RUN node --input-type=module <<'NODE'
+import { writeFileSync } from "node:fs";
+import { getBuildInfo } from "./packages/shared/src/config/build-info.js";
+
+const { GIT_COMMIT, BUILD_TIME, BUILD_ID, APP_BASE_PATH, RELEASE_VERSION } = process.env;
+const lines = [
+  `commit: ${GIT_COMMIT}`,
+  `build_time: ${BUILD_TIME}`,
+  `build_id: ${BUILD_ID}`,
+  `app_base_path: ${APP_BASE_PATH}`,
+  "configuration: runtime-env",
+];
+if (RELEASE_VERSION) lines.push(`release: ${RELEASE_VERSION}`);
+if (lines.some(line => /[\r\n\u2028\u2029]/.test(line))) throw new Error("Multiline build metadata");
+writeFileSync("/app/BUILD_INFO", lines.join("\n") + "\n");
+
+// A release image must identify itself through the same reader as the running services.
+if (RELEASE_VERSION) {
+  const info = getBuildInfo();
+  if (BUILD_ID !== "public" || info.commit !== GIT_COMMIT || info.release !== RELEASE_VERSION) {
+    throw new Error("Invalid release build metadata");
+  }
+}
+NODE
 
 COPY scripts/create-workflow-schema.sql ./scripts/
 COPY --chmod=755 scripts/health-check.sh scripts/startup-ready.sh scripts/wait-for-init.sh \

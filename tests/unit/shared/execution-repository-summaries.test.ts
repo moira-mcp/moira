@@ -101,6 +101,33 @@ describe("Execution management summaries", () => {
     ).toBe(5);
   });
 
+  it("orders tied runs by ID and reports locks only for active runs on the selected page", async () => {
+    execution("d", 1);
+    lock("d");
+    execution("c", 1, "failed");
+    lock("c");
+    execution("b", 1, "waiting");
+    lock("b");
+    execution("a", 1);
+    sqlite.exec(`UPDATE workflowExecution SET context = json_object(
+      'executionId', executionId, 'workflowId', workflowId, 'userId', userId,
+      'variables', json('{}'), 'nodeStates', json('{}'))`);
+    const filter = { status: ["running" as const, "completed" as const] };
+    const page = await repository.listWithFilters({ ...filter, limit: 3 });
+    expect(page.executions.map((run) => [run.executionId, run.status])).toEqual([
+      ["a", "running"],
+      ["b", "waiting"],
+      ["c", "failed"],
+    ]);
+    expect(page.lockedExecutionIds).toEqual(new Set(["b"]));
+    const locked = await repository.listSummaries({ ...filter, locked: true, limit: 2 });
+    expect(locked.total).toBe(3);
+    expect(locked.executions.map((run) => [run.executionId, run.status])).toEqual([
+      ["b", "locked"],
+      ["c", "failed"],
+    ]);
+  });
+
   it("keeps ordinary running rows in running+locked inventory and completed rows in locked+completed", async () => {
     execution("locked", 1);
     lock("locked");

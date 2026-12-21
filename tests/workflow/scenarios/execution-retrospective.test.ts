@@ -8,7 +8,6 @@ import {
   type ExecutionContext,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
 
 const workflow = catalogGraph("execution-retrospective");
@@ -79,7 +78,7 @@ const run = (item: TestScenario) =>
   runScenario(workflow, item, { engineSetup: useMaterializeGrant });
 
 describe("execution-retrospective", () => {
-  test("covers every branch including a change to the evidence basis", async () => {
+  test("reacquires evidence after a change of scope and reports only the current findings", async () => {
     const clarification = "Which run should be examined?";
     const work: TestScenario[] = [
       scenario(
@@ -152,9 +151,6 @@ describe("execution-retrospective", () => {
     const results = [];
     for (const item of work) results.push(await run(item));
     expect(results.filter((result) => !result.passed)).toEqual([]);
-    const coverage = calculateCoverage(workflow, results, { includeGapAnalysis: true });
-    expect(coverage.unvisitedNodes).toEqual([]);
-    expect(coverage.uncoveredBranches).toEqual([]);
     const acquisitions = results.map((result) =>
       result.visits
         .filter((v) => v.nodeId === "acquire-and-reconstruct-evidence" && v.exitKey != null)

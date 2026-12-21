@@ -7,12 +7,9 @@
 import { Router, Request, Response } from "express";
 import { eq, inArray } from "drizzle-orm";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
-import {
-  DatabaseRepository,
-  WorkflowExecution,
-  readExecutionManagement,
-} from "@mcp-moira/workflow-engine";
-import { countRefusals, getDatabase, getLockService, user, workflow } from "@mcp-moira/shared";
+import { DatabaseRepository, readExecutionManagement } from "@mcp-moira/workflow-engine";
+import { countRefusals, getDatabase, user, workflow } from "@mcp-moira/shared";
+import { executionResponseFields } from "@mcp-moira/shared/execution-management";
 import { currentStep } from "../utils/current-step.js";
 import { executionTaskTitles } from "../utils/execution-task-titles.js";
 
@@ -47,7 +44,7 @@ router.get(
       throw createApiError.unauthorized("Unauthorized");
     }
 
-    const [active, recent, counts, lockedIds] = await Promise.all([
+    const [active, recent, counts] = await Promise.all([
       repository.listExecutionsWithFilters({
         userId,
         status: ["running"],
@@ -56,18 +53,17 @@ router.get(
         sortOrder: "desc",
         limit: ACTIVE_LIMIT,
       }),
-      // Finished runs only: the ones still going are listed as in progress
+      // A later metadata edit must not displace a more recent finish.
       repository.listExecutionsWithFilters({
         userId,
         status: ["completed"],
         includeStopped: true,
-        sort: "updatedAt",
+        sort: "completedAt",
         sortOrder: "desc",
         limit: RECENT_LIMIT,
       }),
       // A few more than shown, so deleted flows can be left out
       repository.countRunsByWorkflow(userId, FLOWS_LIMIT * 2),
-      getLockService().getActiveExecutionIds(),
     ]);
 
     // Only the flows the work area names are read, and a graph only for the runs in progress
@@ -105,15 +101,13 @@ router.get(
             .where(inArray(workflow.id, activeFlowIds));
     const graphById = new Map(graphs.map((row) => [row.id, row.graph]));
     const taskTitles = await executionTaskTitles([...active.executions, ...recent.executions]);
+    const lockedIds = active.lockedExecutionIds;
     const management = await readExecutionManagement(
       repository,
       [...active.executions, ...recent.executions],
       userId,
       lockedIds,
     );
-
-    const status = (e: WorkflowExecution) =>
-      e.status === "running" && lockedIds.has(e.executionId) ? "locked" : e.status;
 
     const activeRuns = active.executions.map((e) => ({
       executionId: e.executionId,
@@ -122,8 +116,7 @@ router.get(
       taskTitle: taskTitles.get(e.executionId),
       taskIdentity: e.taskIdentity ?? null,
       note: e.note ?? null,
-      status: status(e),
-      ...management.get(e.executionId),
+      ...executionResponseFields(e.status, management.get(e.executionId)!),
       hasActiveLock: lockedIds.has(e.executionId),
       errorCount: countRefusals(e.errors),
       ...currentStep(e, graphById.get(e.workflowId)),
@@ -138,8 +131,7 @@ router.get(
       taskTitle: taskTitles.get(e.executionId),
       taskIdentity: e.taskIdentity ?? null,
       note: e.note ?? undefined,
-      status: status(e),
-      ...management.get(e.executionId),
+      ...executionResponseFields(e.status, management.get(e.executionId)!),
       hasActiveLock: lockedIds.has(e.executionId),
       errorCount: countRefusals(e.errors),
       createdAt: e.createdAt,

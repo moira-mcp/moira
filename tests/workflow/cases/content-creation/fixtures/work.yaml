@@ -1,0 +1,51 @@
+answers:
+  frame-brief-ready:
+    at: frame-brief
+    input: { brief_outcome: ready, revision_request: No active revision request. }
+  build-evidence-ready:
+    at: build-evidence
+    input: { evidence_status: ready, revision_request: No active revision request. }
+  create-content-ready:
+    at: create-content
+    input: { package_outcome: ready, revision_request: No active revision request. }
+  finish-copy:
+    at: complete-content
+    input:
+      completion_outcome: ready
+      result_status: complete
+      content_summary: The page and email explain how to request a demo before the deadline.
+      limitation_summary: Offer terms apply only to accounting teams.
+      revision_request: No active revision request.
+  validate-package-pass:
+    at: validate-package
+    input: { validation_outcome: pass }
+  semantic-review-pass:
+    at: semantic-review
+    input: { review_outcome: pass, question_notice: false }
+
+sequences:
+  write-copy: [create-content-ready, finish-copy]
+  source-and-write: [build-evidence-ready, write-copy]
+  prepare-copy: [frame-brief-ready, source-and-write]
+  check-copy: [validate-package-pass, semantic-review-pass]
+  accepted-draft: [prepare-copy, check-copy]
+  local-brief: [draft-only, frame-brief-ready]
+  local-sources: [local-brief, build-evidence-ready]
+  local-text: [local-sources, create-content-ready]
+  local-package: [local-text, finish-copy]
+  requested-approval: [approval-required, accepted-draft]
+  send-reminder:
+    - validate-package-pass
+    - answer: semantic-review-pass
+      with: { question_notice: true }
+    - notify: notify-interactive-acceptance
+  limited-copy:
+    - frame-brief-ready
+    - answer: build-evidence-ready
+      with: { evidence_status: limited }
+    - create-content-ready
+    - answer: finish-copy
+      with:
+        result_status: limited
+        limitation_summary: The source confirms the deadline but omits regional eligibility.
+    - check-copy

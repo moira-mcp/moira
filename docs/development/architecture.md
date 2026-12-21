@@ -196,6 +196,13 @@ structural input contract; runtime refinements still enforce constraints that JS
 represent. The file default prompt, portable help and typed tool projection each have one
 source owner; [documentation development](documentation.md) explains their delivery paths.
 
+Each grouped MCP action owns a single object with all of its parameters. Declare constraints
+between fields with `constrained` in the public tool contract. The same rule drives server
+admission and the published JSON Schema. Its description supplies a safe correction hint
+without echoing request values. Claude Code receives a flat discovery schema with those hints
+because some versions skip tools with root unions. The server enforces the same strict
+action contract for every client.
+
 Workspace source bytes and long-running owner operations use their dedicated authenticated
 transport, not ordinary JSON/body logging. Shared framing/body primitives own their wire mechanics;
 Local bootstrap remains Local-owned and the guest builder assembles the common distribution.

@@ -1,0 +1,93 @@
+workflow: user-onboarding
+answers:
+  choose-analysis:
+    at: welcome
+    input:
+      user_intent: try_existing
+      selected_workflow: moira/data-analysis
+      selection_valid: true
+  choose-authoring:
+    at: welcome
+    input:
+      user_intent: create_own
+      selected_workflow: moira/workflow-management-flow
+      selection_valid: true
+
+cases:
+  - id: start-analysis
+    title: Starting the selected workflow requires a confirmed child ID
+    steps:
+      - choose-analysis
+      - at: launch-workflow
+        input: { handoff_decision: start }
+      - at: start-chosen-workflow
+        input: {}
+        reject:
+          rule: required
+          field: child_execution_id
+          because: Consent alone does not establish that a child started.
+      - at: start-chosen-workflow
+        input: { child_execution_id: 11111111-1111-4111-8111-111111111111 }
+    expect:
+      status: completed
+      avoids: [suggest-creation]
+      variables:
+        user_intent: try_existing
+        selected_workflow: moira/data-analysis
+        handoff_decision: start
+        child_execution_id: 11111111-1111-4111-8111-111111111111
+
+  - id: defer-analysis
+    title: A missing decision prompts another question and the user defers
+    steps:
+      - choose-analysis
+      - at: launch-workflow
+        input: {}
+        reject:
+          rule: required
+          field: handoff_decision
+          because: Selecting an existing workflow leaves the start decision open.
+      - at: launch-workflow
+        input: { handoff_decision: defer }
+    expect:
+      status: completed
+      avoids: [start-chosen-workflow, suggest-creation]
+      variables:
+        selected_workflow: moira/data-analysis
+        handoff_decision: defer
+
+  - id: choose-authoring-after-miss
+    title: An absent workflow lets the user change intent and start the authoring flow
+    steps:
+      - at: welcome
+        input:
+          user_intent: try_existing
+          selected_workflow: moira/not-in-catalog
+          selection_valid: false
+      - choose-authoring
+      - at: suggest-creation
+        input: { handoff_decision: start }
+      - at: start-chosen-workflow
+        input: { child_execution_id: 22222222-2222-4222-8222-222222222222 }
+    expect:
+      status: completed
+      avoids: [launch-workflow]
+      variables:
+        user_intent: create_own
+        selected_workflow: moira/workflow-management-flow
+        handoff_decision: start
+        child_execution_id: 22222222-2222-4222-8222-222222222222
+
+  - id: defer-authoring
+    title: The user can learn about creating a workflow and defer starting it
+    steps:
+      - choose-authoring
+      - at: suggest-creation
+        input: { handoff_decision: defer }
+    expect:
+      status: completed
+      avoids: [start-chosen-workflow, launch-workflow]
+      variables:
+        user_intent: create_own
+        selected_workflow: moira/workflow-management-flow
+        handoff_decision: defer

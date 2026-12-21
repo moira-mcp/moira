@@ -1,0 +1,127 @@
+cases:
+  - id: reminder-failed
+    title: A failed reminder still leaves the private acceptance question open
+    fixtures: { notification: all_failed }
+    steps: [approval-required, prepare-copy, send-reminder]
+    expect:
+      status: waiting
+      at: interactive-acceptance
+      variables:
+        notify-interactive-acceptance:
+          { userNotificationStatus: all_failed, reason: delivery_failed }
+        publication_status: not_requested
+        notification_status: not_requested
+
+  - id: owner-aborts
+    title: An owner abort after review prevents even previously authorized publication
+    steps:
+      - answer: request-copy
+        with:
+          operating_mode: interactive
+          content_scope: [Landing page, Email, Ask privately without reminders.]
+          publication_authority: authorized
+          publication_target: The demo site at example.test
+      - agree-scope
+      - accepted-draft
+      - at: interactive-acceptance
+        input: { user_decision: abort }
+      - at: finalize-aborted
+        input:
+          terminal_status: aborted
+          artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+    expect:
+      status: completed
+      at: end-aborted
+      avoids: [publish-content, send-notification]
+      variables: { terminal_status: aborted, publication_status: not_requested }
+
+  - id: audience-feedback
+    title: An audience correction returns to the brief and requires acceptance again
+    steps:
+      - requested-approval
+      - at: interactive-acceptance
+        input:
+          {
+            user_decision: rework,
+            rework_owner: brief,
+            revision_request: Clarify the accounting audience.,
+          }
+      - accepted-draft
+      - accept
+      - finalize-copy
+    expect: local-result
+
+  - id: evidence-feedback
+    title: Review revised sources again in private after reminder permission is withdrawn
+    fixtures: { notification: delivered }
+    steps:
+      - approval-required
+      - prepare-copy
+      - send-reminder
+      - at: interactive-acceptance
+        input: { user_decision: rework, rework_owner: evidence }
+        reject: { rule: required, field: revision_request, because: State the requested change. }
+      - at: interactive-acceptance
+        input:
+          {
+            user_decision: rework,
+            rework_owner: evidence,
+            revision_request: Separate customer assertions.,
+          }
+      - at: build-evidence
+        input: { evidence_status: ready }
+        reject: { rule: required, field: revision_request, because: Clear the resolved request. }
+      - build-evidence-ready
+      - create-content-ready
+      - answer: finish-copy
+        with: { content_summary: The revised email cites verified terms only. }
+      - check-copy
+      - accept
+      - finalize-copy
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+        content_summary: The revised email cites verified terms only.
+        question_notice: false
+        revision_request: No active revision request.
+        notification_status: not_requested
+
+  - id: edit-feedback
+    title: Fresh permission allows a second acceptance reminder after editing the copy
+    fixtures: { notification: delivered }
+    steps:
+      - approval-required
+      - prepare-copy
+      - send-reminder
+      - at: interactive-acceptance
+        input:
+          {
+            user_decision: rework,
+            rework_owner: content,
+            revision_request: Lead with the demo deadline.,
+          }
+      - write-copy
+      - send-reminder
+      - accept
+      - finalize-copy
+    expect: local-result
+
+  - id: assignment-feedback
+    title: Feedback on the assignment requires independent review before a new acceptance
+    steps:
+      - requested-approval
+      - at: interactive-acceptance
+        input:
+          {
+            user_decision: rework,
+            rework_owner: contract,
+            revision_request: Limit the offer to accounting teams.,
+          }
+      - revise-brief
+      - verify-correction
+      - accepted-draft
+      - accept
+      - finalize-copy
+    expect: revised-brief

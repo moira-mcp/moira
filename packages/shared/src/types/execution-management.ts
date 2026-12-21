@@ -1,4 +1,4 @@
-import { isRefusal } from "./execution-error.js";
+import { isRefusal, type LegacyExecutionStatus } from "./execution-error.js";
 import type { ExecutionTaskIdentity } from "./execution-task-identity.js";
 
 /** Reader state; the execution engine's stored status is unchanged. */
@@ -58,6 +58,8 @@ export interface ExecutionManagementHeader {
   currentNodeId: string | null;
   parentExecutionId: string | null;
   taskIdentity: ExecutionTaskIdentity | null;
+  tags?: string[];
+  tagsChangeId?: string | null;
   revision: number | null;
   stopReason: string | null;
   hasExecutingAttempt: boolean;
@@ -172,6 +174,14 @@ export function executionManagementFields(
     stopReason: execution.stopReason,
     stopCapability,
   };
+}
+
+/** Preserve the stored status unless an active lock takes precedence in the reader's view. */
+export function executionResponseFields(
+  status: LegacyExecutionStatus,
+  management: ExecutionManagementFields,
+): ExecutionManagementFields & { status: LegacyExecutionStatus } {
+  return { ...management, status: management.displayStatus === "locked" ? "locked" : status };
 }
 
 export const OVERVIEW_DAY_MS = 86_400_000;

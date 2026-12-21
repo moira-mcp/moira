@@ -1,0 +1,240 @@
+cases:
+  - id: known-filesystem-prerequisite-missing
+    title: Known filesystem prerequisite missing
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-2
+      - finalize-no-workspace-blocked
+    expect:
+      status: completed
+      at: end-no-workspace
+      avoids:
+        - materialize-workspace
+        - research-evidence
+      variables:
+        result_class: blocked
+  - id: server-observed-materialize-error
+    title: Server-observed materialize error
+    fixtures:
+      materializeError: true
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - finalize-no-workspace-blocked
+    expect:
+      status: completed
+      at: end-no-workspace
+      reaches:
+        - materialize-workspace
+      avoids:
+        - frame-contract
+      variables:
+        result_class: blocked
+  - id: authorized-notification-error
+    title: Authorized notification error
+    fixtures:
+      notification: all_failed
+    steps:
+      - intake-actionable-4
+      - research-and-prepare-report
+      - semantic-review-pass-3
+      - notify: send-notification
+      - finalize-notification-error-failed
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        result_class: complete
+        notification_status: failed
+  - id: withdrawn-url-disclosure-after-publication-with-notification-outcome-declined
+    title: Withdrawn URL disclosure after publication with notification outcome declined
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded-2
+      - finalize-result-2
+    expect:
+      status: completed
+      at: end-withheld
+      avoids:
+        - end-success
+      variables:
+        publication_status: succeeded
+        public_url: https://purchase.static.moira-mcp.com/
+        result_class: complete
+  - id: withdrawn-url-disclosure-after-publication-with-notification-outcome-sent
+    title: Partial notification delivery still withholds a link when disclosure was withdrawn
+    fixtures:
+      notification: partial
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded
+      - notify: send-notification
+      - finalize-notified-sent-2
+    expect:
+      status: completed
+      at: end-withheld
+      avoids:
+        - end-success
+      variables:
+        publication_status: succeeded
+        public_url: https://purchase.static.moira-mcp.com/
+        result_class: complete
+        notification_status: sent
+  - id: withdrawn-url-disclosure-after-publication-with-notification-outcome-not-sent
+    title: Withdrawn URL disclosure after publication with notification outcome not_sent
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded
+      - notify: send-notification
+      - finalize-notification-unsent-not-sent
+    expect:
+      status: completed
+      at: end-withheld
+      avoids:
+        - end-success
+      variables:
+        publication_status: succeeded
+        public_url: https://purchase.static.moira-mcp.com/
+        result_class: complete
+        notification_status: not_sent
+  - id: withdrawn-url-disclosure-after-publication-with-notification-outcome-failed
+    title: Withdrawn URL disclosure after publication with notification outcome failed
+    fixtures:
+      notification: all_failed
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded
+      - notify: send-notification
+      - finalize-notification-error-failed
+    expect:
+      status: completed
+      at: end-withheld
+      avoids:
+        - end-success
+      variables:
+        publication_status: succeeded
+        public_url: https://purchase.static.moira-mcp.com/
+        result_class: complete
+        notification_status: failed
+  - id: coverage-intake-blocked
+    title: Intake blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-blocked
+      - finalize-no-workspace-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-frame-blocked
+    title: Frame blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-research-blocked
+    title: Research blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-ready
+      - research-evidence-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-production-blocked
+    title: Production blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-ready
+      - research-evidence-ready
+      - produce-report-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-semantic-blocked
+    title: Semantic blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-report-repair-blocked
+    title: Report repair blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-repair
+      - repair-report-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-evidence-repair-blocked
+    title: Evidence repair blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-repair-2
+      - repair-evidence-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-interactive-abort
+    title: Interactive abort
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-5
+      - research-and-prepare-report
+      - semantic-review-pass
+      - present-result-abort
+      - finalize-aborted-aborted
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        result_class: aborted

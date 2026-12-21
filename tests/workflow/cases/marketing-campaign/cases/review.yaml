@@ -1,0 +1,104 @@
+cases:
+  - id: interactive-evidence-rework
+    title: The owner sees a fresh review after asking for clearer claim attribution
+    steps: [ask-owner, request-rework, evidence, draft, complete, ask-again]
+    expect: accepted-revision
+
+  - id: interactive-strategy
+    title: Narrowing the audience repeats strategy and review before another decision
+    steps:
+      - ask-owner
+      - answer: request-rework
+        with: { rework_owner: strategy, revision_request: Focus on independent shops. }
+      - prepare-copy
+      - ask-again
+    expect: accepted-revision
+
+  - id: interactive-copy
+    title: Shorter email copy needs another review and owner decision
+    steps:
+      - ask-owner
+      - answer: request-rework
+        with: { rework_owner: package, revision_request: Shorten the subject line. }
+      - draft
+      - complete
+      - ask-again
+    expect: accepted-revision
+
+  - id: interactive-contract
+    title: A change to the eligible audience requires contract review and fresh approval
+    steps:
+      - ask-owner
+      - answer: request-rework
+        with: { rework_owner: contract, revision_request: Exclude national chains. }
+      - correct-strategy
+      - approve-correction
+      - prepare-copy
+      - ask-again
+    expect: accepted-revision
+
+  - id: repair-package-validation-changed
+    title: A corrected booking link goes through completion and both checks
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input: { repair_outcome: changed, changed_knowledge: Both links resolve to the demo. }
+      - complete
+      - check-and-report
+    expect: complete-report
+
+  - id: repair-package-semantic-changed
+    title: Revised offer wording goes back through both checks
+    steps:
+      - misleading-copy
+      - at: repair-package-semantic
+        input: { repair_outcome: changed, changed_knowledge: Both channels name the eligible plan. }
+      - complete
+      - check-and-report
+    expect: complete-report
+
+  - id: repair-evidence-validation-changed
+    title: Restored citations require a fresh draft
+    steps:
+      - missing-reference
+      - at: repair-evidence-validation
+        input: { repair_outcome: changed, changed_knowledge: All reference IDs now resolve. }
+      - draft
+      - complete
+      - check-and-report
+    expect: complete-report
+
+  - id: repair-evidence-semantic-changed
+    title: Reclassifying a testimonial requires revised copy
+    steps:
+      - unverified-claim
+      - at: repair-evidence-semantic
+        input: { repair_outcome: changed, changed_knowledge: The testimonial is now attributed. }
+      - draft
+      - complete
+      - check-and-report
+    expect: complete-report
+
+  - id: repair-strategy-validation-changed
+    title: Restoring the email channel requires new evidence and copy
+    steps:
+      - missing-channel
+      - at: repair-strategy-validation
+        input: { repair_outcome: changed, changed_knowledge: The strategy includes email again. }
+      - evidence
+      - draft
+      - complete
+      - check-and-report
+    expect: complete-report
+
+  - id: repair-strategy-semantic-changed
+    title: A revised audience requires new evidence and copy
+    steps:
+      - wrong-audience
+      - at: repair-strategy-semantic
+        input: { repair_outcome: changed, changed_knowledge: The strategy targets retailers only. }
+      - evidence
+      - draft
+      - complete
+      - check-and-report
+    expect: complete-report

@@ -461,9 +461,31 @@
         "next": "Next"
       }
     },
+    "executionTags": {
+      "label": "Tags",
+      "filter": "Match all tags (case-sensitive)",
+      "placeholder": "Tag, then Enter",
+      "add": "Add tag",
+      "remove": "Remove tag “{{tag}}”",
+      "filterBy": "Filter by tag “{{tag}}”",
+      "invalid": "Use 1–{{max}} characters on one line without control or formatting characters. Some symbols count twice.",
+      "limit": "You can select up to {{max}} tags. Remove one to add another.",
+      "edit": "Edit tags",
+      "save": "Save tags",
+      "cancel": "Cancel",
+      "conflict": "This run has changed. Review the current tags before saving.",
+      "reload": "Load current tags",
+      "review": "Keep my draft",
+      "failed": "Could not confirm that the tags were saved.",
+      "refreshFailed": "Could not load current tags.",
+      "current": "Current tags",
+      "empty": "No tags"
+    },
     "executionInspector": {
       "loading": "Loading execution...",
       "notFound": "Execution not found",
+      "graphUnavailable": "Could not load the workflow diagram. Run details are still available.",
+      "variableAccessUnavailable": "Could not check which variables you can edit. Refresh the run to try again.",
       "backToExecutions": "Back to Executions",
       "back": "Back to Executions",
       "execution": "Execution",
@@ -731,6 +753,17 @@
     },
     "settings": {
       "title": "Settings",
+      "build": {
+        "title": "Moira server",
+        "release": "Release {{version}}",
+        "unknown": "Release unknown",
+        "modified": "Modified sources",
+        "package": "Package {{version}}",
+        "commit": "Commit",
+        "built": "Built {{time}} UTC",
+        "refresh": "Refresh server version",
+        "unavailable": "Could not retrieve the server version."
+      },
       "tabs": {
         "development": "Development",
         "developmentDescription": "Manage GitHub Codespaces, your local computers and their codespaces.",
@@ -3475,6 +3508,10 @@
           "title": "Filter by status",
           "body": "Filter by Active, Locked, Completed, Failed, Waiting or Stopped, or show all. Completed excludes intentionally stopped runs; Failed keeps its separate meaning."
         },
+        "tags": {
+          "title": "Find runs by project",
+          "body": "Select a tag on a run card or type a tag here and press Enter. The list shows runs with all the selected tags. Uppercase and lowercase letters count as different. Remove a tag with × or use Reset to clear all filters."
+        },
         "list": {
           "title": "Open a run",
           "body": "Open a run to see its progress and answers. An active run you own can offer Stop task: enter a reason and confirm. This stops only that run. The control is unavailable while a step is executing, and foreign runs cannot be stopped here even by an administrator."
@@ -3582,6 +3619,10 @@
         "answer": {
           "title": "Answer the waiting step yourself",
           "body": "The run waits at a step for an answer. You can give it here instead of the agent: fill in what the step asks for and send it. Moira checks it as it would the agent's answer, records it in the route as your adjustment, and the run goes on."
+        },
+        "tags": {
+          "title": "Tag this run",
+          "body": "Use tags to group runs by project. On a run you own, choose Tags, add a tag with Enter or remove it with ×, then save. You can also change tags after the run ends."
         },
         "notifications": {
           "title": "Where notifications lead",

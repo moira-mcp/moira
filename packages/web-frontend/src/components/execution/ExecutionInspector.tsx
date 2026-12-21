@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { useResource } from "../../hooks/useResource";
 import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { DiagramSkeleton } from "../route-skeleton";
+import { InlineError } from "../inline-error";
 import { TabBadge } from "../run/TabBadge";
 
 /** One tab of the panel strip: content-sized, underline when active, never stretched. */
@@ -36,9 +37,16 @@ const TAB_CLASS = "h-8 flex-none gap-1.5 px-2 text-xs";
  * row, and a wrapped strip would paint its second row over the content.
  */
 const TAB_ICON = "hidden size-3.5 @[520px]:inline";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { apiClient, type WaitingNotificationMark } from "../../services/api-client";
+import {
+  getReadCredentialVersion,
+  getReadScopeVersion,
+  getUserAdmission,
+  isReadAccount,
+  subscribeReadScope,
+} from "../../services/read-scope";
 import { waitingNotificationText } from "./waitingNotification";
 import type { WorkflowGraph as WorkflowGraphType } from "../../types";
 import {
@@ -100,6 +108,7 @@ import { StepCard, StepCardList } from "../run/StepCard";
 import type { RunBlock, RunProgress } from "../run/model";
 import type { ExecutionProgressResult } from "@mcp-moira/workflow-engine";
 import type { ExecutionTaskIdentity } from "@mcp-moira/shared";
+import type { ExecutionTagsMutationResult } from "@mcp-moira/shared/execution-tags";
 import { clampCursor } from "../run/route";
 import { useLiveOverview } from "../overview/useLiveOverview";
 import { guideAnchor } from "../../guides/anchors";
@@ -109,6 +118,7 @@ import type {
   OverviewStatus,
 } from "@mcp-moira/shared/execution-management";
 import { ExecutionStopProvider, ExecutionStopButton } from "./ExecutionStop";
+import { ExecutionTags } from "./ExecutionTags";
 
 // The technical graph is a large chunk: it is loaded lazily, but requested as soon as the page
 // mounts, so the first switch to the graph view has nothing to wait for.
@@ -131,6 +141,9 @@ export interface ExecutionData {
   taskTitle?: string;
   taskIdentity?: ExecutionTaskIdentity | null;
   note?: string | null;
+  tags?: string[];
+  canEditTags?: boolean;
+  canActOnExecution?: boolean;
   userId: string;
   status: string;
   /** Present when the agent stopped the execution before reaching the flow's end. */
@@ -141,7 +154,13 @@ export interface ExecutionData {
   displayStatus?: OverviewStatus;
   stopCapability?: ExecutionStopCapability;
   /** Target-specific revisions of the detail response; the context one guards per-path saves. */
-  metadataRevisions?: { parent: string; context: string; reminders: string; taskIdentity?: string };
+  metadataRevisions?: {
+    parent: string;
+    context: string;
+    reminders: string;
+    taskIdentity?: string;
+    tags?: string;
+  };
   context: {
     variables: Record<string, unknown>;
     nodeStates: Record<string, unknown>;
@@ -186,15 +205,22 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Route identity is a lifetime, not just an ID: A→B→A must retire the first A's reads.
-  const lifetime = useMemo(() => ({ executionId }), [executionId]);
-  const lifetimeRef = useRef<typeof lifetime | null>(null);
-  useLayoutEffect(() => {
-    lifetimeRef.current = lifetime;
-    return () => {
-      lifetimeRef.current = null;
-    };
-  }, [lifetime]);
-  const relevant = useCallback(() => lifetimeRef.current === lifetime, [lifetime]);
+  const lifetime = useMemo(
+    () => ({ executionId, admission: getUserAdmission(), credential: getReadCredentialVersion() }),
+    [executionId],
+  );
+  React.useSyncExternalStore(subscribeReadScope, getReadScopeVersion, getReadScopeVersion);
+  // A new session can arrive before /user/me confirms its permissions. Retire foreign
+  // runs on either change, preserving the owner's draft. The administrator route
+  // has its own admission boundary.
+  const canInspect = useCallback(
+    (userId: string) =>
+      showOwnerInfo ||
+      isReadAccount(userId) ||
+      (getReadCredentialVersion() === lifetime.credential &&
+        getUserAdmission() === lifetime.admission),
+    [lifetime, showOwnerInfo],
+  );
   const beginExecutionRequest = useLatestRequest();
   const beginWorkflowRequest = useLatestRequest();
   const beginProgressRequest = useLatestRequest();
@@ -219,8 +245,22 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
   const [readState, setReadState] = useState<ReadState | null>(null);
   const read = readState?.lifetime === lifetime ? readState : null;
   const execution = read?.execution ?? null;
+  const retained = execution && canInspect(execution.userId);
+  const lifetimeRef = useRef<{ lifetime: typeof lifetime; userId?: string } | null>(null);
+  useLayoutEffect(() => {
+    lifetimeRef.current = { lifetime, userId: execution?.userId };
+    return () => {
+      lifetimeRef.current = null;
+    };
+  }, [lifetime, execution?.userId]);
+  const relevant = useCallback(() => {
+    const current = lifetimeRef.current;
+    return (
+      current?.lifetime === lifetime && (current.userId === undefined || canInspect(current.userId))
+    );
+  }, [lifetime, canInspect]);
   const workflow = read?.workflow ?? null;
-  const progress = read?.progress ?? null;
+  const progress = workflow ? (read?.progress ?? null) : null;
   const taskProgress = read?.taskProgress ?? null;
   const stopReason = execution?.stopReason ?? taskProgress?.stopReason ?? null;
   const cursorProgress = read?.cursorProgress ?? null;
@@ -260,16 +300,24 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
   /** The whole run's projection, with the version statistics the API attaches to it. */
   const [progressError, setProgressError] = useState(false);
   const [progressLoading, setProgressLoading] = useState(false);
-  const [editableVariableNames, setEditableVariableNames] = useState<ReadonlySet<string>>(
+  const [editableVariableNames, setEditableVariableNames] = useState<ReadonlySet<string> | null>(
     new Set(),
   );
+  const canAct = execution?.canActOnExecution !== false;
+  const canManageLocks = !showOwnerInfo && canAct;
+  const canEdit = editable && canAct && !!workflow && editableVariableNames !== null;
+  // Answering a waiting step is also available to administrators who cannot edit the context.
+  const answerable = canAnswer ?? editable;
 
   // The variables panel opened as a dialog (the same panel, more room).
   const [variablesFullscreen, setVariablesFullscreen] = useState(false);
 
   // Panel tab: the block detail once the run has a process view, the variables otherwise.
   const [chosenTab, setChosenTab] = useState<PanelTab | null>(null);
-  const activeTab: PanelTab = chosenTab ?? (progress ? "block" : "variables");
+  const activeTab: PanelTab =
+    (chosenTab === "block" && !progress) || (chosenTab === "steps" && !workflow)
+      ? "variables"
+      : (chosenTab ?? (progress ? "block" : "variables"));
 
   // Lock management state
   interface LockRecord {
@@ -317,16 +365,57 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     [beginProgressRequest, executionId, publish, relevant],
   );
 
+  const refreshRun = async () => {
+    if (!execution || !relevant()) return false;
+    const isCurrent = beginExecutionRequest();
+    try {
+      const [fresh] = await Promise.all([
+        fetchExecution(executionId),
+        workflow && loadProgress(executionId),
+      ]);
+      if (!relevant() || !isCurrent() || fresh.executionId !== executionId) return false;
+      setExecution(fresh);
+      return true;
+    } catch (error) {
+      if (!relevant() || !isCurrent()) return false;
+      throw error;
+    }
+  };
+
   useLiveOverview({
     executionId,
     refetchPage: async () => {
-      if (!execution) return;
-      const isCurrent = beginExecutionRequest();
-      const [fresh] = await Promise.all([fetchExecution(executionId), loadProgress(executionId)]);
-      if (relevant() && isCurrent() && fresh.executionId === executionId) setExecution(fresh);
+      await refreshRun();
     },
     removeRun: () => undefined,
   });
+
+  const acceptTags = (result: ExecutionTagsMutationResult, expectedTagsRevision: string) => {
+    if (!relevant() || result.executionId !== executionId) return;
+    // A live update already on screen may itself be newer
+    // than the write receipt, even when both belong to the same execution step.
+    setReadState((previous) => {
+      const current = previous?.execution;
+      if (
+        previous?.lifetime !== lifetime ||
+        current?.metadataRevisions?.tags !== expectedTagsRevision
+      )
+        return previous;
+      return {
+        ...previous,
+        execution: {
+          ...current,
+          tags: result.tags,
+          metadataRevisions: { ...current.metadataRevisions, tags: result.tagsRevision },
+        },
+      };
+    });
+    // Supersede pending reads with a fresh observation. One of them may have been
+    // triggered by an edit *after* ours while the write receipt was in flight.
+    void refreshRun().catch(() => {
+      if (relevant()) toast.error(t("pages.executionTags.refreshFailed"));
+    });
+  };
 
   // Extract error node IDs from errors array for graph highlighting
   const errorNodeIds = useMemo(() => {
@@ -349,21 +438,29 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
         const execData = await fetchExecution(executionId);
         if (!relevant() || execData.executionId !== executionId) return;
         if (isCurrent()) setExecution(execData);
+        // During the first read the owner was unknown. Check it before any further request.
+        if (!canInspect(execData.userId)) return;
 
-        // Load workflow for visualization
-        const [workflowData, variableAccess] = await Promise.all([
+        // A missing definition does not invalidate the run. Failure to read variable
+        // permissions only disables context writes, even with a working diagram.
+        const [definition, variableAccess] = await Promise.allSettled([
           apiClient.getWorkflow(execData.workflowId),
-          editable ? apiClient.getExecutionVariables(execData.executionId) : Promise.resolve(null),
+          editable && execData.canActOnExecution !== false
+            ? apiClient.getExecutionVariables(execData.executionId)
+            : Promise.resolve(null),
         ]);
         if (!relevant() || !isCurrentWorkflow()) return;
-        publish({ workflow: workflowData });
         setEditableVariableNames(
-          new Set(
-            variableAccess?.variables
-              .filter((variable) => variable.editable)
-              .map((variable) => variable.name) ?? [],
-          ),
+          variableAccess.status === "fulfilled"
+            ? new Set(
+                variableAccess.value?.variables
+                  .filter((variable) => variable.editable)
+                  .map((variable) => variable.name) ?? [],
+              )
+            : null,
         );
+        if (definition.status === "rejected") throw definition.reason;
+        publish({ workflow: definition.value });
         setError(null);
         void loadProgress(execData.executionId);
       } catch (err: unknown) {
@@ -383,6 +480,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     [
       beginExecutionRequest,
       beginWorkflowRequest,
+      canInspect,
       editable,
       executionId,
       fetchExecution,
@@ -467,7 +565,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
   // scrubber's range and for the modes once the cursor is cleared.
   useEffect(() => {
     const isCurrent = beginCursorRequest();
-    if (!execution || cursor === null) {
+    if (!execution || cursor === null || !relevant()) {
       publish({ cursorProgress: null });
       return;
     }
@@ -508,7 +606,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
 
   // Lock history for both admin and user views, kept while a refetch is pending.
   const lockHistory = useResource<LockRecord[]>(
-    locksWanted ? `${executionId}:${showOwnerInfo ? "admin" : "owner"}` : null,
+    locksWanted && retained ? `${executionId}:${showOwnerInfo ? "admin" : "owner"}` : null,
     async () =>
       (showOwnerInfo
         ? await apiClient.getExecutionLocks(executionId)
@@ -552,7 +650,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
 
   const handleOwnerUnlock = useCallback(
     async (lockId: string) => {
-      if (!relevant() || !execution) return;
+      if (!relevant() || !execution || !canManageLocks) return;
       setUnlocking(lockId);
       try {
         await apiClient.ownerUnlockExecution(executionId, lockId);
@@ -566,11 +664,11 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
         if (relevant()) setUnlocking(null);
       }
     },
-    [execution, executionId, loadLocks, loadExecution, relevant],
+    [canManageLocks, execution, executionId, loadLocks, loadExecution, relevant],
   );
 
   const handleCreateLock = useCallback(async () => {
-    if (!relevant() || !execution || !lockReason.trim()) return;
+    if (!relevant() || !execution || !canManageLocks || !lockReason.trim()) return;
     setLocking(true);
     try {
       const result = await apiClient.createLock(executionId, lockReason.trim());
@@ -587,7 +685,16 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     } finally {
       if (relevant()) setLocking(false);
     }
-  }, [execution, executionId, lockReason, loadExecution, loadLocks, activeTab, relevant]);
+  }, [
+    canManageLocks,
+    execution,
+    executionId,
+    lockReason,
+    loadExecution,
+    loadLocks,
+    activeTab,
+    relevant,
+  ]);
 
   // A step clicked on the graph opens as the second level of the block panel: its block becomes
   // the selected block, the panel shows the step with a breadcrumb back to the block.
@@ -675,9 +782,6 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     }
   }, [execution?.executionId, relevant]);
 
-  const canEdit = editable;
-  const answerable = canAnswer ?? editable;
-
   // Per-path save: update a value at any nesting path without overwriting the rest of the
   // object or other variables. After a successful save, refresh ONLY the execution context
   // (not the workflow) to reflect authoritative server state, so a transient workflow-fetch
@@ -686,7 +790,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     async (path: Array<string | number>, value: unknown): Promise<boolean> => {
       if (
         !relevant() ||
-        !editable ||
+        !canEdit ||
         !execution ||
         typeof execution.revision !== "number" ||
         !execution.metadataRevisions
@@ -714,7 +818,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     },
     [
       beginExecutionRequest,
-      editable,
+      canEdit,
       execution,
       executionId,
       fetchExecution,
@@ -727,7 +831,13 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
   /** Answer the waiting step; resolves to null on success or the server's refusal message. */
   const handleAnswer = useCallback(
     async (input: Record<string, unknown>): Promise<string | null> => {
-      if (!relevant() || !execution || typeof execution.revision !== "number")
+      if (
+        !relevant() ||
+        !answerable ||
+        !workflow ||
+        !execution ||
+        typeof execution.revision !== "number"
+      )
         return t("pages.runPage.answer.notLoaded");
       let failure: string | null = null;
       try {
@@ -751,6 +861,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
       return failure;
     },
     [
+      answerable,
       beginExecutionRequest,
       execution,
       executionId,
@@ -759,12 +870,14 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
       relevant,
       setExecution,
       t,
+      workflow,
     ],
   );
 
   const waiting = useMemo(
     () =>
       execution &&
+      workflow &&
       stopReason == null &&
       execution.status === "running" &&
       execution.waitingForInputNodeId &&
@@ -804,8 +917,12 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
 
   const currentNode = getCurrentNode();
 
+  if (execution && !retained) {
+    return <Navigate to={backRoute} replace />;
+  }
+
   // A page-wide loader only while there is nothing to show yet; a refresh keeps the page.
-  if ((!read && !error) || (loading && (!execution || !workflow))) {
+  if ((!read && !error) || (loading && !execution)) {
     return (
       <div className="flex items-center justify-center h-full">
         <div className="text-muted-foreground">{t("pages.executionInspector.loading")}</div>
@@ -813,7 +930,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     );
   }
 
-  if (error || !execution || !workflow) {
+  if (!execution) {
     return (
       <div className="p-8">
         <div className="text-destructive mb-4">
@@ -843,7 +960,8 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
     execution.taskTitle ??
     execution.taskIdentity?.title ??
     execution.workflowName ??
-    workflow.workflow.metadata.name;
+    workflow?.workflow.metadata.name ??
+    execution.workflowId;
   // The run's own controls live in the diagram toolbar with the map's and the graph's, so the
   // page has one row above the diagram: view tabs and route cursor first, legend and guide last.
   const runModes = progress ? (
@@ -912,7 +1030,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
   ) : null;
 
   const graphContentsToggle = <ContentsToggleSlot />;
-  const technicalGraph = (
+  const technicalGraph = workflow && (
     <Suspense fallback={<DiagramSkeleton />}>
       <WorkflowGraph
         workflow={workflow.workflow}
@@ -953,6 +1071,14 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
         {/* The header: what is being looked at, and the page's own actions. */}
         <PageHeader
           description={progress?.goal ?? undefined}
+          facts={
+            <ExecutionTags
+              key={executionId}
+              execution={execution}
+              onSaved={acceptTags}
+              refresh={refreshRun}
+            />
+          }
           testId="run-header"
           guide={guideAnchor("run.header")}
         >
@@ -1059,12 +1185,13 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                 }}
               />
             ) : null}
-            {!showOwnerInfo && execution.status === "running" && stopReason == null && (
+            {canManageLocks && execution.status === "running" && stopReason == null && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="outline"
                     size="sm"
+                    aria-label={t("pages.executionInspector.toolbar.lock")}
                     onClick={() => setLockDialogOpen(true)}
                     className="text-yellow-600 hover:text-yellow-700 border-yellow-500/50"
                   >
@@ -1196,7 +1323,20 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
             {...(progress ? { "data-testid": "execution-progress" } : {})}
             aria-label={t("pages.runPage.title")}
           >
-            {progress && shownProgress ? (
+            {!workflow ? (
+              loading || refreshing ? (
+                <DiagramSkeleton />
+              ) : (
+                <div className="p-4" data-testid="run-diagram-error">
+                  <InlineError
+                    title={t("pages.executionInspector.workflow")}
+                    message={t("pages.executionInspector.graphUnavailable")}
+                    onRetry={handleRefresh}
+                    retryLabel={t("common.dataRegion.retry")}
+                  />
+                </div>
+              )
+            ) : progress && shownProgress ? (
               <>
                 {/* Only the shown view is mounted: the selection lives in the URL and the graph
                   re-centres on its focus request, so nothing is lost, and one diagram means one
@@ -1355,6 +1495,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                   </TabsTrigger>
                   <TabsTrigger
                     value="steps"
+                    disabled={!workflow}
                     className={TAB_CLASS}
                     data-hint={t("pages.runPage.tabHints.steps")}
                   >
@@ -1377,7 +1518,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                   </TabsTrigger>
                 </TabsList>
 
-                {progress && (
+                {progress && workflow && (
                   <TabsContent value="block" className="scrollbar-thin flex-1 overflow-auto m-0">
                     <RouteSummary
                       route={progress.route}
@@ -1418,6 +1559,11 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                 )}
 
                 <TabsContent value="variables" className="scrollbar-thin flex-1 overflow-auto m-0">
+                  {workflow && editableVariableNames === null && canAct && (
+                    <p className="p-3 text-sm text-destructive" role="alert">
+                      {t("pages.executionInspector.variableAccessUnavailable")}
+                    </p>
+                  )}
                   <VariablesPanel
                     progress={shownProgress}
                     cursor={cursor}
@@ -1426,7 +1572,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                     waiting={waiting}
                     waitingBlockName={waitingBlockName}
                     canAdjust={answerable}
-                    editableVariableNames={editableVariableNames}
+                    editableVariableNames={editableVariableNames ?? new Set()}
                     onAnswer={handleAnswer}
                     onSavePath={canEdit ? handleSavePath : undefined}
                     onFullscreen={() => setVariablesFullscreen(true)}
@@ -1439,13 +1585,15 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                 </TabsContent>
 
                 <TabsContent value="steps" className="scrollbar-thin flex-1 overflow-auto m-0 p-4">
-                  <StepProgression
-                    workflow={workflow.workflow}
-                    blocks={shownBlocks}
-                    currentNodeId={shownCurrentNodeId}
-                    visitedNodeIds={visitedNodeIds}
-                    onNodeClick={focusNode}
-                  />
+                  {workflow && (
+                    <StepProgression
+                      workflow={workflow.workflow}
+                      blocks={shownBlocks}
+                      currentNodeId={shownCurrentNodeId}
+                      visitedNodeIds={visitedNodeIds}
+                      onNodeClick={focusNode}
+                    />
+                  )}
                 </TabsContent>
 
                 <TabsContent
@@ -1504,7 +1652,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                               >
                                 {lock.status}
                               </Badge>
-                              {lock.status === "active" && (
+                              {lock.status === "active" && (showOwnerInfo || canManageLocks) && (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -1574,7 +1722,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
                 waiting={waiting}
                 waitingBlockName={waitingBlockName}
                 canAdjust={answerable}
-                editableVariableNames={editableVariableNames}
+                editableVariableNames={editableVariableNames ?? new Set()}
                 onAnswer={handleAnswer}
                 onSavePath={canEdit ? handleSavePath : undefined}
               />
@@ -1583,7 +1731,7 @@ export const ExecutionInspector: React.FC<ExecutionInspectorProps> = ({
         </Dialog>
         {/* Lock creation dialog */}
         <Dialog
-          open={lockDialogOpen}
+          open={lockDialogOpen && canManageLocks}
           onOpenChange={(open) => {
             if (!open) {
               setLockDialogOpen(false);

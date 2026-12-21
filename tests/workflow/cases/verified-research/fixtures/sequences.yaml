@@ -1,0 +1,44 @@
+sequences:
+  prepare-and-validate-answer:
+    - frame-research-ready
+    - review-source-policy-pass
+    - research-evidence-ready
+    - synthesize-answer-ready
+    - package-completion-ready
+    - validate-package-pass
+  approve-source-policy:
+    - intake-actionable
+    - materialize-workspace
+    - set-scope-initial-workspace
+    - frame-research-ready
+    - review-source-policy-pass
+  two-unsuccessful-answer-repairs:
+    - repair-answer-changed
+    - package-completion-ready
+    - validate-package-pass
+    - semantic-review-repair-2
+    - repair-answer-changed
+    - package-completion-ready
+    - validate-package-pass
+    - semantic-review-repair-2
+  deliver-reviewed-answer:
+    - semantic-review-pass
+    - finalize-result-complete
+    - notify: notify-result-ready
+  open-autonomous-research:
+    - intake-actionable
+    - materialize-workspace
+    - set-scope-initial-workspace
+  synthesize-evidence:
+    - research-evidence-ready
+    - synthesize-answer-ready
+    - package-completion-ready
+  approve-and-deliver-answer:
+    - semantic-review-pass
+    - interactive-acceptance-accept
+    - finalize-result-complete
+    - notify: notify-result-ready
+  open-interactive-research:
+    - intake-actionable-2
+    - materialize-workspace
+    - set-scope-initial-workspace

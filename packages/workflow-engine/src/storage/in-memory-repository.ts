@@ -27,7 +27,11 @@ import {
 import { applyExecutionReminderMutation } from "@mcp-moira/shared/services/execution-reminder-domain";
 import { canonicalJson } from "@mcp-moira/shared/canonical-json";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
-import { mapLegacyStatusArray, type ExecutionError } from "@mcp-moira/shared/execution-error";
+import {
+  mapLegacyStatus,
+  mapLegacyStatusArray,
+  type ExecutionError,
+} from "@mcp-moira/shared/execution-error";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
 import {
   presentedStepAttempt,
@@ -38,6 +42,11 @@ import {
   normalizeExecutionTaskTitle,
   type ExecutionTaskTitleMutationResult,
 } from "@mcp-moira/shared/execution-task-identity";
+import {
+  normalizeExecutionTags,
+  prepareExecutionTagsUpdate,
+  type ExecutionTagsMutationResult,
+} from "@mcp-moira/shared/execution-tags";
 import { executionStopCapability } from "@mcp-moira/shared/execution-management";
 import { encryptValue, decryptValue } from "@mcp-moira/shared/settings-encryption";
 import { humanGateChanged, humanGateWaiting } from "../utils/human-gate.js";
@@ -63,6 +72,31 @@ import type {
   StartPreconditionCompletionResult,
 } from "../types/execution-attempt.js";
 import { executionActivity } from "@mcp-moira/shared/database/execution-activity";
+
+function isLockedExecution(execution: WorkflowExecution): boolean {
+  return execution.status === "locked" && execution.stopReason == null;
+}
+
+/** A step may have loaded an older snapshot of these independently edited fields. */
+function currentMetadata(execution: WorkflowExecution) {
+  return {
+    taskIdentity: structuredClone(execution.taskIdentity ?? null),
+    tags: [...(execution.tags ?? [])],
+    tagsChangeId: execution.tagsChangeId ?? null,
+  };
+}
+
+function newExecutionRecord(execution: WorkflowExecution): WorkflowExecution {
+  return {
+    ...structuredClone(execution),
+    tags: normalizeExecutionTags(execution.tags ?? []),
+    tagsChangeId: execution.tagsChangeId ?? null,
+  };
+}
+
+function listEntry(execution: WorkflowExecution): WorkflowExecution {
+  return { ...execution, ...currentMetadata(execution), ...executionActivity(execution) };
+}
 
 export class InMemoryRepository implements IDataRepository {
   private workflows = new Map<
@@ -377,9 +411,12 @@ export class InMemoryRepository implements IDataRepository {
       execution.revision += 1;
       // The agent's question is not the saver's to write (as in the database's save).
       execution.awaitingUser = awaitingUserAfterMove(current.awaitingUser, execution);
-      execution.taskIdentity = structuredClone(current.taskIdentity ?? null);
+      Object.assign(execution, currentMetadata(current));
     }
-    this.executions.set(execution.executionId, structuredClone(execution));
+    this.executions.set(
+      execution.executionId,
+      current ? structuredClone(execution) : newExecutionRecord(execution),
+    );
 
     this.logger.debug("Execution saved in memory", {
       executionId: execution.executionId.slice(0, 8),
@@ -408,7 +445,7 @@ export class InMemoryRepository implements IDataRepository {
           status: row.status,
           currentNodeId: row.currentNodeId,
           parentExecutionId: row.parentExecutionId ?? null,
-          taskIdentity: structuredClone(row.taskIdentity ?? null),
+          ...currentMetadata(row),
           revision: row.revision,
           stopReason: row.stopReason ?? null,
           hasExecutingAttempt: [...this.executionAttempts.values()].some(
@@ -445,13 +482,13 @@ export class InMemoryRepository implements IDataRepository {
   }
 
   async listExecutions(): Promise<WorkflowExecution[]> {
-    return Array.from(this.executions.values()).map((e) => ({ ...e, ...executionActivity(e) }));
+    return Array.from(this.executions.values(), listEntry);
   }
 
   async listUserExecutions(userId: string): Promise<WorkflowExecution[]> {
     return Array.from(this.executions.values())
       .filter((e) => e.userId === userId)
-      .map((e) => ({ ...e, ...executionActivity(e) }));
+      .map(listEntry);
   }
 
   async listExecutionsByWorkflowVersion(
@@ -468,7 +505,7 @@ export class InMemoryRepository implements IDataRepository {
           !e.stopReason &&
           e.workflowVersion === workflowVersion,
       )
-      .map((e) => ({ ...e, ...executionActivity(e) }));
+      .map(listEntry);
   }
 
   async summarizeExecutionsByWorkflowVersion(
@@ -533,20 +570,17 @@ export class InMemoryRepository implements IDataRepository {
       executions = executions.filter((e) => e.userId === userId);
     }
 
-    // Map legacy statuses for backward compatibility
-    // Both filter and execution statuses are mapped:
-    // 'waiting' → 'running', 'failed' → 'completed'
-    if (status && status.length > 0) {
-      const { dbStatuses: mappedFilterStatuses } = mapLegacyStatusArray(status);
+    if (status?.length || filter.locked) {
+      const { dbStatuses } = mapLegacyStatusArray(status?.length ? status : ["running"]);
       executions = executions.filter((e) => {
         if (filter.includeStopped !== undefined && e.stopReason != null)
           return filter.includeStopped;
-        // Map execution's status too (it might be 'waiting' or 'failed' in legacy data)
-        const { dbStatuses: mappedExecStatuses } = mapLegacyStatusArray([e.status]);
-        return mappedExecStatuses.some((s) => mappedFilterStatuses.includes(s));
+        // In memory a locked run carries the derived status directly.
+        const state = e.status === "locked" ? "running" : mapLegacyStatus(e.status);
+        if (!state || !dbStatuses.includes(state)) return false;
+        return state !== "running" || !filter.locked || isLockedExecution(e);
       });
-    }
-    if (!status?.length && filter.includeStopped !== undefined)
+    } else if (filter.includeStopped !== undefined)
       executions = executions.filter(
         (execution) => (execution.stopReason != null) === filter.includeStopped,
       );
@@ -555,19 +589,30 @@ export class InMemoryRepository implements IDataRepository {
       executions = executions.filter((e) => e.workflowId === workflowId);
     }
 
+    if (filter.tags !== undefined) {
+      const tags = normalizeExecutionTags(filter.tags);
+      executions = executions.filter((e) => tags.every((tag) => e.tags?.includes(tag)));
+    }
+
     if (search) {
       const searchLower = search.toLowerCase();
-      executions = executions.filter((e) => e.note?.toLowerCase().includes(searchLower));
+      executions = executions.filter((e) =>
+        [e.executionId, e.workflowId, e.note].some((field) =>
+          field?.toLowerCase().includes(searchLower),
+        ),
+      );
     }
 
     // Get total count before pagination
     const total = executions.length;
 
-    // Sort
+    // SQLite orders NULL below any timestamp, with execution ID ascending for ties.
     executions.sort((a, b) => {
-      const aVal = sort === "updatedAt" ? a.updatedAt : a.createdAt;
-      const bVal = sort === "updatedAt" ? b.updatedAt : b.createdAt;
-      return sortOrder === "asc" ? aVal - bVal : bVal - aVal;
+      const left = a[sort] ?? -Infinity;
+      const right = b[sort] ?? -Infinity;
+      if (left !== right) return sortOrder === "asc" ? left - right : right - left;
+      if (a.executionId === b.executionId) return 0;
+      return a.executionId < b.executionId ? -1 : 1;
     });
 
     // Apply pagination
@@ -576,7 +621,8 @@ export class InMemoryRepository implements IDataRepository {
     executions = executions.slice(effectiveOffset, effectiveOffset + effectiveLimit);
 
     return {
-      executions: executions.map((e) => ({ ...e, ...executionActivity(e) })),
+      executions: executions.map(listEntry),
+      lockedExecutionIds: new Set(executions.filter(isLockedExecution).map((e) => e.executionId)),
       total,
     };
   }
@@ -653,6 +699,30 @@ export class InMemoryRepository implements IDataRepository {
       taskIdentityRevision: metadataRevision(taskIdentity),
       changed,
     };
+  }
+
+  async updateExecutionTags(
+    executionId: string,
+    userId: string,
+    expectedRevision: number,
+    expectedTagsRevision: string,
+    tags: string[],
+  ): Promise<ExecutionTagsMutationResult> {
+    const execution = this.executions.get(executionId);
+    if (!execution) throw new ValidationError("Execution must belong to the authenticated user");
+    const { result, tagsChangeId } = prepareExecutionTagsUpdate(
+      execution,
+      userId,
+      expectedRevision,
+      expectedTagsRevision,
+      tags,
+    );
+    if (result.changed) {
+      execution.tags = [...result.tags];
+      execution.tagsChangeId = tagsChangeId;
+      execution.updatedAt = Date.now();
+    }
+    return result;
   }
 
   async setExecutionAwaitingUser(
@@ -1110,6 +1180,7 @@ export class InMemoryRepository implements IDataRepository {
     }
     if (this.executions.has(input.execution.executionId)) return { kind: "stale" };
 
+    const execution = newExecutionRecord(input.execution);
     const fence = attempt.fence + 1;
     Object.assign(attempt, {
       executionId: input.execution.executionId,
@@ -1122,7 +1193,7 @@ export class InMemoryRepository implements IDataRepository {
       leaseExpiresAt: input.now + input.leaseMs,
       updatedAt: input.now,
     });
-    this.executions.set(input.execution.executionId, structuredClone(input.execution));
+    this.executions.set(execution.executionId, execution);
     return { kind: "claimed", attempt: structuredClone(attempt), fence };
   }
 
@@ -1373,7 +1444,7 @@ export class InMemoryRepository implements IDataRepository {
 
     this.executions.set(input.execution.executionId, {
       ...structuredClone(input.execution),
-      taskIdentity: structuredClone(stored.taskIdentity ?? null),
+      ...currentMetadata(stored),
       revision: stored.revision + 1,
       awaitingUser: null,
       updatedAt: Date.now(),
@@ -1420,7 +1491,7 @@ export class InMemoryRepository implements IDataRepository {
     updatedExecution.errors = structuredClone(current.errors);
     updatedExecution.reminders = structuredClone(current.reminders);
     updatedExecution.parentExecutionId = current.parentExecutionId;
-    updatedExecution.taskIdentity = structuredClone(current.taskIdentity ?? null);
+    Object.assign(updatedExecution, currentMetadata(current));
     updatedExecution.awaitingUser = input.answeredByUser
       ? awaitingUserAfterMove(current.awaitingUser, updatedExecution)
       : null;

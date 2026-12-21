@@ -1,0 +1,85 @@
+cases:
+  - id: clarification-leads-to-interactive-acceptance
+    title: An explicit preference during intake enables approval before reporting
+    steps:
+      - ask-about-approval
+      - at: clarify-intake
+        input: { decision: answer, answer: "Yes, let me decide." }
+      - ask-owner
+      - accept
+      - report
+    expect: accepted
+
+  - id: interactive-abort
+    title: An explicit cancellation ends the reviewed task without delivery
+    steps: [ask-owner, abort, report-abort]
+    expect:
+      status: completed
+      at: end-aborted
+      avoids: [deliver-package]
+      variables:
+        end-aborted:
+          terminal_status: aborted
+          terminal_reason: Owner declined.
+          delivery_status: workspace
+          artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+
+  - id: recheck-the-evidence-and-correct-the-limitation
+    title: The owner sees the corrected limitation after a second review
+    steps: [ask-owner, rework, revise-limits]
+    expect: accepted-limits
+
+  - id: recheck-the-evidence-and-correct-the-limitation-2
+    title: Validation returns an overstatement to completion before the owner decides again
+    steps:
+      - ask-owner
+      - answer: rework
+        with: { rework_owner: validation }
+      - answer: fix-package
+        with: { repair_owner: completion }
+      - revise-limits
+    expect: accepted-limits
+
+  - id: revisit-source
+    title: A disputed source sends the owner request back through discovery
+    steps:
+      - ask-owner
+      - answer: rework
+        with: { rework_owner: discovery, revision_request: repair-account.md#source }
+      - prepare
+      - review-revision
+    expect: accepted
+
+  - id: revisit-design
+    title: A new recovery decision requires fresh views and approval
+    steps:
+      - ask-owner
+      - answer: rework
+        with: { rework_owner: architecture, revision_request: repair-account.md#recovery }
+      - design
+      - assemble
+      - complete
+      - review-revision
+    expect: accepted
+
+  - id: revisit-views
+    title: The owner can request a clearer diagram without reopening the design
+    steps:
+      - ask-owner
+      - answer: rework
+        with: { rework_owner: package, revision_request: repair-account.md#diagram }
+      - assemble
+      - complete
+      - review-revision
+    expect: accepted
+
+  - id: revisit-criteria
+    title: The owner can challenge the validation criterion before accepting
+    steps:
+      - ask-owner
+      - answer: rework
+        with: { rework_owner: contract, revision_request: repair-account.md#standalone }
+      - correct-validation
+      - approve-correction
+      - review-revision
+    expect: accepted

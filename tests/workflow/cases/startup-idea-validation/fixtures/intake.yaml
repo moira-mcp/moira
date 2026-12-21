@@ -1,0 +1,89 @@
+answers:
+  intake-clarify:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: clarify
+      outcome_reason: Regulatory geography is material.
+      operating_mode: interactive
+      publication_authority: undecided
+      notification_authority: undecided
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}
+  clarify-idea-update:
+    at: clarify-idea
+    input:
+      decision: update
+      feedback: Target regulated EU clinics.
+  intake-clarify-2:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: clarify
+      outcome_reason: Target user is missing.
+      operating_mode: interactive
+      publication_authority: declined
+      notification_authority: declined
+  clarify-idea-abort:
+    at: clarify-idea
+    input:
+      decision: abort
+  intake-clarify-3:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: clarify
+      outcome_reason: Target jurisdiction is required.
+      operating_mode: autonomous
+      publication_authority: declined
+      notification_authority: declined
+  intake-blocked:
+    at: intake
+    input:
+      decision_basis: The founder brief contains no idea or delivery request.
+      intake_outcome: blocked
+      outcome_reason: No startup idea was supplied.
+      operating_mode: autonomous
+      publication_authority: declined
+      notification_authority: declined
+  intake-actionable:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: actionable
+      operating_mode: autonomous
+      publication_authority: declined
+      notification_authority: declined
+  intake-actionable-2:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: actionable
+      operating_mode: interactive
+      publication_authority: declined
+      notification_authority: declined
+  intake-actionable-3:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: actionable
+      operating_mode: autonomous
+      publication_authority: authorized
+      notification_authority: authorized
+  intake-actionable-4:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: actionable
+      operating_mode: interactive
+      publication_authority: undecided
+      notification_authority: undecided
+  intake-actionable-5:
+    at: intake
+    input:
+      decision_basis: "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+      intake_outcome: actionable
+      operating_mode: autonomous
+      publication_authority: undecided
+      notification_authority: undecided

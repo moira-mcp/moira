@@ -72,6 +72,25 @@ jobs:
         id: build-time
         run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
+      # release.yml runs on master. A standalone build only has a release
+      # version when the selected ref is an exact vX.Y.Z tag.
+      - name: Capture release version
+        id: release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          version=$RELEASE_VERSION
+          if [[ -z "$version" && "$GITHUB_REF" == refs/tags/v* ]]; then
+            version=${GITHUB_REF#refs/tags/v}
+          fi
+          pattern='^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$'
+          if [[ ${#version} -le 48 && "$version" =~ $pattern ]]; then
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$RELEASE_VERSION" ]]; then
+            echo "Invalid release version" >&2
+            exit 1
+          fi
+
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -87,6 +106,7 @@ jobs:
             BUILD_ID=public
             GIT_COMMIT=${{ github.sha }}
             BUILD_TIME=${{ steps.build-time.outputs.value }}
+            RELEASE_VERSION=${{ steps.release.outputs.version }}
           outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
@@ -130,8 +150,9 @@ jobs:
       - name: Derive version tags
         id: ver
         if: ${{ inputs.version != '' }}
+        env:
+          V: ${{ inputs.version }}
         run: |
-          V='${{ inputs.version }}'
           echo "full=$V"       >> "$GITHUB_OUTPUT"
           echo "minor=${V%.*}" >> "$GITHUB_OUTPUT"
 
@@ -171,8 +192,10 @@ jobs:
           docker buildx imagetools create "${tag_args[@]}" "${digest_args[@]}"
 
       - name: Inspect image
+        env:
+          VERSION: ${{ inputs.version || steps.meta.outputs.version }}
         run: |
-          docker buildx imagetools inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.version || steps.meta.outputs.version }}
+          docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:${VERSION}"
 
   workspace:
     name: Publish workspace runtime and Feature

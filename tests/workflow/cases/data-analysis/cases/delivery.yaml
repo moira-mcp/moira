@@ -1,0 +1,19 @@
+cases:
+  - id: inline-clean
+    title: An inline analysis passes review without requesting files
+    steps:
+      - capture-context-autonomous
+      - frame-problem
+      - analyze-reviewed-data
+      - review-result-inline
+    expect: autonomous-report
+  - id: source-readiness
+    title: Source readiness
+    steps:
+      - capture-context-autonomous
+      - collect-and-prepare-sources
+      - review-data-inline-2
+      - repair-data-inline
+      - analyze-reviewed-data
+      - review-result-inline
+    expect: autonomous-report

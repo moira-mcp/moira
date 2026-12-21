@@ -1,5 +1,5 @@
 /**
- * The runs list's tour: what a run is, how to narrow the list by status, and that a run opens to
+ * The runs list's tour: what a run is, how to narrow the list by status and tags, and that a run opens to
  * show its progress. The list area is there even before the first run, so no step is optional.
  */
 
@@ -13,6 +13,7 @@ export const runsGuide: GuideDefinition = {
   steps: [
     { id: "intro", anchor: "runs.header", kind: "look", revision: 1 },
     { id: "status", anchor: "runs.status", kind: "look", revision: 2 },
+    { id: "tags", anchor: "runs.tags", kind: "look", revision: 1 },
     { id: "list", anchor: "runs.list", kind: "look", revision: 2 },
   ],
 };

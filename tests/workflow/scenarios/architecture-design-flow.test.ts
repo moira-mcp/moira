@@ -43,10 +43,6 @@ const completion = {
   limitation_summary: "No material limitations remain beyond those stated in the package.",
 };
 
-function terminal(status: "complete" | "limited" | "blocked" | "aborted") {
-  return { report_status: "written", terminal_status: status };
-}
-
 function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockInput> {
   return {
     intake: {
@@ -67,61 +63,22 @@ function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockI
       discovery_outcome: "ready",
       discovery_status: "ready",
     },
-    "discover-existing-system": {
-      discovery_outcome: "ready",
-      discovery_status: "ready",
-    },
     "design-architecture": { architecture_outcome: "ready" },
     "create-architecture-package": { package_outcome: "ready" },
     "complete-architecture-package": completion,
     "validate-architecture-package": { validation_outcome: "pass" },
     "architecture-review": reviewed,
-    "repair-package-validation": changed,
-    "repair-package-semantic": changed,
-    "repair-architecture-validation": changed,
-    "repair-architecture-semantic": changed,
-    "repair-discovery-validation": changed,
-    "repair-discovery-semantic": changed,
-    "repair-validation-mechanical": changed,
-    "repair-validation-semantic": changed,
-    "reassess-contract": {
-      reassessment_outcome: "corrected",
-      changed_knowledge: "The bounded cumulative correction preserves originating authority.",
-      reentry_owner: "completion",
-    },
     "corrected-contract-review": { contract_review_outcome: "pass" },
     "interactive-acceptance": { user_decision: "accept" },
     "deliver-package": { delivery_outcome: "delivered", delivery_status: "delivered" },
-    "finalize-complete": terminal("complete"),
-    "finalize-limited": terminal("limited"),
-    "finalize-complete-delivered": terminal("complete"),
-    "finalize-limited-delivered": terminal("limited"),
-    "finalize-blocked": terminal("blocked"),
-    "finalize-aborted": terminal("aborted"),
-    "finalize-workspace-blocked": {
-      terminal_reason: "Workspace unavailable.",
-      terminal_status: "blocked",
-    },
-    "finalize-intake-blocked": { terminal_status: "blocked" },
+    "finalize-complete": { report_status: "written", terminal_status: "complete" },
     "revise-process": { process_issue: "The architecture evidence criterion is invalid." },
     ...overrides,
   };
 }
 
-function configureMaterialize(engine: GraphExecutionEngine, error = false): void {
+function configureMaterialize(engine: GraphExecutionEngine): void {
   const handlers = (engine as unknown as { nodeHandlers: Map<string, any> }).nodeHandlers;
-  if (error) {
-    handlers.set("materialize", {
-      getNodeType: () => "materialize",
-      execute: async (current: { id: string }) => ({
-        nodeId: current.id,
-        action: "continue",
-        outputPath: "error",
-        data: {},
-      }),
-    });
-    return;
-  }
   handlers.set(
     "materialize",
     new MaterializeHandler(
@@ -131,16 +88,8 @@ function configureMaterialize(engine: GraphExecutionEngine, error = false): void
   );
 }
 
-async function run(scenario: TestScenario, materializeError = false): Promise<ScenarioResult> {
-  return runScenario(workflow(), scenario, {
-    engineSetup: (engine) => configureMaterialize(engine, materializeError),
-  });
-}
-
-function routeVisits(result: ScenarioResult): string[] {
-  return result.visitedNodes.filter(
-    (node, index, visits) => index === 0 || node !== visits[index - 1],
-  );
+async function run(scenario: TestScenario): Promise<ScenarioResult> {
+  return runScenario(workflow(), scenario, { engineSetup: configureMaterialize });
 }
 
 describe("architecture-design-flow", () => {
@@ -155,18 +104,25 @@ describe("architecture-design-flow", () => {
     expect(JSON.stringify(graph)).not.toContain("campaign method");
     expect(JSON.stringify(graph)).not.toContain("issues_count");
     expect(JSON.stringify(graph)).not.toContain("max_fix_iterations");
-    expect(graph.nodes.filter((node) => node.type === "condition").map((node) => node.id)).toEqual([
-      "route-scenario",
-      "route-reentry-discovery",
-      "route-mode",
-      "route-delivery-scope",
-      "route-final-status",
-      "route-final-status-delivered",
-    ]);
   });
 
   test("routes each validated answer directly and preserves shared decision gates", () => {
     const graph = workflow();
+    const conditions = graph.nodes.filter((node) => node.type === "condition");
+    function decisionAfter(id: string) {
+      const source = graph.nodes.find((node) => node.id === id);
+      if (source?.type !== "agent-directive") throw new Error(`Missing directive: ${id}`);
+      const decision = conditions.find((node) => node.id === source.connections.success);
+      if (!decision) throw new Error(`Missing decision after ${id}`);
+      return decision;
+    }
+    const scenario = decisionAfter("initialize-contract").id;
+    const reentry = decisionAfter("corrected-contract-review").id;
+    const mode = decisionAfter("architecture-review").id;
+    const delivery = decisionAfter("interactive-acceptance");
+    const workspaceStatus = delivery.connections.default;
+    const deliveryStatus = decisionAfter("deliver-package").id;
+    expect(conditions).toHaveLength(6);
     const expectedRoutes: Array<{
       id: string;
       cases: unknown[];
@@ -194,10 +150,15 @@ describe("architecture-design-flow", () => {
           },
         ],
         connections: {
-          success: "route-scenario",
+          success: scenario,
           blocked: "finalize-blocked",
           unavailable: "finalize-workspace-blocked",
         },
+      },
+      {
+        id: scenario,
+        cases: [{ when: eq("scenario_type", "new"), output: "true" }],
+        connections: { true: "discover-new-system", default: "discover-existing-system" },
       },
       ...(
         [
@@ -223,7 +184,7 @@ describe("architecture-design-flow", () => {
             "architecture-review",
             "validation",
           ],
-          ["architecture-review", "review_outcome", "route-mode", "semantic"],
+          ["architecture-review", "review_outcome", mode, "semantic"],
         ] as const
       ).map(([id, field, next, source]) => ({
         id,
@@ -251,8 +212,8 @@ describe("architecture-design-flow", () => {
           ["repair-package-semantic", "complete-architecture-package"],
           ["repair-architecture-validation", "create-architecture-package"],
           ["repair-architecture-semantic", "create-architecture-package"],
-          ["repair-discovery-validation", "route-scenario"],
-          ["repair-discovery-semantic", "route-scenario"],
+          ["repair-discovery-validation", scenario],
+          ["repair-discovery-semantic", scenario],
           ["repair-validation-mechanical", "validate-architecture-package"],
           ["repair-validation-semantic", "validate-architecture-package"],
         ] as const
@@ -284,24 +245,44 @@ describe("architecture-design-flow", () => {
           },
         ],
         connections: {
-          success: "route-reentry-discovery",
+          success: reentry,
           replan: "reassess-contract",
           blocked: "finalize-blocked",
         },
       },
       {
-        id: "route-reentry-discovery",
+        id: reentry,
         cases: (["discovery", "architecture", "package", "validation"] as const).map((owner) => ({
           when: eq("reentry_owner", owner),
           output: owner,
         })),
         connections: {
-          discovery: "route-scenario",
+          discovery: scenario,
           architecture: "design-architecture",
           package: "create-architecture-package",
           validation: "validate-architecture-package",
           default: "complete-architecture-package",
         },
+      },
+      {
+        id: mode,
+        cases: [{ when: eq("operating_mode", "interactive"), output: "true" }],
+        connections: { true: "interactive-acceptance", default: delivery.id },
+      },
+      {
+        id: delivery.id,
+        cases: [{ when: eq("delivery_scope", "project"), output: "true" }],
+        connections: { true: "deliver-package", default: workspaceStatus },
+      },
+      {
+        id: workspaceStatus,
+        cases: [{ when: eq("result_status", "complete"), output: "true" }],
+        connections: { true: "finalize-complete", default: "finalize-limited" },
+      },
+      {
+        id: deliveryStatus,
+        cases: [{ when: eq("result_status", "complete"), output: "true" }],
+        connections: { true: "finalize-complete-delivered", default: "finalize-limited-delivered" },
       },
       {
         id: "interactive-acceptance",
@@ -322,9 +303,9 @@ describe("architecture-design-flow", () => {
           { when: eq("interactive-acceptance.user_decision", "stale"), output: "stale" },
         ],
         connections: {
-          success: "route-delivery-scope",
+          success: delivery.id,
           abort: "finalize-aborted",
-          discovery: "route-scenario",
+          discovery: scenario,
           architecture: "design-architecture",
           package: "create-architecture-package",
           validation: "validate-architecture-package",
@@ -340,7 +321,7 @@ describe("architecture-design-flow", () => {
           { when: eq("deliver-package.delivery_outcome", "blocked"), output: "blocked" },
         ],
         connections: {
-          success: "route-final-status-delivered",
+          success: deliveryStatus,
           replan: "reassess-contract",
           blocked: "finalize-blocked",
         },
@@ -482,7 +463,7 @@ describe("architecture-design-flow", () => {
   });
 
   test.each([
-    ["discovery", "route-scenario"],
+    ["discovery", "discover-new-system"],
     ["architecture", "design-architecture"],
     ["package", "create-architecture-package"],
     ["validation", "validate-architecture-package"],
@@ -500,206 +481,25 @@ describe("architecture-design-flow", () => {
       teleportAfter: { afterNode: "architecture-review", teleportTo: "revise-process" },
       expect: {
         status: "completed",
-        reaches: ["corrected-contract-review", "route-reentry-discovery", "end"],
+        reaches: ["end"],
+        contextContains: { reentry_owner: owner },
       },
     });
     if (!result.passed) {
       throw new Error(
-        `${owner}: ${JSON.stringify({ status: result.status, error: result.error, failedExpectations: result.failedExpectations, route: routeVisits(result).slice(-12) })}`,
+        `${owner}: ${JSON.stringify({ status: result.status, error: result.error, failedExpectations: result.failedExpectations, route: result.visitedNodes.slice(-12) })}`,
       );
     }
-    const route = routeVisits(result);
-    const reviewVisit = route.indexOf("corrected-contract-review");
-    expect(reviewVisit).toBeGreaterThanOrEqual(0);
-    expect(route[reviewVisit + 1]).toBe("route-reentry-discovery");
-    expect(route[reviewVisit + 2]).toBe(target);
-  });
-
-  test("executes scenario, outcome, delivery, rework, and revision routes", async () => {
-    const cases: Array<{ scenario: TestScenario; materializeError?: boolean }> = [
-      {
-        scenario: {
-          name: "new system complete in workspace",
-          mockInputs: inputs(),
-          expect: {
-            status: "completed",
-            reaches: ["discover-new-system", "end"],
-            avoids: ["deliver-package"],
-          },
-        },
-      },
-      {
-        scenario: {
-          name: "existing system complete",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "autonomous",
-              scenario_type: "existing",
-              architecture_goal: "Analyze the billing architecture.",
-              decision_use: "Prioritize incremental improvements.",
-              architecture_scope: ["Current boundaries", "Operational risks"],
-              source_path: "/workspace/billing",
-              delivery_scope: "workspace",
-            },
-          }),
-          expect: { status: "completed", reaches: ["discover-existing-system", "end"] },
-        },
-      },
-      {
-        scenario: {
-          name: "reviewed limited",
-          mockInputs: inputs({
-            "discover-new-system": {
-              discovery_outcome: "ready",
-              discovery_status: "limited",
-            },
-            "complete-architecture-package": { ...completion, result_status: "limited" },
-          }),
-          expect: { status: "completed", reaches: ["end-limited"] },
-        },
-      },
-      {
-        scenario: {
-          name: "pre-workspace blocked",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "blocked",
-              terminal_reason: "Required source authority is missing.",
-            },
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["end-intake-blocked"],
-            avoids: ["materialize-workspace", "finalize-blocked"],
-          },
-        },
-      },
-      {
-        materializeError: true,
-        scenario: {
-          name: "workspace blocked",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["end-workspace-blocked"] },
-        },
-      },
-      {
-        scenario: {
-          name: "authorized project delivery",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "autonomous",
-              scenario_type: "new",
-              architecture_goal: "Design",
-              decision_use: "Decide",
-              architecture_scope: ["Boundaries"],
-              delivery_scope: "project",
-              delivery_target: "/workspace/project/docs/architecture",
-            },
-          }),
-          expect: { status: "completed", reaches: ["deliver-package", "end"] },
-        },
-      },
-      {
-        scenario: {
-          name: "project delivery blocked",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "autonomous",
-              scenario_type: "new",
-              architecture_goal: "Design",
-              decision_use: "Decide",
-              architecture_scope: ["Boundaries"],
-              delivery_scope: "project",
-              delivery_target: "/workspace/project/docs/architecture",
-            },
-            "deliver-package": {
-              delivery_outcome: "blocked",
-              delivery_status: "unconfirmed",
-              terminal_reason: "Destination is not writable.",
-            },
-          }),
-          expect: { status: "completed", reaches: ["deliver-package", "end-blocked"] },
-        },
-      },
-      {
-        scenario: {
-          name: "project delivery criterion corrected and retried",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "autonomous",
-              scenario_type: "new",
-              architecture_goal: "Design",
-              decision_use: "Decide",
-              architecture_scope: ["Boundaries"],
-              delivery_scope: "project",
-              delivery_target: "/workspace/project/docs/architecture",
-            },
-            "deliver-package": [
-              {
-                delivery_outcome: "replan",
-                process_issue: "Clarify which diagrams the recipient must be able to open.",
-                delivery_status: "unconfirmed",
-              },
-              { delivery_outcome: "delivered", delivery_status: "delivered" },
-            ],
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["reassess-contract", "route-reentry-discovery", "end"],
-          },
-        },
-      },
-      {
-        scenario: {
-          name: "interactive abort",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "interactive",
-              scenario_type: "new",
-              architecture_goal: "Design",
-              decision_use: "Decide",
-              architecture_scope: ["Boundaries"],
-              delivery_scope: "workspace",
-            },
-            "interactive-acceptance": {
-              user_decision: "abort",
-              terminal_reason: "Owner declined.",
-            },
-          }),
-          expect: { status: "completed", reaches: ["end-aborted"] },
-        },
-      },
-      {
-        scenario: {
-          name: "guarded process revision",
-          mockInputs: inputs({
-            "reassess-contract": {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "The architecture evidence method changed.",
-              reentry_owner: "discovery",
-            },
-          }),
-          teleportAfter: { afterNode: "discover-new-system", teleportTo: "revise-process" },
-          expect: {
-            status: "completed",
-            reaches: ["revise-process", "corrected-contract-review", "route-scenario", "end"],
-          },
-        },
-      },
-    ];
-
-    for (const current of cases) {
-      const result = await run(current.scenario, current.materializeError);
-      if (!result.passed) throw new Error(`${current.scenario.name}: ${JSON.stringify(result)}`);
-      if (current.scenario.name === "project delivery criterion corrected and retried") {
-        expect(routeVisits(result).filter((node) => node === "deliver-package")).toHaveLength(2);
-      }
-    }
+    const prompts = result.visits.filter(({ waited }) => waited).map(({ nodeId }) => nodeId);
+    const restart = prompts.indexOf("reassess-contract");
+    expect(prompts.slice(restart, restart + 3)).toEqual([
+      "reassess-contract",
+      "corrected-contract-review",
+      target,
+    ]);
+    expect(result.finalContext["corrected-contract-review"]).toMatchObject({
+      contract_review_outcome: "pass",
+    });
   });
 
   test.each(["completion", "validation"] as const)(
@@ -759,57 +559,6 @@ describe("architecture-design-flow", () => {
     },
   );
 
-  test("a stale reviewed package blocks project delivery even after a passing review", async () => {
-    const reason = "The diagrams changed after the independent review.";
-    const result = await run({
-      name: "Change before approval",
-      mockInputs: inputs({
-        intake: {
-          ...inputs().intake,
-          operating_mode: "interactive",
-          delivery_scope: "project",
-          delivery_target: "/workspace/project/docs",
-        },
-        "interactive-acceptance": { user_decision: "stale", terminal_reason: reason },
-      }),
-      expect: {
-        status: "completed",
-        reaches: ["architecture-review", "end-blocked"],
-        avoids: ["deliver-package", "end"],
-      },
-    });
-    expect(result.passed).toBe(true);
-    expect(result.finalContext["end-blocked"]).toMatchObject({
-      terminal_status: "blocked",
-      terminal_reason: reason,
-    });
-  });
-
-  test("a missing report cannot erase delivery or expose an unverified path", async () => {
-    const result = await run({
-      name: "The local directory is lost after verified project delivery",
-      mockInputs: inputs({
-        intake: {
-          ...inputs().intake,
-          delivery_scope: "project",
-          delivery_target: "/workspace/project/docs",
-        },
-        "finalize-complete-delivered": {
-          report_status: "unavailable",
-          terminal_status: "blocked",
-          terminal_reason: "Report directory lost after delivery.",
-        },
-      }),
-      expect: { status: "completed", reaches: ["end-without-report"], avoids: ["end"] },
-    });
-    expect(result.passed).toBe(true);
-    expect(result.finalContext["end-without-report"]).toEqual({
-      terminal_status: "blocked",
-      terminal_reason: "Report directory lost after delivery.",
-      delivery_status: "delivered",
-    });
-  });
-
   test("one clarification can establish a mode before the first product decision", async () => {
     const question = "Should I wait for your acceptance before handing over the package?";
     const result = await run({
@@ -860,44 +609,31 @@ describe("architecture-design-flow", () => {
     expect(completions[2]).not.toContain(link);
   });
 
-  test("executes every deterministic and semantic repair owner", async () => {
-    const owners = ["package", "architecture", "discovery", "validation", "completion"] as const;
-    for (const owner of owners) {
-      for (const source of ["validation", "semantic"] as const) {
-        const repairNode =
-          owner === "completion"
-            ? "complete-architecture-package"
-            : owner === "validation"
-              ? `repair-validation-${source === "validation" ? "mechanical" : "semantic"}`
-              : `repair-${owner}-${source}`;
-        const overrides: Record<string, MockInput> = {};
-        if (source === "validation") {
-          overrides["validate-architecture-package"] = [
-            { validation_outcome: "repair", repair_owner: owner },
-            { validation_outcome: "pass" },
-          ];
-        } else {
-          overrides["validate-architecture-package"] = [
-            { validation_outcome: "pass" },
-            { validation_outcome: "pass" },
-          ];
-          overrides["architecture-review"] = [
-            { review_outcome: "repair", repair_owner: owner },
-            reviewed,
-          ];
-        }
-        if (owner === "completion")
-          overrides["complete-architecture-package"] = [completion, completion];
-        const result = await run({
-          name: `${source} repair owned by ${owner}`,
-          mockInputs: inputs(overrides),
-          expect: {
-            status: "completed",
-            reaches: [repairNode, "validate-architecture-package", "end"],
-          },
-        });
-        if (!result.passed) throw new Error(`${source}/${owner}: ${JSON.stringify(result)}`);
-      }
-    }
+  // The YAML cases combine package repairs or revisit completion after an owner's request.
+  // A single finding must also be repairable without a prior correction or user rework.
+  test.each([
+    ["validation", "package", "repair-package-validation"],
+    ["semantic", "package", "repair-package-semantic"],
+    ["validation", "completion", "complete-architecture-package"],
+  ] as const)("%s can return directly to %s on the first pass", async (source, owner, target) => {
+    const finding: Record<string, MockInput> =
+      source === "validation"
+        ? {
+            "validate-architecture-package": [
+              { validation_outcome: "repair", repair_owner: owner },
+              { validation_outcome: "pass" },
+            ],
+          }
+        : { "architecture-review": [{ review_outcome: "repair", repair_owner: owner }, reviewed] };
+    const result = await run({
+      name: `${source} repair owned by ${owner}`,
+      mockInputs: inputs({
+        ...finding,
+        [target]: owner === "completion" ? [completion, completion] : changed,
+      }),
+      expect: { status: "completed", reaches: [target, "validate-architecture-package", "end"] },
+    });
+    expect(result.passed).toBe(true);
+    expect(result.inputSubmissionCounts[target]).toBe(owner === "completion" ? 2 : 1);
   });
 });

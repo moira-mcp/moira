@@ -164,6 +164,7 @@ export interface ExecutionSummary extends ExecutionManagementFields {
   currentNodeId: string | null;
   waitingForInputNodeId: string | null;
   note: string | null;
+  tags: string[];
   taskIdentity: ExecutionTaskIdentity | null;
   stopReason: string | null;
   createdAt: number | null;

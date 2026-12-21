@@ -1,0 +1,68 @@
+answers:
+  capture-context-autonomous:
+    at: capture-context
+    input:
+      operating_mode: autonomous
+      delivery_mode: inline
+      question: Which checkout regressions are supported by the supplied event evidence?
+      decision_context: Decide whether the checkout change is ready for a controlled launch
+      scope: The supplied checkout aggregate; production mutation is excluded.
+      audience: Release owner and checkout engineering team
+      constraints: Use only supplied authorized evidence; do not inspect production systems.
+      success_criteria: Every conclusion is traceable to a source outcome and limitation.
+      deliverables: A reviewed report with limitations and a launch recommendation.
+      confidentiality_policy: Keep internal aggregates local and omit raw identifiers.
+      source_contract:
+        - id: checkout-events
+          type: inline
+          locator: supplied checkout event aggregate
+          authorization: authorized
+          availability: available
+          data_classification: internal
+          limitation: One release-candidate sample without production identifiers.
+  capture-context-interactive:
+    at: capture-context
+    input:
+      operating_mode: interactive
+      delivery_mode: inline
+      question: Which checkout regressions are supported by the supplied event evidence?
+      decision_context: Decide whether the checkout change is ready for a controlled launch
+      scope: The supplied checkout aggregate; production mutation is excluded.
+      audience: Release owner and checkout engineering team
+      constraints: Use only supplied authorized evidence; do not inspect production systems.
+      success_criteria: Every conclusion is traceable to a source outcome and limitation.
+      deliverables: A reviewed report with limitations and a launch recommendation.
+      confidentiality_policy: Keep internal aggregates local and omit raw identifiers.
+      source_contract:
+        - id: checkout-events
+          type: inline
+          locator: supplied checkout event aggregate
+          authorization: authorized
+          availability: available
+          data_classification: internal
+          limitation: One release-candidate sample without production identifiers.
+  capture-context-autonomous-2:
+    at: capture-context
+    input:
+      operating_mode: autonomous
+      delivery_mode: filesystem
+      workspace_path: ./moira-ws/data-analysis-checkout_20260820
+      question: Which checkout regressions are supported by the supplied event evidence?
+      decision_context: Decide whether the checkout change is ready for a controlled launch
+      scope: The supplied checkout aggregate; production mutation is excluded.
+      audience: Release owner and checkout engineering team
+      constraints: Use only supplied authorized evidence; do not inspect production systems.
+      success_criteria: Every conclusion is traceable to a source outcome and limitation.
+      deliverables: A reviewed report with limitations and a launch recommendation.
+      confidentiality_policy: Keep internal aggregates local and omit raw identifiers.
+      source_contract:
+        - id: checkout-events
+          type: inline
+          locator: supplied checkout event aggregate
+          authorization: authorized
+          availability: available
+          data_classification: internal
+          limitation: One release-candidate sample without production identifiers.
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}

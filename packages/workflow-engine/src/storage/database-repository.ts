@@ -37,6 +37,7 @@ import type { ExecutionService } from "@mcp-moira/shared/services/execution-serv
 import type { SettingsService } from "@mcp-moira/shared/services/settings-service";
 import type { ExecutionError } from "@mcp-moira/shared/execution-error";
 import type { ExecutionTaskTitleMutationResult } from "@mcp-moira/shared/execution-task-identity";
+import type { ExecutionTagsMutationResult } from "@mcp-moira/shared/execution-tags";
 import { IDataRepository, WorkflowInfo, SettingDefinition } from "../interfaces/data-repository.js";
 import { WorkflowGraph } from "../interfaces/core-interfaces.js";
 import { WorkflowExecution, type ExecutionAwaitingUser } from "../types/base-types.js";
@@ -347,6 +348,22 @@ export class DatabaseRepository implements IDataRepository {
       expectedRevision,
       expectedTaskIdentityRevision,
       taskTitle,
+    );
+  }
+
+  async updateExecutionTags(
+    executionId: string,
+    userId: string,
+    expectedRevision: number,
+    expectedTagsRevision: string,
+    tags: string[],
+  ): Promise<ExecutionTagsMutationResult> {
+    return this.executionService.updateExecutionTags(
+      executionId,
+      userId,
+      expectedRevision,
+      expectedTagsRevision,
+      tags,
     );
   }
 

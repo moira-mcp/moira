@@ -1,0 +1,47 @@
+answers:
+  staff-pilot:
+    at: frame-product
+    input:
+      direction: continue
+      requirements_ref: requirements/001.md
+      goal_summary: Let staff try branch selection before customers use it.
+      code_scope: development
+      delivery_request: staged
+      program_parts:
+        - { title: Branch picker, kind: development }
+        - { title: Pilot for staff, kind: release }
+        - { title: Branch confirmation, kind: development }
+      progress_program_outcome: Trial the picker with staff before adding confirmation.
+  approve-staff-build:
+    at: review-release
+    input:
+      state: ready
+      summary: Staff can try the reviewed picker.
+      for_part: 2
+      requirements: requirements/001.md
+      decision_ref: staff-approval
+      candidate: picker-v1
+      target: staff
+  staff-receipt:
+    at: deliver-release
+    input:
+      state: delivered
+      summary: Staff received the picker.
+      decision_ref: staff-approval
+      candidate: picker-v1
+      target: staff
+      receipt_ref: staff-receipt
+
+sequences:
+  accept-first-part: [announce, build-picker, accept-picker, advance]
+  review-pilot: [start-program, staff-pilot, accept-first-part]
+  ready-for-staff: [review-pilot, approve-staff-build]
+
+outcomes:
+  pilot-blocked:
+    status: completed
+    at: end
+    variables:
+      accepted_parts: 1
+      product_status: blocked
+      release_state: held

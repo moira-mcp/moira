@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { randomUUID } from "node:crypto";
 import {
+  advanceWorkflowExecution,
   callMCPTool,
   createAuthenticatedMCPClient,
   createTestUserViaApi,
@@ -18,15 +19,22 @@ interface ExecutionDetail {
   updatedAt: number;
   taskTitle: string;
   taskIdentity: { title: string; changedAt: number; changeId: string } | null;
-  metadataRevisions: { taskIdentity: string };
+  tags: string[];
+  canActOnExecution: boolean;
+  canEditTags: boolean;
+  metadataRevisions: { taskIdentity: string; tags: string };
 }
 
-describe("task-title HTTP boundary and mutation audit", () => {
+describe("execution metadata HTTP boundary and mutation audit", () => {
   let client: Client;
   let cleanup: () => Promise<void>;
   let cookie: string;
   let otherCookie: string;
   let workflowId: string;
+  const other = {
+    email: `title-http-other-${randomUUID()}@example.test`,
+    password: "Title-Http-Other1!",
+  };
 
   beforeAll(async () => {
     const credentials = getAdminCredentials();
@@ -37,11 +45,16 @@ describe("task-title HTTP boundary and mutation audit", () => {
     const authenticated = await createAuthenticatedMCPClient(credentials);
     client = authenticated.client;
     cleanup = authenticated.cleanup;
-    const otherEmail = `title-http-other-${randomUUID()}@example.test`;
-    const password = "Title-Http-Other1!";
-    await createTestUserViaApi(baseUrl, otherEmail, password, "Other task owner");
-    otherCookie = formatSessionCookie(baseUrl, await signInUser(baseUrl, otherEmail, password));
-    const created = await callMCPTool(client, "workflow", {
+    await createTestUserViaApi(baseUrl, other.email, other.password, "Other task owner");
+    otherCookie = formatSessionCookie(
+      baseUrl,
+      await signInUser(baseUrl, other.email, other.password),
+    );
+    workflowId = await createWorkflow(client);
+  });
+
+  async function createWorkflow(owner: Client): Promise<string> {
+    const created = await callMCPTool(owner, "workflow", {
       action: "create",
       workflow: {
         metadata: {
@@ -63,28 +76,132 @@ describe("task-title HTTP boundary and mutation audit", () => {
       },
     });
     expect(created).toHaveProperty("success", true);
-    workflowId = created.workflowId;
-  });
+    return created.workflowId;
+  }
 
   afterAll(async () => {
     await cleanup?.();
   });
 
-  async function detail(executionId: string): Promise<ExecutionDetail> {
+  async function detail(executionId: string, sessionCookie = cookie): Promise<ExecutionDetail> {
     const response = await fetch(`${baseUrl}/api/executions/${executionId}`, {
-      headers: { Cookie: cookie },
+      headers: { Cookie: sessionCookie },
     });
     expect(response.status).toBe(200);
     return ((await response.json()) as { data: { execution: ExecutionDetail } }).data.execution;
   }
 
-  function rename(executionId: string, body: unknown, sessionCookie = cookie): Promise<Response> {
-    return fetch(`${baseUrl}/api/executions/${executionId}/task-title`, {
+  function putMetadata(
+    executionId: string,
+    field: "task-title" | "tags",
+    body: unknown,
+    sessionCookie = cookie,
+  ): Promise<Response> {
+    return fetch(`${baseUrl}/api/executions/${executionId}/${field}`, {
       method: "PUT",
       headers: { Cookie: sessionCookie, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
   }
+
+  test("a finished run accepts its owner's tags only with current step and tag revisions", async () => {
+    const run = await startWorkflowExecutionState(client, workflowId);
+    const before = await detail(run.processId);
+    await advanceWorkflowExecution(client, run, {});
+    const finished = await detail(run.processId);
+    expect(finished).toMatchObject({ displayStatus: "completed", canEditTags: true, tags: [] });
+    const request = {
+      tags: ["Project"],
+      expectedRevision: finished.revision,
+      expectedTagsRevision: finished.metadataRevisions.tags,
+    };
+    const write = (body: unknown) => putMetadata(run.processId, "tags", body);
+    expect((await write({ ...request, expectedTagsRevision: undefined })).status).toBe(400);
+    expect((await write({ ...request, tags: [" "] })).status).toBe(400);
+    expect((await write({ ...request, expectedRevision: before.revision })).status).toBe(409);
+    const saved = await write(request);
+    expect(saved.status).toBe(200);
+    const { data } = (await saved.json()) as { data: { tagsRevision: string } };
+    expect((await write({ ...request, tags: ["Lost edit"] })).status).toBe(409);
+    expect(await detail(run.processId)).toMatchObject({
+      revision: finished.revision,
+      tags: request.tags,
+      metadataRevisions: { tags: data.tagsRevision },
+    });
+    const clear = await write({ ...request, expectedTagsRevision: data.tagsRevision, tags: [] });
+    expect(clear.status).toBe(200);
+    expect((await detail(run.processId)).tags).toEqual([]);
+  });
+
+  test("an administrator can inspect another owner's tags without gaining write access", async () => {
+    const owner = await createAuthenticatedMCPClient(other);
+    try {
+      const id = await createWorkflow(owner.client);
+      const run = await startWorkflowExecutionState(owner.client, id);
+      await advanceWorkflowExecution(owner.client, run, {});
+      const before = await detail(run.processId, otherCookie);
+      expect(before).toMatchObject({ canActOnExecution: true, canEditTags: true });
+      const request = {
+        tags: ["Owner tag"],
+        expectedRevision: before.revision,
+        expectedTagsRevision: before.metadataRevisions.tags,
+      };
+      expect((await putMetadata(run.processId, "tags", request, otherCookie)).status).toBe(200);
+      const inspected = await detail(run.processId);
+      expect(inspected).toMatchObject({
+        tags: request.tags,
+        canActOnExecution: false,
+        canEditTags: false,
+      });
+      const denied = await putMetadata(run.processId, "tags", {
+        tags: [],
+        expectedRevision: inspected.revision,
+        expectedTagsRevision: inspected.metadataRevisions.tags,
+      });
+      expect(denied.status).toBe(403);
+      expect((await detail(run.processId, otherCookie)).tags).toEqual(request.tags);
+    } finally {
+      await owner.cleanup();
+    }
+  });
+
+  test("repeated tag parameters preserve punctuation and restrict rows and totals to visible matches", async () => {
+    const run = await startWorkflowExecutionState(client, workflowId);
+    const before = await detail(run.processId);
+    const tags = [`Project ${randomUUID()}`, 'QA, R&D + "50%_готово"'];
+    const write = await putMetadata(run.processId, "tags", {
+      tags,
+      expectedRevision: before.revision,
+      expectedTagsRevision: before.metadataRevisions.tags,
+    });
+    await advanceWorkflowExecution(client, run, {});
+    expect(write.status).toBe(200);
+    const list = async (selected: string[], sessionCookie = cookie) => {
+      const query = new URLSearchParams();
+      for (const tag of selected) query.append("tag", tag);
+      const response = await fetch(`${baseUrl}/api/executions?${query}`, {
+        headers: { Cookie: sessionCookie },
+      });
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { data: unknown }).data;
+    };
+    expect(await list(tags)).toMatchObject({
+      total: 1,
+      executions: [{ executionId: run.processId, tags }],
+    });
+    expect(await list(tags, otherCookie)).toMatchObject({ total: 0, executions: [] });
+    expect(await list([tags[0], "QA"])).toMatchObject({ total: 0, executions: [] });
+    expect(await list([tags[0].toLowerCase(), tags[1]])).toMatchObject({
+      total: 0,
+      executions: [],
+    });
+    for (const invalid of ["tag=QA&tag=", "tag[bad]=QA"]) {
+      const response = await fetch(`${baseUrl}/api/executions?${invalid}`, {
+        headers: { Cookie: cookie },
+      });
+      expect(response.status).toBe(400);
+    }
+  });
 
   test("rejects malformed guards, foreign writes and stale identical titles without changing state", async () => {
     const { processId } = await startWorkflowExecutionState(client, workflowId);
@@ -102,21 +219,21 @@ describe("task-title HTTP boundary and mutation audit", () => {
         expectedTaskIdentityRevision: before.metadataRevisions.taskIdentity,
       },
     ]) {
-      expect((await rename(processId, body)).status).toBe(400);
+      expect((await putMetadata(processId, "task-title", body)).status).toBe(400);
     }
     const request = {
       taskTitle: "Named task",
       expectedRevision: before.revision,
       expectedTaskIdentityRevision: before.metadataRevisions.taskIdentity,
     };
-    const foreign = await rename(processId, request, otherCookie);
+    const foreign = await putMetadata(processId, "task-title", request, otherCookie);
     expect(foreign.status).toBe(400);
     expect(await foreign.text()).toContain("Execution must belong to the authenticated user");
     expect((await detail(processId)).taskIdentity).toBeNull();
-    expect((await rename(processId, request)).status).toBe(200);
+    expect((await putMetadata(processId, "task-title", request)).status).toBe(200);
     const named = await detail(processId);
     expect(named.taskTitle).toBe("Named task");
-    expect((await rename(processId, request)).status).toBe(409);
+    expect((await putMetadata(processId, "task-title", request)).status).toBe(409);
     expect(await detail(processId)).toMatchObject({
       taskIdentity: named.taskIdentity,
       metadataRevisions: named.metadataRevisions,
@@ -142,7 +259,7 @@ describe("task-title HTTP boundary and mutation audit", () => {
         expectedTaskIdentityRevision: before.metadataRevisions.taskIdentity,
       };
       if (transport === "HTTP") {
-        expect((await rename(processId, request)).status).toBe(200);
+        expect((await putMetadata(processId, "task-title", request)).status).toBe(200);
       } else {
         const result = await callMCPTool(client, "execution", {
           action: "update-task-title",
@@ -158,7 +275,7 @@ describe("task-title HTTP boundary and mutation audit", () => {
         expectedTaskIdentityRevision: named.metadataRevisions.taskIdentity,
       };
       if (transport === "HTTP") {
-        const response = await rename(processId, repeated);
+        const response = await putMetadata(processId, "task-title", repeated);
         expect(response.status).toBe(200);
         expect(((await response.json()) as { data: { changed: boolean } }).data.changed).toBe(
           false,

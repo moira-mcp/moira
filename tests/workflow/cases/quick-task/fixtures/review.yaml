@@ -1,0 +1,106 @@
+answers:
+  repair-plan:
+    at: repair-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+      plan_steps:
+        - title: Unit 1
+        - title: Unit 2
+      progress_plan_outcome: Corrected two-unit plan replaced the rejected revision
+  revise-plan:
+    at: revise-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+      plan_steps:
+        - title: Unit 1
+        - title: Unit 2
+      progress_scope_outcome: Task contract captured with interactive mode and bounded authority
+      progress_plan_outcome: Revised two-unit plan incorporated exact user feedback
+  fix-issues:
+    at: fix-issues
+    input:
+      progress_review_outcome: Confirmed result defect corrected and verified
+  rework-corrected:
+    at: rework
+    input:
+      rework_outcome: corrected
+      progress_result_outcome: Requested result rework completed and verified
+  teleport-replan:
+    at: teleport-replan
+    input:
+      progress_plan_outcome: Approved plan no longer fits; first completed unit remains valid
+  revise-plan-2:
+    at: revise-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+      plan_steps:
+        - title: Unit 1
+        - title: Unit 2
+      progress_scope_outcome: Task contract captured with interactive mode and bounded authority
+      progress_plan_outcome: Replacement two-unit plan preserves the completed prefix and revises the remainder
+  rework-corrected-2:
+    at: rework
+    input:
+      rework_outcome: corrected
+      progress_result_outcome: Label corrected
+  rework-replan:
+    at: rework
+    input:
+      rework_outcome: replan
+      progress_result_outcome: Weekly breakdown requires a new plan
+  revise-plan-invalid:
+    at: revise-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+      plan_steps:
+        - title: Report the monthly totals
+        - title: Verify and report weekly totals
+      progress_plan_outcome: Weekly totals replace the monthly breakdown
+    reject:
+      rule: required
+      field: progress_scope_outcome
+      because: Revising the breakdown must also update the current scope.
+  revise-plan-invalid-2:
+    at: revise-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+      plan_steps:
+        - title: Weekly totals already verified
+        - title: Verify and report weekly totals
+      progress_plan_outcome: Weekly totals replace the monthly breakdown
+      progress_scope_outcome: Report weekly totals interactively for the supplied period only
+    reject:
+      rule: xPreservePlanPrefix
+      because: A new scope cannot rewrite the completed monthly report as weekly work.
+  revise-plan-3:
+    at: revise-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+      plan_steps:
+        - title: Report the monthly totals
+        - title: Verify and report weekly totals
+      progress_plan_outcome: Weekly totals replace the monthly breakdown
+      progress_scope_outcome: Report weekly totals interactively for the supplied period only
+  repair-plan-invalid:
+    at: repair-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+      plan_steps:
+        - title: Weekly totals already verified
+        - title: Verify weekly totals including partial weeks
+      progress_plan_outcome: Include partial weeks in the verified report
+    reject:
+      rule: xPreservePlanPrefix
+      because: Repairing partial weeks must also preserve the completed monthly report.
+  repair-plan-2:
+    at: repair-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+      plan_steps:
+        - title: Report the monthly totals
+        - title: Verify weekly totals including partial weeks
+      progress_plan_outcome: Include partial weeks in the verified report
+  fix-issues-2:
+    at: fix-issues
+    input:
+      progress_review_outcome: Verified the corrected label for the final week

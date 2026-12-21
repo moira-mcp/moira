@@ -1,0 +1,39 @@
+sequences:
+  prepare-reviewed-draft:
+    - narrative-story
+    - study-part-grounded
+    - compose-part-ready
+    - author-part-written
+    - check-part-accepted
+    - integrate-parts-integrated
+    - stage-preview-ready-2
+    - read-draft-pass
+  approve-produce-and-hand-off:
+    - approve-draft-approve
+    - authorize-sound
+    - produce-ready
+    - watch-pass
+    - approve-film-approve
+    - commit-policy-4
+    - handoff-complete
+  compose-opening:
+    - commission-interactive
+    - guide
+    - narrative-story
+    - study-part-grounded
+    - compose-part-ready
+  finish-reviewed-draft:
+    - compose-part-ready
+    - author-part-written
+    - check-part-accepted
+    - integrate-parts-integrated
+    - stage-preview-ready-2
+    - read-draft-pass
+  produce-and-watch:
+    - authorize-sound
+    - produce-ready
+    - watch-pass
+  accept-story-brief:
+    - commission-interactive
+    - guide
+    - narrative-story

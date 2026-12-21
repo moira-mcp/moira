@@ -30,7 +30,11 @@ import {
   stepAttemptContinuationMatches,
 } from "../../types/step-attempt-binding.js";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { executionRowFields, STORED_TASK_ACTIVITY_SQL } from "../execution-row.js";
+import {
+  executionRowFields,
+  initialExecutionTags,
+  STORED_TASK_ACTIVITY_SQL,
+} from "../execution-row.js";
 import { enqueueWaitingNotification } from "../execution-notification.js";
 import { recordExecutionChange, trackExecutionChange } from "../execution-change.js";
 import { executionActivity, parseStoredVisits } from "../execution-activity.js";
@@ -229,14 +233,15 @@ export class ExecutionAttemptRepository {
           return { kind: "stale" };
 
         const execution = executionRowFields(input.execution);
+        const { tags, tagsChangeId } = initialExecutionTags(input.execution);
         this.sqlite
           .prepare(
             `INSERT INTO workflowExecution (
               executionId, workflowId, userId, state, currentNodeId, waitingForInputNodeId,
               context, error, errors, note, taskIdentity, parentExecutionId, revision, reminders, visits,
               gateWaiting, lastActivityAt, refusalCount, workflowVersion, createdAt, updatedAt,
-              completedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              completedAt, tags, tagsChangeId
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           )
           .run(
             input.execution.executionId,
@@ -261,6 +266,8 @@ export class ExecutionAttemptRepository {
             input.execution.createdAt,
             execution.updatedAt,
             execution.completedAt,
+            tags,
+            tagsChangeId,
           );
         recordExecutionChange(drizzle(this.sqlite, { schema }), {
           executionId: input.execution.executionId,

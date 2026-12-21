@@ -8,6 +8,7 @@
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from "axios";
 import { z } from "zod";
+import { isValidSemver } from "@mcp-moira/shared/utils/version-utils";
 import { ConditionalReadStore, ReadRetiredError } from "./conditional-read-store";
 import {
   getReadIdentity,
@@ -21,6 +22,7 @@ import {
 import type { WorkflowVersionStatistics } from "@mcp-moira/workflow-engine/progress-visual";
 import type { ProcessProjection } from "@mcp-moira/workflow-engine/process";
 import type { ExecutionProgressResult } from "@mcp-moira/workflow-engine";
+import type { ExecutionTagsMutationResult } from "@mcp-moira/shared/execution-tags";
 import type { ExecutionStages } from "@mcp-moira/workflow-engine/progress-visual";
 import type {
   OverviewStatus,
@@ -71,6 +73,27 @@ import type {
 } from "@mcp-moira/shared";
 
 const workflowHistoryUuid = z.string().uuid();
+
+const buildVersion = z.string().refine(isValidSemver);
+const buildInfoSchema = z
+  .object({
+    version: buildVersion,
+    release: buildVersion.nullable(),
+    packageVersion: buildVersion.nullable(),
+    commit: z
+      .string()
+      .regex(/^[a-f0-9]+$/)
+      .nullable(),
+    buildTime: z.iso.datetime().nullable(),
+    dirty: z.boolean().nullable(),
+  })
+  .refine(({ commit, dirty }) => (commit === null) === (dirty === null))
+  .refine(
+    ({ release, version, dirty, buildTime }) =>
+      release === null || (release === version && dirty === false && buildTime !== null),
+  );
+
+export type BuildInfo = Readonly<z.infer<typeof buildInfoSchema>>;
 
 /** The latest notification about the wait a run stands in: what the run page shows under its banner. */
 export interface WaitingNotificationMark {
@@ -260,7 +283,16 @@ interface ExecutionDetailBase extends ExecutionManagementFields {
 
 export interface ExecutionDetail extends ExecutionDetailBase {
   waitingForInputNodeId: string | null;
-  metadataRevisions?: { parent: string; context: string; reminders: string; taskIdentity?: string };
+  tags?: string[];
+  canActOnExecution?: boolean;
+  canEditTags?: boolean;
+  metadataRevisions?: {
+    parent: string;
+    context: string;
+    reminders: string;
+    taskIdentity?: string;
+    tags?: string;
+  };
   context: { variables: Record<string, unknown>; nodeStates: Record<string, unknown> };
   errors?: Array<{
     timestamp: number;
@@ -665,6 +697,22 @@ export class MoiraApiClient {
       }
       throw new ApiClientError("Health check failed", ApiErrorCode.INTERNAL_ERROR);
     }
+  }
+
+  /** Check the running server on each visit, even if a previous request is still in flight. */
+  getBuildInfo(): Promise<BuildInfo> {
+    return this.wrapFailure("get build information", async () => {
+      const response = await this.client.get<ApiResponse>("/version");
+      const result = buildInfoSchema.safeParse(response.data?.data);
+      if (response.data?.success !== true || !result.success) {
+        throw new ApiClientError(
+          "Invalid build information",
+          ApiErrorCode.INVALID_FORMAT,
+          response.status,
+        );
+      }
+      return result.data;
+    });
   }
 
   /**
@@ -2033,6 +2081,7 @@ export class MoiraApiClient {
 
   async getExecutions(params?: {
     status?: string[];
+    tags?: string[];
     workflowId?: string;
     search?: string;
     sort?: "createdAt" | "updatedAt";
@@ -2059,6 +2108,7 @@ export class MoiraApiClient {
       if (params?.status?.length) {
         queryParams.append("status", params.status.join(","));
       }
+      for (const tag of params?.tags ?? []) queryParams.append("tag", tag);
       if (params?.workflowId) {
         queryParams.append("workflowId", params.workflowId);
       }
@@ -2083,9 +2133,11 @@ export class MoiraApiClient {
 
       const queryString = queryParams.toString();
       const url = queryString ? `/executions?${queryString}` : "/executions";
+      // A manual refresh must observe edits made since an earlier request started.
       const response = await this.client.get<ApiResponse<ExecutionsResponse>>(url);
       return response.data.data!;
     } catch (error) {
+      if (error instanceof ApiClientError) throw error;
       throw new ApiClientError("Failed to get executions", ApiErrorCode.INTERNAL_ERROR);
     }
   }
@@ -2236,6 +2288,19 @@ export class MoiraApiClient {
       const response = await this.client.put<ApiResponse<ExecutionTaskTitleMutationResult>>(
         `/executions/${encodeURIComponent(executionId)}/task-title`,
         { taskTitle, expectedRevision, expectedTaskIdentityRevision },
+      );
+      return response.data.data!;
+    });
+  }
+
+  async updateExecutionTags(
+    executionId: string,
+    request: { tags: string[]; expectedRevision: number; expectedTagsRevision: string },
+  ): Promise<ExecutionTagsMutationResult> {
+    return this.wrapFailure("update execution tags", async () => {
+      const response = await this.client.put<ApiResponse<ExecutionTagsMutationResult>>(
+        `/executions/${encodeURIComponent(executionId)}/tags`,
+        request,
       );
       return response.data.data!;
     });

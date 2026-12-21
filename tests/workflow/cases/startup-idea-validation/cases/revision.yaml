@@ -1,0 +1,199 @@
+cases:
+  - id: research-replan
+    title: Research replan
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-ready
+      - research-evidence-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: completion-replan
+    title: Completion replan
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: validation-replan
+    title: Validation replan
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-ready
+      - validate-package-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: package-repair-reassess
+    title: Package repair reassess
+    steps:
+      - synthesize-initial-analysis
+      - package-completion-ready
+      - validate-package-package-repair-2
+      - repair-package-reassess
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: semantic-replan
+    title: Semantic replan
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: evidence-repair-reassess
+    title: Evidence repair reassess
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-repair-2
+      - repair-evidence-reassess
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: reassessment-blocked
+    title: Reassessment blocked
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-replan
+      - reassess-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        delivery_status: blocked
+  - id: reassessment-aborted
+    title: Reassessment aborted
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-replan-2
+      - reassess-contract-aborted
+      - finalize-aborted-aborted
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        delivery_status: aborted
+  - id: interactive-rework-to-reassess
+    title: Interactive rework to reassess
+    steps:
+      - intake-actionable-2
+      - materialize-workspace
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-reassess
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - present-result-accept
+      - finalize-result-complete
+    expect:
+      status: completed
+      variables:
+        delivery_status: complete
+  - id: guarded-process-revision
+    title: Guarded process revision
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - at: frame-idea
+        teleportTo: teleport-revise-process
+      - teleport-revise-process
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: replan-framing
+    title: Ambiguous framing requires a corrected contract before research
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-replan
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+  - id: replan-corrected-contract
+    title: A rejected criterion returns to reassessment and independent review
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-idea-replan
+      - reassess-contract-eligible
+      - at: review-corrected-contract
+        input: { contract_review_outcome: replan }
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - prepare-validated-package
+      - semantic-review-pass
+      - finalize-result-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete

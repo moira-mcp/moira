@@ -1,0 +1,23 @@
+answers:
+  brief:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: autonomous
+      campaign_goal: Promote the team plan to local retailers.
+      campaign_use: Generate qualified demo requests.
+      campaign_scope: [Landing page, Email]
+  open-workspace:
+    at: materialize-workspace
+    input: {}
+  record-brief:
+    at: initialize-contract
+    input: { contract_outcome: ready }
+
+sequences:
+  start-campaign: [brief, open-workspace, record-brief]
+  start-interactive:
+    - answer: brief
+      with: { operating_mode: interactive, campaign_scope: [Email] }
+    - open-workspace
+    - record-brief

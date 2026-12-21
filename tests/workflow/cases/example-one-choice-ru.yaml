@@ -1,0 +1,31 @@
+workflow: example-one-choice-ru
+cases:
+  - id: complete-note
+    title: Когда заметка готова целиком, автор сразу переходит к отчёту
+    steps:
+      - at: do-task
+        input: { result: Написал оба раздела заметки. }
+      - at: check-result
+        input: { matches: "yes" }
+      - at: report
+        input: { report: Оба раздела готовы к чтению. }
+    expect:
+      status: completed
+      at: end-done
+      avoids: [explain-gap]
+      variables: {}
+
+  - id: missing-figures
+    title: Если нет данных для второго раздела, автор объясняет, чего не хватает
+    steps:
+      - at: do-task
+        input: { result: Написал только первый раздел заметки. }
+      - at: check-result
+        input: { matches: "no" }
+      - at: explain-gap
+        input: { report: Пришлите данные для второго раздела. }
+    expect:
+      status: completed
+      at: end-gap
+      avoids: [report, end-done]
+      variables: {}

@@ -1,0 +1,40 @@
+workflow: example-several-paths
+cases:
+  - id: question
+    title: A question about saving gets a direct answer
+    steps:
+      - at: sort-request
+        input: { kind: question }
+      - at: answer-question
+        input: { answer: The editor guide says drafts save automatically. }
+    expect:
+      status: completed
+      at: end-answered
+      avoids: [fix-bug, plan-idea]
+      variables: {}
+
+  - id: bug
+    title: A broken save button leads to a verified fix
+    steps:
+      - at: sort-request
+        input: { kind: bug }
+      - at: fix-bug
+        input: { fix: Reconnected Save and confirmed that edits survive a reload. }
+    expect:
+      status: completed
+      at: end-fixed
+      avoids: [answer-question, plan-idea]
+      variables: {}
+
+  - id: idea
+    title: A proposal for draft history ends with a plan for approval
+    steps:
+      - at: sort-request
+        input: { kind: idea }
+      - at: plan-idea
+        input: { plan: "Save each revision and add a history view. Shall I proceed?" }
+    expect:
+      status: completed
+      at: end-planned
+      avoids: [answer-question, fix-bug]
+      variables: {}

@@ -1,0 +1,96 @@
+# Opening, approving and handing off the reconciliation.
+cases:
+  - id: interactive
+    title: The bookkeeper approves the reviewed plan before matching entries
+    steps:
+      - open-ledger
+      - plan-reconciliation
+      - review-plan
+      - notify: notify-plan-approval
+      - approve
+      - match-entries
+      - accept-matches
+      - sign-off
+      - deliver
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        operating_mode: interactive
+        current_step: 2
+        total_steps: 1
+        delivery_file: final/delivery.md
+        delivery_status: complete
+        summary: All September entries match the statement.
+
+  - id: autonomous
+    title: With authority to proceed the agent announces the reviewed plan and starts work
+    steps:
+      - open-ledger-autonomously
+      - plan-reconciliation
+      - review-plan
+      - notify: notify-work-started
+      - match-entries
+      - accept-matches
+      - sign-off
+      - deliver
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables: { operating_mode: autonomous, step_index: 1, delivery_status: complete }
+
+  - id: no-statement
+    title: A missing statement prevents planning and rules out a claim of complete delivery
+    steps:
+      - open-ledger
+      - answer: cannot-plan
+        with:
+          current_plan_file: plans/001/plan.md
+          plan_steps:
+            - title: Match entries
+        reject:
+          rule: not
+          because: A blocked plan cannot also supply a plan file and steps.
+      - answer: cannot-plan
+        with:
+          blocked_reason: "   "
+        reject:
+          rule: pattern
+          field: blocked_reason
+          because: A blocker needs a non-blank explanation.
+      - cannot-plan
+      - answer: disclose-gap
+        with: { delivery_status: complete }
+        reject:
+          rule: const
+          field: delivery_status
+          because: An unresolved reconciliation cannot be delivered as complete.
+      - disclose-gap
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        current_step: 1
+        delivery_status: incomplete
+        summary: September cannot be reconciled without the missing bank records.
+
+  - id: late-discrepancy
+    title: A reversal arriving after sign-off still appears in the ordinary handoff
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - sign-off
+      - answer: deliver
+        with:
+          delivery_status: incomplete
+          summary: A new reversal needs a fresh comparison.
+          progress_delivery_outcome: Sent the matching list with the reversal flagged.
+          result_summary: The original list matches but a late reversal is still open.
+      - notify: notify-completion
+    expect:
+      status: completed
+      variables:
+        step_index: 1
+        delivery_status: incomplete
+        result_summary: The original list matches but a late reversal is still open.

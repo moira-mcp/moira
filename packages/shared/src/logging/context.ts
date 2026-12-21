@@ -27,6 +27,8 @@ export interface ResourceIds {
  * Only per-request data - service is global
  */
 export interface RequestContext {
+  /** Internal opt-out for local work whose inputs must not enter service logs. */
+  suppressServiceLogs?: true;
   requestId: string;
   userId?: string;
   startTime: number;
@@ -79,6 +81,12 @@ export function getAuditSource(): "mcp" | "web" | undefined {
  */
 export function getRequestContext(): RequestContext | undefined {
   return asyncLocalStorage.getStore();
+}
+
+/** Scope suppression to this call chain, leaving concurrent live requests untouched. */
+export function withoutServiceLogs<T>(work: () => T): T {
+  const context = getRequestContext() ?? { requestId: randomUUID(), startTime: Date.now() };
+  return asyncLocalStorage.run({ ...context, suppressServiceLogs: true }, work);
 }
 
 /**

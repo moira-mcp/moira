@@ -1,0 +1,108 @@
+cases:
+  - id: link-needs-channel-rule
+    title: Ambiguous link requirements send the draft back for contract review
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input: { repair_outcome: reassess, revision_request: Specify tracking by channel. }
+      - revise-copy
+    expect: corrected-and-reviewed
+
+  - id: missing-link-access
+    title: The team cannot fix a link without access to the redirect
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input: { repair_outcome: blocked, terminal_reason: Redirect access was revoked. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: unclear-call-to-action
+    title: Conflicting calls to action require a revised channel brief
+    steps:
+      - misleading-copy
+      - at: repair-package-semantic
+        input: { repair_outcome: reassess, revision_request: Specify a demo per channel. }
+      - revise-copy
+    expect: corrected-and-reviewed
+
+  - id: locked-copy
+    title: Misleading mandatory wording blocks acceptance
+    steps:
+      - misleading-copy
+      - at: repair-package-semantic
+        input: { repair_outcome: blocked, terminal_reason: The required wording cannot be changed. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: inconsistent-references
+    title: A missing citation exposes an undefined standard for testimonials
+    steps:
+      - missing-reference
+      - at: repair-evidence-validation
+        input: { repair_outcome: reassess, revision_request: Define citations for testimonials. }
+      - revise-evidence
+    expect: corrected-and-reviewed
+
+  - id: inaccessible-citation
+    title: A missing source blocks citation repair
+    steps:
+      - missing-reference
+      - at: repair-evidence-validation
+        input: { repair_outcome: blocked, terminal_reason: The cited record was deleted. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: testimonial-policy
+    title: Unclear proof requirements force a new evidence review
+    steps:
+      - unverified-claim
+      - at: repair-evidence-semantic
+        input: { repair_outcome: reassess, revision_request: Separate proof from assertions. }
+      - revise-evidence
+    expect: corrected-and-reviewed
+
+  - id: withdrawn-permission
+    title: Withdrawn permission for an essential quote blocks the report
+    steps:
+      - unverified-claim
+      - at: repair-evidence-semantic
+        input: { repair_outcome: blocked, terminal_reason: The customer withdrew permission. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: conflicting-channel-list
+    title: A mismatch in channel lists reopens the eligible audience
+    steps:
+      - missing-channel
+      - at: repair-strategy-validation
+        input: { repair_outcome: reassess, revision_request: Clarify whether email covers chains. }
+      - revise-strategy
+    expect: corrected-and-reviewed
+
+  - id: missing-mailing-permission
+    title: No authorized email list prevents restoration of the missing channel
+    steps:
+      - missing-channel
+      - at: repair-strategy-validation
+        input: { repair_outcome: blocked, terminal_reason: No mailing permission. }
+      - report-blocker
+    expect: blocked-report
+
+  - id: redefine-audience
+    title: An ambiguous audience forces contract review before retargeting
+    steps:
+      - wrong-audience
+      - at: repair-strategy-semantic
+        input: { repair_outcome: reassess, revision_request: Resolve whether chains qualify. }
+      - revise-strategy
+    expect: corrected-and-reviewed
+
+  - id: ineligible-audience
+    title: No eligible recipients remain after checking audience fit
+    steps:
+      - wrong-audience
+      - at: repair-strategy-semantic
+        input: { repair_outcome: blocked, terminal_reason: All recipients are ineligible. }
+      - report-blocker
+    expect: blocked-report

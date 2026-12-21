@@ -1,0 +1,29 @@
+answers:
+  review-plan-pass:
+    at: review-plan
+    input: { design_review_outcome: pass }
+  adjust-plan:
+    at: review-plan
+    input: { design_review_outcome: repair }
+  repair-tests-changed:
+    at: repair-tests
+    input:
+      repair_outcome: changed
+      changed_knowledge: The assertion now checks the rejected invoice number.
+  repair-verification-changed:
+    at: repair-verification
+    input:
+      repair_outcome: changed
+      changed_knowledge: The corrected command selected the invoice suite.
+  reassess-contract-corrected:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Repeated numbers count as duplicates only within a supplier.
+      reentry_owner: target
+  corrected-contract-review-pass:
+    at: corrected-contract-review
+    input: { review_outcome: pass }
+  teleport-revise-process:
+    at: teleport-revise-process
+    input: {}

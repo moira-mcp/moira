@@ -70,6 +70,7 @@ export interface PresentedExecutionAttempt {
 
 export interface StartAttemptRequestPayload {
   note: string | null;
+  tags?: string[];
   parentExecutionId: string | null;
   skipNotificationCheck: boolean;
 }

@@ -36,6 +36,9 @@ export const subscribeReadScope = (listener: () => void): (() => void) => {
 export const getReadScopeVersion = (): number => version;
 export const getReadGeneration = (): number => generation;
 export const getReadOwner = (): string => JSON.stringify([backend, account]);
+export const isReadAccount = (userId: string): boolean => account === userId;
+/** A changed admission can revoke cross-account visibility without changing the signed-in owner. */
+export const getUserAdmission = (): string | undefined => capabilities.get("user");
 /** Authentication transitions, independent of capability observations made by an admission read. */
 export const getReadCredentialVersion = (): number => credentialVersion;
 export const isReadSessionSuspended = (): boolean => suspended;

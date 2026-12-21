@@ -1,0 +1,10 @@
+sequences:
+  analyze-reviewed-data:
+    - acquire-sources
+    - prepare-data
+    - review-data-inline
+    - analyze-and-synthesize
+  collect-and-prepare-sources:
+    - frame-problem
+    - acquire-sources
+    - prepare-data

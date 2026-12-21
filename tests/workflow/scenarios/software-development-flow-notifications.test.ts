@@ -151,6 +151,10 @@ function answers(
 const heading = (run: NotificationScenarioResult) =>
   `[Software Development Flow · ${taskTitle}](${runPageUrl({ executionId: run.executionId })})`;
 const ids = (run: NotificationScenarioResult) => run.notifications.map((m) => m.nodeId);
+function dialogue(run: NotificationScenarioResult) {
+  const visible = new Set([...run.pauses.map((pause) => pause.nodeId), ...ids(run)]);
+  return run.route.filter((id) => visible.has(id));
+}
 const text = (run: NotificationScenarioResult, nodeId: string) =>
   run.notifications.find((m) => m.nodeId === nodeId)!.text;
 
@@ -382,7 +386,8 @@ describe("Software Development Flow notifications", () => {
       expect(message).toContain(choices);
       expect(message).toMatch(WAITING_FOR_YOU);
       expect(gateMarks(interactive, waitStep)).toEqual([true]);
-      expect(interactive.route[interactive.route.indexOf(waitStep) + 1]).toBe(source);
+      const interactiveRoute = dialogue(interactive);
+      expect(interactiveRoute[interactiveRoute.indexOf(waitStep) + 1]).toBe(source);
       expectClean(interactive);
 
       const autonomous = await runScenario({ mockInputs: answers("autonomous", blocked) });
@@ -391,8 +396,9 @@ describe("Software Development Flow notifications", () => {
         "notify-workflow-complete",
       ]);
       expect(gateMarks(autonomous, waitStep)).toEqual([false]);
-      const decision = autonomous.route.indexOf(waitStep);
-      expect(autonomous.route.slice(decision, decision + 3)).toEqual([waitStep, retry, source]);
+      const autonomousRoute = dialogue(autonomous);
+      const decision = autonomousRoute.indexOf(waitStep);
+      expect(autonomousRoute.slice(decision, decision + 3)).toEqual([waitStep, retry, source]);
       expect(text(autonomous, retry)).toContain(change);
       expect(text(autonomous, retry)).not.toContain("waiting for you");
       expectClean(autonomous);
@@ -528,9 +534,12 @@ describe("Software Development Flow notifications", () => {
         { review_outcome: "pass" },
       ],
       "approve-current-unit-closure": { closure_decision: "approved", closure_summary: closure },
-      "revise-plan-for-replan": {
-        plan_units: [{ title: "Queue an export job" }, UNITS[1]],
-        goal_summary: "Run exports in the background",
+      "revise-plan-for-replan": ({ variables }: NotificationMockContext) => {
+        expect(variables).toMatchObject({ previous_plan_revision: 1, plan_revision: 2 });
+        return {
+          plan_units: [{ title: "Queue an export job" }, UNITS[1]],
+          goal_summary: "Run exports in the background",
+        };
       },
       "review-plan": [reviewedPlan(GOAL), reviewedPlan(revisedGoal)],
     };
@@ -560,11 +569,12 @@ describe("Software Development Flow notifications", () => {
       "notify-implementation-started",
       "notify-workflow-complete",
     ]);
-    const decision = autonomous.route.indexOf("approve-current-unit-closure");
-    expect(autonomous.route.slice(decision, decision + 3)).toEqual([
+    const route = dialogue(autonomous);
+    const decision = route.indexOf("approve-current-unit-closure");
+    expect(route.slice(decision, decision + 3)).toEqual([
       "approve-current-unit-closure",
       "notify-unit-closure-agent",
-      "advance-plan-revision-for-replan",
+      "revise-plan-for-replan",
     ]);
     const message = text(autonomous, "notify-unit-closure-agent");
     expect(message).toContain("Unit 1 “Add the export endpoint”");

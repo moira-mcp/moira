@@ -59,6 +59,7 @@ policy; use it when the caller needs a complete representation rather than a 304
 | Request                                           | Result                                                                                                                                                                  |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api`                                        | Backend entry-point discovery                                                                                                                                           |
+| `GET /api/version`                                | Public application build details, subject to the API rate limit. Responses use `Cache-Control: no-store`.                                                               |
 | `GET /api/features`                               | Deployment mode, resolved capabilities, runtime MCP URL and sanitized email-delivery availability; readable before login                                                |
 | `GET /api/health`                                 | Database/validation health, reconciliation status and cached public workspace readiness; 503 for core failure, 200 for operable degraded reconciliation/workspace state |
 | `GET /api/health/config`                          | Runtime backend environment/port and supported feature description                                                                                                      |
@@ -69,6 +70,19 @@ Features are server authorization decisions as well as UI hints. An administrato
 not enable disabled deployment capabilities. Source: [server mounts](../../packages/web-backend/src/server.ts),
 [health](../../packages/web-backend/src/routes/health.ts),
 [features](../../packages/web-backend/src/routes/features.ts).
+
+### Identify the running build
+
+Read `data` from `GET /api/version`. The [build reader](../../packages/shared/src/config/build-info.ts)
+loads the application metadata once at startup. Compare `commit` and `buildTime` (UTC) to
+distinguish builds of the same release. The response's outer `timestamp` is the request time.
+`dirty` indicates a modified source tree. A missing or invalid value is `null`.
+
+`release` is the release number recorded by packaging with a clean full commit and build time.
+`packageVersion` is the application manifest version. The diagnostic `version` used by discovery,
+health and MCP falls back from the release to the package version and finally to `0.0.0`.
+Use `release` to determine whether a release number is available. The MCP tool catalog has
+its own [initialization and revision rules](authentication.md).
 
 ## Workflow definitions and sharing
 
@@ -186,7 +200,7 @@ intentional stop is separate from genuine completion and completed-with-refusals
 
 | Request                                            | Inputs and result                                                                                                                                           |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/executions`                              | `status`, `workflowId`, `search`, `sort` (`createdAt` or `updatedAt`), `sortOrder`, limit/offset, `mine`; default 20/max 100, no default active-only filter |
+| `GET /api/executions`                              | `status`, repeated `tag`, `workflowId`, `search`, `sort` (`createdAt` or `updatedAt`), `sortOrder`, limit/offset, `mine`. Default 20/max 100, all statuses. |
 | `GET /api/executions/:id`                          | Full context, errors, current/wait node, task identity, parent/reminders and their metadata revisions, active lock and current wait notification            |
 | `GET /api/executions/:id/progress?at=`             | Trace projection or metadata-only result; optional nonnegative visit cursor                                                                                 |
 | `POST /api/executions/:id/answer`                  | `{ input: object, expectedRevision: integer }`; ordinary engine answer to the current wait                                                                  |
@@ -199,6 +213,13 @@ intentional stop is separate from genuine completion and completed-with-refusals
 | `GET /api/executions/:id/variables`                | Filters `names`, `search`, `types`, `editable`, `hasValue`, `writePhase` (`current` or `other`)                                                             |
 | `PUT /api/executions/:id/variables/:name`          | `{ value, expectedRevision, expectedContextRevision }`; registry/write-policy governed                                                                      |
 | `PUT /api/executions/:id/context`                  | `{ variablePath, value, expectedRevision, expectedContextRevision }`; path is an array of strings/numbers, validates and writes the resulting root value    |
+
+For `GET /api/executions` and `GET /api/admin/executions`, combine statuses with commas.
+`running` includes locked runs. Use `locked,completed` for locked runs and completed runs
+without the other active runs. Add `stopped` to include deliberately stopped runs when
+filtering by status. The server applies these filters before pagination. `data.total` counts
+all matches even when the requested offset returns an empty `data.executions` array.
+Runs with equal sort values appear in ascending execution ID order.
 
 The ordinary list permits administrators to inspect cross-owner summaries unless `mine=true`.
 Overview is owner-only even for administrators. Detail/progress/lock inspection uses designated
@@ -215,14 +236,39 @@ validation may append diagnostics and advance revision before returning 400. Acc
 ID, revision/status/current/wait node and projected progress. Replay, actor adjustments and
 [recovery](execution.md#diagnosis-and-recovery) belong to the execution contract.
 
+### Execution tags
+
+List rows and execution details expose `tags`. To find runs with both `Atlas` and `QA, mobile`,
+request `GET /api/executions?tag=Atlas&tag=QA%2C%20mobile`. Repeat `tag` once per value.
+Omit it to clear the filter. An empty string is invalid. The server applies
+[exact, case-sensitive tag matching](execution.md#execution-tags) along with the other filters
+before counting and paging.
+
+Read `data.execution` from `GET /api/executions/:id`. Use `canActOnExecution` for working-state
+access such as reading variables and `canEditTags` for tag edits. Only the run owner can replace
+tags, including after completion. Send `PUT /api/executions/:id/tags` with the complete `tags`
+array (use `[]` to clear it), `expectedRevision` from `revision` and `expectedTagsRevision`
+from `metadataRevisions.tags`. The result in `data` contains `executionId`, `tags`, `changed`,
+`tagsRevision` and the unchanged step `revision`. A non-owner receives 403. A stale revision
+returns 409. After a conflict or a lost reply, reload the detail and reconcile both sets before
+submitting another change.
+
 ### Execution task title
 
 `PUT /api/executions/:id/task-title` accepts `{ taskTitle, expectedRevision,
 expectedTaskIdentityRevision }`. The execution revision must be a nonnegative integer and identity
 revision a SHA-256 token. Only the active owner may rename. Title normalization/limits apply;
 same normalized title returns `changed:false`. Actual change advances task identity/activity without
-consuming step generation. Detail exposes revisions for parent, context, reminders and task identity
+consuming step generation. Detail exposes revisions for parent, context, reminders, tags and task identity
 separately; use the token for the field being changed.
+
+### Home page summary
+
+`GET /api/stats/summary` returns the signed-in user's `activeRuns`, `recentRuns` and `topFlows`.
+The [summary route](../../packages/web-backend/src/routes/stats.ts) selects up to five active
+runs by last update and up to five finished runs, including deliberate stops, by completion time.
+The newest come first. Unknown completion times come last, with ties ordered by ascending
+execution ID. Editing tags on a finished run leaves its completion time and position unchanged.
 
 ### Live execution reads
 

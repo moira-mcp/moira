@@ -1,0 +1,131 @@
+cases:
+  - id: one-developer
+    title: One accepted implementation qualifies for a separate authority check
+    steps: [start-confirmation, deliver]
+    expect: eligible
+
+  - id: prototype-decision
+    title: The owner must approve the picker before a second developer implements confirmation
+    steps:
+      - start-confirmation
+      - offer-picker
+      - ask
+      - commission-picker
+      - picker-first
+      - announce
+      - build-picker
+      - answer: accept-picker
+        with: { choice: reserved }
+      - seek-consent
+      - approve-picker
+      - advance
+      - build-second-part
+      - confirm-result
+    expect:
+      status: completed
+      at: end
+      variables:
+        accepted_parts: 2
+        part_total: 2
+        product_status: accepted
+        technical_status: passed
+        release_state: eligible_for_caller_check
+
+  - id: supporting-evidence
+    title: Research informs the developer without consuming the development position
+    steps: [start-confirmation, request-advice, study-branches, deliver]
+    expect:
+      status: completed
+      at: end
+      avoids: [notify-next]
+      variables:
+        part_kind: development
+        part_number: 1
+        accepted_parts: 1
+        assignment_ref: pickup-selector
+        product_status: accepted
+        release_state: eligible_for_caller_check
+
+  - id: plan-only
+    title: The owner approves the source list and the resulting plan without commissioning code
+    steps:
+      - ask-who
+      - notify: notify-intake
+      - owner-decides
+      - answer: autonomous
+        with: { operating_mode: interactive }
+      - prepare
+      - branch-study
+      - announce
+      - answer: request-advice
+        with: { route: child }
+      - study-branches
+      - seek-consent
+      - answer: approve-picker
+        with: { confirmed_ref: finding, response: Use the reviewed result. }
+      - advance
+      - write-plan
+      - booking-plan
+      - accept-plan
+      - seek-consent
+      - answer: approve-picker
+        with: { confirmed_ref: plan, response: Use the reviewed result. }
+      - answer: verify-branch
+        with: { verified_ref: plan, technical_status: not_applicable }
+      - finish
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: not_applicable
+        product_status: accepted
+        accepted_parts: 2
+        release_state: held
+
+  - id: delivery-withdrawn
+    title: Withdrawing the delivery request leaves the approved product intact
+    steps:
+      - verify-selector
+      - answer: verify-branch
+        with:
+          state: delivery_withdrawn
+          decision_ref: amended
+          reason: Only the merge request was withdrawn.
+      - finish
+    expect:
+      status: completed
+      at: end
+      avoids: [hold-work, report-stopped]
+      variables:
+        accepted_parts: 1
+        decision_ref: amended
+        technical_status: passed
+        product_status: accepted
+        release_state: held
+
+  - id: fresh-evidence
+    title: Independent observation resolves the limitation with delivery still requested
+    steps: [review-selector, pilot-only, new-evidence, finish]
+    expect: reassessed
+
+  - id: fresh-evidence-withdrawn
+    title: Independent observation does not restore a withdrawn delivery request
+    steps:
+      - review-selector
+      - pilot-only
+      - answer: verify-branch
+        with:
+          state: restored
+          new_review_ref: independent-observation
+          delivery_current: false
+          decision_ref: whole-after-observation
+          reason: Readers chose the intended branch without hints.
+      - finish
+    expect:
+      status: completed
+      at: end
+      variables:
+        decision_ref: whole-after-observation
+        technical_status: passed
+        product_status: accepted
+        release_state: held

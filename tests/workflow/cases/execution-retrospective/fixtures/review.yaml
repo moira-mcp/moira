@@ -1,0 +1,55 @@
+answers:
+  review-analysis:
+    at: review-analysis
+    input:
+      issues_count: 0
+  review-final-report:
+    at: review-final-report
+    input:
+      issues_count: 0
+      evidence_limits: The revised decision is supported by the recorded read.
+      recovery_owner: No recovery needed for this question.
+  review-analysis-2:
+    at: review-analysis
+    input:
+      issues_count: 1
+  repair-analysis:
+    at: repair-analysis
+    input:
+      repair_reach: contained
+      revision_reason: The check failed before replanning. Corrected its order against the same log.
+  review-final-report-2:
+    at: review-final-report
+    input:
+      issues_count: 1
+  repair-final-report:
+    at: repair-final-report
+    input:
+      repair_reach: spreading
+      revision_reason: Report review disputed permission to cite the sole source.
+  review-final-report-3:
+    at: review-final-report
+    input:
+      issues_count: 0
+      evidence_limits: Only the run identity could be verified.
+      recovery_owner: The archive owner could provide the decision log.
+  repair-analysis-2:
+    at: repair-analysis
+    input:
+      repair_reach: spreading
+      revision_reason: The analysis reviewer confirmed withdrawal of the only source.
+  revise-evidence:
+    at: revise-evidence
+    input:
+      revision_reason: The earlier reply referred to a different edition.
+  repair-final-report-2:
+    at: repair-final-report
+    input:
+      repair_reach: contained
+      revision_reason: Restored the missing date in the caption and verified it against the same record.
+  review-final-report-4:
+    at: review-final-report
+    input:
+      issues_count: 0
+      evidence_limits: Only the second attempt was recorded.
+      recovery_owner: The run owner could supply the earlier decision.

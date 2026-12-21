@@ -240,6 +240,7 @@ class MCPEngineClass {
       payload.parentExecutionId ?? undefined,
       attempt.reservedExecutionId,
     );
+    if (payload.tags !== undefined) execution.tags = payload.tags;
     const claim = await this.mutationCoordinator.claimStart(attempt, execution, graph);
     if (claim.kind === "replay" || claim.kind === "outcome_unknown") {
       await this.logExecutionAttemptOutcome(

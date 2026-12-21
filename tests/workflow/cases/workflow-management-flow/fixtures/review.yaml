@@ -1,0 +1,313 @@
+answers:
+  teleport-revise-process-none:
+    at: teleport-revise-process
+    input:
+      progress_build_outcome: Pending — invalidated by teleport-revise-process
+      progress_delivery_outcome: Pending — invalidated by teleport-revise-process
+      progress_design_outcome: "design: teleport-revise-process result accepted"
+      progress_requirements_outcome: Pending — invalidated by teleport-revise-process
+      progress_review_outcome: Pending — invalidated by teleport-revise-process
+      light_repair_pending: ""
+      revision_base: current
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      additional_edit_scope: none
+  review-workflow-design-pass:
+    at: review-workflow-design
+    input:
+      design_review_outcome: pass
+  review-workflow-quality-pass:
+    at: review-workflow-quality
+    input:
+      progress_review_outcome: "review: review-workflow-quality result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-quality
+      progress_delivery_outcome: Pending — invalidated by review-workflow-quality
+      quality_review_outcome: pass
+  ask-upload-not-requested:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Server upload is not authorized; local result remains accepted
+      decision_summary: Decided on the evidence at hand
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      delivery_ref: delivery/decision.md
+      upload_confirmed: false
+      upload_method: none
+      upload_success: declined
+      sync_authorized: false
+      repository_result: not_requested
+  ask-full-antipattern-audit:
+    at: ask-full-antipattern-audit
+    input:
+      decision_summary: Decided on the evidence at hand
+      full_antipattern_audit: no
+  review-workflow-design-replan:
+    at: review-workflow-design
+    input:
+      design_review_outcome: replan
+  reassess-design-contract-none:
+    at: reassess-design-contract
+    input:
+      progress_requirements_outcome: Pending — invalidated by reassess-design-contract
+      progress_design_outcome: "design: reassess-design-contract result accepted"
+      progress_build_outcome: Pending — invalidated by reassess-design-contract
+      progress_review_outcome: Pending — invalidated by reassess-design-contract
+      progress_delivery_outcome: Pending — invalidated by reassess-design-contract
+      revision_base: source
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      additional_edit_scope: none
+  ask-upload-authorized:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Server upload is not authorized; local result remains accepted
+      decision_summary: Decided on the evidence at hand
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      delivery_ref: delivery/decision.md
+      upload_confirmed: false
+      upload_method: none
+      upload_success: declined
+      sync_authorized: true
+      repository_result: authorized
+  ask-upload-authorized-2:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Approved workflow is authorized for server upload
+      decision_summary: Decided on the evidence at hand
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      delivery_ref: delivery/decision.md
+      upload_confirmed: true
+      upload_method: standard
+      upload_success: pending
+      sync_authorized: true
+      repository_result: authorized
+  ask-upload-not-requested-2:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Approved workflow is authorized for server upload
+      decision_summary: Decided on the evidence at hand
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      delivery_ref: delivery/decision.md
+      upload_confirmed: true
+      upload_method: standard
+      upload_success: pending
+      sync_authorized: false
+      repository_result: not_requested
+  review-workflow-minimum-repair:
+    at: review-workflow-minimum
+    input:
+      progress_review_outcome: "review: review-workflow-minimum result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-minimum
+      progress_delivery_outcome: Pending — invalidated by review-workflow-minimum
+      light_repair_pending: ""
+      light_review_outcome: repair
+  fix-light-review-findings-changed:
+    at: fix-light-review-findings
+    input:
+      progress_review_outcome: "review: fix-light-review-findings result accepted"
+      progress_build_outcome: Pending — invalidated by fix-light-review-findings
+      progress_delivery_outcome: Pending — invalidated by fix-light-review-findings
+      repair_outcome: changed
+      light_repair_pending: yes
+  fix-light-review-findings-escalate:
+    at: fix-light-review-findings
+    input:
+      progress_review_outcome: "review: fix-light-review-findings result accepted"
+      progress_build_outcome: Pending — invalidated by fix-light-review-findings
+      progress_delivery_outcome: Pending — invalidated by fix-light-review-findings
+      light_repair_pending: ""
+      repair_outcome: escalate
+      complexity_tier: complex
+      escalation_reason: The flow has to call a sub-process
+  review-workflow-quality-escalate:
+    at: review-workflow-quality
+    input:
+      progress_review_outcome: "review: review-workflow-quality result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-quality
+      progress_delivery_outcome: Pending — invalidated by review-workflow-quality
+      quality_review_outcome: escalate
+      complexity_tier: complex
+      escalation_reason: Two review loops now interact
+  review-workflow-minimum-pass:
+    at: review-workflow-minimum
+    input:
+      progress_review_outcome: "review: review-workflow-minimum result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-minimum
+      progress_delivery_outcome: Pending — invalidated by review-workflow-minimum
+      light_repair_pending: ""
+      light_review_outcome: pass
+  revise-edit-requirements-none:
+    at: revise-edit-requirements
+    input:
+      progress_build_outcome: Pending — invalidated by revise-edit-requirements
+      progress_delivery_outcome: Pending — invalidated by revise-edit-requirements
+      progress_design_outcome: Pending — invalidated by revise-edit-requirements
+      progress_requirements_outcome: "requirements: revise-edit-requirements result accepted"
+      progress_review_outcome: Pending — invalidated by revise-edit-requirements
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      additional_edit_scope: none
+  review-workflow-minimum-escalate:
+    at: review-workflow-minimum
+    input:
+      progress_review_outcome: "review: review-workflow-minimum result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-minimum
+      progress_delivery_outcome: Pending — invalidated by review-workflow-minimum
+      light_repair_pending: ""
+      light_review_outcome: escalate
+      complexity_tier: standard
+      audit_predecided: false
+      escalation_reason: The change adds a review-and-redo loop
+  review-workflow-minimum-escalate-2:
+    at: review-workflow-minimum
+    input:
+      progress_review_outcome: "review: review-workflow-minimum result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-minimum
+      progress_delivery_outcome: Pending — invalidated by review-workflow-minimum
+      light_repair_pending: ""
+      light_review_outcome: escalate
+      complexity_tier: standard
+      audit_predecided: true
+      escalation_reason: The change adds a review-and-redo loop
+  ask-full-antipattern-audit-2:
+    at: ask-full-antipattern-audit
+    input:
+      decision_summary: The owner now wants the approval loop audited with the entire workflow
+      full_antipattern_audit: yes
+  fix-light-review-findings-escalate-2:
+    at: fix-light-review-findings
+    input:
+      progress_review_outcome: "review: fix-light-review-findings result accepted"
+      progress_build_outcome: Pending — invalidated by fix-light-review-findings
+      progress_delivery_outcome: Pending — invalidated by fix-light-review-findings
+      light_repair_pending: ""
+      repair_outcome: escalate
+      complexity_tier: complex
+      escalation_reason: The change needs a sub-process and a lock
+  revise-create-requirements:
+    at: revise-create-requirements
+    input:
+      progress_build_outcome: Pending — invalidated by revise-create-requirements
+      progress_delivery_outcome: Pending — invalidated by revise-create-requirements
+      progress_design_outcome: Pending — invalidated by revise-create-requirements
+      progress_requirements_outcome: "requirements: revise-create-requirements result accepted"
+      progress_review_outcome: Pending — invalidated by revise-create-requirements
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+  review-workflow-quality-repair:
+    at: review-workflow-quality
+    input:
+      progress_review_outcome: "review: review-workflow-quality result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-quality
+      progress_delivery_outcome: Pending — invalidated by review-workflow-quality
+      quality_review_outcome: repair
+  fix-quality-issues-changed:
+    at: fix-quality-issues
+    input:
+      progress_review_outcome: "review: fix-quality-issues result accepted"
+      progress_delivery_outcome: Pending — invalidated by fix-quality-issues
+      repair_outcome: changed
+      root_cause_class: workflow artifact defect
+      changed_knowledge: The relevant workflow behavior changed and was structurally validated
+  ask-full-antipattern-audit-3:
+    at: ask-full-antipattern-audit
+    input:
+      decision_summary: Decided on the evidence at hand
+      full_antipattern_audit: yes
+  review-workflow-design-repair:
+    at: review-workflow-design
+    input:
+      design_review_outcome: repair
+  fix-edit-plan-changed:
+    at: fix-edit-plan
+    input:
+      progress_build_outcome: Pending — invalidated by fix-edit-plan
+      progress_delivery_outcome: Pending — invalidated by fix-edit-plan
+      progress_design_outcome: "design: fix-edit-plan result accepted"
+      progress_review_outcome: Pending — invalidated by fix-edit-plan
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      repair_outcome: changed
+      root_cause_class: edit design contract defect
+      changed_knowledge: The edit contract now supplies discriminating acceptance evidence
+  revise-edit-plan-none:
+    at: revise-edit-plan
+    input:
+      progress_build_outcome: Pending — invalidated by revise-edit-plan
+      progress_delivery_outcome: Pending — invalidated by revise-edit-plan
+      progress_design_outcome: "design: revise-edit-plan result accepted"
+      progress_review_outcome: Pending — invalidated by revise-edit-plan
+      progress_requirements_outcome: Pending — invalidated by revise-edit-plan
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      additional_edit_scope: none
+  fix-create-design-changed:
+    at: fix-create-design
+    input:
+      progress_build_outcome: Pending — invalidated by fix-create-design
+      progress_delivery_outcome: Pending — invalidated by fix-create-design
+      progress_design_outcome: "design: fix-create-design result accepted"
+      progress_review_outcome: Pending — invalidated by fix-create-design
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      repair_outcome: changed
+      root_cause_class: design contract defect
+      changed_knowledge: The design contract now distinguishes the required behavior
+  fix-create-design-reassess:
+    at: fix-create-design
+    input:
+      progress_build_outcome: Pending — invalidated by fix-create-design
+      progress_delivery_outcome: Pending — invalidated by fix-create-design
+      progress_design_outcome: "design: fix-create-design result accepted"
+      progress_review_outcome: Pending — invalidated by fix-create-design
+      repair_outcome: reassess
+      root_cause_class: Invalid sign-off criterion
+      changed_knowledge: A token survives rejection. The requirements must specify when a release is ready.
+  reassess-design-contract-none-2:
+    at: reassess-design-contract
+    input:
+      progress_requirements_outcome: Pending — invalidated by reassess-design-contract
+      progress_design_outcome: "design: reassess-design-contract result accepted"
+      progress_build_outcome: Pending — invalidated by reassess-design-contract
+      progress_review_outcome: Pending — invalidated by reassess-design-contract
+      progress_delivery_outcome: Pending — invalidated by reassess-design-contract
+      revision_base: current
+      planned_changes:
+        - title: Capture the request
+        - title: Check the result
+      additional_edit_scope: none
+  fix-edit-plan-reassess:
+    at: fix-edit-plan
+    input:
+      progress_build_outcome: Pending — invalidated by fix-edit-plan
+      progress_delivery_outcome: Pending — invalidated by fix-edit-plan
+      progress_design_outcome: "design: fix-edit-plan result accepted"
+      progress_review_outcome: Pending — invalidated by fix-edit-plan
+      repair_outcome: reassess
+      root_cause_class: The acceptance test cannot detect a missing refusal path
+      changed_knowledge: The test checks a label shared by both exits. Revisit the required refusal outcome.
+  review-workflow-quality-replan:
+    at: review-workflow-quality
+    input:
+      progress_review_outcome: "review: review-workflow-quality result accepted"
+      progress_build_outcome: Pending — invalidated by review-workflow-quality
+      progress_delivery_outcome: Pending — invalidated by review-workflow-quality
+      quality_review_outcome: replan
+  fix-quality-issues-reassess:
+    at: fix-quality-issues
+    input:
+      progress_review_outcome: "review: fix-quality-issues result accepted"
+      progress_delivery_outcome: Pending — invalidated by fix-quality-issues
+      repair_outcome: reassess
+      root_cause_class: Repeated guard cannot establish approval
+      changed_knowledge: Both guards accept the same stale answer. The design must bind approval to the edition.

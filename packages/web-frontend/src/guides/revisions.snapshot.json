@@ -159,6 +159,10 @@
     "revision": 2,
     "fingerprint": "74412356"
   },
+  "runs.tags": {
+    "revision": 1,
+    "fingerprint": "62237f2c"
+  },
   "runs.list": {
     "revision": 2,
     "fingerprint": "56ba310c"
@@ -198,6 +202,10 @@
   "run.notifications": {
     "revision": 2,
     "fingerprint": "85decc44"
+  },
+  "run.tags": {
+    "revision": 1,
+    "fingerprint": "10df6dee"
   },
   "run.explore": {
     "revision": 1,

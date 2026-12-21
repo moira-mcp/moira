@@ -109,6 +109,10 @@ export interface WorkflowExecution {
   note?: string | null; // Arbitrary execution note, independent of the task name (max 500 chars)
   /** Independently guarded runtime task name; unrelated to note or context. */
   taskIdentity?: ExecutionTaskIdentity | null;
+  /** Project labels for this run, independent of the definition's tags and step revision. */
+  tags?: string[];
+  /** A fresh ID on each change distinguishes a restored set from its earlier revision. */
+  tagsChangeId?: string | null;
   /** Required explanation of an explicit stop; null for ordinary completion. */
   stopReason?: string | null;
   parentExecutionId?: string | null; // Links to parent execution for continuation

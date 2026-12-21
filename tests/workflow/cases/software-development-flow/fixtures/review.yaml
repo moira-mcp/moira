@@ -1,0 +1,391 @@
+answers:
+  review-plan-pass:
+    at: review-plan
+    input:
+      progress_plan_outcome: "plan: review-plan completed"
+      goal_summary: Users can export their data
+      review_outcome: pass
+  review-test-adequacy-pass:
+    at: review-test-adequacy
+    input:
+      progress_tests_outcome: "unit-validation: review-test-adequacy completed"
+      review_outcome: pass
+  review-architecture-pass:
+    at: review-architecture
+    input:
+      progress_review_outcome: "unit-validation: review-architecture completed"
+      review_outcome: pass
+  repair-runtime-changed:
+    at: repair-runtime
+    input:
+      progress_review_outcome: "unit-validation: repair-runtime completed"
+      repair_outcome: changed
+      mutation_scope: verification_only
+  review-unit-completeness-pass:
+    at: review-unit-completeness
+    input:
+      progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
+      progress_review_outcome: "completeness: review-unit-completeness completed"
+      unit_result_summary: The unit is implemented and verified
+      review_outcome: pass
+  review-plan-unit-with-user-accepted:
+    at: review-plan-unit-with-user
+    input:
+      progress_review_outcome: "user-review: review-plan-unit-with-user completed"
+      acceptance_decision: accepted
+  review-final-semantics-pass:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      review_outcome: pass
+      gaps_count: 0
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+  review-architecture-replan:
+    at: review-architecture
+    input:
+      progress_review_outcome: "unit-validation: review-architecture completed"
+      blocker_summary: The service the change depends on is unavailable
+      review_outcome: replan
+  review-architecture-repair:
+    at: review-architecture
+    input:
+      progress_review_outcome: "unit-validation: review-architecture completed"
+      review_outcome: repair
+  repair-architecture-changed:
+    at: repair-architecture
+    input:
+      progress_review_outcome: "unit-validation: repair-architecture completed"
+      repair_outcome: changed
+      mutation_scope: gate_local
+  review-unit-completeness-repair:
+    at: review-unit-completeness
+    input:
+      progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
+      progress_review_outcome: "completeness: review-unit-completeness completed"
+      review_outcome: repair
+  repair-unit-completeness-changed:
+    at: repair-unit-completeness
+    input:
+      progress_review_outcome: "completeness: repair-unit-completeness completed"
+      repair_outcome: changed
+      mutation_scope: gate_local
+  review-plan-replan:
+    at: review-plan
+    input:
+      progress_plan_outcome: "plan: review-plan completed"
+      review_outcome: replan
+  revise-plan-for-replan:
+    at: revise-plan-for-replan
+    input:
+      progress_intake_outcome: "replan: revise-plan-for-replan completed"
+      progress_plan_outcome: "replan: revise-plan-for-replan completed"
+      progress_implementation_outcome: "replan: revise-plan-for-replan completed"
+      progress_tests_outcome: "replan: revise-plan-for-replan completed"
+      progress_review_outcome: "replan: revise-plan-for-replan completed"
+      progress_checkpoint_outcome: "replan: revise-plan-for-replan completed"
+      progress_finalize_outcome: "replan: revise-plan-for-replan completed"
+      goal_summary: Users can export their data
+      plan_units:
+        - title: Implement the requested change
+  repair-cheap-validation-changed:
+    at: repair-cheap-validation
+    input:
+      progress_tests_outcome: "unit-validation: repair-cheap-validation completed"
+      repair_outcome: changed
+      mutation_scope: verification_only
+  review-test-adequacy-repair:
+    at: review-test-adequacy
+    input:
+      progress_tests_outcome: "unit-validation: review-test-adequacy completed"
+      review_outcome: repair
+  repair-test-adequacy-changed:
+    at: repair-test-adequacy
+    input:
+      progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
+      repair_outcome: changed
+      mutation_scope: verification_only
+  review-plan-repair:
+    at: review-plan
+    input:
+      progress_plan_outcome: "plan: review-plan completed"
+      review_outcome: repair
+  repair-plan-replan:
+    at: repair-plan
+    input:
+      progress_plan_outcome: "plan: repair-plan completed"
+      repair_outcome: replan
+  repair-finalization-repository-gate-local:
+    at: repair-finalization-repository
+    input:
+      progress_finalize_outcome: "finalize: repair-finalization-repository completed"
+      repair_outcome: gate_local
+  repair-feature-validation-gate-local:
+    at: repair-feature-validation
+    input:
+      progress_finalize_outcome: "feature-validation: repair-feature-validation completed"
+      repair_outcome: gate_local
+      diagnosis:
+        Corrected the runner working directory. Repeat the same export check with the packaged
+        client.
+  review-final-semantics-repair:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      review_outcome: repair
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+  repair-final-semantics-gate-local:
+    at: repair-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: repair-final-semantics completed"
+      repair_outcome: gate_local
+      result_file: ./moira-ws/example/final-reviews/001/repair.md
+  review-final-semantics-pass-2:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      review_outcome: pass
+      gaps_count: 0
+      review_file: ./moira-ws/example/final-reviews/002/review.md
+  repair-expensive-changed:
+    at: repair-expensive
+    input:
+      progress_review_outcome: "broad-validation: repair-expensive completed"
+      repair_outcome: changed
+      mutation_scope: verification_only
+  repair-unit-completeness-changed-2:
+    at: repair-unit-completeness
+    input:
+      progress_review_outcome: "completeness: repair-unit-completeness completed"
+      repair_outcome: changed
+      mutation_scope: verification_only
+  teleport-replan:
+    at: teleport-replan
+    input:
+      progress_plan_outcome: "replan: teleport-replan completed"
+      replan_rationale: RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR
+  revise-plan-for-teleport:
+    at: revise-plan-for-teleport
+    input:
+      progress_intake_outcome: "replan: revise-plan-for-teleport completed"
+      progress_plan_outcome: "replan: revise-plan-for-teleport completed"
+      progress_implementation_outcome: "replan: revise-plan-for-teleport completed"
+      progress_tests_outcome: "replan: revise-plan-for-teleport completed"
+      progress_review_outcome: "replan: revise-plan-for-teleport completed"
+      progress_checkpoint_outcome: "replan: revise-plan-for-teleport completed"
+      progress_finalize_outcome: "replan: revise-plan-for-teleport completed"
+      goal_summary: Users can export their data
+      plan_units:
+        - title: Implement the requested change
+  revise-requirements:
+    at: revise-requirements
+    input:
+      progress_intake_outcome: "intake: revise-requirements completed"
+      goal_summary: Users can export their data
+  repair-plan-changed:
+    at: repair-plan
+    input:
+      progress_plan_outcome: "plan: repair-plan completed"
+      plan_units:
+        - title: Implement the requested change
+      repair_outcome: changed
+  revise-plan-after-rejection:
+    at: revise-plan-after-rejection
+    input:
+      progress_intake_outcome: "plan-approval: revise-plan-after-rejection completed"
+      progress_plan_outcome: "plan-approval: revise-plan-after-rejection completed"
+      progress_implementation_outcome: "plan-approval: revise-plan-after-rejection completed"
+      progress_tests_outcome: "plan-approval: revise-plan-after-rejection completed"
+      progress_review_outcome: "plan-approval: revise-plan-after-rejection completed"
+      progress_checkpoint_outcome: "plan-approval: revise-plan-after-rejection completed"
+      progress_finalize_outcome: "plan-approval: revise-plan-after-rejection completed"
+      goal_summary: Users can export their data
+      plan_units:
+        - title: Implement the requested change
+  repair-unit-completeness-changed-3:
+    at: repair-unit-completeness
+    input:
+      progress_review_outcome: "completeness: repair-unit-completeness completed"
+      repair_outcome: changed
+      mutation_scope: product
+  repair-finalization-repository-format-only:
+    at: repair-finalization-repository
+    input:
+      progress_finalize_outcome: "finalize: repair-finalization-repository completed"
+      repair_outcome: format_only
+  repair-runtime-changed-2:
+    at: repair-runtime
+    input:
+      progress_review_outcome: "unit-validation: repair-runtime completed"
+      repair_outcome: changed
+      mutation_scope: product
+  repair-expensive-changed-2:
+    at: repair-expensive
+    input:
+      progress_review_outcome: "broad-validation: repair-expensive completed"
+      repair_outcome: changed
+      mutation_scope: product
+  review-plan-unit-with-user-rejected:
+    at: review-plan-unit-with-user
+    input:
+      progress_review_outcome: "user-review: review-plan-unit-with-user completed"
+      acceptance_decision: rejected
+      user_feedback: user-feedback.md#wrong-result
+  repair-user-feedback-in-plan:
+    at: repair-user-feedback
+    input:
+      progress_implementation_outcome: "user-review: repair-user-feedback completed"
+      resolution: in_plan
+  repair-cheap-validation-changed-2:
+    at: repair-cheap-validation
+    input:
+      progress_tests_outcome: "unit-validation: repair-cheap-validation completed"
+      repair_outcome: changed
+      mutation_scope: product
+  repair-test-adequacy-changed-2:
+    at: repair-test-adequacy
+    input:
+      progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
+      repair_outcome: changed
+      mutation_scope: product
+  repair-architecture-changed-2:
+    at: repair-architecture
+    input:
+      progress_review_outcome: "unit-validation: repair-architecture completed"
+      repair_outcome: changed
+      mutation_scope: product
+  repair-cheap-validation-replan:
+    at: repair-cheap-validation
+    input:
+      progress_tests_outcome: "unit-validation: repair-cheap-validation completed"
+      blocker_summary: The service the change depends on is unavailable
+      repair_outcome: replan
+  review-test-adequacy-replan:
+    at: review-test-adequacy
+    input:
+      progress_tests_outcome: "unit-validation: review-test-adequacy completed"
+      blocker_summary: The service the change depends on is unavailable
+      review_outcome: replan
+  repair-test-adequacy-replan:
+    at: repair-test-adequacy
+    input:
+      progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
+      blocker_summary: The service the change depends on is unavailable
+      repair_outcome: replan
+  repair-architecture-replan:
+    at: repair-architecture
+    input:
+      progress_review_outcome: "unit-validation: repair-architecture completed"
+      blocker_summary: The service the change depends on is unavailable
+      repair_outcome: replan
+  repair-runtime-replan:
+    at: repair-runtime
+    input:
+      progress_review_outcome: "unit-validation: repair-runtime completed"
+      blocker_summary: The service the change depends on is unavailable
+      repair_outcome: replan
+  repair-expensive-replan:
+    at: repair-expensive
+    input:
+      progress_review_outcome: "broad-validation: repair-expensive completed"
+      blocker_summary: The service the change depends on is unavailable
+      repair_outcome: replan
+  review-unit-completeness-replan:
+    at: review-unit-completeness
+    input:
+      progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
+      progress_review_outcome: "completeness: review-unit-completeness completed"
+      blocker_summary: The service the change depends on is unavailable
+      review_outcome: replan
+  repair-unit-completeness-replan:
+    at: repair-unit-completeness
+    input:
+      progress_review_outcome: "completeness: repair-unit-completeness completed"
+      blocker_summary: The service the change depends on is unavailable
+      repair_outcome: replan
+  review-final-semantics-replan:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      review_outcome: replan
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+  revise-plan-for-replan-2:
+    at: revise-plan-for-replan
+    input:
+      progress_intake_outcome: "replan: revise-plan-for-replan completed"
+      progress_plan_outcome: "replan: revise-plan-for-replan completed"
+      progress_implementation_outcome: "replan: revise-plan-for-replan completed"
+      progress_tests_outcome: "replan: revise-plan-for-replan completed"
+      progress_review_outcome: "replan: revise-plan-for-replan completed"
+      progress_checkpoint_outcome: "replan: revise-plan-for-replan completed"
+      progress_finalize_outcome: "replan: revise-plan-for-replan completed"
+      goal_summary: Users can export their data
+      plan_units:
+        - title: Implement the requested change
+        - title: Document the change
+  revise-plan-after-feedback:
+    at: revise-plan-after-feedback
+    input:
+      progress_intake_outcome: The user also requires a guide
+      progress_plan_outcome: Export retained, guide added
+      progress_implementation_outcome: Export implemented, guide pending
+      progress_tests_outcome: Export checks remain valid, guide examples unchecked
+      progress_review_outcome: Guide and combined result await independent review
+      progress_checkpoint_outcome: The export commit remains in place
+      progress_finalize_outcome: Final acceptance withdrawn, local closure pending
+      goal_summary: Export with a guide
+      plan_units:
+        - title: Implement the requested change
+        - title: Document the change
+  review-plan-pass-2:
+    at: review-plan
+    input:
+      progress_plan_outcome: "plan: review-plan completed"
+      goal_summary: Export with a guide
+      review_outcome: pass
+  repair-finalization-repository-replan:
+    at: repair-finalization-repository
+    input:
+      progress_finalize_outcome: "finalize: repair-finalization-repository completed"
+      repair_outcome: replan
+  review-plan-unit-with-user-rejected-2:
+    at: review-plan-unit-with-user
+    input:
+      progress_review_outcome: "user-review: review-plan-unit-with-user completed"
+      acceptance_decision: rejected
+      user_feedback: user-feedback.md#new-contract
+  repair-user-feedback-replan:
+    at: repair-user-feedback
+    input:
+      progress_implementation_outcome: "user-review: repair-user-feedback completed"
+      resolution: replan
+  repair-feature-validation-replan:
+    at: repair-feature-validation
+    input:
+      progress_finalize_outcome: "feature-validation: repair-feature-validation completed"
+      repair_outcome: replan
+      diagnosis:
+        The endpoint drops column selection. Revise the API contract and repeat the settings
+        export.
+  repair-final-semantics-replan:
+    at: repair-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: repair-final-semantics completed"
+      repair_outcome: replan
+      result_file: ./moira-ws/example/final-reviews/001/reassessment.md
+  revise-plan-for-replan-3:
+    at: revise-plan-for-replan
+    input:
+      progress_intake_outcome: "replan: revise-plan-for-replan completed"
+      progress_plan_outcome: "replan: revise-plan-for-replan completed"
+      progress_implementation_outcome: "replan: revise-plan-for-replan completed"
+      progress_tests_outcome: "replan: revise-plan-for-replan completed"
+      progress_review_outcome: "replan: revise-plan-for-replan completed"
+      progress_checkpoint_outcome: "replan: revise-plan-for-replan completed"
+      progress_finalize_outcome: "replan: revise-plan-for-replan completed"
+      goal_summary: Users can export their data
+      plan_units:
+        - title: Implement the requested change
+        - title: Document the change
+        - title: Handle the missing export format
