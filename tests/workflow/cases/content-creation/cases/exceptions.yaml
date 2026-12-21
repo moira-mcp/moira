@@ -8,10 +8,15 @@ cases:
       - withdraw-message
       - answer: finalize-limited
         with: { disclose_url: true }
+    checks:
+      - at: finalize-limited
+        directive:
+          ["The owner withdrew the message about https://example.test/content before sending."]
     expect:
       status: completed
       at: end-limited
       variables:
+        public_url: https://example.test/content
         end-limited:
           terminal_status: limited
           artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
@@ -25,6 +30,10 @@ cases:
   - id: withdraw-notification-2
     title: Withhold the published URL and any reasons containing it from a complete result
     steps: [allow-delivery, accepted-draft, publish, withdraw-message, finalize-copy]
+    checks:
+      - at: finalize-complete
+        directive:
+          ["The owner withdrew the message about https://example.test/content before sending."]
     expect:
       status: completed
       at: end-withheld
@@ -39,6 +48,10 @@ cases:
   - id: withdraw-notification-3
     title: Withholding a URL also keeps the limited edition and its delivery history intact
     steps: [allow-delivery, limited-copy, publish, withdraw-message, finalize-limited]
+    checks:
+      - at: finalize-limited
+        directive:
+          ["The owner withdrew the message about https://example.test/content before sending."]
     expect:
       status: completed
       at: end-withheld
@@ -63,13 +76,24 @@ cases:
       - withdraw-message
       - answer: finalize-copy
         with: { disclose_url: true }
+    checks:
+      - at: finalize-complete
+        directive:
+          ["The owner withdrew the message about https://example.test/content before sending."]
     expect:
       status: completed
       at: end
       variables:
-        terminal_status: complete
         public_url: https://example.test/content
-        notification_status: declined
+        end:
+          terminal_status: complete
+          artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+          content_summary: The page and email explain how to request a demo before the deadline.
+          limitation_summary: Offer terms apply only to accounting teams.
+          publication_status: succeeded
+          notification_status: declined
+          public_url: https://example.test/content
+          notification_failure_reason: The owner withdrew the message about https://example.test/content before sending.
 
   - id: pre-workspace-blocked
     title: Missing authority stops intake before a workspace or report can exist

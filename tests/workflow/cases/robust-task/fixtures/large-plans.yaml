@@ -5,7 +5,7 @@ sequences:
     - answer: plan-reconciliation
       with:
         progress_plan_outcome: Reconcile each day in September separately.
-        plan_steps:
+        plan_steps: &allDays
           - title: Reconcile September 1
           - title: Reconcile September 2
           - title: Reconcile September 3
@@ -47,3 +47,13 @@ sequences:
         - answer: accept-matches
           with:
             verdict_file: steps/${index}/plans/001/attempts/1/verdict.md
+
+outcomes:
+  no-room-for-another-day:
+    status: completed
+    variables:
+      current_step: 31
+      total_steps: 30
+      plan_steps: *allDays
+      final_review_round: 1
+      delivery_status: incomplete

@@ -1,7 +1,7 @@
 /**
  * Runs a bundled flow the way the server runs it — `UniversalGraphExecutor` over a repository that
  * saves every execution — and captures every notification a person would receive, on the same
- * delivery path (the active communication registry). Answers come from per-node mock inputs.
+ * delivery path (the active communication registry). Ordered answers come from the same external cases as the local simulator.
  *
  * Unlike `scenario-runner.ts`, which drives the stateless engine with an unsaved context, this
  * harness has a real run: independent task identity and note, a persisted route and the live run a notification reads,
@@ -12,84 +12,39 @@ import {
   InMemoryRepository,
   MaterializeHandler,
   registerActiveCommunicationChannel,
+  runPageUrl,
   unregisterActiveCommunicationChannel,
   type PortableCommunicationMessage,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { migrateWorkflowGraph } from "@mcp-moira/workflow-engine/migration";
-import { metadataRevision, type ExecutionTaskIdentity } from "@mcp-moira/shared";
+import { metadataRevision } from "@mcp-moira/shared";
+import { substitute, type SimulationCase } from "./simulation-cases.js";
 import { UniversalGraphExecutor } from "../../packages/workflow-engine/src/core/universal-graph-executor.js";
 
 export const NOTIFICATION_TEST_USER = "notification-scenario-user";
 
-export interface NotificationMockContext {
-  variables: Record<string, unknown>;
-  executionId: string;
-  /** 1 on the first visit of the node. */
-  visit: number;
-}
-
-/** A node's answer: always the same, one per visit in order, or computed from the run. */
-export type NotificationMockInput =
-  | Record<string, unknown>
-  | Record<string, unknown>[]
-  | ((context: NotificationMockContext) => Record<string, unknown>);
-
-export interface NotificationScenario {
-  mockInputs: Record<string, NotificationMockInput>;
-  /** Instead of answering the given visit of a node, jump to a teleport node (once). */
-  teleportAt?: { node: string; visit?: number; teleportTo: string };
-  /** Arbitrary note given at start, independent of the task title. */
-  note?: string;
-  /** Persist the explicitly supplied task title at this intake pause, before answering it. */
-  taskTitle?: { atNode: string; title: string };
-  maxSteps?: number;
-}
-
-export interface DeliveredNotification {
-  /** The notification node that sent it. */
-  nodeId: string;
-  text: string;
-  format?: string;
-}
-
-/** A pause the run stood at, as stored before it was answered. */
-export interface ScenarioPause {
-  nodeId: string;
-  /** 1 on the first visit of the node. */
-  visit: number;
-  /** The stored «waiting for you» mark of a `humanGate` step, decided as the run arrived. */
-  gateWaiting: boolean;
-}
-
-export interface NotificationScenarioResult {
-  executionId: string;
-  status: string;
-  /** Every node the run passed, in order. */
-  route: string[];
-  /** Every pause the run was answered at, in order. */
-  pauses: ScenarioPause[];
-  notifications: DeliveredNotification[];
-  variables: Record<string, unknown>;
-  taskIdentity: ExecutionTaskIdentity | null;
-  note?: string | null;
-}
-
-function answer(
-  mock: NotificationMockInput | undefined,
-  context: NotificationMockContext,
-): Record<string, unknown> | undefined {
-  if (mock === undefined) return undefined;
-  if (typeof mock === "function") return mock(context);
-  if (Array.isArray(mock)) return mock[Math.min(context.visit, mock.length) - 1];
-  return mock;
-}
-
-/** Run `workflow` to its end, answering its pauses from `scenario`. */
-export async function runNotificationScenario(
-  workflow: WorkflowGraph,
-  scenario: NotificationScenario,
-): Promise<NotificationScenarioResult> {
+/** Replay accepted answers through the persisted executor. The isolated run owns
+ * rejected attempts and their exact validation diagnostics. */
+export async function runNotificationScenario(workflow: WorkflowGraph, scenario: SimulationCase) {
+  const delivery = scenario.delivery;
+  if (!delivery) throw new Error("Missing delivery expectations");
+  const actions = scenario.steps
+    .filter((s) => "at" in s)
+    .filter((s) => !("reject" in s && s.reject));
+  const gates: string[] = [];
+  const safe = new Set([
+    "start",
+    "condition",
+    "agent-directive",
+    "teleport",
+    "end",
+    "expression",
+    "materialize",
+    "user-notification",
+  ]);
+  if (workflow.nodes.some((node) => !safe.has(node.type)))
+    throw new Error("Unsupported delivery handler");
   const graph = migrateWorkflowGraph(workflow).graph;
   const repository = new InMemoryRepository();
   await repository.saveWorkflow(graph, NOTIFICATION_TEST_USER);
@@ -123,64 +78,51 @@ export async function runNotificationScenario(
   try {
     const executionId = await executor.startWorkflow(
       graph,
-      undefined,
+      scenario.given,
       NOTIFICATION_TEST_USER,
-      scenario.note,
+      delivery.note,
     );
-    const visits = new Map<string, number>();
-    const pauses: ScenarioPause[] = [];
-    let teleported = false;
-    let taskTitleSet = false;
-    const maxSteps = scenario.maxSteps ?? 200;
-    for (let step = 0; step < maxSteps; step++) {
+    let named = false;
+    // Starting the persisted executor leaves it at start until its first cycle.
+    await executor.executeStep(executionId);
+    for (const action of actions) {
       const execution = await repository.getExecution(executionId);
-      if (!execution) throw new Error("execution vanished");
-      if (execution.status === "completed") break;
+      if (!execution) throw new Error("Execution vanished");
       const nodeId = execution.currentNodeId!;
-      const visit = (visits.get(nodeId) ?? 0) + 1;
-      visits.set(nodeId, visit);
-      pauses.push({ nodeId, visit, gateWaiting: execution.gateWaiting === true });
-      if (scenario.taskTitle && !taskTitleSet && nodeId === scenario.taskTitle.atNode) {
+      if (execution.status === "completed" || action.at !== nodeId)
+        throw new Error(`Expected ${action.at}, reached ${nodeId} on the persisted run`);
+      if (execution.gateWaiting) gates.push(nodeId);
+      if (delivery.title && !named && nodeId === delivery.title.at) {
         await repository.updateExecutionTaskTitle(
           executionId,
           NOTIFICATION_TEST_USER,
           execution.revision,
           metadataRevision(execution.taskIdentity ?? null),
-          scenario.taskTitle.title,
+          delivery.title.text,
         );
-        taskTitleSet = true;
+        named = true;
       }
-      const jump = scenario.teleportAt;
-      if (jump && !teleported && nodeId === jump.node && visit === (jump.visit ?? 1)) {
-        teleported = true;
-        await executor.executeStep(executionId, undefined, jump.teleportTo);
-        continue;
-      }
-      const input = answer(scenario.mockInputs[nodeId], {
-        variables: execution.globalContext.variables,
-        executionId,
-        visit,
-      });
-      const response = await executor.executeStep(executionId, input);
-      const after = await repository.getExecution(executionId);
+      const response =
+        "teleportTo" in action
+          ? await executor.executeStep(executionId, undefined, action.teleportTo)
+          : await executor.executeStep(
+              executionId,
+              substitute(action.input, "${executionId}", executionId),
+            );
       if (
-        after?.status !== "completed" &&
-        after?.currentNodeId === nodeId &&
+        /VALIDATION ERROR/u.test(response) &&
         types.get(nodeId) !== "materialize" &&
-        /VALIDATION ERROR/u.test(response)
-      ) {
-        throw new Error(`The answer for ${nodeId} (visit ${visit}) was rejected:\n${response}`);
-      }
+        (await repository.getExecution(executionId))?.currentNodeId === nodeId
+      )
+        throw new Error(`The answer for ${nodeId} was rejected:\n${response}`);
     }
     const execution = (await repository.getExecution(executionId))!;
     if (execution.status !== "completed") {
-      throw new Error(
-        `The run did not finish within ${maxSteps} steps; it is at ${execution.currentNodeId}`,
-      );
+      throw new Error(`The run did not finish. It is at ${execution.currentNodeId}`);
     }
     const route = (execution.visits ?? []).filter((visit) => !visit.adjusted).map((v) => v.nodeId);
-    if (scenario.taskTitle && !taskTitleSet) {
-      throw new Error(`Task title intake ${scenario.taskTitle.atNode} was never reached`);
+    if (delivery.title && !named) {
+      throw new Error(`Task title intake ${delivery.title.at} was never reached`);
     }
     const senders = route.filter((nodeId) => types.get(nodeId) === "user-notification");
     if (senders.length !== delivered.length) {
@@ -190,21 +132,50 @@ export async function runNotificationScenario(
     }
     return {
       executionId,
-      status: execution.status,
       route,
-      pauses,
+      gates,
       notifications: delivered.map((message, index) => ({
         nodeId: senders[index],
         text: message.text,
         format: message.format,
       })),
-      variables: execution.globalContext.variables,
       taskIdentity: execution.taskIdentity ?? null,
       note: execution.note,
     };
   } finally {
     unregisterActiveCommunicationChannel(channelId);
   }
+}
+
+/** The case specifies the heading style independently of the delivered format. */
+export function deliveryProblems(
+  workflow: WorkflowGraph,
+  scenario: SimulationCase,
+  run: Awaited<ReturnType<typeof runNotificationScenario>>,
+) {
+  const { title, noRequests, private: hidden = [] } = scenario.delivery!;
+  const problems: string[] = [];
+  const naming = title ? run.route.indexOf(title.at) : -1;
+  const link = runPageUrl({ executionId: run.executionId });
+  let cursor = 0;
+  for (const { nodeId, text } of run.notifications) {
+    if (
+      noRequests &&
+      /\b(?:approve|reject|accept|rework)\b|your review|waiting for you|\?/iu.test(text)
+    )
+      problems.push(`${nodeId}: unexpected request for a decision`);
+    if (hidden.some((value) => text.includes(value)))
+      problems.push(`${nodeId}: private value in message`);
+    if (!title) continue;
+    cursor = run.route.indexOf(nodeId, cursor);
+    const name = workflow.metadata.name + (cursor < naming ? "" : " · " + title.text);
+    const expected = title.format === "plain" ? `${name}\n${link}` : `[${name}](${link})`;
+    if (!text.startsWith(expected + "\n\n"))
+      problems.push(`${nodeId}: expected heading ${expected}`);
+    problems.push(...internalValues(text, workflow));
+    cursor++;
+  }
+  return problems;
 }
 
 /** Every string enum value declared in the registry or a node's input schema. */

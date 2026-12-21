@@ -190,6 +190,43 @@ describe("local graph simulation", () => {
     expect((await run.advance({ input: {} })).directive).toBe("{{note:example}}");
   });
 
+  test("a note stays literal and cannot leak into another simulation", async () => {
+    const graph = workflow({ ...ask, directive: "{{note:brief}}" });
+    const value = "{{playbook:@owner/help}}";
+    const local = new GraphSimulation(graph, {
+      fixtures: { notes: { entries: { brief: { value } } }, playbooks: { "@owner/help": "help" } },
+    });
+    expect((await local.start()).directive).toBe(value);
+    const other = new GraphSimulation(graph, { fixtures: { notes: {} } });
+    expect(await other.start()).toMatchObject({
+      status: "stopped",
+      reason: expect.stringContaining('Missing note fixture for "brief"'),
+    });
+  });
+
+  test("an explicitly missing note shows a marker until a handler saves it", async () => {
+    const graph = workflow(
+      { ...ask, directive: "Before {{note:brief}}", connections: { success: "save" } },
+      {
+        id: "save",
+        type: "write-note",
+        key: "brief",
+        source: "Updated",
+        connections: { default: "check" },
+      },
+      { ...ask, id: "check", directive: "After {{note:brief}}" },
+    );
+    const run = new GraphSimulation(graph, { fixtures: { notes: { missing: ["brief"] } } });
+    expect(await run.start()).toMatchObject({
+      status: "waiting",
+      directive: "Before [NOTE NOT FOUND: brief]",
+    });
+    expect(await run.advance({ input: {} })).toMatchObject({
+      status: "waiting",
+      directive: "After Updated",
+    });
+  });
+
   test.each(["{{note:{{name}}}}", "{{playbook:@moira/example}}", "{{runUrl}}"])(
     "an indirect external reference in a materialized file stops before presentation (%s)",
     async (reference) => {

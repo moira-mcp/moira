@@ -83,3 +83,12 @@ answers:
       summary: September cannot be reconciled without the missing bank records.
       progress_delivery_outcome: Listed the records the bookkeeper needs to recover.
       result_summary: The reconciliation remains open until the bank records are recovered.
+
+  disclose-dates:
+    at: deliver-incomplete
+    input:
+      delivery_file: final/delivery.md
+      delivery_status: incomplete
+      summary: September entries matched but the posting dates still need verification.
+      progress_delivery_outcome: Handed off the matches and the disputed dates.
+      result_summary: The entries match but the posting dates are still open.

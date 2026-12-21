@@ -92,26 +92,37 @@ export function validateNoteKey(key: string): { valid: boolean; error?: string }
   return { valid: true };
 }
 
-/**
- * Validate tags array
- */
-export function validateTags(tags: string[]): { valid: boolean; error?: string } {
+function getTagError(tags: string[]): TooManyTagsError | InvalidTagError | undefined {
   if (tags.length > MAX_TAGS_PER_NOTE) {
-    return {
-      valid: false,
-      error: `Too many tags: ${tags.length} (maximum: ${MAX_TAGS_PER_NOTE})`,
-    };
+    return new TooManyTagsError(tags.length, MAX_TAGS_PER_NOTE);
   }
 
   for (const tag of tags) {
     const result = validateTag(tag);
     if (!result.valid) {
-      return result;
+      return new InvalidTagError(tag, result.error!);
     }
   }
-
-  return { valid: true };
 }
+
+export function validateTags(tags: string[]): { valid: boolean; error?: string } {
+  const error = getTagError(tags);
+  if (!error) return { valid: true };
+  return { valid: false, error: error instanceof InvalidTagError ? error.reason : error.message };
+}
+
+export function assertNoteKeyAndTags({
+  key,
+  tags = [],
+}: Pick<SaveNoteOptions, "key" | "tags">): void {
+  const keyValidation = validateNoteKey(key);
+  if (!keyValidation.valid) {
+    throw new InvalidNoteKeyError(key, keyValidation.error!);
+  }
+  const tagError = getTagError(tags);
+  if (tagError) throw tagError;
+}
+
 // ===== Service Options =====
 
 export interface SaveNoteOptions {
@@ -199,6 +210,7 @@ export class NoteService {
       source: getAuditSource(),
       metadata: JSON.stringify({
         tag: filter?.tag,
+        tagIndex: filter?.tagIndex,
         keySearch: filter?.keySearch,
         limit: filter?.limit,
         offset: filter?.offset,
@@ -339,27 +351,7 @@ export class NoteService {
   async save(userId: string, options: SaveNoteOptions): Promise<{ id: string; version: number }> {
     const { key, value, tags = [] } = options;
 
-    // Validate key
-    const keyValidation = validateNoteKey(key);
-    if (!keyValidation.valid) {
-      throw new InvalidNoteKeyError(key, keyValidation.error!);
-    }
-
-    // Validate tags
-    const tagsValidation = validateTags(tags);
-    if (!tagsValidation.valid) {
-      // Check if it's a count error or a tag format error
-      if (tags.length > MAX_TAGS_PER_NOTE) {
-        throw new TooManyTagsError(tags.length);
-      }
-      // Find the invalid tag
-      for (const tag of tags) {
-        const tagResult = validateTag(tag);
-        if (!tagResult.valid) {
-          throw new InvalidTagError(tag, tagResult.error!);
-        }
-      }
-    }
+    assertNoteKeyAndTags({ key, tags });
 
     // Calculate size
     const size = Buffer.byteLength(value, "utf8");
@@ -442,23 +434,7 @@ export class NoteService {
     const maxVersions = await this.getMaxVersions();
 
     for (const note of notes) {
-      // Validate key
-      const keyValidation = validateNoteKey(note.key);
-      if (!keyValidation.valid) {
-        throw new InvalidNoteKeyError(note.key, keyValidation.error!);
-      }
-
-      // Validate tags
-      const tags = note.tags || [];
-      if (tags.length > MAX_TAGS_PER_NOTE) {
-        throw new TooManyTagsError(tags.length);
-      }
-      for (const tag of tags) {
-        const tagResult = validateTag(tag);
-        if (!tagResult.valid) {
-          throw new InvalidTagError(tag, tagResult.error!);
-        }
-      }
+      assertNoteKeyAndTags({ key: note.key, tags: note.tags || [] });
 
       // Check per-note size
       const size = Buffer.byteLength(note.value, "utf8");

@@ -9,8 +9,40 @@ cases:
       - create-design-package-reviewable
       - review-design-completed-2
       - prepare-accepted-accepted
-    expect:
-      status: completed
-      at: end
-      variables:
-        outcome: accepted
+    expect: autonomous-accepted
+
+  - id: review-contained-feedback
+    title: A contained change needs another review and approval of the limitation
+    steps:
+      - review-interactive-package
+      - present-for-approval-revise
+      - answer: apply-user-feedback-changed
+        with: { result_kind: limited }
+      - review-design-completed-2
+      - present-for-approval-accept
+      - prepare-limited-reviewed-limited
+    expect: interactive-limited
+
+  - id: review-contract-feedback
+    title: Contract feedback requires a new specification before repeating review
+    steps:
+      - review-interactive-package
+      - present-for-approval-revise
+      - apply-user-feedback-changed-2
+      - create-design-package-reviewable-2
+      - review-design-completed-2
+      - present-for-approval-accept
+      - prepare-limited-reviewed-limited
+    checks:
+      - at: review-design
+        directive: ["./moira-ws/ux-design-${executionId}", classification complete]
+      - at: apply-user-feedback
+        variables:
+          present-for-approval:
+            { decision: revise, feedback: Describe recovery when a branch closes. }
+      - at: review-design
+        visit: 2
+        directive: ["./moira-ws/ux-design-${executionId}", classification limited]
+      - at: prepare-limited
+        directive: ["./moira-ws/ux-design-${executionId}/delivery.md"]
+    expect: interactive-limited

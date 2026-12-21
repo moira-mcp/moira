@@ -1,0 +1,296 @@
+cases:
+  - id: notice-missing-get-action-type-request-basis
+    title: Require the original request when creating a workflow
+    steps:
+      - at: get-action-type
+        input:
+          progress_source_outcome: Pending
+          action_type: create
+          operating_mode: interactive
+          workspace_path: ./moira-ws/workflow-management-flow-create-simple-interactive
+          execution_note: Keep publication authorization separate from the task
+        reject:
+          rule: required
+          field: request_basis
+          because: The requirements step needs the owner's instructions and prior decisions.
+    expect:
+      status: rejected
+      at: get-action-type
+
+  - id: notice-missing-gather-edit-requirements-audit-predecided
+    title: Record whether the owner already decided on an audit
+    steps:
+      - open-standard-edit
+      - at: gather-edit-requirements
+        input:
+          progress_requirements_outcome: Pending
+          recorded_tier: standard
+          complexity_tier: standard
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+        reject:
+          rule: required
+          field: audit_predecided
+          because: The flow needs this choice to decide whether to ask about the audit.
+    expect:
+      status: rejected
+      at: gather-edit-requirements
+
+  - id: notice-missing-gather-workflow-requirements-planned-changes
+    title: Require planned steps for a simple workflow
+    steps:
+      - request-simple-create
+      - prepare-workspace
+      - at: gather-workflow-requirements
+        input:
+          progress_requirements_outcome: Pending
+          complexity_tier: simple
+        reject:
+          rule: required
+          field: planned_changes
+          because: The build starts immediately and needs a plan to announce.
+    expect:
+      status: rejected
+      at: gather-workflow-requirements
+
+  - id: notice-missing-design-workflow-structure-planned-changes
+    title: Require the current plan after structure design
+    steps:
+      - request-standard-create
+      - prepare-workspace
+      - plan-standard-checklist
+      - at: design-workflow-structure
+        input:
+          progress_design_outcome: Pending
+        reject:
+          rule: required
+          field: planned_changes
+          because: The structure approval notice must show the steps awaiting approval.
+    expect:
+      status: rejected
+      at: design-workflow-structure
+
+  - id: notice-missing-create-edit-plan-planned-changes
+    title: Require planned changes for a standard edit
+    steps:
+      - ask-about-full-audit
+      - decline-full-audit
+      - at: create-edit-plan
+        input:
+          progress_design_outcome: Pending
+        reject:
+          rule: required
+          field: planned_changes
+          because: The person approving the edit needs to see its scope.
+    expect:
+      status: rejected
+      at: create-edit-plan
+
+  - id: notice-missing-ask-full-antipattern-audit-decision-summary
+    title: Explain a decision to skip the full audit
+    steps:
+      - ask-about-full-audit
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: no
+        reject:
+          rule: required
+          field: decision_summary
+          because: The audit decision needs a reason the owner can read.
+    expect:
+      status: rejected
+      at: ask-full-antipattern-audit
+
+  - id: notice-missing-user-final-review-delivery-predecided
+    title: Record whether delivery choices are settled at final approval
+    steps:
+      - open-simple-edit
+      - plan-simple-edit
+      - ask-for-simple-edit-review
+      - at: user-final-review
+        input:
+          progress_delivery_outcome: Pending
+          work_approved: yes
+        reject:
+          rule: required
+          field: delivery_predecided
+          because: The flow needs to know whether to ask about delivery.
+    expect:
+      status: rejected
+      at: user-final-review
+
+  - id: notice-missing-ask-upload-decision-summary
+    title: Explain a decision to keep the workflow local
+    steps:
+      - ask-about-new-checklist-delivery
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: false
+          repository_result: not_requested
+        reject:
+          rule: required
+          field: decision_summary
+          because: The owner needs the reason for declining the server save.
+    expect:
+      status: rejected
+      at: ask-upload
+
+  - id: notice-missing-ask-upload-workflow-version
+    title: Identify the version selected for delivery
+    steps:
+      - ask-about-new-checklist-delivery
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: false
+          repository_result: not_requested
+          decision_summary: No upload was authorized for this run
+        reject:
+          rule: required
+          field: workflow_version
+          because: The completion notice must identify the exact revision.
+    expect:
+      status: rejected
+      at: ask-upload
+
+  - id: notice-missing-ask-upload-delivery-ref
+    title: Link the delivery decision to its evidence
+    steps:
+      - ask-about-new-checklist-delivery
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: false
+          repository_result: not_requested
+          decision_summary: No upload was authorized for this run
+        reject:
+          rule: required
+          field: delivery_ref
+          because: The caller needs the record of the selected operations and targets.
+    expect:
+      status: rejected
+      at: ask-upload
+
+  - id: notice-missing-ask-upload-sync-authorized
+    title: Record project consent even when server upload is declined
+    steps:
+      - open-simple-edit
+      - ask-about-simple-edit-delivery
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          repository_result: not_requested
+          decision_summary: No upload was authorized for this run
+        reject:
+          rule: required
+          field: sync_authorized
+          because: Permission to update a project file is an independent decision.
+    expect:
+      status: rejected
+      at: ask-upload
+
+  - id: notice-missing-ask-upload-upload-method
+    title: Reject a separate server copy after upload consent is declined
+    steps:
+      - report-auto-project-edit
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: false
+          upload_method: copy_new
+          upload_success: declined
+          sync_authorized: false
+          repository_result: not_requested
+          decision_summary: No upload was authorized for this run
+        reject:
+          rule: const
+          field: upload_method
+          because: Creating a copy still writes a workflow to the server.
+    expect:
+      status: rejected
+      at: ask-upload
+
+  - id: notice-missing-ask-upload-repository-result
+    title: Reject a project update authorized only for server upload
+    steps:
+      - report-auto-project-edit
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: pending
+          sync_authorized: false
+          repository_result: authorized
+          decision_summary: The task asked for the new workflow to be published
+        reject:
+          rule: const
+          field: repository_result
+          because: A server save cannot grant permission to overwrite a project file.
+    expect:
+      status: rejected
+      at: ask-upload
+
+  - id: notice-missing-save-workflow-to-target-failure-summary
+    title: Require a readable reason after an upload fails
+    steps:
+      - ask-about-new-checklist-delivery
+      - authorize-publication
+      - at: save-workflow-to-target
+        input:
+          progress_delivery_outcome: Pending
+          upload_success: no
+          upload_error: HTTP 503 from /api/workflows/5727de67
+        reject:
+          rule: required
+          field: failure_summary
+          because: The recovery question needs a failure summary suitable for the owner.
+    expect:
+      status: rejected
+      at: save-workflow-to-target
+
+  - id: notice-missing-handle-upload-error-decision-summary
+    title: Explain why the agent skips a failed upload
+    steps:
+      - fail-new-checklist-save
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: skip
+        reject:
+          rule: required
+          field: decision_summary
+          because: The autonomous decision notice needs the reason for ending further attempts.
+    expect:
+      status: rejected
+      at: handle-upload-error

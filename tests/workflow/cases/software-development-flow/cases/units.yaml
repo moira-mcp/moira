@@ -1,0 +1,247 @@
+cases:
+  - id: correct-activation
+    title: Skip neither unit and discard the commit permission of both invalid starts
+    steps:
+      - approve-two-units
+      - answer: activate-reviewed-plan-2
+        with: { current_step_index: 3 }
+      - activate-reviewed-plan-4
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - implement-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: activate-reviewed-plan
+        visit: all
+        variables: { completed_units: 0 }
+      - exits: { activate-reviewed-plan: [correct, correct, success] }
+      - at: implement-plan-unit
+        directive: [plans/1/plan.md, plans/1/step-1/plan.md]
+      - at: implement-plan-unit
+        visit: 2
+        directive: [plans/1/plan.md, plans/1/step-2/plan.md]
+      - final:
+          current_step_index: 2
+          completed_units: 2
+          vcs_commits_authorized: false
+          product_review_iteration: 1
+    expect: closed
+
+  - id: successive-feedback
+    title: Each rejection identifies its own evidence and only the next unit resets the iteration
+    steps:
+      - approve-two-units
+      - implement-through-architecture
+      - verify-and-document
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#selection }
+      - repair-user-feedback-in-plan
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-document
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#empty-selection }
+      - repair-user-feedback-in-plan
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - implement-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: prepare-plan-unit-implementation
+        variables:
+          current_step_index: 1
+          completed_units: 0
+          current_iteration: 1
+          previous_iteration: 0
+          product_review_iteration: 0
+      - at: complete-plan-unit
+        variables:
+          { current_step_index: 1, completed_units: 0, current_iteration: 1, previous_iteration: 0 }
+      - at: repair-user-feedback
+        directive: [user-feedback.md#selection]
+      - at: complete-plan-unit
+        visit: 2
+        variables:
+          { current_step_index: 1, completed_units: 0, current_iteration: 2, previous_iteration: 1 }
+      - at: repair-user-feedback
+        visit: 2
+        directive: [user-feedback.md#empty-selection]
+        notDirective: [user-feedback.md#selection]
+      - at: complete-plan-unit
+        visit: 3
+        variables:
+          { current_step_index: 1, completed_units: 0, current_iteration: 3, previous_iteration: 2 }
+      - at: prepare-plan-unit-implementation
+        visit: 2
+        variables:
+          current_step_index: 2
+          completed_units: 1
+          current_iteration: 1
+          previous_iteration: 0
+          product_review_iteration: 0
+      - at: complete-plan-unit
+        visit: 4
+        variables:
+          { current_step_index: 2, completed_units: 1, current_iteration: 1, previous_iteration: 0 }
+      - final: { completed_units: 2 }
+    expect: closed
+
+  - id: autonomous-checkpoints
+    title: Commit both reviewed units before accepting the whole change
+    steps:
+      - capture-task-and-context-autonomous
+      - materialize-development-standards
+      - assess-project-health-pass
+      - create-plan-2
+      - review-plan-pass
+      - notify: notify-implementation-started
+      - activate-reviewed-plan-2
+      - implement-autonomous-unit
+      - checkpoint-plan-unit
+      - implement-autonomous-unit
+      - checkpoint-plan-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - create-final-report
+      - finalize-feature-pass
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - final: { completed_units: 2 }
+    expect: closed
+
+  - id: desktop-demonstration
+    title: Return only the checked desktop scope to the product lead for a touch assessment
+    steps:
+      - capture-task-and-context-autonomous
+      - materialize-development-standards
+      - assess-project-health-pass
+      - answer: create-plan
+        with:
+          plan_units: [{ title: Demonstrate desktop export on one dataset }]
+      - review-plan-pass
+      - notify: notify-implementation-started
+      - activate-reviewed-plan
+      - implement-autonomous-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - answer: create-final-report
+        with:
+          outcome_summary: The demonstration exports the requested dataset on desktop
+          limitations_summary: The product lead still needs to assess touch use before any delivery.
+      - answer: reconcile-completion-passed
+        with:
+          checked_scope: Export demonstration on one dataset
+          next_owner: Product lead
+          handoff_summary: The desktop export demonstration passed. The product lead still needs to assess touch use before any delivery.
+      - notify: notify-workflow-complete
+    checks:
+      - final:
+          create-final-report:
+            limitations_summary: The product lead still needs to assess touch use before any delivery.
+    expect:
+      status: completed
+      at: end
+      variables:
+        plan_revision: 1
+        end:
+          workspace_path: ./moira-ws/example
+          technical_status: passed
+          local_closure: settled
+          checked_scope: Export demonstration on one dataset
+          next_owner: Product lead
+          handoff_summary: The desktop export demonstration passed. The product lead still needs to assess touch use before any delivery.
+          result_ref: ./moira-ws/example/final-reviews/001/review.md#export-build-1
+
+  - id: screenshot-only
+    title: Inspect screenshots without producing an HTML report or seeking unit approval
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - answer: prepare-plan-unit-implementation-ready-4
+        with: { visual_mode: screenshots }
+      - implement-plan-unit
+      - check-implementation
+      - review-architecture-pass
+      - validate-runtime-pass-2
+      - validate-expensive-not-applicable
+      - update-unit-documentation-ready
+      - review-unit-completeness-pass
+      - accept-and-close-feature
+    expect: closed
+
+  - id: formatter
+    title: Close a local formatter change with no applicable runtime or integration checks
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - answer: validate-runtime-pass
+        with:
+          validation_outcome: not_applicable
+          progress_review_outcome: Only the formatter changed. There is no running application or visual step.
+      - validate-expensive-not-applicable
+      - update-unit-documentation-ready
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - review-plan-unit-with-user-accepted
+      - answer: validate-feature-wide-pass
+        with:
+          validation_outcome: not_applicable
+          progress_finalize_outcome: The formatter has no other integration or packaging target.
+      - review-final-semantics-pass
+      - create-final-report
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    expect: closed
+
+  - id: unhealthy-baseline
+    title: Plan the repository repair before starting work
+    steps:
+      - confirm-interactive-scope
+      - answer: assess-project-health-pass
+        with: { health_outcome: repository_failure }
+      - create-plan
+      - approve-reviewed-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - accept-and-close-feature
+    expect: closed
+
+  - id: replan-before-work
+    title: A problem discovered during preparation requires a new plan before implementation
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - answer: prepare-plan-unit-implementation-replan
+        with: { blocker_summary: The planned export format has been withdrawn. }
+      - authorize-replan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - accept-and-close-feature
+    expect: replanned
+
+  - id: split-after-architecture
+    title: Architecture review splits the work into two units after approved closure
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - check-implementation
+      - review-architecture-replan
+      - notify: notify-unit-closure
+      - approve-current-unit-closure-approved
+      - revise-plan-for-replan-2
+      - approve-reviewed-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - implement-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - final: { completed_units: 2 }
+    expect: replanned

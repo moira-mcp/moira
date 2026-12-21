@@ -1,0 +1,111 @@
+cases:
+  - id: withdraw-at-plan
+    title: Rejecting the edit plan removes release notes before any change is applied
+    steps:
+      - plan-two-changes
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - answer: present-edit-plan-2
+        with: { user_feedback: Drop the release notes }
+      - answer: revise-edit-plan-none
+        with: &date-only
+          additional_edit_scope: Check the release date
+          planned_changes: [{ title: Check the release date }]
+      - apply-reviewed-plan
+      - user-final-review
+      - notify: notify-upload-question
+      - keep-checklist
+    checks:
+      - &first-plan
+        at: create-edit-plan
+        variables: &both-open
+          planned_done: 0
+          additional_edit_scope: Check the release date. Add the release notes
+          planned_changes: &both
+            - title: Check the release date
+            - title: Add the release notes
+        directive: [Check the release date. Add the release notes]
+      - at: revise-edit-plan
+        variables: *both-open
+      - &apply-date
+        at: apply-workflow-changes
+        visit: last
+        variables: &date-open
+          planned_done: 0
+          additional_edit_scope: Check the release date
+          planned_changes: [{ title: Check the release date }]
+    expect: date-only
+
+  - id: withdraw-at-final-review
+    title: Rejecting the result resets completion before revising the requirements
+    steps:
+      - plan-two-changes
+      - apply-reviewed-plan
+      - answer: request-defect-repair
+        with: { final_feedback: Drop the release notes }
+      - answer: revise-edit-requirements-none
+        with: *date-only
+      - review-remaining-change
+    checks:
+      - *first-plan
+      - &apply-both
+        at: apply-workflow-changes
+        variables: *both-open
+      - at: user-final-review
+        variables: &both-done
+          planned_done: 2
+          additional_edit_scope: Check the release date. Add the release notes
+          planned_changes: *both
+      - at: revise-edit-requirements
+        variables: *both-open
+      - &second-plan
+        at: create-edit-plan
+        visit: 2
+        variables: *date-open
+        directive: [Check the release date]
+        notDirective: [Add the release notes]
+      - *apply-date
+      - at: user-final-review
+        visit: 2
+        variables:
+          planned_done: 1
+          additional_edit_scope: Check the release date
+          planned_changes: [{ title: Check the release date }]
+    expect: date-only
+
+  - id: withdraw-at-reassessment
+    title: Reassessment sees both original items before reducing the scope to the date
+    steps:
+      - plan-two-changes
+      - approve-edit
+      - review-workflow-quality-replan
+      - answer: reassess-current
+        with: *date-only
+      - review-remaining-change
+    checks:
+      - *first-plan
+      - *apply-both
+      - at: reassess-design-contract
+        variables: *both-done
+      - *second-plan
+      - *apply-date
+    expect: date-only
+
+  - id: withdraw-at-teleport
+    title: A jump during quality review starts a new plan for the remaining change
+    steps:
+      - plan-two-changes
+      - approve-edit
+      - at: review-workflow-quality
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with: *date-only
+      - review-remaining-change
+    checks:
+      - *first-plan
+      - *apply-both
+      - at: teleport-revise-process
+        variables: *both-done
+      - *second-plan
+      - *apply-date
+    expect: date-only

@@ -5,9 +5,15 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { runPageUrl } from "@mcp-moira/workflow-engine";
+import { readWorkflowCatalog } from "../../../packages/shared/src/services/workflow-catalog.js";
+import { loadCases } from "../../helpers/simulation-cases.js";
+import { checkNotices } from "../../helpers/case-observations.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { internalValues, runNotificationScenario } from "../../helpers/notification-scenario.js";
+import {
+  deliveryProblems,
+  internalValues,
+  runNotificationScenario,
+} from "../../helpers/notification-scenario.js";
 
 const robustTask = catalogGraph("robust-task");
 
@@ -45,56 +51,51 @@ describe("the internal-value scan", () => {
   });
 });
 
-describe("the harness", () => {
-  test("stops with the rejection when an answer does not match the step", async () => {
-    await expect(
-      runNotificationScenario(catalogGraph("todo-list"), {
-        mockInputs: {
-          // tasks is missing: the flow refuses the answer and stays on the step.
-          "obtain-tasks": {
-            execution_note: "An arbitrary note cannot replace the checklist",
-            progress_checklist_outcome: "One task",
-          },
-        },
-      }),
-    ).rejects.toThrow(/The answer for obtain-tasks \(visit 1\) was rejected/u);
-  });
+const deliveries = readWorkflowCatalog().flatMap(({ slug }) =>
+  loadCases(`tests/workflow/cases/${slug}.yaml`)
+    .cases.filter((example) => example.delivery)
+    .map((example) => ({ slug, id: example.id, example })),
+);
 
-  test("rejects a checklist task without its expected result", async () => {
-    await expect(
-      runNotificationScenario(catalogGraph("todo-list"), {
-        mockInputs: {
-          // Each task must describe its expected result.
-          "obtain-tasks": {
-            tasks: [{ action: "Do it" }],
-            progress_checklist_outcome: "One task",
-          },
-        },
-      }),
-    ).rejects.toThrow(/The answer for obtain-tasks \(visit 1\) was rejected/u);
+test.each(deliveries)("$slug delivers $id", async ({ slug, example }) => {
+  const workflow = catalogGraph(slug);
+  const delivery = example.delivery!;
+  const run = await runNotificationScenario(workflow, example);
+  const notices = example.steps.flatMap((s) => ("notify" in s ? [s.notify] : []));
+  expect(
+    checkNotices(example.checks ?? [], run.notifications, run.executionId, true),
+  ).toBeUndefined();
+  expect(deliveryProblems(workflow, example, run)).toEqual([]);
+  const marked = run.notifications.filter((m) => /🙋 waiting for you: [^\n]+$/u.test(m.text));
+  const questions = run.notifications.filter((m) =>
+    /\b(?:choose|approve|reject)\b|accept it to finish|ask for rework|\?/iu.test(m.text),
+  );
+  expect({
+    notices: run.notifications.map((m) => m.nodeId),
+    gates: run.gates,
+    questions: questions.map((m) => m.nodeId),
+    waiting: marked.map((m) => m.nodeId),
+    note: run.note,
+    identity: run.taskIdentity,
+  }).toMatchObject({
+    notices,
+    ...(delivery.gates && { gates: delivery.gates }),
+    ...(delivery.questions && { questions: delivery.questions, waiting: delivery.questions }),
+    ...(delivery.note && { note: delivery.note }),
+    ...(delivery.title && {
+      identity: { title: delivery.title.text, changeId: expect.any(String) },
+    }),
   });
+});
 
-  test("persists an explicit title independently and leaves already delivered unnamed headings unchanged", async () => {
-    const note = "Keep the release unpublished until Friday";
-    const title = "Review the release checklist";
-    const run = await runNotificationScenario(catalogGraph("todo-list"), {
-      note,
-      // The task is named after the initial checklist message has already been delivered.
-      taskTitle: { atNode: "execute-task", title },
-      mockInputs: {
-        "obtain-tasks": {
-          tasks: [{ action: "Review the checklist", expected_result: "Checked" }],
-          progress_checklist_outcome: "One task",
-        },
-        "execute-task": { evidence: "Checked", progress_execution_outcome: "Done" },
-      },
-    });
-    const link = runPageUrl({ executionId: run.executionId });
-    expect(run.taskIdentity).toMatchObject({ title });
-    expect(run.taskIdentity?.changeId).toEqual(expect.any(String));
-    expect(run.note).toBe(note);
-    expect(run.notifications[0].text.startsWith(`[Todo List](${link})`)).toBe(true);
-    expect(run.notifications[1].text.startsWith(`[Todo List · ${title}](${link})`)).toBe(true);
-    for (const message of run.notifications) expect(message.text).not.toContain(note);
-  });
+test("the persisted adapter stops on an unexpected rejection", async () => {
+  const example = loadCases("tests/workflow/cases/todo-list.yaml").cases.find(
+    (c) => c.id === "notice-checklist-complete",
+  )!;
+  const steps = example.steps.map((s) =>
+    "at" in s && s.at === "obtain-tasks" ? { at: s.at, input: {} } : s,
+  );
+  await expect(
+    runNotificationScenario(catalogGraph("todo-list"), { ...example, steps }),
+  ).rejects.toThrow(/The answer for obtain-tasks was rejected/u);
 });

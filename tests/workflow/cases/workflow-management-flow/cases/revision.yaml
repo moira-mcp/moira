@@ -3,12 +3,12 @@ cases:
     title: Revise at gather-workflow-requirements and resume via gather-workflow-requirements →
       design-workflow-structure
     steps:
-      - get-action-type-create
+      - create-checklist
       - materialize-workspace-bootstrap
       - at: gather-workflow-requirements
         teleportTo: teleport-revise-process
       - teleport-revise-process-none
-      - gather-workflow-requirements
+      - create-standard
       - approve-structure
       - create-workflow-json
       - review-workflow-quality-pass
@@ -24,24 +24,31 @@ cases:
     title: Revise at gather-edit-requirements and resume via gather-edit-requirements →
       audit-complete-workflow → create-edit-plan
     steps:
-      - get-action-type-edit
+      - edit-replaced-source
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow
-      - gather-edit-requirements
+      - prepare-archived-checklist
+      - edit-standard
       - notify: notify-audit-question
-      - ask-full-antipattern-audit
+      - decline-audit
       - create-edit-plan
       - review-workflow-design-replan
-      - reassess-design-contract-none
-      - prepare-edit-workflow-2
+      - reassess-source
+      - prepare-current-checklist
       - at: gather-edit-requirements
         teleportTo: teleport-revise-process
       - teleport-revise-process-none
-      - gather-edit-requirements-2
+      - edit-complex
       - audit-complete-workflow-none
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
+    checks:
+      - at: reassess-design-contract
+        variables:
+          ask-full-antipattern-audit: { full_antipattern_audit: no }
+      - at: audit-complete-workflow
+        variables:
+          local_workflow_path: workflows/current-checklist.json
+          complexity_tier: complex
     expect:
       status: completed
       at: end
@@ -53,19 +60,16 @@ cases:
     title: Revise at ask-full-antipattern-audit and resume via notify-audit-question →
       ask-full-antipattern-audit → create-edit-plan
     steps:
-      - get-action-type-edit-2
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-3
-      - gather-edit-requirements-3
+      - open-checklist
+      - edit-unrated
       - notify: notify-audit-question
       - at: ask-full-antipattern-audit
         teleportTo: teleport-revise-process
       - teleport-revise-process-none
       - notify: notify-audit-question
-      - ask-full-antipattern-audit
+      - decline-audit
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
     expect:
       status: completed
       at: end
@@ -77,15 +81,15 @@ cases:
     title: Revise at ask-full-antipattern-audit and resume via ask-full-antipattern-audit →
       notify-audit-skipped → create-edit-plan
     steps:
-      - get-action-type-edit-3
+      - autonomous-edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-4
-      - gather-edit-requirements-3
+      - prepare-checklist
+      - edit-unrated
       - at: ask-full-antipattern-audit
         teleportTo: teleport-revise-process
       - teleport-revise-process-none
       - edit-without-full-audit
-      - ask-upload-not-requested
+      - keep-local-artifact
       - notify: notify-upload-not-saving
       - notify: notify-finished
     expect:
@@ -98,17 +102,14 @@ cases:
   - id: revise-at-audit-complete-workflow-and-resume-via-audit-complete-workflow-create-edit-plan
     title: Revise at audit-complete-workflow and resume via audit-complete-workflow → create-edit-plan
     steps:
-      - get-action-type-edit-4
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-5
-      - gather-edit-requirements-2
+      - open-checklist
+      - edit-complex
       - at: audit-complete-workflow
         teleportTo: teleport-revise-process
       - teleport-revise-process-none
       - audit-complete-workflow-none
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
     expect:
       status: completed
       at: end
@@ -121,15 +122,15 @@ cases:
       A process revision during a simple create rebuilds from the corrected requirements without
       design
     steps:
-      - get-action-type-create-4
+      - create-checklist
       - materialize-workspace-bootstrap
-      - gather-workflow-requirements-2
+      - create-simple
       - notify: notify-create-started
       - at: create-workflow-json
         teleportTo: teleport-revise-process
       - teleport-revise-process-none
       - notify: notify-create-started
-      - create-workflow-json-4
+      - create-workflow-json
       - review-workflow-minimum-pass
       - finish-without-upload
     expect:
@@ -148,13 +149,11 @@ cases:
   - id: a-rejected-simple-edit-is-revised-and-applied-again-without-an-edit-plan
     title: A rejected simple edit is revised and applied again without an edit plan
     steps:
-      - get-action-type-edit-7
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-7
-      - gather-edit-requirements-4
+      - open-checklist
+      - edit-simple
       - check-minimal-edit
       - notify: notify-final-review
-      - user-final-review-3
+      - request-another-reminder
       - revise-edit-requirements-none
       - check-minimal-edit
       - finish-without-upload
@@ -175,10 +174,8 @@ cases:
   - id: a-process-revision-during-a-simple-edit-applies-the-corrected-requirements-without-a-plan
     title: A process revision during a simple edit applies the corrected requirements without a plan
     steps:
-      - get-action-type-edit-11
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-11
-      - gather-edit-requirements-4
+      - open-checklist
+      - edit-simple
       - notify: notify-edit-started
       - at: apply-workflow-changes
         teleportTo: teleport-revise-process
@@ -202,13 +199,13 @@ cases:
   - id: create-proof-token-design-repair-can-request-reassessment
     title: Create proof-token design repair can request reassessment
     steps:
-      - get-action-type-create-9
+      - create-checklist
       - design-new-process
       - review-workflow-design-repair
       - fix-create-design-reassess
-      - reassess-design-contract-none-2
+      - reassess-current
       - approve-structure
-      - create-workflow-json-9
+      - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
     expect:
@@ -221,17 +218,14 @@ cases:
   - id: edit-metatest-repair-can-request-contract-reassessment
     title: Edit metatest repair can request contract reassessment
     steps:
-      - get-action-type-edit-15
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-15
+      - open-checklist
       - choose-audit-scope
       - create-edit-plan
       - review-workflow-design-repair
       - fix-edit-plan-reassess
-      - reassess-design-contract-none-2
+      - reassess-current
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
     expect:
       status: completed
       at: end
@@ -242,9 +236,7 @@ cases:
   - id: scanner-validation-defect-replans-without-artifact-repair
     title: Scanner validation defect replans without artifact repair
     steps:
-      - get-action-type-edit-16
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-16
+      - open-checklist
       - choose-audit-scope
       - create-edit-plan
       - review-workflow-design-pass
@@ -252,10 +244,9 @@ cases:
       - present-edit-plan
       - apply-workflow-changes
       - review-workflow-quality-replan
-      - reassess-design-contract-none-2
+      - reassess-current
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
     expect:
       status: completed
       at: end
@@ -268,16 +259,16 @@ cases:
   - id: same-root-guard-repair-exits-to-reassessment-instead-of-nesting-validators
     title: Same-root guard repair exits to reassessment instead of nesting validators
     steps:
-      - get-action-type-create-10
+      - create-checklist
       - materialize-workspace-bootstrap
-      - gather-workflow-requirements
+      - create-standard
       - approve-structure
-      - create-workflow-json-10
+      - create-workflow-json
       - review-workflow-quality-repair
       - fix-quality-issues-reassess
-      - reassess-design-contract-none-2
+      - reassess-current
       - approve-structure
-      - create-workflow-json-10
+      - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
     expect:

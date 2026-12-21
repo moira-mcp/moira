@@ -11,8 +11,42 @@ cases:
       - write-no-data-report
       - review-final-report-3
       - present-retrospective
-    expect:
-      status: completed
-      at: end
-      variables:
-        evidence_state: unavailable
+    checks:
+      - exits: { acquire-and-reconstruct-evidence: [success, unavailable] }
+    expect: unavailable
+
+  - id: no-evidence
+    title: An unavailable record goes to final review without a diagnosis
+    steps:
+      - resolve-subject-and-workspace-ready
+      - materialize-retrospective-bootstrap
+      - acquire-and-reconstruct-evidence-2
+      - write-no-data-report
+      - review-final-report-3
+      - present-retrospective
+    checks:
+      - at: acquire-and-reconstruct-evidence
+        directive:
+          [
+            "Which source did the agent use after replanning?",
+            "${executionId}",
+            fd7577a1-0780-400a-a828-5d4ec886108f,
+            reconstruction.md,
+          ]
+      - at: review-final-report
+        directive:
+          [
+            fd7577a1-0780-400a-a828-5d4ec886108f,
+            source-manifest.md,
+            evidence.md,
+            review-rules.md,
+            retrospective.md,
+            "Evidence: unavailable",
+          ]
+      - at: present-retrospective
+        directive:
+          [
+            Only the run identity could be verified.,
+            The archive owner could provide the decision log.,
+          ]
+    expect: unavailable

@@ -148,20 +148,27 @@ async function main() {
     throw new Error(`Unknown case "${values.case}". Use --list to see available IDs.`);
   if (values.expand) {
     const { stringify } = await import("yaml");
-    const data = { workflow: suite.workflow, cases: selected };
+    const data = { workflow: suite.workflow, catalog: suite.catalog, cases: selected };
     console.log(
       values.json ? JSON.stringify(data) : stringify(data, { aliasDuplicateObjects: false }),
     );
     return;
   }
   const { catalogGraph } = await import("./helpers/catalog-graphs.js");
+  if (selected.some((item) => item.delivery)) {
+    console.error(
+      "Simulation skips delivery checks. Run npm run test:workflow -- --file tests/workflow/scenarios/notification-harness.test.ts for persisted gates and delivered text. It reads only the production catalog and its case files, ignoring separate copies, stdin and graph overrides.",
+    );
+  }
   const { migrateWorkflowGraph } = await import("@mcp-moira/workflow-engine/migration");
   function readGraph(file: string) {
     const input = file === "-" || file === "/dev/stdin" ? 0 : file;
     return migrateWorkflowGraph<WorkflowGraph>(JSON.parse(readFileSync(input, "utf8"))).graph;
   }
   const graph: WorkflowGraph =
-    values.graph !== undefined ? readGraph(values.graph) : catalogGraph(suite.workflow);
+    values.graph !== undefined
+      ? readGraph(values.graph)
+      : catalogGraph(suite.workflow, { baseDir: suite.catalog && "workflows/examples" });
   if (values["check-inputs"]) {
     const { auditCases } = await import("./helpers/audit-cases.js");
     const { formatCoverageReport } = await import("./helpers/coverage-calculator.js");
@@ -191,7 +198,7 @@ async function main() {
         );
         if (!r.passed && !r.probes.length)
           console.log("  Fix the original case before checking smaller inputs.");
-        if (!r.expectedFields.length) console.log("  Path and status only. No expected variables.");
+        if (!r.expectedFields.length) console.log("  No exact fields in expect.variables.");
         for (const error of r.errors) console.log("  " + error);
         for (const p of r.probes.filter((p) => p.status === "branch"))
           console.log(`  Alternate path at ${p.at} (${p.kind} ${p.field}): ${p.reason}`);
@@ -250,8 +257,8 @@ async function main() {
           `\n${result.passed ? "PASS" : "FAIL"}  ${result.id} — ${result.title} · ${location(result.id).file}`,
         );
         console.log(
-          "  Expected variables:",
-          result.expectedFields.join(", ") || "none (path and status only)",
+          "  Fields in expect.variables or expect.absent:",
+          result.expectedFields.join(", ") || "none",
         );
         for (const side of ["before", "after"] as const) {
           const run = result[side];
@@ -323,8 +330,7 @@ async function main() {
       if (source.group && source.file !== previous) console.log(heading(result.id));
       previous = source.file;
       console.log(`${result.passed ? "PASS" : "FAIL"}  ${result.id} — ${result.title}`);
-      if (!result.expectedFields.length)
-        console.log("  Path and status only. No expected variables.");
+      if (!result.expectedFields.length) console.log("  No exact fields in expect.variables.");
       if (result.frames) printTrace(result.frames, Boolean(values.trace));
       if (result.frames && Object.keys(result.outcome).length) {
         console.log("  Observed", JSON.stringify(result.outcome));

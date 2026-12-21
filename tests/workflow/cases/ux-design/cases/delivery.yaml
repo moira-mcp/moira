@@ -5,12 +5,11 @@ cases:
       - review-interactive-package
       - present-for-approval-revise
       - apply-user-feedback-blocked
+      - answer: prepare-feedback-blocker-feedback-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
       - prepare-feedback-blocker-feedback-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: feedback-blocked
+    expect: feedback-blocked
   - id: owner-cannot-resolve-the-question
     title: Owner cannot resolve the question
     steps:
@@ -18,11 +17,7 @@ cases:
       - inspect-inputs-clarify
       - clarify-inputs-blocked
       - prepare-intake-blocker-intake-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: intake-blocked
+    expect: intake-blocked
   - id: clarification-selects-interactive-approval
     title: Clarification selects interactive approval
     steps:
@@ -34,8 +29,45 @@ cases:
       - review-design-completed-2
       - present-for-approval-accept
       - prepare-accepted-accepted
-    expect:
-      status: completed
-      at: end
-      variables:
-        outcome: accepted
+    expect: interactive-accepted
+
+  - id: autonomous-specification
+    title: A reviewed specification can be delivered without approval
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable
+      - review-design-completed-2
+      - answer: prepare-accepted-accepted
+        with: { outcome: reviewed-limited }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
+      - prepare-accepted-accepted
+    expect: autonomous-accepted
+
+  - id: limited-specification
+    title: The reviewed specification discloses uncertain holiday hours
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable-2
+      - review-design-completed-2
+      - answer: prepare-limited-reviewed-limited
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
+      - prepare-limited-reviewed-limited
+    expect: autonomous-limited
+
+  - id: decline-preview
+    title: Declining a preview keeps the autonomous specification assignment
+    steps:
+      - materialize-workspace
+      - answer: inspect-inputs-clarify
+        with: { question: "Preview the branch picker?" }
+      - answer: clarify-inputs-answer
+        with: { answer: Skip the preview. Keep the specification. }
+      - capture-design-contract-autonomous-2
+      - create-design-package-reviewable
+      - review-design-completed-2
+      - prepare-accepted-accepted
+    checks:
+      - at: clarify-inputs
+        directive: ["Preview the branch picker?"]
+    expect: autonomous-accepted

@@ -9,8 +9,6 @@ import {
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { runNotificationScenario } from "../../helpers/notification-scenario.js";
-import { runScenario, type TestScenario } from "../../helpers/scenario-runner.js";
 
 const slug = "agentic-screencast-video";
 const commission = {
@@ -39,14 +37,6 @@ const narrative = {
   progress_result_outcome: "Pending",
 };
 const accepted = {
-  commission,
-  guide: {},
-  narrative: { ...narrative, onePartReason: "One change of direction answers the whole question" },
-  "study-part": { result: "grounded" },
-  "compose-part": { result: "ready" },
-  "author-part": { result: "written" },
-  "check-part": { result: "accepted" },
-  "integrate-parts": { result: "integrated", progress_story_outcome: "The turn is explained" },
   stage: {
     draft: "ready",
     progress_draft_outcome: "Preview ready",
@@ -65,28 +55,7 @@ const accepted = {
     audienceEvidence: "The marker stays in view during the turn",
     progress_result_outcome: "Final cut reviewed",
   },
-  "approve-film": { choice: "approve" },
-  "commit-policy": { allow_commit: false, allow_delivery: false },
-  commit: { file: "unchanged" },
-  deliver: {},
-  handoff: { outcome: "complete", progress_result_outcome: "Accepted local copy" },
-  limit: { progress_result_outcome: "Work stopped with an explicit limitation" },
 };
-
-function scenario(
-  name: string,
-  inputs: TestScenario["mockInputs"],
-  reaches: string[],
-  avoids: string[] = [],
-): TestScenario {
-  return {
-    name,
-    mockInputs: { ...accepted, ...inputs },
-    expect: { status: "completed", reaches, avoids },
-  };
-}
-
-const effects = ["commit", "deliver"];
 
 describe("Agentic Screencast Video", () => {
   test.each(["approve-draft", "approve-film"])(
@@ -173,144 +142,4 @@ describe("Agentic Screencast Video", () => {
       });
     },
   );
-
-  test("interactive approval first checks existing decisions without sending an automatic notice", async () => {
-    const result = await runNotificationScenario(catalogGraph(slug), {
-      mockInputs: { ...accepted, commission: interactive },
-    });
-    expect(result.pauses.filter((p) => p.gateWaiting)).toEqual([]);
-    expect(
-      result.route.filter((node) =>
-        ["read-draft", "approve-draft", "watch", "approve-film"].includes(node),
-      ),
-    ).toEqual(["read-draft", "approve-draft", "watch", "approve-film"]);
-  });
-
-  test("stop reasons, review evidence and active passage survive the appropriate retries", async () => {
-    const graph = catalogGraph(slug);
-    async function run(item: TestScenario) {
-      const result = await runScenario(graph, item, {
-        engineSetup(engine) {
-          const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
-            .nodeHandlers;
-          handlers.set(
-            "materialize",
-            new MaterializeHandler(
-              { createMaterializeToken: () => "scenario-token" },
-              () => "https://moira.example",
-            ),
-          );
-        },
-      });
-      expect({
-        name: item.name,
-        passed: result.passed,
-        error: result.error,
-        failed: result.failedExpectations,
-      }).toEqual({ name: item.name, passed: true });
-      return result;
-    }
-    const reason = "The parent owns production and requested only one capture";
-    const limits: string[] = [];
-    const captureLimit = ({ directive }: { directive?: string }) => {
-      limits.push(directive ?? "");
-      return accepted.limit;
-    };
-    await run(
-      scenario(
-        "a tool-only assignment returns to the caller with the reason intact",
-        {
-          commission: { ...commission, readiness: "blocked", progress_result_outcome: reason },
-          limit: captureLimit,
-        },
-        ["limit", "end-limited"],
-        ["guide", "stage", "produce", ...effects],
-      ),
-    );
-    await run(
-      scenario(
-        "a later stop does not reuse an old intake summary",
-        {
-          narrative: {
-            ...narrative,
-            story: "blocked",
-            work_parts: [],
-            progress_result_outcome: reason,
-          },
-          limit: captureLimit,
-        },
-        ["narrative", "limit", "end-limited"],
-        ["produce", ...effects],
-      ),
-    );
-    expect(limits).toHaveLength(2);
-    expect(limits[0]).toContain(reason);
-    expect(limits[1]).toBeTruthy();
-    expect(limits[1]).not.toContain(reason);
-    const unsupported = await run({
-      ...scenario(
-        "one passage needs a reason and both acceptances need audience evidence",
-        {
-          narrative: [narrative, { ...narrative, onePartReason: " " }, accepted.narrative],
-          "read-draft": [
-            { verdict: "pass", progress_draft_outcome: "Text matches" },
-            accepted["read-draft"],
-          ],
-          watch: [
-            { verdict: "pass", audienceEvidence: " ", progress_result_outcome: "Ready" },
-            accepted.watch,
-          ],
-        },
-        ["read-draft", "watch", "handoff", "end"],
-        effects,
-      ),
-      allowValidationErrorsAt: ["narrative", "read-draft", "watch"],
-    });
-    expect(unsupported.inputSubmissionCounts.narrative).toBe(3);
-    expect(unsupported.inputSubmissionCounts["read-draft"]).toBe(2);
-    expect(unsupported.inputSubmissionCounts.watch).toBe(2);
-    const composed: unknown[] = [];
-    const split = await run({
-      ...scenario(
-        "a question or local repair keeps the same passage until acceptance",
-        {
-          narrative: [
-            { ...narrative, work_parts: [] },
-            { ...narrative, work_parts: [{ title: "Cause" }, { title: "Effect" }] },
-          ],
-          "study-part": [{ result: "deepen" }, { result: "grounded" }, { result: "grounded" }],
-          "compose-part": ({ variables }) => {
-            composed.push(variables.part_title);
-            return accepted["compose-part"];
-          },
-          "check-part": [{ result: "repair" }, { result: "accepted" }, { result: "accepted" }],
-        },
-        ["integrate-parts", "read-draft", "end"],
-      ),
-      allowValidationErrorsAt: ["narrative"],
-    });
-    expect(split.inputSubmissionCounts.narrative).toBe(2);
-    expect(split.finalContext.part_number).toBe(3);
-    expect(split.finalContext.part_title).toBe("Effect");
-    expect(composed).toEqual(["Cause", "Cause", "Effect"]);
-    const finished = split.visits
-      .filter((visit) => visit.exitKey !== null)
-      .map((visit) => visit.nodeId);
-    expect(
-      finished.filter((id) =>
-        ["study-part", "compose-part", "check-part", "integrate-parts"].includes(id),
-      ),
-    ).toEqual([
-      "study-part",
-      "study-part",
-      "compose-part",
-      "check-part",
-      "compose-part",
-      "check-part",
-      "study-part",
-      "compose-part",
-      "check-part",
-      "integrate-parts",
-    ]);
-  });
 });

@@ -1,20 +1,31 @@
 cases:
   - id: coverage-contained-result-repair
-    title: Contained result repair
+    title: Two result findings need another presentation repair when one remains
     steps:
       - capture-context-autonomous
       - frame-problem
       - analyze-reviewed-data
+      - answer: review-result-inline-3
+        with: { issues_count: 2, findings: Qualify the chart and correct its title. }
+      - answer: repair-result-inline-contained
+        with: { repair_summary: Corrected the chart title. }
       - review-result-inline-3
+      - answer: repair-result-inline-contained
+        with: { question: Replace the original research question. }
+        reject: { rule: not, because: A local repair cannot rewrite the question. }
       - repair-result-inline-contained
       - review-result-inline
     expect: autonomous-report
   - id: coverage-file-readiness-repair
-    title: File readiness repair
+    title: File evidence must pass readiness review after each correction
     steps:
       - capture-context-autonomous-2
       - materialize-workspace
       - collect-and-prepare-sources
+      - answer: review-data-file
+        with: { issues_count: 2 }
+      - answer: repair-data-file
+        with: { repair_summary: Added the missing sampling window. }
       - review-data-file
       - repair-data-file
       - review-data-file-2
@@ -42,6 +53,12 @@ cases:
       - collect-and-prepare-sources
       - review-data-file-2
       - analyze-and-synthesize-2
+      - answer: review-result-file-2
+        with: { issues_count: 2 }
+      - answer: repair-result-file-source
+        with:
+          result_repair_reach: contained
+          repair_summary: Corrected the date on the report.
       - review-result-file-2
       - repair-result-file-source
       - acquire-sources
@@ -50,3 +67,33 @@ cases:
       - analyze-and-synthesize-2
       - review-result-file
     expect: filesystem-report
+
+  - id: sampling-limitation
+    title: Readiness review sees the correction and analysis receives only the new record
+    steps:
+      - capture-context-autonomous
+      - collect-and-prepare-sources
+      - answer: review-data-inline-2
+        with: { issues_count: 2, findings: Add sampling limits and preparation details. }
+      - at: repair-data-inline
+        input:
+          readiness_repair_reach: contained
+          readiness_record: &revised "The aggregate has documented provenance, preparation choices, missing-data handling, sampling limits, lawful-use constraints, and reproducible readiness evidence for the stated decision. Sampling limit added."
+          repair_summary: Added the reproduced sampling limitation.
+      - review-data-inline
+      - answer: analyze-and-synthesize
+        without: [analysis_result.sources.0.access_outcome]
+        reject:
+          { rule: required, field: access_outcome, because: Each source needs an access outcome. }
+      - analyze-and-synthesize
+      - review-result-inline
+    checks:
+      - at: review-data-inline
+        notDirective: [*revised]
+      - at: review-data-inline
+        visit: 2
+        directive: [*revised, Added the reproduced sampling limitation.]
+      - at: analyze-and-synthesize
+        directive: [*revised]
+        notDirective: [Added the reproduced sampling limitation.]
+    expect: autonomous-report

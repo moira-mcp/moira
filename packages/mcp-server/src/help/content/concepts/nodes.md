@@ -813,13 +813,17 @@ Reads notes matching filter criteria into context variable:
 | Property            | Required | Description                                                              |
 | ------------------- | -------- | ------------------------------------------------------------------------ |
 | `outputVariable`    | Yes      | Context variable to store results                                        |
-| `filter.tag`        | No       | Filter by exact tag                                                      |
+| `filter.tag`        | No       | Exact tag match at any position by default                               |
+| `filter.tagIndex`   | No       | Match at this position only (0–9). Requires a nonempty `filter.tag`      |
 | `filter.keyPattern` | No       | Search within key                                                        |
 | `filter.keySearch`  | No       | Search in key (contains)                                                 |
 | `singleMode`        | No       | Object only for exactly one result in the returned page; otherwise array |
 | `connections.error` | No       | Error handler node                                                       |
 
-Read-note stores `outputVariable` locally: use `{{load-notes.projectNotes}}`. It reads one default-sized page, not every matching note. The snippets assume declared globals for their bare template names and target nodes in the containing graph.
+`read-note` filters before pagination. Set `tagIndex` to `1` to match only the second tag.
+The local output `{{load-notes.projectNotes}}` contains one default-sized page.
+An empty page returns `[]` on `default`.
+The snippets assume declared globals for their bare template names and target nodes in the containing graph.
 
 ### Write Note Node
 
@@ -853,7 +857,8 @@ array of note entries with `key`, `value`, and optional `tags`.
 
 ### Upsert Note Node
 
-Find-or-create operation:
+Without `search`, the node saves to the exact key produced by `keyTemplate`. With `search`, it
+updates the first match. Choose a filter that identifies one note.
 
 ```json
 {
@@ -873,7 +878,7 @@ Find-or-create operation:
 | ------------------- | -------- | --------------------------------------------- |
 | `search.tag`        | No       | Search by tag                                 |
 | `search.keyPattern` | No       | Search within key                             |
-| `keyTemplate`       | Yes      | Key for new note if not found                 |
+| `keyTemplate`       | Yes      | Key to save when search is absent or misses   |
 | `value`             | Yes      | Literal text or a template for the note value |
 
 Here `configData` must be a declared, populated global. As in single-note writes, a pure braced
@@ -881,10 +886,11 @@ reference stores its resolved value and serializes objects and arrays as JSON; a
 stores literal text. Use `{{producer-id.field}}` to read a producing node's local output instead.
 
 :::tip
-All filter and key parameters support `{{ variable }}` template expressions.
+Keys, tags and string filters accept `{{variable}}` templates. Use a fixed integer for `tagIndex`.
 :::
 
-Upsert updates the first search match; it does not enforce uniqueness. Scope the search to the intended note. Automatic note results remain under their producing node ID, not in bare-name globals.
+Automatic note results stay under the node ID. In this example,
+`{{upsert-config.upsertNoteResult.created}}` is true only when the saved version is `1`.
 
 ## Best Practices
 

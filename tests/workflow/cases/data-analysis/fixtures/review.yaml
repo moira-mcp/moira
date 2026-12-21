@@ -93,11 +93,11 @@ answers:
     input:
       result_repair_reach: contained
       repair_summary: Corrected the reproduced presentation defect.
-      analysis_result:
+      analysis_result: &reviewed-analysis
         status: complete
         delivery_mode: inline
         decision_context: Decide whether the checkout change is ready for a controlled launch
-        sources:
+        sources: &checkout-sources
           - id: checkout-events
             type: inline
             locator: supplied checkout event aggregate
@@ -108,15 +108,15 @@ answers:
             sanitized_provenance: Aggregate supplied by the authorized release owner.
             data_classification: internal
             limitation: One release-candidate sample.
-        executive_summary: The supplied aggregate supports a bounded checkout readiness conclusion.
-        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
-        limitations:
+        executive_summary: &executive-summary The supplied aggregate supports a bounded checkout readiness conclusion.
+        evidence_summary: &evidence-summary Evidence and uncertainty are traced to the typed source outcome.
+        limitations: &limitations
           - The evidence covers one release candidate and cannot establish causality.
-        recommendations:
+        recommendations: &recommendations
           - Use this result only for the stated launch decision.
-        visualization_summary: No visualization is needed for this bounded decision.
-        reproducibility: Verify the current contract and recorded source outcome before any analysis.
-        inline_report: >-
+        visualization_summary: &visualization-summary No visualization is needed for this bounded decision.
+        reproducibility: &reproducibility Verify the current contract and recorded source outcome before any analysis.
+        inline_report: &inline-report >-
           # Checkout analysis
 
 
@@ -152,36 +152,7 @@ answers:
     input:
       result_repair_reach: data
       repair_summary: Changed the reproduced stale preparation evidence.
-      analysis_result:
-        status: complete
-        delivery_mode: inline
-        decision_context: Decide whether the checkout change is ready for a controlled launch
-        sources:
-          - id: checkout-events
-            type: inline
-            locator: supplied checkout event aggregate
-            authorization: authorized
-            initial_availability: available
-            actual_availability: available
-            access_outcome: usable
-            sanitized_provenance: Aggregate supplied by the authorized release owner.
-            data_classification: internal
-            limitation: One release-candidate sample.
-        executive_summary: The supplied aggregate supports a bounded checkout readiness conclusion.
-        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
-        limitations:
-          - The evidence covers one release candidate and cannot establish causality.
-        recommendations:
-          - Use this result only for the stated launch decision.
-        visualization_summary: No visualization is needed for this bounded decision.
-        reproducibility: Verify the current contract and recorded source outcome before any analysis.
-        inline_report: >-
-          # Checkout analysis
-
-
-          The supplied aggregate supports a bounded checkout readiness conclusion. The evidence
-          covers one release candidate and cannot establish causality. Use this result only for
-          the stated launch decision.
+      analysis_result: *reviewed-analysis
   review-result-file-2:
     at: review-result-file
     input:
@@ -196,25 +167,13 @@ answers:
         status: complete
         delivery_mode: filesystem
         decision_context: Decide whether the checkout change is ready for a controlled launch
-        sources:
-          - id: checkout-events
-            type: inline
-            locator: supplied checkout event aggregate
-            authorization: authorized
-            initial_availability: available
-            actual_availability: available
-            access_outcome: usable
-            sanitized_provenance: Aggregate supplied by the authorized release owner.
-            data_classification: internal
-            limitation: One release-candidate sample.
-        executive_summary: The supplied aggregate supports a bounded checkout readiness conclusion.
-        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
-        limitations:
-          - The evidence covers one release candidate and cannot establish causality.
-        recommendations:
-          - Use this result only for the stated launch decision.
-        visualization_summary: No visualization is needed for this bounded decision.
-        reproducibility: Verify the current contract and recorded source outcome before any analysis.
+        sources: *checkout-sources
+        executive_summary: *executive-summary
+        evidence_summary: *evidence-summary
+        limitations: *limitations
+        recommendations: *recommendations
+        visualization_summary: *visualization-summary
+        reproducibility: *reproducibility
         report_path: ./moira-ws/data-analysis-checkout_20260820/analysis-report.md
         artifact_paths: []
   revise-problem:
@@ -238,3 +197,57 @@ answers:
           data_classification: internal
           limitation: One release-candidate sample without production identifiers.
       resume_stage: acquisition
+  repair-launch-decision:
+    at: repair-result-inline
+    input: &full-launch
+      result_repair_reach: contract
+      repair_summary: Changed the reproduced stale decision context.
+      question: Which checkout regressions are supported by the supplied event evidence?
+      decision_context: Decide whether the checkout change is ready for a full launch
+      scope: The supplied checkout aggregate; production mutation is excluded.
+      audience: Release owner and checkout engineering team
+      constraints: Use only supplied authorized evidence; do not inspect production systems.
+      success_criteria: Every conclusion is traceable to a source outcome and limitation.
+      deliverables: A reviewed report with limitations and a launch recommendation.
+      confidentiality_policy: Keep internal aggregates local and omit raw identifiers.
+      source_contract:
+        - id: checkout-events
+          type: inline
+          locator: supplied checkout event aggregate
+          authorization: authorized
+          availability: available
+          data_classification: internal
+          limitation: One release-candidate sample without production identifiers.
+      resume_stage: acquisition
+  apply-launch-feedback:
+    at: revise-final-from-feedback
+    input: *full-launch
+
+sequences:
+  full-launch-analysis:
+    - acquire-sources
+    - prepare-data
+    - review-data-inline
+    - answer: analyze-and-synthesize
+      with:
+        analysis_result.decision_context: Decide whether the checkout change is ready for a full launch
+
+outcomes:
+  full-launch:
+    status: completed
+    at: end
+    variables:
+      decision_context: Decide whether the checkout change is ready for a full launch
+      end:
+        analysis_result:
+          status: complete
+          delivery_mode: inline
+          decision_context: Decide whether the checkout change is ready for a full launch
+          sources: *checkout-sources
+          executive_summary: *executive-summary
+          evidence_summary: *evidence-summary
+          limitations: *limitations
+          recommendations: *recommendations
+          visualization_summary: *visualization-summary
+          reproducibility: *reproducibility
+          inline_report: *inline-report

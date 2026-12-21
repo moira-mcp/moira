@@ -175,6 +175,25 @@ cases:
       - ask-review-limit-finish
       - finalize-review-exhausted-limited
       - notify: notify-result-ready
+    checks:
+      - at: repair-answer
+        visit: 1
+        variables: { review_round: 1 }
+      - at: repair-answer
+        visit: 2
+        variables: { review_round: 2 }
+      - at: repair-answer
+        visit: 3
+        variables: { review_round: 3 }
+      - at: repair-answer
+        visit: 4
+        variables: { review_round: 1 }
+      - at: repair-answer
+        visit: 5
+        variables: { review_round: 2 }
+      - at: repair-answer
+        visit: 6
+        variables: { review_round: 3 }
     expect:
       status: completed
       at: end-limited
@@ -222,3 +241,37 @@ cases:
       variables:
         terminal_status: limited
         review_round: 1
+
+  - id: corrected-overstatement
+    title: Independent review sees both revised summaries after correcting an overstatement
+    fixtures: { notification: no_configured_channels }
+    steps:
+      - approve-source-policy
+      - research-evidence-ready
+      - synthesize-answer-ready
+      - answer: package-completion-ready
+        with:
+          answer_summary: A regional token bucket enforces a global limit.
+          limitation_summary: All regions share the same quota.
+      - validate-package-pass
+      - semantic-review-repair-2
+      - repair-answer-changed
+      - package-completion-ready
+      - validate-package-pass
+      - deliver-reviewed-answer
+    checks:
+      - at: semantic-review
+        directive:
+          [A regional token bucket enforces a global limit., All regions share the same quota.]
+      - at: semantic-review
+        visit: 2
+        directive:
+          - A regional token bucket can enforce per-region quotas.
+          - Regional quotas do not guarantee a precise global limit.
+          - The answer now separates inference from sourced facts.
+      - final:
+          end:
+            answer_summary: A regional token bucket can enforce per-region quotas.
+            limitation_summary: Regional quotas do not guarantee a precise global limit.
+            review_status: accepted
+    expect: { status: completed, at: end, variables: { review_status: accepted } }

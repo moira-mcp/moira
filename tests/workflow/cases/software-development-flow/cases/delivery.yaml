@@ -18,11 +18,20 @@ cases:
       avoids:
         - revise-plan-for-replan
       variables:
+        plan_revision: 1
         completed_units: 0
         blocker_source: unit
         result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
         technical_status: stopped
         local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
   - id: a-unit-with-both-a-report-and-an-approval-sends-one-message-with-the-report-link
     title: A unit with both a report and an approval sends one message with the report link
     steps:
@@ -40,15 +49,7 @@ cases:
       - notify: notify-unit-approval-report
       - review-plan-unit-with-user-accepted
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - notify-report-ready
-        - notify-unit-approval
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: documentation-discovery-of-a-product-defect-restarts-product-evidence
     title: Documentation discovery of a product defect restarts product evidence
     steps:
@@ -61,12 +62,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: product-repaired
   - id: removing-the-only-remaining-unit-preserves-the-completed-work-for-validation
     title: Removing the only remaining unit preserves the completed work for validation
     steps:
@@ -77,20 +73,33 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - prepare-plan-unit-implementation-replan
-      - authorize-replan
+      - notify: notify-unit-closure
+      - approve-current-unit-closure-approved
+      - answer: revise-plan-for-replan
+        with:
+          plan_units: [{ title: Write an export guide }]
+        reject:
+          rule: xPreservePlanPrefix
+          because: The new plan would credit the withdrawn documentation as the completed export.
+      - revise-plan-for-replan
+      - approve-reviewed-plan
       - activate-reviewed-plan-3
       - activate-reviewed-plan
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        previous_plan_revision: 1
-        plan_revision: 2
-        current_step_index: 1
-        total_steps: 1
-        completed_units: 1
-        plan_units:
-          - title: Export selected rows
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: activate-reviewed-plan
+        variables: { completed_units: 0 }
+      - at: activate-reviewed-plan
+        visit: 2
+        variables: { completed_units: 1 }
+      - at: activate-reviewed-plan
+        visit: 3
+        variables: { completed_units: 1 }
+      - exits: { activate-reviewed-plan: [success, correct, carried] }
+      - final:
+          previous_plan_revision: 1
+          plan_units:
+            - title: Export selected rows
+          technical_status: passed
+          local_closure: settled
+    expect: carried

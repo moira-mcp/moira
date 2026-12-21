@@ -64,6 +64,11 @@ cases:
       - upload-report-2
       - answer: notify-user
         with: { disclose_url: true }
+    checks:
+      - at: discover-corpus
+        directive:
+          [never rewrite it, "./moira-ws/test-suite-audit-${executionId}/audit-standard.md"]
+        notDirective: ["{{executionId}}"]
     expect:
       status: completed
       variables:

@@ -1,0 +1,196 @@
+cases:
+  - id: notice-review-and-rework
+    title: "Interactive: plan to approve (again after a rejection), result to review (again after rework), finish"
+    delivery:
+      title: &guideTitle
+        at: get-task
+        text: Prepare the dark_mode guide
+      note: The settings review is scheduled for Thursday
+      gates:
+        - present-plan
+        - present-plan
+        - present-to-user
+        - present-to-user
+      questions:
+        - notify-plan-approval
+        - notify-plan-approval
+        - notify-result-ready
+        - notify-result-ready
+    steps:
+      - materialize-workspace
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: interactive
+          progress_scope_outcome: Prepare a private dark_mode guide, interactive. No publication.
+          execution_note: The settings review is scheduled for Thursday
+      - plan-guide-and-examples
+      - review-guide-plan
+      - notify: notify-plan-approval
+      - at: present-plan
+        input:
+          approval: no
+          decision_file: ./moira-ws/quick-task-${executionId}/plans/001/decision.md
+          progress_plan_outcome: Plan rejected
+      - at: revise-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+          plan_steps:
+            - title: Draft the guide
+            - title: Check the examples
+            - title: Check the links
+          progress_scope_outcome: Prepare a private dark_mode guide, interactive. No publication.
+          progress_plan_outcome: Three-unit plan
+      - review-plan-with-link-check
+      - notify: notify-plan-approval
+      - at: present-plan
+        input:
+          approval: yes
+          decision_file: ./moira-ws/quick-task-${executionId}/plans/002/decision.md
+          progress_plan_outcome: Plan approved
+      - verify-guide-unit
+      - verify-guide-unit
+      - verify-guide-unit
+      - review-dark-mode-guide
+      - notify: notify-result-ready
+      - at: present-to-user
+        input:
+          decision: rework
+          decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+          progress_result_outcome: Rework requested
+      - at: rework
+        input:
+          rework_outcome: corrected
+          progress_result_outcome: Reworked
+      - at: final-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+          issues_count: 0
+          progress_review_outcome: Result reviewed clean
+          result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
+          result_summary: The corrected guide covers the system preference
+      - notify: notify-result-ready
+      - at: present-to-user
+        input:
+          decision: accept
+          decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+          progress_result_outcome: Accepted
+      - notify: notify-finished
+    checks:
+      - notify: notify-plan-approval
+        includes:
+          - approve it and the work goes ahead, or reject it with feedback
+          - |-
+            📝 0/2
+            ▶ 1. Draft the guide
+            ○ 2. Check the examples
+      - notify: notify-plan-approval
+        visit: 2
+        includes:
+          - |-
+            📝 0/3
+            ▶ 1. Draft the guide
+            ○ 2. Check the examples
+            ○ 3. Check the links
+      - notify: notify-result-ready
+        includes:
+          - The guide explains the dark\_mode setting
+          - |+
+            Accept it to finish, or ask for rework and say what to change.
+
+            📝 3/3
+
+      - notify: notify-result-ready
+        visit: 2
+        includes:
+          - The corrected guide covers the system preference
+        excludes:
+          - The guide explains the dark\_mode setting
+      - notify: notify-finished
+        includes:
+          - The corrected guide covers the system preference
+          - Accepted
+          - |-
+            📝 3/3
+            ✓ 1. Draft the guide
+            ✓ 2. Check the examples
+            ✓ 3. Check the links
+        excludes:
+          - The guide explains the dark\_mode setting
+    expect:
+      status: completed
+      at: end
+      variables:
+        result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
+
+  - id: notice-autonomous-finish
+    title: "Autonomous: work started with the plan, then the finish — nothing asks for a decision"
+    delivery: &autonomousGuide
+      noRequests: true
+      title: *guideTitle
+      note: The settings review is scheduled for Thursday
+      gates: []
+      questions: []
+    steps:
+      - announce-plan-and-draft-guide
+      - verify-last-unit-and-deliver-guide
+    checks:
+      - notify: notify-work-started
+        includes:
+          - Plan reviewed — the work goes ahead
+          - |-
+            📝 0/2
+            ▶ 1. Draft the guide
+            ○ 2. Check the examples
+      - notify: notify-finished
+        includes:
+          - Delivered
+          - |-
+            📝 2/2
+            ✓ 1. Draft the guide
+            ✓ 2. Check the examples
+    expect:
+      status: completed
+      at: end
+      variables: {}
+      absent:
+        - present-to-user
+
+  - id: notice-keep-completed-work
+    title: "Autonomous replan mid-run: the revised plan is announced with the finished unit kept"
+    delivery: *autonomousGuide
+    steps:
+      - announce-plan-and-draft-guide
+      - at: execute-step
+        teleportTo: teleport-replan
+      - at: teleport-replan
+        input:
+          progress_plan_outcome: The plan no longer fits
+      - at: revise-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+          plan_steps:
+            - title: Draft the guide
+            - title: Check the examples
+            - title: Check the links
+          progress_scope_outcome: Prepare a private dark_mode guide, autonomous. No publication.
+          progress_plan_outcome: Three-unit plan
+      - review-plan-with-link-check
+      - notify: notify-work-started
+      - verify-guide-unit
+      - verify-last-unit-and-deliver-guide
+    checks:
+      - notify: notify-work-started
+        visit: 2
+        includes:
+          - Plan reviewed — the work goes ahead
+          - |-
+            📝 1/3
+            ✓ 1. Draft the guide
+            ▶ 2. Check the examples
+            ○ 3. Check the links
+    expect:
+      status: completed
+      at: end
+      variables: {}

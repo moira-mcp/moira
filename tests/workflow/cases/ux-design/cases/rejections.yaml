@@ -1,0 +1,161 @@
+cases:
+  - id: incomplete-contract
+    title: Require a question, answer and matching paths for the current execution
+    steps:
+      - materialize-workspace
+      - answer: inspect-inputs-clarify
+        without: [question]
+        reject: { rule: required, field: question, because: Identify the missing decision. }
+      - answer: inspect-inputs-ready
+        with: { blocker_summary: The pickup policy is unavailable. }
+        reject: { rule: not, because: Ready inputs cannot have a blocker. }
+      - answer: inspect-inputs-unavailable
+        without: [blocker_summary]
+        reject: { rule: required, field: blocker_summary, because: Explain missing inputs. }
+      - inspect-inputs-clarify
+      - answer: clarify-inputs-answer
+        without: [answer]
+        reject: { rule: required, field: answer, because: State the decision. }
+      - clarify-inputs-answer
+      - answer: capture-design-contract-interactive
+        with: { design_package_path: ./moira-ws/ux-design-deadbeef/design-package.md }
+        reject: { rule: xContextPathSuffixes, because: The package belongs to another run. }
+      - answer: capture-design-contract-interactive
+        with: { validation_plan_path: ./moira-ws/ux-design-deadbeef/validation-plan.md }
+        reject: { rule: xContextPathSuffixes, because: The validation plan belongs to another run. }
+      - answer: capture-design-contract-interactive
+        with: { intake_summary: Describe pickup selection. }
+        reject:
+          { rule: additionalProperties, because: A summary cannot supplement the canonical file. }
+      - capture-design-contract-interactive
+    expect:
+      { status: waiting, at: create-design-package, variables: { operating_mode: interactive } }
+
+  - id: review-invariants
+    title: Only complete reviews and classified packages can proceed
+    steps:
+      - start-autonomous-design
+      - answer: create-design-package-reviewable
+        without: [result_kind]
+        reject:
+          {
+            rule: required,
+            field: result_kind,
+            because: A reviewable package needs a classification.,
+          }
+      - answer: create-design-package-blocked
+        with: { result_kind: complete }
+        reject: { rule: not, because: A blocker precludes classification. }
+      - create-design-package-reviewable
+      - answer: review-design-completed-2
+        without: [issues_count]
+        reject: { rule: required, field: issues_count, because: Count the findings. }
+      - answer: review-design-completed-2
+        with: { review_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+        reject: { rule: additionalProperties, because: An obsolete digest is not part of review. }
+      - answer: review-design-completed-2
+        with: { issues_count: -1 }
+        reject: { rule: minimum, field: issues_count, because: Counts are nonnegative. }
+      - answer: review-design-completed-2
+        with: { blocker_summary: The pickup policy is unavailable. }
+        reject: { rule: not, because: A clean review cannot have a blocker. }
+      - answer: review-design-blocked
+        with: { issues_count: 2 }
+        reject: { rule: not, because: Incomplete reviews cannot supply a count. }
+      - review-design-completed
+      - answer: repair-design-changed
+        without: [result_kind]
+        reject: { rule: required, field: result_kind, because: Classify the repaired package. }
+      - answer: repair-design-changed-2
+        with: { result_kind: limited }
+        reject: { rule: not, because: Rebuild the package before classifying it. }
+      - answer: repair-design-changed-2
+        without: [repair_reach]
+        reject: { rule: required, field: repair_reach, because: Identify what changed. }
+      - repair-design-changed
+    expect: { status: waiting, at: review-design, variables: { result_kind: limited } }
+
+  - id: feedback-invariants
+    title: Revisions require actionable feedback and a fresh classification for contained changes
+    steps:
+      - review-interactive-package
+      - answer: present-for-approval-revise
+        without: [feedback]
+        reject: { rule: required, field: feedback, because: Specify the revision. }
+      - answer: present-for-approval-stale
+        without: [blocker_summary]
+        reject: { rule: required, field: blocker_summary, because: Explain why approval is stale. }
+      - answer: present-for-approval-revise
+        with: { decision: accept }
+        reject: { rule: not, because: Approval cannot also request changes. }
+      - present-for-approval-revise
+      - answer: apply-user-feedback-changed
+        without: [result_kind]
+        reject: { rule: required, field: result_kind, because: Classify the revised specification. }
+      - answer: apply-user-feedback-changed-2
+        with: { result_kind: complete }
+        reject: { rule: not, because: Classify only after synthesis. }
+      - answer: apply-user-feedback-blocked
+        with: { result_kind: complete }
+        reject: { rule: not, because: Blocked feedback cannot classify a result. }
+      - apply-user-feedback-changed
+    expect: { status: waiting, at: review-design, variables: { result_kind: complete } }
+
+  - id: invalid-acceptance
+    title: Verified acceptance needs an unqualified specification and cannot change package identity
+    steps:
+      - review-interactive-package
+      - present-for-approval-accept
+      - answer: prepare-accepted-accepted
+        without: [delivery_status]
+        reject: { rule: not, because: Verify delivery. }
+      - answer: prepare-accepted-accepted
+        without: [reviewed_spec]
+        reject:
+          { rule: required, field: reviewed_spec, because: Identify the reviewed specification. }
+      - answer: prepare-accepted-accepted
+        with: { design_package_path: ./moira-ws/ux-design-deadbeef/design-package.md }
+        reject: { rule: additionalProperties, because: Keep the original package path. }
+      - answer: prepare-accepted-accepted
+        with: { reviewed_spec.kind: implemented }
+        reject: { rule: const, because: Only a specification has been reviewed. }
+      - answer: prepare-accepted-accepted
+        with: { reviewed_spec.scope: "" }
+        reject:
+          { rule: pattern, field: reviewed_spec/scope, because: State the specification scope. }
+      - answer: prepare-accepted-accepted
+        with: { reviewed_spec.limitations: [Holiday hours are unknown.] }
+        reject: { rule: maxItems, because: Report limitations through the limited outcome. }
+      - answer: prepare-accepted-accepted
+        with: { stale_reason: The package changed. }
+        reject: { rule: not, because: Verified delivery cannot also be stale. }
+      - answer: prepare-accepted-accepted
+        with: { delivery_status: stale, stale_reason: The package changed. }
+        reject: { rule: not, because: Stale evidence cannot support acceptance. }
+      - prepare-accepted-accepted
+    expect: interactive-accepted
+
+  - id: invalid-limited-handoff
+    title: A limited specification requires verified delivery and a nonempty limitation
+    steps:
+      - materialize-workspace
+      - inspect-inputs-ready
+      - capture-design-contract-interactive
+      - create-design-package-reviewable-2
+      - review-design-completed-2
+      - present-for-approval-accept
+      - answer: prepare-limited-reviewed-limited
+        without: [delivery_status]
+        reject: { rule: not, because: Verify limited delivery. }
+      - answer: prepare-limited-reviewed-limited
+        with: { reviewed_spec.limitations: [] }
+        reject: { rule: minItems, because: Identify at least one limitation. }
+      - answer: prepare-limited-reviewed-limited
+        with: { reviewed_spec.limitations: [""] }
+        reject:
+          { rule: pattern, field: reviewed_spec/limitations/0, because: Describe each limitation. }
+      - answer: prepare-limited-reviewed-limited
+        with: { delivery_status: stale, stale_reason: The package changed. }
+        reject: { rule: not, because: Stale evidence cannot support limited delivery. }
+      - prepare-limited-reviewed-limited
+    expect: interactive-limited

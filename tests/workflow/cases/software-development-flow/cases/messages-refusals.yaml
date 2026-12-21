@@ -1,0 +1,172 @@
+cases:
+  - id: notice-missing-capture-task-and-context-goal-summary
+    title: Capture the goal separately from the execution note
+    steps:
+      - answer: request-export
+        without: [goal_summary]
+        reject:
+          rule: required
+          field: goal_summary
+          because: The plan notice needs a goal that can be shared with the owner.
+    expect:
+      status: rejected
+      at: capture-task-and-context
+
+  - id: notice-missing-create-plan-plan-units
+    title: Require the implementation units before plan review
+    steps:
+      - confirm-export-request
+      - pass-health-check
+      - answer: plan-export
+        without: [plan_units]
+        reject:
+          rule: required
+          field: plan_units
+          because: The progress list needs the proposed units and their order.
+    expect:
+      status: rejected
+      at: create-plan
+
+  - id: notice-missing-review-plan-goal-summary
+    title: Require a current goal when plan review passes
+    steps:
+      - confirm-export-request
+      - pass-health-check
+      - plan-export
+      - answer: review-export-plan
+        without: [goal_summary]
+        reject:
+          rule: required
+          field: goal_summary
+          because: The approval request must show the goal the reviewer accepted.
+    expect:
+      status: rejected
+      at: review-plan
+
+  - id: notice-missing-validate-cheap-issues-count
+    title: Require the issue count even when progress says the focused checks passed
+    steps:
+      - approve-spreadsheet-plan
+      - implement-first-unit
+      - answer: validate-cheap
+        without: [issues_count]
+        reject:
+          rule: required
+          field: issues_count
+          because: The count determines whether the unit needs repair before review.
+    expect:
+      status: rejected
+      at: validate-cheap
+
+  - id: notice-missing-validate-runtime-validation-outcome
+    title: Require a runtime decision even when progress describes a successful export
+    steps:
+      - reach-first-runtime-check
+      - answer: validate-runtime-pass
+        without: [validation_outcome]
+        reject:
+          rule: required
+          field: validation_outcome
+          because: Progress alone cannot authorize the broader checks.
+    expect:
+      status: rejected
+      at: validate-runtime
+
+  - id: notice-missing-validate-expensive-validation-outcome
+    title: Require an explicit decision to skip broad validation and reject legacy evidence
+    steps:
+      - reach-first-runtime-check
+      - validate-runtime-pass
+      - answer: validate-expensive-not-applicable
+        with: { observation: An earlier change had no packaging target. }
+        reject:
+          rule: additionalProperties
+          field: observation
+          because: A skipped check must also reject the obsolete observation field.
+      - answer: validate-expensive-not-applicable
+        without: [validation_outcome]
+        reject:
+          rule: required
+          field: validation_outcome
+          because: Explaining the missing packaging target alone cannot skip the check.
+    expect:
+      status: rejected
+      at: validate-expensive
+
+  - id: notice-missing-validate-feature-wide-validation-outcome
+    title: Require the combined validation decision before final review
+    steps:
+      - approve-spreadsheet-plan
+      - complete-both-without-commits
+      - answer: validate-feature-wide-pass
+        without: [validation_outcome]
+        reject:
+          rule: required
+          field: validation_outcome
+          because: A progress update alone cannot send the combined change to final review.
+    expect:
+      status: rejected
+      at: validate-feature-wide
+
+  - id: notice-missing-review-unit-completeness-unit-result-summary
+    title: Require a unit summary before announcing readiness
+    steps:
+      - reach-first-runtime-check
+      - validate-runtime-pass
+      - validate-expensive-not-applicable
+      - document-unit
+      - answer: confirm-unit-result
+        without: [unit_result_summary]
+        reject:
+          rule: required
+          field: unit_result_summary
+          because: The approval request must describe what the unit delivers.
+    expect:
+      status: rejected
+      at: review-unit-completeness
+
+  - id: notice-missing-create-final-report-final-report-url
+    title: Require a link to the final report
+    steps:
+      - review-before-final-report
+      - answer: publish-final-report
+        without: [final_report_url]
+        reject:
+          rule: required
+          field: final_report_url
+          because: The owner needs a report they can open before accepting the result.
+    expect:
+      status: rejected
+      at: create-final-report
+
+  - id: notice-missing-create-final-report-outcome-summary
+    title: Require an outcome alongside the report link
+    steps:
+      - review-before-final-report
+      - answer: publish-final-report
+        without: [outcome_summary]
+        reject:
+          rule: required
+          field: outcome_summary
+          because: The final notice must say what changed for the user.
+    expect:
+      status: rejected
+      at: create-final-report
+
+  - id: notice-missing-validate-runtime-blocker-summary
+    title: Require a fresh blocker summary when runtime validation fails again after a retry
+    steps:
+      - approve-spreadsheet-plan
+      - block-first-runtime-check
+      - notify: notify-runtime-blocker
+      - retry-runtime
+      - answer: block-runtime
+        with: { progress_review_outcome: Database connection failed }
+        without: [blocker_summary]
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The previous registry outage cannot explain the new database failure.
+    expect:
+      status: rejected
+      at: validate-runtime

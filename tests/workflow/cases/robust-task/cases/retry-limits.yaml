@@ -42,6 +42,7 @@ cases:
       - notify: notify-escalation
       - stop-matching
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables:
@@ -52,7 +53,7 @@ cases:
 
   - id: evidence-limit
     title: Switching to a result correction still requires a decision after two evidence corrections
-    given: { max_retries: 2 }
+    given: { max_retries: 2, max_review_rounds: 4 }
     steps:
       - open-ledger-autonomously
       - plan-reconciliation
@@ -86,38 +87,61 @@ cases:
       - stop-matching
       - notify: notify-retry-decided
       - report-gap
+    checks:
+      - missing-records
+      - at: review-step
+        visit: 1
+        variables: { current_step: 1, step_retry: 0, evidence_retry: 0 }
+      - at: review-step
+        visit: 2
+        variables: { current_step: 1, step_retry: 0, evidence_retry: 1 }
+      - at: review-step
+        visit: 3
+        variables: { current_step: 1, step_retry: 0, evidence_retry: 2 }
+      - at: review-step
+        visit: 4
+        variables: { current_step: 1, step_retry: 1, evidence_retry: 2 }
     expect:
       status: completed
-      variables: { step_retry: 1, evidence_retry: 2, delivery_status: incomplete }
+      variables: { current_step: 1, step_retry: 1, evidence_retry: 2, delivery_status: incomplete }
 
   - id: plan-limit
     title: A failed extra plan correction returns to the bookkeeper before any matching
-    given: { max_review_rounds: 2 }
+    given: { max_review_rounds: 3, max_retries: 1 }
     steps:
       - open-ledger
       - plan-reconciliation
       - missing-dates
       - split-date-check
       - missing-cutoff
+      - answer: include-cutoff
+        with: { progress_execution_outcome: Pending, progress_step_review_outcome: Pending }
+      - answer: missing-cutoff
+        with: { failure_summary: The cutoff lacks confirmation from the bank. }
       - notify: notify-plan-review-limit
       - at: ask-plan-review-limit
-        input:
+        input: &authorizePlan
           decision: repair
           decision_summary: The bank just confirmed the cutoff day.
           progress_plan_outcome: The bookkeeper permits one update to the cutoff.
       - answer: include-cutoff
-        with: { progress_execution_outcome: Pending, progress_step_review_outcome: Pending }
+        with:
+          current_plan_file: plans/004/plan.md
+          progress_plan_outcome: Apply the bank's confirmed cutoff.
+          progress_execution_outcome: Pending
+          progress_step_review_outcome: Pending
       - answer: missing-cutoff
         with:
           failure_summary: The cutoff still lacks the bank's time zone.
       - notify: notify-plan-review-limit
       - stop-planning
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables:
-        current_plan_file: plans/003/plan.md
-        plan_review_round: 3
+        current_plan_file: plans/004/plan.md
+        plan_review_round: 4
         current_step: 1
         delivery_status: incomplete
 
@@ -131,29 +155,41 @@ cases:
       - stop-planning
       - notify: notify-plan-limit-decided
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables: { plan_review_round: 1, delivery_status: incomplete }
 
   - id: final-limit
     title: A failed extra correction to the final report needs another explicit decision
-    given: { max_review_rounds: 2 }
+    given: { max_review_rounds: 3, max_retries: 1 }
     steps:
       - start-approved-work
       - match-entries
       - accept-matches
-      - report-lacks-receipt
+      - answer: report-lacks-receipt
+        with: { repair_owner: deliverable }
       - at: fix-final-review
         input:
           repair_outcome: changed
           progress_final_review_outcome: Attached the receipt index to the report.
       - answer: report-lacks-receipt
         with:
+          repair_owner: deliverable
           review_file: final/reviews/002-review.md
+          failure_summary: The index points at another refund.
+      - at: fix-final-review
+        input:
+          repair_outcome: changed
+          progress_final_review_outcome: Linked the correct receipt.
+      - answer: report-lacks-receipt
+        with:
+          repair_owner: deliverable
+          review_file: final/reviews/003-review.md
           failure_summary: The refund receipt is illegible.
       - notify: notify-final-review-limit
       - at: ask-final-review-limit
-        input:
+        input: &authorizeReport
           decision: repair
           decision_summary: A higher resolution scan is available.
           progress_final_review_outcome: The bookkeeper requested one new scan.
@@ -163,14 +199,16 @@ cases:
           progress_final_review_outcome: Attached the original scan.
       - answer: report-lacks-receipt
         with:
-          review_file: final/reviews/003-review.md
+          repair_owner: deliverable
+          review_file: final/reviews/004-review.md
           failure_summary: The original scan is also missing the receipt number.
       - notify: notify-final-review-limit
       - accept-open-report
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
-      variables: { final_review_round: 3, delivery_status: incomplete }
+      variables: { final_review_round: 4, delivery_status: incomplete }
 
   - id: autonomous-final-limit
     title: The agent reports its decision to leave the missing refund receipt open
@@ -186,6 +224,243 @@ cases:
       - accept-open-report
       - notify: notify-final-limit-decided
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables: { final_review_round: 1, delivery_status: incomplete }
+
+  - id: corrected-match
+    title: A changed result needs fresh evidence and a refreshed synopsis before it can pass
+    steps:
+      - start-approved-work
+      - match-entries
+      - mismatch
+      - answer: rematch
+        without: [progress_execution_outcome]
+        reject:
+          rule: required
+          field: progress_execution_outcome
+          because: The original synopsis no longer describes the corrected match.
+      - answer: rematch
+        without: [evidence_file]
+        reject:
+          rule: required
+          field: evidence_file
+          because: The reviewer needs the corrected attempt.
+      - rematch
+      - answer: accept-matches
+        with: { verdict_file: steps/1/plans/001/attempts/2/verdict.md }
+      - deliver-reviewed-list
+    checks:
+      - reconciliation-delivered
+      - at: review-step
+        visit: 1
+        variables: { current_step: 1, step_retry: 0, evidence_retry: 0 }
+      - at: review-step
+        visit: 2
+        variables: { current_step: 1, step_retry: 1, evidence_retry: 0 }
+    expect:
+      status: completed
+      variables:
+        current_step: 2
+        evidence_file: steps/1/plans/001/attempts/2/evidence.md
+        progress_execution_outcome: Repaired the refund pairing using the purchase date.
+        step_retry: 0
+        evidence_retry: 0
+
+  - id: result-exhausted-before-evidence
+    title: Switching to evidence cannot bypass the exhausted result budget
+    given: { max_retries: 1 }
+    steps:
+      - start-approved-work
+      - match-entries
+      - mismatch
+      - rematch
+      - answer: missing-receipt
+        with: { verdict_file: steps/1/plans/001/attempts/2/verdict.md }
+      - notify: notify-escalation
+      - answer: stop-matching
+        with: { decision_file: steps/1/decisions/001.md }
+      - report-gap
+    checks: [missing-records]
+    expect:
+      status: completed
+      variables: { current_step: 1, step_retry: 1, evidence_retry: 0, delivery_status: incomplete }
+
+  - id: mixed-corrections
+    title: Only a new step resets both counters after alternating evidence and result corrections
+    given: { max_retries: 2 }
+    steps:
+      - open-ledger
+      - answer: plan-reconciliation
+        with: &twoChecks
+          plan_steps: [{ title: Match September entries }, { title: Check posting dates }]
+          progress_plan_outcome: Match entries and then verify posting dates.
+      - review-dates
+      - notify: notify-plan-approval
+      - approve
+      - match-entries
+      - missing-receipt
+      - answer: rematch
+        with: { progress_execution_outcome: Linked refund receipts. }
+      - answer: mismatch
+        with: { verdict_file: steps/1/plans/001/attempts/2/verdict.md }
+      - answer: rematch
+        with: { evidence_file: steps/1/plans/001/attempts/3/evidence.md }
+      - answer: missing-receipt
+        with: { verdict_file: steps/1/plans/001/attempts/3/verdict.md }
+      - answer: rematch
+        with:
+          evidence_file: steps/1/plans/001/attempts/4/evidence.md
+          progress_execution_outcome: Added the missing receipt number.
+      - answer: accept-matches
+        with: { verdict_file: steps/1/plans/001/attempts/4/verdict.md }
+      - &checkDates
+        answer: match-entries
+        with:
+          evidence_file: steps/2/plans/001/attempts/1/evidence.md
+          progress_execution_outcome: Checked posting dates.
+      - &wrongDate
+        answer: mismatch
+        with:
+          verdict_file: steps/2/plans/001/attempts/1/verdict.md
+          failure_summary: The refund used the purchase date.
+      - &fixDate
+        answer: rematch
+        with:
+          evidence_file: steps/2/plans/001/attempts/2/evidence.md
+          progress_execution_outcome: Corrected the posting date.
+      - &acceptDate
+        answer: accept-matches
+        with: { verdict_file: steps/2/plans/001/attempts/2/verdict.md }
+      - deliver-reviewed-list
+    checks:
+      - reconciliation-delivered
+      - at: review-step
+        visit: 1
+        variables: { current_step: 1, step_retry: 0, evidence_retry: 0 }
+      - at: review-step
+        visit: 2
+        variables: { current_step: 1, step_retry: 0, evidence_retry: 1 }
+      - at: review-step
+        visit: 3
+        variables: { current_step: 1, step_retry: 1, evidence_retry: 1 }
+      - at: review-step
+        visit: 4
+        variables: { current_step: 1, step_retry: 1, evidence_retry: 2 }
+      - at: review-step
+        visit: 5
+        variables: { current_step: 2, step_retry: 0, evidence_retry: 0 }
+      - at: review-step
+        visit: 6
+        variables: { current_step: 2, step_retry: 1, evidence_retry: 0 }
+    expect:
+      status: completed
+      variables: { current_step: 3, step_retry: 0, evidence_retry: 0 }
+
+  - id: one-granted-retry
+    title: A one-time authorization travels with the disputed attempt and expires before the next task
+    given: { max_retries: 1 }
+    steps:
+      - open-ledger
+      - answer: plan-reconciliation
+        with: *twoChecks
+      - review-dates
+      - notify: notify-plan-approval
+      - approve
+      - match-entries
+      - mismatch
+      - rematch
+      - answer: mismatch
+        with: { verdict_file: steps/1/plans/001/attempts/2/verdict.md }
+      - notify: notify-escalation
+      - allow-rematch
+      - answer: rematch
+        with: { evidence_file: steps/1/plans/001/attempts/3/evidence.md }
+      - answer: accept-matches
+        with: { verdict_file: steps/1/plans/001/attempts/3/verdict.md }
+      - *checkDates
+      - *wrongDate
+      - *fixDate
+      - *acceptDate
+      - deliver-reviewed-list
+    checks:
+      - reconciliation-delivered
+      - at: repair-step
+        visit: 1
+        directive:
+          - steps/1/plans/001/attempts/1/verdict.md
+          - steps/1/plans/001/attempts/1/evidence.md
+        notDirective: [steps/1/decisions/001.md]
+      - at: repair-step
+        visit: 2
+        directive:
+          - steps/1/plans/001/attempts/2/verdict.md
+          - steps/1/plans/001/attempts/2/evidence.md
+          - steps/1/decisions/001.md
+      - at: repair-step
+        visit: 3
+        directive:
+          - steps/2/plans/001/attempts/1/verdict.md
+          - steps/2/plans/001/attempts/1/evidence.md
+        notDirective: [steps/1/decisions/001.md]
+    expect:
+      status: completed
+      variables: { current_step: 3, delivery_status: complete }
+
+  - id: extra-plan-round-passes
+    title: A single authorized plan correction can pass review and proceed to approval
+    given: { max_review_rounds: 1 }
+    steps:
+      - open-ledger
+      - plan-reconciliation
+      - missing-dates
+      - notify: notify-plan-review-limit
+      - at: ask-plan-review-limit
+        input: *authorizePlan
+      - approve-correction
+      - accept-dates
+      - deliver-reviewed-list
+    checks:
+      - reconciliation-delivered
+      - at: review-plan
+        variables: { plan_review_round: 1 }
+      - at: review-plan
+        visit: 2
+        variables: { plan_review_round: 2, current_plan_file: plans/002/plan.md }
+    expect:
+      status: completed
+      variables: { plan_review_round: 2, current_step: 3, current_plan_file: plans/002/plan.md }
+
+  - id: extra-final-round-passes
+    title: The second review reads the exact seventh report that prompted correction
+    given: { max_review_rounds: 1 }
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - answer: report-lacks-receipt
+        with: { review_file: final/reviews/007-review.md, repair_owner: deliverable }
+      - notify: notify-final-review-limit
+      - at: ask-final-review-limit
+        input: *authorizeReport
+      - at: fix-final-review
+        input:
+          repair_outcome: changed
+          progress_final_review_outcome: Attached the original scan.
+      - answer: sign-off-again
+        with: { review_file: final/reviews/008-review.md }
+      - deliver
+      - notify: notify-completion
+    checks:
+      - reconciliation-delivered
+      - at: final-review
+        notDirective: [final/reviews/007-review.md]
+        variables: { final_review_round: 1 }
+      - at: final-review
+        visit: 2
+        directive: [final/reviews/007-review.md]
+        variables: { final_review_round: 2 }
+    expect:
+      status: completed
+      variables: { final_review_round: 2, delivery_status: complete }

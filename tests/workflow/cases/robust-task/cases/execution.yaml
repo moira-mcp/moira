@@ -9,6 +9,7 @@ cases:
       - use-receipts-after-verdict
       - approve-and-match-receipts
       - deliver-reviewed-list
+    checks: [reconciliation-delivered]
     expect: matched-by-receipt
 
   - id: step-source-blocked
@@ -19,6 +20,7 @@ cases:
       - matches-ambiguous
       - no-register-after-verdict
       - report-gap
+    checks: [missing-records, register-missing]
     expect: original-plan-open
 
   - id: step-assumption
@@ -42,6 +44,7 @@ cases:
       - use-receipts-after-step-reassess
       - approve-and-match-receipts
       - deliver-reviewed-list
+    checks: [reconciliation-delivered]
     expect: matched-by-receipt
 
   - id: step-assumption-blocked
@@ -53,9 +56,12 @@ cases:
       - reassess-matches
       - no-register-after-step-reassess
       - report-gap
+    checks: [missing-records, register-missing]
     expect:
       status: completed
       variables:
+        current_plan_file: plans/001/plan.md
+        plan_steps: [{ title: Match September entries }]
         evidence_file: steps/1/plans/001/attempts/1/evidence.md
         step_retry: 0
         delivery_status: incomplete
@@ -72,6 +78,7 @@ cases:
           failure_summary: The bank lost the only copy of the refund receipt.
           progress_step_review_outcome: The refund cannot be verified.
       - report-gap
+    checks: [missing-records]
     expect: original-plan-open
 
   - id: evidence-blocked
@@ -87,6 +94,7 @@ cases:
           because: A blocked correction cannot submit fresh evidence.
       - blocked-evidence-repair
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables:

@@ -1,0 +1,105 @@
+cases:
+  - id: notice-missing-initialize-workspace-goal-summary
+    title: Reject initialize-workspace without goal_summary
+    steps:
+      - at: initialize-workspace
+        input:
+          workspace_path: ./moira-ws/robust-task-ledger-20260926-1200/
+          operating_mode: interactive
+          progress_intake_outcome: Task contract established
+          execution_note: The bank statement may arrive as two separate files
+        reject:
+          rule: required
+          field: goal_summary
+          because: The bookkeeper needs the reconciliation goal to compare with the plan submitted for approval.
+    expect:
+      status: rejected
+      at: initialize-workspace
+
+  - id: notice-missing-review-plan-failure-summary
+    title: Reject review-plan without failure_summary
+    steps:
+      - prepare-plan-for-owner
+      - at: review-plan
+        input:
+          review_outcome: repair
+          progress_plan_outcome: "Plan review: repair"
+        reject:
+          rule: required
+          field: failure_summary
+          because: The person revising the ledger plan needs to know which requirement the reviewer found missing.
+    expect:
+      status: rejected
+      at: review-plan
+
+  - id: notice-missing-review-plan-goal-summary
+    title: Reject review-plan without goal_summary
+    steps:
+      - prepare-plan-for-owner
+      - at: review-plan
+        input:
+          review_outcome: pass
+          progress_plan_outcome: Plan review passed
+        reject:
+          rule: required
+          field: goal_summary
+          because: The approval notice must tell the bookkeeper what the reviewed plan will reconcile.
+    expect:
+      status: rejected
+      at: review-plan
+
+  - id: notice-missing-review-step-failure-summary
+    title: Reject review-step without failure_summary
+    steps:
+      - parse-after-owner-approval
+      - at: review-step
+        input:
+          verdict_file: steps/1/plans/001/attempts/1/verdict.md
+          review_outcome: repair
+          repair_owner: result
+          progress_step_review_outcome: "Step review: repair"
+        reject:
+          rule: required
+          field: failure_summary
+          because: The verdict file alone does not tell the bookkeeper which ledger discrepancy needs correction.
+    expect:
+      status: rejected
+      at: review-step
+
+  - id: notice-missing-final-review-failure-summary
+    title: Reject final-review without failure_summary
+    steps:
+      - parse-after-owner-approval
+      - accept-parsing-and-reconcile
+      - at: final-review
+        input:
+          review_file: final/reviews/001-review.md
+          review_outcome: replan
+          progress_final_review_outcome: "Final review: replan"
+        reject:
+          rule: required
+          field: failure_summary
+          because: A replacement plan needs to identify what remains unresolved after the ledger and statement were compared.
+    expect:
+      status: rejected
+      at: final-review
+
+  - id: notice-missing-deliver-result-result-summary
+    title: Reject deliver-result without result_summary
+    steps:
+      - parse-after-owner-approval
+      - accept-parsing-and-reconcile
+      - sign-off-ledger
+      - at: deliver-result
+        input:
+          delivery_file: final/delivery.md
+          delivery_status: complete
+          summary: The ledger is reconciled.
+          progress_delivery_outcome: Delivered
+        reject:
+          rule: required
+          field: result_summary
+          because: The completion notice needs a reader-facing account of which entries matched the statement.
+    expect:
+      status: rejected
+      at: deliver-result

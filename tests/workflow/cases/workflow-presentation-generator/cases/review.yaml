@@ -10,6 +10,14 @@ cases:
       - develop-content-ready
       - generate-html-ready
       - complete-approved-presentation
+    checks:
+      - at: intake
+        directive: [moira/verified-research, never removed moira/research]
+      - at: interactive-acceptance
+        visit: all
+        directive: ["./moira-ws/workflow-presentation-generator-${executionId}/presentation.html"]
+      - at: finalize-complete
+        directive: ["./moira-ws/workflow-presentation-generator-${executionId}/presentation.html"]
     expect: complete-report
   - id: validation-repair-owned-by-source
     title: Validation repair owned by source
@@ -122,6 +130,14 @@ cases:
       - build-presentation
       - validate-presentation-pass
       - presentation-review-pass
+      - at: interactive-acceptance
+        input: { user_decision: rework, rework_owner: html }
+        reject:
+          {
+            rule: required,
+            field: revision_request,
+            because: The HTML editor needs an active request.,
+          }
       - interactive-acceptance-rework-3
       - generate-html-ready
       - complete-approved-presentation

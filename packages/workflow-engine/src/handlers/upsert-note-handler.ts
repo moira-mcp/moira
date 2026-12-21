@@ -26,25 +26,14 @@ interface UpsertResult {
 
 export class UpsertNoteHandler implements INodeHandler {
   private logger = createLogger({ component: "UpsertNoteHandler" });
-  private templateProcessor: GraphTemplateProcessor;
-  private _noteService: NoteService | null = null;
 
-  /**
-   * @param noteService - Optional NoteService for testing. If not provided, will use singleton.
-   */
-  constructor(noteService?: NoteService) {
-    this.templateProcessor = new GraphTemplateProcessor();
-    this._noteService = noteService || null;
-  }
+  constructor(
+    private _noteService?: Pick<NoteService, "list" | "save">,
+    private readonly templateProcessor = new GraphTemplateProcessor(),
+  ) {}
 
-  /**
-   * Get NoteService lazily to support testing with mocks
-   */
-  private get noteService(): NoteService {
-    if (!this._noteService) {
-      this._noteService = getNoteService();
-    }
-    return this._noteService;
+  private get noteService() {
+    return (this._noteService ??= getNoteService());
   }
 
   getNodeType(): string {
@@ -108,7 +97,6 @@ export class UpsertNoteHandler implements INodeHandler {
 
       // Determine final key
       const finalKey = existingKey || keyTemplate;
-      const created = existingKey === null;
 
       // Save note (creates or updates)
       const result = await this.noteService.save(context.userId, {
@@ -117,6 +105,9 @@ export class UpsertNoteHandler implements INodeHandler {
         tags,
       });
 
+      // A template can name an existing note even when no search was requested.
+      // The committed revision distinguishes an insert from an update.
+      const created = result.version === 1;
       const upsertResult: UpsertResult = {
         key: finalKey,
         version: result.version,

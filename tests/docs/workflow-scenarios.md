@@ -1,9 +1,14 @@
 # Workflow scenario testing
 
-The scenario harness runs `GraphExecutionEngine` directly with a fresh `InMemoryRepository`,
-controlled answers and dependencies. These scenarios protect authored graph paths and contracts;
-mock review answers do not establish independent agent judgment. The workflow test family also
-contains executor contract tests. Use the [testing guide](../TESTING-GUIDE.md) for level selection.
+Describe the situation, the replies and the expected decisions in [external YAML cases](../workflow/cases/).
+These files live in the test tree. People can create, publish and run their own workflows without
+supplying any tests. The local simulator runs the graph engine in memory. CI also exercises
+selected messages and waiting states through the persisted executor with a test channel.
+
+When changing a decision, find an existing case by the request it visits. Keep its expectations
+independent of the router names. Choose a wrong outcome the case must catch, such as allowing
+delivery before approval or resetting a completed step. Checking the whole path and checking
+the outcome answer different questions. Use the [testing guide](../TESTING-GUIDE.md) for other levels.
 
 ## Run a case without writing a test harness
 
@@ -93,7 +98,7 @@ change the trace while both runs pass. Check the wording yourself.
 With `--node`, comparisons show cases visiting the node in either run and all failed cases.
 Coverage includes every case selected before that search. Add `--coverage` to require full
 coverage of both graphs. If a case declares `variables: {}`, it can still check requests,
-rejections, notices and status, but it checks no final values. Include the fields that
+rejections, notices and status, and partial fields in `checks.final` when supplied. Include the fields that
 matter, such as `delivery_status`, before relying on a passing comparison.
 
 ### Write and organize examples
@@ -105,7 +110,7 @@ Both directories must exist. Use regular `.yaml` or `.yml` files directly inside
 
 - Each file in `cases/` contains a `cases` list. Its filename without the extension is the
   group name. Give each case a unique ID and a title explaining the decision at stake.
-- Put reusable `answers`, `sequences` and `outcomes` in
+- Put reusable `answers`, `sequences`, `outcomes`, `observations` and `strings` in
   [fixtures/](../workflow/cases/robust-task/fixtures/). Use names across files and keep YAML
   anchors within one file. Answers and sequences share a namespace. A case can reference
   an outcome by name in `expect`. A standalone suite can define the same sections inline.
@@ -135,10 +140,14 @@ how someone answered.
   `notify` to require a notice. Repeat entries for repeat visits. A jump uses `at` and
   `teleportTo` at a waiting step. Answer the new request in a separate entry.
 - A string in `steps` refers to an answer or sequence. `answer` with `with` replaces the
-  specified top-level fields in a named answer. Use a separate input to omit a field.
+  named fields. Use `without: [tasks.0.expected_result]` to omit a field in one reply.
+  A literal key takes precedence over a dotted path. A nested override must exist and
+  leaves the shared answer intact.
   Keep names about the task, leaving automatic routing to the engine.
 - For an invalid reply, specify `reject` with the expected validation `rule`, optional
-  `field` and a human explanation in `because`. Follow it with the corrected answer.
+  `field` and a human explanation in `because`. Follow it with a corrected answer or
+  end with `expect: { status: rejected, at: review }` to test just the refusal.
+  A refusal must leave variables unchanged.
   The engine reports the first error. Change one thing at a time to distinguish the intended
   refusal from a broken fixture.
 - Use `expect.status: completed` and `expect.variables` to check selected outcomes, or
@@ -147,9 +156,9 @@ how someone answered.
   Text traces preview long fields. Add `--json --trace` for full observations including
   the active schema, rendered requests and variable changes. Use synthetic inputs only.
 
-For completed cases use `at` to require a particular end, `absent` to forbid top-level
-fields and `reaches` or `avoids` for important actions such as publishing. Keep internal
-routers and assignments out of these lists. Check the decision they preserve instead.
+For completed cases use `at` to require a particular end and `absent` to forbid top-level
+or nested fields such as `end-withheld.public_url`. Reserve `reaches` and `avoids` for important
+actions such as publishing. Keep internal routers and assignments out of these lists.
 Each key in `variables` selects a top-level value. An object there must match in full.
 To verify the collected result, check the object named after the end node. A value saved
 earlier in the run can still be missing from that object. Use `${executionId}` in answer
@@ -162,10 +171,89 @@ messages supply one result per visit, such as `telegram: [error, sent]`. Use `sk
 for a message that was never sent. A virtual send and the recipient's reply are separate
 events. See [Telegram setup](../workflow/cases/telegram-setup.yaml).
 
+### Inspect a decision in the middle of a run
+
+The [Quick Task revision case](../workflow/cases/quick-task/cases/revision.yaml) jumps back to
+planning during the second unit. It must resume there. A final count of two could hide repeating
+the first unit. The following checks inspect the third presentation of the work and the full
+history of cursor changes after initialization.
+
+```yaml
+checks:
+  - at: execute-step
+    visit: 3
+    variables: { current_step: 1 }
+  - changes: { current_step: [1, 2] }
+```
+
+Run `npm run simulate -- tests/workflow/cases/quick-task.yaml --group revision --trace`.
+In the trace, look for the jump and the new plan file beside the unchanged cursor.
+
+- Place `checks` beside `steps` and `expect`. A name in the list expands an `observations`
+  group. Use `at` for a waiting request and `notify` for a message. Visits count from 1.
+  The default is the first visit. `last` selects the last occurrence and `all` requires
+  at least one match and checks each occurrence.
+- On a request, use `directive` or `notDirective` for specific required or forbidden fragments.
+  Use `directiveOnce` when each listed fragment must appear exactly once.
+  Use `directiveVars` or `notDirectiveVars` for complete text held in a named variable.
+  `variables` selects fields at that pause and `absent` forbids top-level keys.
+- `final` selects fields from the last state. Objects in checkpoints may have extra keys.
+  Arrays must match in length and order. Use `expect.variables` to reject extra nested keys.
+  `exits` maps a node to its ordered non-null exit keys. Use it when two choices reach
+  the same successor but must stay distinguishable.
+- For a length boundary, declare a [repeated character](../workflow/cases/software-development-flow/fixtures/strings.yaml)
+  under `strings`, for example `limit: { text: R, repeat: 8000 }`. Use `${limit}` and
+  `${limit}R` in inputs to distinguish 8,000 from 8,001 characters. A character may repeat
+  up to 10,000 times. `--expand` shows the resulting data.
+
+### Check user messages and gates
+
+Use `notify` in the ordered steps. To check its text, add a checkpoint with `notify` and
+`includes`, `excludes` or an exact `firstLine`. With `delivery`, use `progressList` to match everything from
+the first 📝 to the end of the message, or `progressList: null` to require that it is absent.
+Local simulation records the authored message.
+For the full message with its heading and progress, mark a production catalog case with
+`delivery`. The examples catalog rejects this option. Use `notify` there. See
+[Quick Task notifications](../workflow/cases/quick-task/cases/messages.yaml).
+
+```bash
+npm run test:workflow -- --file tests/workflow/scenarios/notification-harness.test.ts
+```
+
+This adapter reads the production graphs and their matching YAML suites in
+`tests/workflow/cases/`. It ignores standalone copies, standard input and graphs passed to
+`simulate` via `--graph` or `--compare`. It replays accepted replies in an isolated persisted run.
+Only the simulator checks rejected replies. The adapter captures messages in memory. It checks
+delivery-specific text after the heading is composed, including the first body line. The CLI
+reports that this part requires the adapter. No message is sent to a real recipient.
+
+- `delivery.gates` lists the pauses that must await a person, in order. Use an empty array for none.
+  `questions` checks English requests for decisions and waiting markers. `noRequests: true`
+  rules out requests for approval, acceptance or rework even without a question mark.
+- `delivery.title` specifies `at`, `text` and optionally `format` (`markdown` by default or
+  `plain`). It checks the persisted title, correct heading and link, including earlier messages
+  sent before naming. `note` is independent. `private` lists text that must never reach a message.
+
+### Run the demonstration catalog
+
+```bash
+npm run simulate -- tests/workflow/cases/examples/notes-demo-metrics-collector.yaml --coverage
+npm run simulate -- tests/workflow/cases/examples/notes-demo-metrics-reporter.yaml --case snapshot-without-summary --trace
+```
+
+Set `catalog: examples` to select a graph from `workflows/examples`. With `fixtures.notes: {}`
+the run starts with an empty store in memory. Supply `entries` by key with `value` and optional
+`tags`. Declare deliberately missing keys in `missing` to exercise the missing-note marker.
+An undeclared template lookup stops the run. Set `fail` to `read-note`, `write-note` or
+`upsert-note` to test a particular failure. The store models a small result set and a deterministic
+clock. Database pagination, quotas and SQL matching rules require separate service checks.
+
 ### Check a catalog change in CI
 
 Pull requests run `npm run test:workflow`. The [catalog suite](../workflow/scenarios/catalog-simulation.test.ts)
-loads one `tests/workflow/cases/<slug>.yaml` entry per bundled definition. Ordinary
+checks the entry files against the two source catalogs separately. Each production graph needs
+`tests/workflow/cases/<slug>.yaml` and each demonstration graph needs
+`tests/workflow/cases/examples/<slug>.yaml`. Ordinary
 workflow creation, saving and execution require no case files. To diagnose a failure,
 find the source file, case title and rerun command in the workflow failure report
 under `test-results/artifacts/failures/workflow/` in the `unit-test-results` artifact.
@@ -187,7 +275,8 @@ groups, separating optional choices from other data and preserving explicitly ch
 outputs. It probes top-level fields, including omissions, empty arrays and strings in
 place of arrays. A schema refusal can be correct. An accepted change of exit is reported
 as a different branch. Write a separate example for the new decision. A missing value
-that stops rendering fails the run. Only the original cases contribute coverage.
+that stops rendering fails the run. Probes retain the outcome contract while omitting
+checkpoints specific to the original data. Only the original cases contribute coverage.
 Use `--json` for individual probes and possible paths to unprotected template reads
 across the whole graph. The CI summary points to `workflow-template-risks.json` in
 the same artifact. Check the listed path and guards before treating a possible read
@@ -212,7 +301,7 @@ No delivery, attachment processing or file installation takes place. External te
 unsupported handlers and exhausted budgets stop with a reason. The command does not exercise
 live permissions, delivery providers, agent judgment or every possible combination of inputs.
 
-## TypeScript scenarios
+## Technical checks in TypeScript
 
 ### Read the authored contract
 
@@ -231,58 +320,20 @@ Use [catalog-graphs.ts](../helpers/catalog-graphs.ts) to obtain an editable copy
 instead of reproducing catalog lookup and casts. The [CLI reference](../../docs/reference/workflow-cli.md)
 describes the command owner.
 
-### Inputs and loops
+### Choose the right test
 
-[scenario-runner.ts](../helpers/scenario-runner.ts) accepts a static object, an array of per-visit
-objects, or a function receiving `variables`, engine-owned `executionId`, `visitCount`, `nodeId`
-and the presented `directive`. Arrays cycle through their elements on repeated visits. Include
-the inputs needed for rejection, repair and later approval rather than hoping a loop terminates.
+Keep one source of answers for each catalog situation. Extend the YAML before adding another
+programmed run. A [technical suite](../workflow/scenarios/) can own an observation the simulator
+cannot supply, such as recovering a persisted pause from an older graph, inspecting a real
+materialization grant, checking the process projection or comparing two language definitions.
+Reuse `loadCases` and `runCase` from [simulation-cases.ts](../helpers/simulation-cases.ts)
+when a technical assertion needs the visits of a catalog example.
 
-```typescript
-const mockInputs = {
-  "review-result": [{ approved: "no", feedback: "Missing evidence" }, { approved: "yes" }],
-};
-```
-
-This illustrates input sequencing; field names and values must match the graph under test.
-Dynamic answers can use the current directive and execution identity for run-correlated paths.
-Use `initialVariables` only for an intentional focused scenario; do not seed hidden state that
-allows an ordinary route to pass without its producer.
-
-Node-local answers remain under their node scope; a later `contextPath` such as
-`review-result.approved` reads that output. Bare global names require the registry and declared
-input contract. Do not flatten answers in fixtures to bypass scope validation.
-
-Use `teleportAfter` to jump from a paused request. The runner validates the target
-and presents its question before consuming the next answer. Include this pause in
-the expected sequence. Presentation alone does not advance a per-visit answer array.
-
-### Run and assert
-
-For a scenario file in `tests/workflow/scenarios/`, reuse the existing harness:
-
-```typescript
-import { expect } from "@jest/globals";
-import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { runScenario, type TestScenario } from "../../helpers/scenario-runner.js";
-
-async function checkScenario(graph: WorkflowGraph, scenario: TestScenario) {
-  const result = await runScenario(graph, scenario);
-  expect(result.passed).toBe(true);
-}
-```
-
-Pass the actual graph and schema-valid scenario to this assertion helper from the test case.
-Use `expect.reaches`, `avoids` and `contextContains` for the relevant outcome in addition to status.
-The runner's `stepCount` counts engine cycles, not authored nodes. On a bounded retry scenario,
-declare expected validation errors through `allowValidationErrorsAt`; do not broadly silence
-unexpected refusals. Use the existing `engineSetup` option for controlled handlers such as notes
-rather than starting unrelated services or copying engine behavior.
-
-The runner validates rendered directive and completion-condition text for unresolved template
-markers. Read `failedExpectations`, `error`, `visitedNodes`, `visits`, submitted inputs and final context
-when a case fails. At the cycle bound it reports repeated/missing/unused inputs and route
-diagnostics. Fix the schema, producer, answer or routing cause before raising a bound.
+The [synthetic scenario runner](../helpers/scenario-runner.ts) serves engine tests with small
+graphs built for a single property. See [coverage measurements](../workflow/scenarios/coverage.test.ts)
+and [lock handling](../workflow/scenarios/lock-node.test.ts). Use the returned engine observations
+to diagnose a failed expectation. Inspect the first failed request or unexpected exit before
+changing a test bound.
 
 ## Coverage and its limits
 
@@ -316,7 +367,7 @@ provider delivery or physical native effects.
 
 ```bash
 npm run test:workflow -- --file tests/workflow/scenarios/coverage.test.ts
-npm run test:workflow -- --file tests/workflow/scenarios/quick-task.test.ts
+npm run test:workflow -- --file tests/workflow/scenarios/catalog-simulation.test.ts
 npm run typecheck:tests
 ```
 

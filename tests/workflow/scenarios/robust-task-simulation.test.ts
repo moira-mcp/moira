@@ -181,6 +181,22 @@ test("a typo cannot stand in for the required rejection of complete delivery", a
   );
 });
 
+test("examples reject delivery checks that the persisted adapter would skip", () => {
+  expect(() =>
+    parseCases(`
+workflow: ledger
+catalog: examples
+cases:
+  - id: approve
+    title: The reviewer must approve the ledger
+    delivery: { gates: [review] }
+    checks: [{ notify: request, firstLine: Approve the ledger }]
+    steps: [{ at: review, input: {} }]
+    expect: { status: completed, variables: {} }
+`),
+  ).toThrow(/approve.*delivery requires the production catalog/);
+});
+
 test("a misspelled reference cannot fall back to an empty answer", () => {
   expect(() =>
     parseCases(`

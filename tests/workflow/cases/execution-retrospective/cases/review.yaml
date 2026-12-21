@@ -9,15 +9,11 @@ cases:
       - synthesize-retrospective
       - review-final-report
       - present-retrospective
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - write-no-data-report
-        - repair-analysis
-        - repair-final-report
-      variables:
-        evidence_state: sufficient
+    checks:
+      - at: clarify-subject
+        directive: ["Which run should be examined?"]
+      - exits: { acquire-and-reconstruct-evidence: [success] }
+    expect: sufficient
   - id: a-correction-before-presentation
     title: A correction before presentation
     steps:
@@ -36,8 +32,76 @@ cases:
       - repair-final-report-2
       - review-final-report-4
       - present-retrospective
-    expect:
-      status: completed
-      at: end
-      variables:
-        evidence_state: partial
+    checks:
+      - at: repair-final-report
+        directive: [review.md]
+        variables: { issues_count: 1, evidence_state: partial }
+      - at: review-final-report
+        visit: 3
+        directive:
+          [Restored the missing date in the caption and verified it against the same record.]
+        notDirective: [The earlier reply referred to a different edition.]
+      - at: present-retrospective
+        visit: last
+        directive:
+          [Only the second attempt was recorded., The run owner could supply the earlier decision.]
+        notDirective:
+          [
+            The revised decision is supported by the recorded read.,
+            No recovery needed for this question.,
+          ]
+    expect: partial
+
+  - id: different-execution
+    title: Evidence from another execution requires a fresh reconstruction
+    steps:
+      - reconstruct-and-diagnose
+      - review-analysis-2
+      - answer: repair-analysis-2
+        with: { revision_reason: The retry belongs to a different execution. }
+      - acquire-and-reconstruct-evidence-3
+      - evaluate-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report-4
+      - present-retrospective
+    checks:
+      - exits: { acquire-and-reconstruct-evidence: [success, success] }
+    expect: partial
+
+  - id: access-label
+    title: Correct a label against the same manifest without reacquiring evidence
+    steps:
+      - resolve-subject-and-workspace-ready
+      - materialize-retrospective-bootstrap
+      - acquire-and-reconstruct-evidence-3
+      - evaluate-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report-2
+      - answer: repair-final-report-2
+        with: { revision_reason: The access label now matches the unchanged manifest. }
+      - review-final-report-4
+      - present-retrospective
+    checks:
+      - exits: { acquire-and-reconstruct-evidence: [success] }
+    expect: partial
+
+  - id: expanded-question
+    title: A changed question invalidates a prepared synthesis
+    steps:
+      - reconstruct-and-diagnose
+      - review-analysis
+      - at: synthesize-retrospective
+        teleportTo: revise-evidence
+      - answer: revise-evidence
+        with: { revision_reason: The owner now asks about the first attempt too. }
+      - acquire-and-reconstruct-evidence-3
+      - evaluate-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report-4
+      - present-retrospective
+    checks:
+      - exits: { acquire-and-reconstruct-evidence: [success, success] }
+    expect: partial

@@ -2,25 +2,19 @@ sequences:
   implement-and-accept-unit:
     - prepare-plan-unit-implementation-ready
     - implement-plan-unit
-    - complete-plan-unit-ready
-    - validate-cheap
-    - review-test-adequacy-pass
+    - check-implementation
     - review-architecture-pass
-    - validate-runtime-pass
-    - validate-expensive-not-applicable
-    - update-unit-documentation-ready
-    - review-unit-completeness-pass
-    - notify: notify-unit-approval
-    - review-plan-unit-with-user-accepted
+    - verify-and-accept-unit
   approve-initial-plan:
-    - capture-task-and-context-interactive
-    - materialize-development-standards
-    - confirm-requirements
+    - confirm-interactive-scope
     - assess-project-health-pass
     - create-plan
-    - review-plan-pass
-    - notify: notify-plan-approval
-    - approve-plan
+    - approve-reviewed-plan
+  approve-two-units:
+    - confirm-interactive-scope
+    - assess-project-health-pass
+    - create-plan-2
+    - approve-reviewed-plan
   accept-and-close-feature:
     - validate-feature-wide-pass
     - review-final-semantics-pass
@@ -30,27 +24,34 @@ sequences:
     - reconcile-completion-passed
     - notify: notify-workflow-complete
   implement-through-architecture:
-    - activate-reviewed-plan
-    - prepare-plan-unit-implementation-ready
-    - implement-plan-unit
-    - complete-plan-unit-ready
-    - validate-cheap
-    - review-test-adequacy-pass
+    - start-approved-unit
+    - check-implementation
     - review-architecture-pass
+  withdraw-remaining-unit:
+    - approve-two-units
+    - activate-reviewed-plan
+    - implement-and-accept-unit
+    - prepare-plan-unit-implementation-replan
+    - notify: notify-unit-closure
+    - approve-current-unit-closure-approved
+    - revise-plan-for-replan
   authorize-replan:
     - notify: notify-unit-closure
     - approve-current-unit-closure-approved
     - revise-plan-for-replan
-    - review-plan-pass
-    - notify: notify-plan-approval
-    - approve-plan
+    - approve-reviewed-plan
   verify-and-accept-unit:
-    - validate-runtime-pass
-    - validate-expensive-not-applicable
-    - update-unit-documentation-ready
+    - verify-and-document
     - review-unit-completeness-pass
     - notify: notify-unit-approval
     - review-plan-unit-with-user-accepted
+  implement-autonomous-unit:
+    - prepare-plan-unit-implementation-ready-4
+    - implement-plan-unit
+    - check-implementation
+    - review-architecture-pass
+    - verify-and-document
+    - review-unit-completeness-pass
   check-implementation:
     - complete-plan-unit-ready
     - validate-cheap

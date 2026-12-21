@@ -17,3 +17,121 @@ answers:
     input:
       decision: stale
       blocker_summary: The package no longer matches the recorded review.
+
+outcomes:
+  workspace-blocked:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: workspace-blocked
+      end-without-package:
+        outcome: workspace-blocked
+        result_summary: Restore access to the missing workspace files before design.
+  intake-blocked:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: intake-blocked
+      end-without-package:
+        outcome: intake-blocked
+        result_summary: Ask the library to designate a pickup approver before design.
+  design-blocked:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: design-blocked
+      end-without-package:
+        outcome: design-blocked
+        result_summary: Recover the missing pickup policy before specifying branch closure.
+  review-blocked:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: review-blocked
+      end-without-package:
+        outcome: review-blocked
+        result_summary: No current review can be verified. Reestablish it with the same reviewer.
+  repair-blocked:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: repair-blocked
+      end-without-package:
+        outcome: repair-blocked
+        result_summary: Recover the missing pickup policy before correcting the two findings.
+  feedback-blocked:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: feedback-blocked
+      end-without-package:
+        outcome: feedback-blocked
+        result_summary: Recover the missing pickup policy before changing branch closure recovery.
+  aborted:
+    status: completed
+    at: end-without-package
+    variables:
+      outcome: aborted
+      end-without-package:
+        outcome: aborted
+        result_summary: The owner cancelled.
+  autonomous-accepted:
+    status: completed
+    at: end
+    variables:
+      outcome: accepted
+      end:
+        outcome: accepted
+        result_summary: Reviewed the pickup specification and future validation plan.
+        reviewed_spec:
+          kind: specification-only
+          scope: Library pickup selection and recovery
+          limitations: []
+        operating_mode: autonomous
+        design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+        validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+  autonomous-limited:
+    status: completed
+    at: end
+    variables:
+      outcome: reviewed-limited
+      end:
+        outcome: reviewed-limited
+        result_summary: Reviewed pickup selection with a gap in branch hours.
+        reviewed_spec:
+          kind: specification-only
+          scope: Library pickup selection and recovery
+          limitations: [Holiday hours are unknown.]
+        operating_mode: autonomous
+        design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+        validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+  interactive-accepted:
+    status: completed
+    at: end
+    variables:
+      outcome: accepted
+      end:
+        outcome: accepted
+        result_summary: Reviewed the pickup specification and future validation plan.
+        reviewed_spec:
+          kind: specification-only
+          scope: Library pickup selection and recovery
+          limitations: []
+        operating_mode: interactive
+        design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+        validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+  interactive-limited:
+    status: completed
+    at: end
+    variables:
+      outcome: reviewed-limited
+      end:
+        outcome: reviewed-limited
+        result_summary: Reviewed pickup selection with a gap in branch hours.
+        reviewed_spec:
+          kind: specification-only
+          scope: Library pickup selection and recovery
+          limitations: [Holiday hours are unknown.]
+        operating_mode: interactive
+        design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+        validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md

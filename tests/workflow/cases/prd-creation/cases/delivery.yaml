@@ -1,0 +1,59 @@
+cases:
+  - id: ready-on-first-review
+    title: The approved edition preserves eligible work and the owner's withdrawal
+    steps:
+      - materialize-workspace
+      - author-draft
+      - review-pass
+      - at: present
+        input:
+          {
+            present_outcome: current,
+            result_summary: REQ-1 is ready for separately authorized checkout retry work.,
+          }
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          document_status: accepted
+          prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+          readiness: ready
+          result_summary: REQ-1 is ready for separately authorized checkout retry work.
+          handoff:
+            {
+              eligible_ids: [REQ-1],
+              held_ids: [],
+              question_ids: [],
+              gap_ids: [],
+              limitation_ids: [],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }
+
+  - id: held-on-first-review
+    title: An accepted document can still hold all implementation work
+    steps:
+      - materialize-workspace
+      - author-held
+      - review-pass
+      - present-current
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          document_status: accepted
+          prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+          readiness: not-ready
+          result_summary: Hold REQ-1 until the provider confirms key retention.
+          handoff:
+            {
+              eligible_ids: [],
+              held_ids: [REQ-1],
+              question_ids: [Q-retention],
+              gap_ids: [G-provider-terms],
+              limitation_ids: [L-retry-window],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }

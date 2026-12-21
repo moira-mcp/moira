@@ -9,6 +9,7 @@ cases:
       - final-needs-dates
       - no-register-after-final-review
       - report-missing-dates
+    checks: [dates-unverified, register-missing]
     expect: accepted-matches-retained
 
   - id: final-assumption
@@ -33,9 +34,12 @@ cases:
       - sign-off-again
       - deliver
       - notify: notify-completion
+    checks: [reconciliation-delivered]
     expect:
       status: completed
       variables:
+        current_plan_file: plans/002/plan.md
+        plan_steps: [{ title: Match September entries }, { title: Check posting dates }]
         current_step: 3
         evidence_file: steps/2/plans/002/attempts/1/evidence.md
         final_review_round: 1
@@ -51,6 +55,7 @@ cases:
       - reassess-report
       - no-register-after-final-reassess
       - report-missing-dates
+    checks: [dates-unverified, register-missing]
     expect: accepted-matches-retained
 
   - id: final-blocked
@@ -66,6 +71,7 @@ cases:
           failure_summary: The bank has withdrawn the receipt used for a refund.
           progress_final_review_outcome: The refund no longer has a usable receipt.
       - report-gap
+    checks: [missing-records]
     expect: accepted-matches-retained
 
   - id: final-repair-blocked
@@ -81,6 +87,47 @@ cases:
           reassessment_file: final/reviews/001-reassess.md
           progress_final_review_outcome: No copy of the receipt survives.
       - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables: { final_review_round: 1, delivery_status: incomplete }
+
+  - id: no-open-work-after-review
+    title: A new plan that omits the unresolved date check cannot return directly to final review
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - final-needs-dates
+      - answer: add-date-check
+        with:
+          plan_steps: [{ title: Match September entries }]
+          progress_plan_outcome: The proposed plan only lists accepted matches.
+      - report-missing-dates
+    checks: [dates-unverified]
+    expect:
+      status: completed
+      variables: { current_step: 2, total_steps: 1, delivery_status: incomplete }
+
+  - id: revised-check-approved
+    title: Final review can add work that passes its first plan review
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - final-needs-dates
+      - add-date-check
+      - approve-and-check-dates
+      - sign-off-again
+      - deliver
+      - notify: notify-completion
+    checks: [reconciliation-delivered]
+    expect:
+      status: completed
+      variables:
+        current_plan_file: plans/002/plan.md
+        plan_steps: [{ title: Match September entries }, { title: Check posting dates }]
+        current_step: 3
+        plan_review_round: 1
+        final_review_round: 1
+        delivery_status: complete

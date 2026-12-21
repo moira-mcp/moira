@@ -10,13 +10,94 @@ cases:
       - package-completion-ready
       - validate-package-pass
       - semantic-review-pass
+      - answer: finalize-limited-limited
+        with: { terminal_status: complete }
+        without: [terminal_reason]
+        reject:
+          {
+            rule: const,
+            field: terminal_status,
+            because: Evidence limits preclude a complete report.,
+          }
       - finalize-limited-limited
       - notify: notify-result-ready
+    checks:
+      - at: materialize-workspace
+        directive:
+          [
+            "./moira-ws/verified-research-${executionId}",
+            process-id.txt,
+            guides/sources.md,
+            guides/evidence.md,
+            guides/synthesis.md,
+            guides/review.md,
+          ]
+      - at: set-scope-initial
+        directive:
+          [
+            "Public sources only; no personal data; licences permitting quotation.",
+            preserving all research records,
+          ]
+      - at: frame-research
+        directive: [guides/sources.md]
+        notDirective: [guides/evidence.md, guides/synthesis.md, guides/review.md]
+        notDirectiveVars: [source_guide, evidence_guide, synthesis_guide, review_guide]
+      - at: review-source-policy
+        directive:
+          [
+            guides/sources.md,
+            "Vendor documentation, RFCs and public engineering posts, fetched read-only without credentials.",
+            "Public sources only; no personal data; licences permitting quotation.",
+            independent reviewer must also read,
+          ]
+        notDirective: [guides/evidence.md, guides/synthesis.md, guides/review.md]
+        notDirectiveVars: [source_guide, evidence_guide, synthesis_guide, review_guide]
+      - at: research-evidence
+        directive:
+          [
+            guides/sources.md,
+            guides/evidence.md,
+            "Vendor documentation, RFCs and public engineering posts, fetched read-only without credentials.",
+          ]
+        notDirective: [guides/synthesis.md, guides/review.md]
+        notDirectiveVars: [source_guide, evidence_guide, synthesis_guide, review_guide]
+      - at: synthesize-answer
+        directive: [guides/synthesis.md]
+        notDirective: [guides/sources.md, guides/evidence.md, guides/review.md]
+        notDirectiveVars: [source_guide, evidence_guide, synthesis_guide, review_guide]
+      - at: package-completion
+        directive: [guides/synthesis.md]
+        notDirective: [guides/sources.md, guides/evidence.md, guides/review.md]
+        notDirectiveVars: [source_guide, evidence_guide, synthesis_guide, review_guide]
+      - at: semantic-review
+        directive:
+          [
+            guides/evidence.md,
+            guides/synthesis.md,
+            guides/review.md,
+            primary evidence,
+            evidence_status limited,
+          ]
+        notDirective: [guides/sources.md]
+        notDirectiveVars: [source_guide, evidence_guide, synthesis_guide, review_guide]
+      - at: finalize-limited
+        directive: [write final-report.md, ./moira-ws/verified-research-]
+        notDirective: [omit artifact_path, No writable workspace]
     expect:
       status: completed
       at: end-limited
       variables:
+        storage_mode: workspace
         terminal_status: limited
+        end-limited:
+          terminal_status: limited
+          terminal_reason: The register does not cover cross-region latency.
+          review_status: accepted
+          answer_summary: A regional token bucket can enforce per-region quotas.
+          limitation_summary: Regional quotas do not guarantee a precise global limit.
+          notification_status: unsent
+          storage_limitation: ""
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
   - id: two-requests-for-the-same-owner-without-a-workspace
     title: Two requests for the same owner without a workspace
     fixtures:
@@ -40,6 +121,24 @@ cases:
       - interactive-acceptance-accept
       - finalize-limited-limited-2
       - notify: notify-result-ready
+    checks:
+      - changes:
+          interactive-acceptance.rework_request:
+            [Adapt the spelling for the UK., Show the quota limits in a table.]
+      - at: synthesize-answer
+        directive: [English]
+      - at: synthesize-answer
+        visit: 2
+        directive: [Adapt the spelling for the UK., en-GB]
+      - at: synthesize-answer
+        visit: 3
+        directive:
+          [
+            Show the quota limits in a table.,
+            en-GB,
+            Platform engineers choosing a production architecture.,
+          ]
+        notDirective: [Adapt the spelling for the UK.]
     expect:
       status: completed
       at: end-limited
@@ -248,3 +347,107 @@ cases:
         - research-evidence
       variables:
         terminal_status: blocked
+
+  - id: memory-only-evidence-limits
+    title: Keep storage and evidence limitations distinct after workspace failure
+    fixtures: { materializeError: true, notification: no_configured_channels }
+    steps:
+      - intake-actionable
+      - fallback-to-memory
+      - frame-research-ready
+      - review-source-policy-pass
+      - research-evidence-limited
+      - synthesize-answer-ready
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-pass
+      - answer: finalize-limited-limited-2
+        with:
+          {
+            terminal_reason: The register does not cover cross-region latency. No writable workspace.,
+          }
+      - notify: notify-result-ready
+    checks:
+      - at: fallback-to-memory
+        directive:
+          [
+            "Public sources only; no personal data; licences permitting quotation.",
+            verified authority,
+          ]
+      - at: frame-research
+        notDirective: [guides/sources.md, guides/evidence.md, guides/synthesis.md, guides/review.md]
+        directiveVars: [source_guide]
+        notDirectiveVars: [evidence_guide, synthesis_guide, review_guide]
+      - at: review-source-policy
+        directive:
+          [
+            "Vendor documentation, RFCs and public engineering posts, fetched read-only without credentials.",
+            "Public sources only; no personal data; licences permitting quotation.",
+            only the plan and ceiling,
+          ]
+        notDirective: [guides/sources.md, guides/evidence.md, guides/synthesis.md, guides/review.md]
+        directiveVars: [source_guide]
+        notDirectiveVars: [evidence_guide, synthesis_guide, review_guide]
+      - at: research-evidence
+        directive:
+          [
+            "Vendor documentation, RFCs and public engineering posts, fetched read-only without credentials.",
+          ]
+        notDirective: [guides/sources.md, guides/evidence.md, guides/synthesis.md, guides/review.md]
+        directiveVars: [source_guide, evidence_guide]
+        notDirectiveVars: [synthesis_guide, review_guide]
+      - at: synthesize-answer
+        notDirective: [guides/sources.md, guides/evidence.md, guides/synthesis.md, guides/review.md]
+        directiveVars: [synthesis_guide]
+        notDirectiveVars: [source_guide, evidence_guide, review_guide]
+      - at: package-completion
+        notDirective: [guides/sources.md, guides/evidence.md, guides/synthesis.md, guides/review.md]
+        directiveVars: [synthesis_guide]
+        notDirectiveVars: [source_guide, evidence_guide, review_guide]
+      - at: semantic-review
+        directive: [primary evidence, evidence_status limited]
+        notDirective: [guides/sources.md, guides/evidence.md, guides/synthesis.md, guides/review.md]
+        directiveVars: [evidence_guide, synthesis_guide, review_guide]
+        notDirectiveVars: [source_guide]
+      - at: finalize-limited
+        directive: [omit artifact_path, No writable workspace]
+        notDirective: [write final-report.md, ./moira-ws/verified-research-]
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        storage_mode: memory
+        terminal_status: limited
+        end-limited:
+          terminal_status: limited
+          terminal_reason: The register does not cover cross-region latency. No writable workspace.
+          review_status: accepted
+          answer_summary: A regional token bucket can enforce per-region quotas.
+          limitation_summary: Regional quotas do not guarantee a precise global limit.
+          notification_status: unsent
+          storage_limitation: No writable workspace was established for this run. The report is available only in the working conversation.
+
+  - id: failed-workspace-grant
+    title: An accepted answer stored in memory has no report path
+    fixtures: { materializeError: true, notification: no_configured_channels }
+    steps:
+      - intake-actionable
+      - fallback-to-memory
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - finalize-limited-limited-2
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        storage_mode: memory
+        terminal_status: limited
+        end-limited:
+          terminal_status: limited
+          terminal_reason: No writable workspace.
+          review_status: accepted
+          answer_summary: A regional token bucket can enforce per-region quotas.
+          limitation_summary: Regional quotas do not guarantee a precise global limit.
+          notification_status: unsent
+          storage_limitation: No writable workspace was established for this run. The report is available only in the working conversation.

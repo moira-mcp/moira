@@ -16,6 +16,8 @@ cases:
     expect:
       status: completed
       variables:
+        workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
+        result_summary: Every September transaction has a verified match.
         operating_mode: interactive
         current_step: 2
         total_steps: 1
@@ -35,6 +37,7 @@ cases:
       - sign-off
       - deliver
       - notify: notify-completion
+    checks: [reconciliation-delivered]
     expect:
       status: completed
       variables: { operating_mode: autonomous, step_index: 1, delivery_status: complete }
@@ -59,14 +62,8 @@ cases:
           field: blocked_reason
           because: A blocker needs a non-blank explanation.
       - cannot-plan
-      - answer: disclose-gap
-        with: { delivery_status: complete }
-        reject:
-          rule: const
-          field: delivery_status
-          because: An unresolved reconciliation cannot be delivered as complete.
-      - disclose-gap
-      - notify: notify-completion
+      - report-gap
+    checks: [missing-records]
     expect:
       status: completed
       variables:
@@ -91,6 +88,10 @@ cases:
     expect:
       status: completed
       variables:
+        workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
+        delivery_file: final/delivery.md
+        summary: A new reversal needs a fresh comparison.
+        progress_delivery_outcome: Sent the matching list with the reversal flagged.
         step_index: 1
         delivery_status: incomplete
         result_summary: The original list matches but a late reversal is still open.

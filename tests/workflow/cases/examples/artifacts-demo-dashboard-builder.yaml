@@ -1,0 +1,29 @@
+workflow: artifacts-demo-dashboard-builder
+catalog: examples
+cases:
+  - id: quarterly-sales
+    title: Publishing quarterly sales metrics returns the dashboard title, link and ID
+    steps:
+      - at: collect-data
+        input:
+          dashboardTitle: Q4 Sales Dashboard
+          timePeriod: 2025-Q4
+          chartType: bar
+          metrics:
+            - { name: Revenue, current: 150000, previous: 120000, unit: USD, trend: up }
+            - { name: Users, current: 5000, previous: 4200, unit: count, trend: up }
+            - { name: Refunds, current: 80, previous: 95, unit: count, trend: down }
+      - at: build-and-publish-dashboard
+        input:
+          artifactUuid: 550e8400-e29b-41d4-a716-446655440000
+          artifactUrl: https://static.example.com/550e8400.html
+      - at: present-dashboard
+        input: {}
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        end-success:
+          dashboardTitle: Q4 Sales Dashboard
+          artifactUuid: 550e8400-e29b-41d4-a716-446655440000
+          artifactUrl: https://static.example.com/550e8400.html

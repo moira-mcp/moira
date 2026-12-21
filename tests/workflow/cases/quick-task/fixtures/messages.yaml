@@ -1,0 +1,58 @@
+answers:
+  plan-guide-and-examples:
+    at: create-plan
+    input:
+      current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+      plan_steps:
+        - title: Draft the guide
+        - title: Check the examples
+      progress_plan_outcome: Two-unit plan
+  review-guide-plan:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      issues_count: 0
+      progress_plan_outcome: Plan reviewed clean
+  review-plan-with-link-check:
+    at: plan-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/plans/002/review.md
+      issues_count: 0
+      progress_plan_outcome: Plan reviewed clean
+  verify-guide-unit:
+    at: execute-step
+    input:
+      progress_execution_outcome: Unit done and verified
+  review-dark-mode-guide:
+    at: final-review
+    input:
+      review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+      issues_count: 0
+      progress_review_outcome: Result reviewed clean
+      result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
+      result_summary: The guide explains the dark_mode setting
+  accept-private-guide-assignment:
+    at: get-task
+    input:
+      task_file: ./moira-ws/quick-task-${executionId}/task.md
+      execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+      operating_mode: autonomous
+      progress_scope_outcome: Prepare a private dark_mode guide, autonomous. No publication.
+      execution_note: The settings review is scheduled for Thursday
+  present-reviewed-guide:
+    at: present-autonomous-result
+    input:
+      progress_result_outcome: Result presented
+sequences:
+  announce-plan-and-draft-guide:
+    - materialize-workspace
+    - accept-private-guide-assignment
+    - plan-guide-and-examples
+    - review-guide-plan
+    - notify: notify-work-started
+    - verify-guide-unit
+  verify-last-unit-and-deliver-guide:
+    - verify-guide-unit
+    - review-dark-mode-guide
+    - present-reviewed-guide
+    - notify: notify-finished

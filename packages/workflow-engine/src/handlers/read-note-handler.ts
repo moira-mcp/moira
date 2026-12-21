@@ -20,25 +20,14 @@ import { GraphTemplateProcessor } from "../templates/graph-template-processor.js
 
 export class ReadNoteHandler implements INodeHandler {
   private logger = createLogger({ component: "ReadNoteHandler" });
-  private templateProcessor: GraphTemplateProcessor;
-  private _noteService: NoteService | null = null;
 
-  /**
-   * @param noteService - Optional NoteService for testing. If not provided, will use singleton.
-   */
-  constructor(noteService?: NoteService) {
-    this.templateProcessor = new GraphTemplateProcessor();
-    this._noteService = noteService || null;
-  }
+  constructor(
+    private _noteService?: Pick<NoteService, "list" | "get">,
+    private readonly templateProcessor = new GraphTemplateProcessor(),
+  ) {}
 
-  /**
-   * Get NoteService lazily to support testing with mocks
-   */
-  private get noteService(): NoteService {
-    if (!this._noteService) {
-      this._noteService = getNoteService();
-    }
-    return this._noteService;
+  private get noteService() {
+    return (this._noteService ??= getNoteService());
   }
 
   getNodeType(): string {
@@ -71,14 +60,17 @@ export class ReadNoteHandler implements INodeHandler {
 
     try {
       // Process template expressions in filter parameters
-      const filter: { tag?: string; keySearch?: string } = {};
+      const filter: { tag?: string; tagIndex?: number; keySearch?: string } = {};
 
       if (readNode.filter?.tag) {
         filter.tag = this.processTemplate(readNode.filter.tag, context);
       }
 
+      if (readNode.filter?.tagIndex !== undefined) {
+        if (!filter.tag?.trim()) throw new Error("A tag position requires a nonempty tag");
+        filter.tagIndex = readNode.filter.tagIndex;
+      }
       if (readNode.filter?.keyPattern) {
-        // keyPattern is used as keySearch with prefix matching
         filter.keySearch = this.processTemplate(readNode.filter.keyPattern, context);
       }
 
@@ -87,10 +79,7 @@ export class ReadNoteHandler implements INodeHandler {
       }
 
       // Get notes from NoteService
-      const result = await this.noteService.list(context.userId, {
-        tag: filter.tag,
-        keySearch: filter.keySearch,
-      });
+      const result = await this.noteService.list(context.userId, filter);
 
       this.logger.info("Notes retrieved", {
         nodeId: readNode.id,

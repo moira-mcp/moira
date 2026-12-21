@@ -64,6 +64,10 @@ cases:
         input: { publication_status: declined, publication_failure_reason: Permission withdrawn. }
       - notify-owner
       - finalize-copy
+    checks:
+      - at: send-notification
+        directive: [declined]
+        notDirective: [https://example.test/content]
     expect:
       status: completed
       at: end

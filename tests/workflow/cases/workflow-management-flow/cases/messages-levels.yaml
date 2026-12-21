@@ -1,0 +1,275 @@
+cases:
+  - id: notice-create-simple-owner
+    title: Ask for final review and delivery choices after a simple build
+    delivery: &simple-approval
+      title: &task-title
+        at: get-action-type
+        text: Build the release checklist
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-final-review
+        - notify-upload-question
+      private: &private-request
+        - Collect and check each release item. Keep the original sign-off decisions in the release brief.
+    steps:
+      - ask-about-new-checklist-delivery
+      - decline-both-writes
+      - notify: notify-finished
+    checks:
+      - message-create-started
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-create-simple-agent
+    title: Announce a simple autonomous build and explain why it stays local
+    delivery: &autonomous
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates: []
+      questions: []
+      private: *private-request
+    steps:
+      - request-auto-simple-create
+      - finish-auto-simple-build-locally
+    checks:
+      - message-create-started
+      - message-upload-not-saving
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-create-standard-owner
+    title: Show the standard design for approval and explain the impact of each delivery choice
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - approve-structure
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-structure-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - ask-for-design-approval
+      - accept-design-and-finish-locally
+    checks:
+      - message-local-completion
+      - notify: notify-structure-approval
+        includes:
+          - approve it and the workflow is built, or reject it with feedback and the structure is revised
+          - |-
+            📝 0/2
+            ○ 1. Collect the release items
+            ○ 2. Check each item
+      - notify: notify-final-review
+        includes:
+          - approve it and review the delivery choices, or ask for changes
+          - 📝 2/2
+        excludes:
+          - Collect the release items
+      - notify: notify-upload-question
+        includes:
+          - >-
+            💾 *Delivery choices* — keep any decisions already made. A server save under the same id can
+            replace your own workflow. A separate copy leaves the original intact. Replacing another owner’s
+            workflow requires administrator rights. A project update overwrites an existing project file.
+
+
+            Choose only the remaining operations and their targets.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-create-standard-agent
+    title: Announce the reviewed plan and local result of an autonomous standard build
+    delivery: *autonomous
+    steps:
+      - review-auto-standard-build
+      - finish-autonomously-without-saving
+    checks:
+      - message-create-started
+      - message-upload-not-saving
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-edit-simple-owner
+    title: Ask for review and delivery choices after a simple edit
+    delivery: *simple-approval
+    steps:
+      - open-simple-edit
+      - ask-about-simple-edit-delivery
+      - decline-both-writes
+      - notify: notify-finished
+    checks:
+      - message-edit-started
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-edit-standard-owner
+    title: Ask about a full audit before submitting the standard edit plan
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - ask-full-antipattern-audit
+        - present-edit-plan
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-audit-question
+        - notify-edit-plan-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - ask-about-full-audit
+      - decline-full-audit
+      - finish-interactive-edit-locally
+    checks:
+      - message-edit-plan-approval
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-edit-standard-agent
+    title: Announce the skipped audit and local result of an autonomous standard edit
+    delivery: *autonomous
+    steps:
+      - start-auto-standard-edit
+      - decline-full-audit
+      - notify: notify-audit-skipped
+      - finish-auto-edit-locally
+    checks:
+      - message-edit-started
+      - message-upload-not-saving
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-edit-simple-agent
+    title: Explain why the agent left a simple edit in the workspace
+    delivery: *autonomous
+    steps:
+      - report-auto-server-edit
+      - decline-both-writes
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    checks:
+      - message-edit-started
+      - message-upload-not-saving
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-create-complex-agent
+    title: Announce a complex autonomous build and its local result without approval prompts
+    delivery: *autonomous
+    steps:
+      - at: get-action-type
+        input:
+          progress_source_outcome: Pending
+          action_type: create
+          request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+          operating_mode: autonomous
+          workspace_path: ./moira-ws/workflow-management-flow-create-complex-autonomous
+          execution_note: Keep publication authorization separate from the task
+      - prepare-workspace
+      - at: gather-workflow-requirements
+        input:
+          progress_requirements_outcome: Pending
+          complexity_tier: complex
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+      - design-checklist
+      - pass-design-review
+      - notify: notify-create-started
+      - at: create-workflow-json
+        input:
+          progress_build_outcome: Pending
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-create-complex-autonomous/workflow.json
+      - pass-quality-review
+      - finish-autonomously-without-saving
+    checks:
+      - message-create-started
+      - message-upload-not-saving
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-edit-complex-owner
+    title: Request plan approval after the mandatory audit of a complex edit
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - present-edit-plan
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-edit-plan-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - at: get-action-type
+        input:
+          progress_source_outcome: Pending
+          action_type: edit
+          request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+          operating_mode: interactive
+          workspace_path: ./moira-ws/workflow-management-flow-edit-complex-interactive
+          execution_note: Keep publication authorization separate from the task
+          workflow_identity: release-checklist
+          offline_mode: false
+      - prepare-workspace
+      - at: prepare-edit-workflow
+        input:
+          progress_source_outcome: Pending
+          escalation_reason: ""
+          local_workflow_path: ""
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-complex-interactive/workflow.json
+      - at: gather-edit-requirements
+        input:
+          progress_requirements_outcome: Pending
+          recorded_tier: complex
+          complexity_tier: complex
+          audit_predecided: false
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+      - audit-without-additions
+      - finish-interactive-edit-locally
+    checks:
+      - message-edit-plan-approval
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      variables: {}

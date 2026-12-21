@@ -48,6 +48,12 @@ cases:
       - assess-project-health-external-blocker
       - notify: notify-health-blocker
       - wait-for-health-state-change-end-workflow
+      - answer: reconcile-stop-stopped
+        with: { technical_status: passed }
+        reject:
+          rule: const
+          field: technical_status
+          because: Stopped work has no successful technical result.
       - reconcile-stop-stopped
       - notify: notify-workflow-stopped
     expect:
@@ -57,10 +63,19 @@ cases:
         - create-plan
         - review-final-semantics
       variables:
+        plan_revision: 1
         blocker_source: health
         result_ref: ./moira-ws/example/project-health.md
         technical_status: stopped
         local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/project-health.md
   - id: runtime-external-blocker-can-end-the-workflow
     title: Runtime external blocker can end the workflow
     steps:
@@ -87,10 +102,19 @@ cases:
       avoids:
         - validate-expensive
       variables:
+        plan_revision: 1
         blocker_source: runtime
         result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#runtime
         technical_status: stopped
         local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#runtime
   - id: expensive-external-blocker-can-end-the-workflow
     title: Expensive external blocker can end the workflow
     steps:
@@ -110,10 +134,19 @@ cases:
       avoids:
         - review-plan-unit-with-user
       variables:
+        plan_revision: 1
         blocker_source: expensive
         result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
         technical_status: stopped
         local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
   - id: feature-wide-external-blocker-can-end-the-workflow
     title: Feature-wide external blocker can end the workflow
     steps:
@@ -133,6 +166,7 @@ cases:
       avoids:
         - review-final-semantics
       variables:
+        plan_revision: 1
         blocker_source: feature
         technical_status: stopped
         local_closure: aborted
@@ -160,15 +194,12 @@ cases:
       - create-and-upload-step-report
       - notify: notify-report-ready
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - notify-unit-approval
-        - review-plan-unit-with-user
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: create-and-upload-step-report
+        directive:
+          - Runtime section of ./moira-ws/example/plans/1/step-1/unit-report.md
+          - plans/1/step-1/iteration-1/completeness-review.md
+    expect: closed
   - id: plan-reviewer-can-reject-an-invalid-criterion-before-implementation
     title: Plan reviewer can reject an invalid criterion before implementation
     steps:
@@ -181,12 +212,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: cheap-verification-only-repair-restarts-verification-without-a-new-product-iteration
     title: Cheap verification-only repair restarts verification without a new product iteration
     steps:
@@ -200,12 +226,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: external-baseline-blocker-retries-only-after-a-decision
     title: External baseline blocker retries only after a decision
     steps:
@@ -219,12 +240,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: feature-wide-external-blocker-retries-or-aborts-without-repository-repair
     title: Feature-wide external blocker retries or aborts without repository repair
     steps:
@@ -235,12 +251,7 @@ cases:
       - notify: notify-feature-blocker
       - wait-for-feature-state-change-retry
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: authorized-finalization-repairs-repository-failure-before-retry
     title: Authorized finalization repairs repository failure before retry
     steps:
@@ -253,12 +264,9 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - final: { current_iteration: 1, previous_iteration: 0 }
+    expect: closed
   - id: authorized-finalization-external-blocker-can-finish-without-finalization
     title: Authorized finalization external blocker can finish without finalization
     steps:
@@ -269,14 +277,15 @@ cases:
       - finalize-feature-external-blocker
       - notify: notify-finalization-blocker
       - resolve-finalization-blocker
+      - answer: reconcile-partial-passed
+        with: { local_closure: settled }
+        reject:
+          rule: const
+          field: local_closure
+          because: Finishing without required finalization leaves local closure incomplete.
       - reconcile-partial-passed
       - notify: notify-workflow-finished-without-finalization
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: incomplete
+    expect: incomplete
   - id: authorized-finalization-external-blocker-can-end-the-workflow
     title: Authorized finalization external blocker can end the workflow
     steps:
@@ -297,10 +306,19 @@ cases:
       avoids:
         - end
       variables:
+        plan_revision: 1
         blocker_source: finalization
         result_ref: ./moira-ws/example/finalization.md
         technical_status: stopped
         local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/finalization.md
   - id: authorized-finalization-external-blocker-retries-after-changed-state
     title: Authorized finalization external blocker retries after changed state
     steps:
@@ -314,12 +332,7 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: requirements-rejection-and-plan-repair-remain-durable
     title: Requirements rejection and plan repair remain durable
     steps:
@@ -362,12 +375,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: product-repaired
   - id: runtime-repository-failure-repairs-and-runtime-external-blocker-retries
     title: Runtime repository failure repairs and runtime external blocker retries
     steps:
@@ -390,15 +398,15 @@ cases:
       - wait-for-runtime-state-change-retry
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        current_iteration: 2
-        product_review_iteration: 2
-        blocker_source: ""
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: repair-runtime
+        directive: [Runtime section of ./moira-ws/example/plans/1/step-1/unit-report.md]
+      - final:
+          product_review_iteration: 2
+          blocker_source: ""
+          technical_status: passed
+          local_closure: settled
+    expect: product-repaired
   - id: expensive-repository-failure-repairs-and-external-blocker-retries
     title: Expensive repository failure repairs and external blocker retries
     steps:
@@ -415,12 +423,17 @@ cases:
       - wait-for-expensive-state-change-retry
       - accept-after-broad-checks
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: repair-expensive
+        directive: [Broad section of ./moira-ws/example/plans/1/step-1/unit-report.md]
+      - at: wait-for-expensive-state-change
+        directive: [Broad section of ./moira-ws/example/plans/1/step-1/unit-report.md]
+      - at: review-unit-completeness
+        directive:
+          - current Deterministic, Runtime and Broad sections in ./moira-ws/example/plans/1/step-1/unit-report.md
+          - plans/1/step-1/iteration-2/completeness-review.md
+        notDirective: [test-adequacy-review.md]
+    expect: product-repaired
   - id: autonomous-retries-announce-each-changed-state-before-resuming-the-blocked-work
     title: Autonomous retries announce each changed state before resuming the blocked work
     steps:
@@ -461,18 +474,7 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - notify-health-blocker
-        - notify-runtime-blocker
-        - notify-expensive-blocker
-        - notify-feature-blocker
-        - notify-finalization-blocker
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: per-unit-rejection-can-repair-within-the-approved-plan
     title: Per-unit rejection can repair within the approved plan
     steps:
@@ -487,12 +489,12 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: validate-feature-wide
+        variables: { revision_basis: unit rejection }
+        directive: [./moira-ws/example/plans/1/feature-validation.md]
+        notDirective: [unit rejection, Last local correction to verify]
+    expect: product-repaired
   - id: cheap-test-and-architecture-repairs-invalidate-all-later-evidence
     title: Cheap test and architecture repairs invalidate all later evidence
     steps:
@@ -512,14 +514,27 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        current_iteration: 4
-        product_review_iteration: 4
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: repair-cheap-validation
+        directive: [Deterministic section of ./moira-ws/example/plans/1/step-1/unit-report.md]
+      - at: repair-test-adequacy
+        directive: [plans/1/step-1/iteration-2/test-adequacy-review.md]
+      - at: complete-plan-unit
+        variables: { current_iteration: 1 }
+      - at: complete-plan-unit
+        visit: 2
+        variables: { current_iteration: 2 }
+      - at: complete-plan-unit
+        visit: 3
+        variables: { current_iteration: 3 }
+      - at: complete-plan-unit
+        visit: 4
+        variables: { current_iteration: 4 }
+      - final:
+          current_iteration: 4
+          previous_iteration: 3
+          product_review_iteration: 4
+    expect: closed
   - id: test-reviewer-can-reject-an-undecidable-criterion
     title: Test reviewer can reject an undecidable criterion
     steps:
@@ -540,12 +555,10 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: approve-current-unit-closure
+        directive: [iteration-1/, test-adequacy-review.md for a non-pass test decision]
+    expect: replanned
   - id: final-user-rejection-returns-to-reviewed-planning
     title: Final user rejection returns to reviewed planning
     steps:
@@ -572,18 +585,50 @@ cases:
       - report-and-accept-feature-accepted
       - reconcile-completion-passed-2
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        previous_plan_revision: 1
-        plan_revision: 2
-        completed_units: 2
-        current_step_index: 2
-        current_unit_title: Write an export guide
-        plan_units:
-          - title: Export selected rows
-          - title: Write an export guide
-        result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: review-plan
+        directive: [plans/1/plan.md and all its listed unit plans]
+        variables:
+          plan_revision: 1
+          plan_units: [{ title: Export selected rows }]
+          completed_units: 0
+          goal_summary: Users can export their data
+      - at: revise-plan-after-feedback
+        directive:
+          - final-user-feedback.md#guide
+          - plans/1/plan.md and all its unit assignments
+          - plans/2/plan.md and a complete set of step-N/plan.md
+      - at: review-plan
+        visit: 2
+        directive: [plans/2/plan.md and all its listed unit plans]
+        variables:
+          plan_revision: 2
+          plan_units: [{ title: Export selected rows }, { title: Write an export guide }]
+          completed_units: 1
+          goal_summary: Export with a guide
+          progress_intake_outcome: The user also requires a guide
+          progress_plan_outcome: Export retained, guide added
+          progress_implementation_outcome: Export implemented, guide pending
+          progress_tests_outcome: Export checks remain valid, guide examples unchecked
+          progress_review_outcome: Guide and combined result await independent review
+          progress_checkpoint_outcome: The export commit remains in place
+          progress_finalize_outcome: Final acceptance withdrawn, local closure pending
+      - at: create-final-report
+        visit: all
+        directiveOnce: [/feature-validation.md]
+      - at: create-final-report
+        directive: [final-reviews/001/review.md, plans/1/feature-validation.md]
+      - at: create-final-report
+        visit: 2
+        directive: [final-reviews/002/review.md, plans/2/feature-validation.md]
+      - at: reconcile-completion
+        directive: [final-reviews/002/review.md]
+      - final:
+          previous_plan_revision: 1
+          completed_units: 2
+          current_step_index: 2
+          current_unit_title: Write an export guide
+          plan_units:
+            - title: Export selected rows
+            - title: Write an export guide
+    expect: revised-result

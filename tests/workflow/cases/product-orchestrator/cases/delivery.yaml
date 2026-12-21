@@ -21,6 +21,13 @@ cases:
       - advance
       - build-second-part
       - confirm-result
+    checks:
+      - at: frame-product
+        notDirective: [Show only the picker first.]
+      - at: frame-product
+        visit: 2
+        directive: [Show only the picker first.]
+      - final: { end: { product_status: accepted } }
     expect:
       status: completed
       at: end
@@ -34,6 +41,15 @@ cases:
   - id: supporting-evidence
     title: Research informs the developer without consuming the development position
     steps: [start-confirmation, request-advice, study-branches, deliver]
+    checks:
+      - at: choose-work
+        visit: all
+        variables:
+          accepted_parts: 0
+          part_number: 1
+          part_kind: development
+          part_title: Branch confirmation
+      - final: { end: { product_status: accepted } }
     expect:
       status: completed
       at: end
@@ -73,6 +89,9 @@ cases:
       - answer: verify-branch
         with: { verified_ref: plan, technical_status: not_applicable }
       - finish
+    checks:
+      - final:
+          end: { technical_status: not_applicable, product_status: accepted, release_state: held }
     expect:
       status: completed
       at: end
@@ -92,6 +111,14 @@ cases:
           decision_ref: amended
           reason: Only the merge request was withdrawn.
       - finish
+    checks:
+      - changes: { release_state: [] }
+      - final:
+          end:
+            decision_ref: amended
+            technical_status: passed
+            product_status: accepted
+            release_state: held
     expect:
       status: completed
       at: end
@@ -106,6 +133,13 @@ cases:
   - id: fresh-evidence
     title: Independent observation resolves the limitation with delivery still requested
     steps: [review-selector, pilot-only, new-evidence, finish]
+    checks:
+      - final:
+          end:
+            decision_ref: whole-after-observation
+            technical_status: passed
+            product_status: accepted
+            release_state: eligible_for_caller_check
     expect: reassessed
 
   - id: fresh-evidence-withdrawn
@@ -121,6 +155,13 @@ cases:
           decision_ref: whole-after-observation
           reason: Readers chose the intended branch without hints.
       - finish
+    checks:
+      - final:
+          end:
+            decision_ref: whole-after-observation
+            technical_status: passed
+            product_status: accepted
+            release_state: held
     expect:
       status: completed
       at: end
@@ -129,3 +170,24 @@ cases:
         technical_status: passed
         product_status: accepted
         release_state: held
+
+  - id: two-parts
+    title: Only the whole product qualifies for an authority check after both parts close
+    delivery: {}
+    steps: [start-picker, build-picker, accept-picker, advance, build-second-part, confirm-result]
+    checks:
+      - notify: notify-finished
+        includes: [До выпуска нужна отдельная проверка полномочий, ✓ 2. Branch confirmation]
+    expect:
+      status: completed
+      at: end
+      variables:
+        accepted_parts: 2
+        end:
+          requirements_ref: requirements/001.md
+          decision_ref: decision-2
+          technical_status: passed
+          product_status: accepted
+          release_state: eligible_for_caller_check
+          reason: The confirmation names the branch selected in this booking.
+          next_owner: booking owner

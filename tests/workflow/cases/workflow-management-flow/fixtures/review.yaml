@@ -24,7 +24,7 @@ answers:
       progress_build_outcome: Pending — invalidated by review-workflow-quality
       progress_delivery_outcome: Pending — invalidated by review-workflow-quality
       quality_review_outcome: pass
-  ask-upload-not-requested:
+  keep-local-artifact:
     at: ask-upload
     input:
       progress_delivery_outcome: Server upload is not authorized; local result remains accepted
@@ -37,7 +37,7 @@ answers:
       upload_success: declined
       sync_authorized: false
       repository_result: not_requested
-  ask-full-antipattern-audit:
+  decline-audit:
     at: ask-full-antipattern-audit
     input:
       decision_summary: Decided on the evidence at hand
@@ -46,7 +46,7 @@ answers:
     at: review-workflow-design
     input:
       design_review_outcome: replan
-  reassess-design-contract-none:
+  reassess-source:
     at: reassess-design-contract
     input:
       progress_requirements_outcome: Pending — invalidated by reassess-design-contract
@@ -59,7 +59,7 @@ answers:
         - title: Capture the request
         - title: Check the result
       additional_edit_scope: none
-  ask-upload-authorized:
+  sync-only:
     at: ask-upload
     input:
       progress_delivery_outcome: Server upload is not authorized; local result remains accepted
@@ -72,7 +72,7 @@ answers:
       upload_success: declined
       sync_authorized: true
       repository_result: authorized
-  ask-upload-authorized-2:
+  upload-and-sync:
     at: ask-upload
     input:
       progress_delivery_outcome: Approved workflow is authorized for server upload
@@ -85,7 +85,7 @@ answers:
       upload_success: pending
       sync_authorized: true
       repository_result: authorized
-  ask-upload-not-requested-2:
+  upload-only:
     at: ask-upload
     input:
       progress_delivery_outcome: Approved workflow is authorized for server upload
@@ -175,7 +175,7 @@ answers:
       complexity_tier: standard
       audit_predecided: true
       escalation_reason: The change adds a review-and-redo loop
-  ask-full-antipattern-audit-2:
+  reverse-audit-refusal:
     at: ask-full-antipattern-audit
     input:
       decision_summary: The owner now wants the approval loop audited with the entire workflow
@@ -216,7 +216,7 @@ answers:
       repair_outcome: changed
       root_cause_class: workflow artifact defect
       changed_knowledge: The relevant workflow behavior changed and was structurally validated
-  ask-full-antipattern-audit-3:
+  authorize-audit:
     at: ask-full-antipattern-audit
     input:
       decision_summary: Decided on the evidence at hand
@@ -273,7 +273,7 @@ answers:
       repair_outcome: reassess
       root_cause_class: Invalid sign-off criterion
       changed_knowledge: A token survives rejection. The requirements must specify when a release is ready.
-  reassess-design-contract-none-2:
+  reassess-current:
     at: reassess-design-contract
     input:
       progress_requirements_outcome: Pending — invalidated by reassess-design-contract

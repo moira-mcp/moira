@@ -9,6 +9,8 @@ cases:
       - answer: verify-branch
         with: { state: hold, reason: The local checkpoint is outstanding. }
       - finish
+    checks:
+      - final: { end: { technical_status: passed, product_status: limited, release_state: held } }
     expect: limited
 
   - id: stop
@@ -24,6 +26,15 @@ cases:
           { rule: const, field: technical_status, because: The developer stopped without a result. }
       - record-stop
       - finish
+    checks:
+      - final:
+          end:
+            decision_ref: decision-2
+            reason: The current selection has not been verified.
+            next_owner: booking owner
+            technical_status: blocked
+            product_status: blocked
+            release_state: held
     expect: blocked
 
   - id: missing-owner
@@ -36,11 +47,13 @@ cases:
       - at: ask-owner
         input: { answer: stop, response: Scope was withdrawn. }
       - hold
+    checks: [no-acceptance]
     expect: blocked
 
   - id: only-the-earlier-limited-decision
     title: The earlier limited decision is insufficient to restore acceptance
     steps: [review-selector, pilot-only, verify-branch, hold]
+    checks: [no-acceptance]
     expect: blocked
 
   - id: different-scope
@@ -54,6 +67,16 @@ cases:
       - announce
       - build-confirmation
       - hold
+    checks:
+      - at: frame-product
+        notDirective: [Branch selection now excludes closed branches.]
+      - at: frame-product
+        visit: 2
+        directive: [Branch selection now excludes closed branches.]
+      - at: hold-work
+        directive: [requirements/001.md, requirements/002.md]
+        notDirective: [Branch selection now excludes closed branches.]
+      - final: { end: { requirements_ref: requirements/002.md, release_state: held } }
     expect:
       status: completed
       at: end
@@ -72,6 +95,16 @@ cases:
       - at: choose-work
         input: { route: stop, cause: The same failed approach was already tried before the pause. }
       - hold
+    checks:
+      - at: choose-work
+        notDirective: [The confirmation names the branch selected in this booking.]
+      - at: choose-work
+        visit: 2
+        directive: [The confirmation names the branch selected in this booking.]
+      - at: hold-work
+        directive: [The same failed approach was already tried before the pause.]
+        notDirective: [The confirmation names the branch selected in this booking.]
+      - final: { end: { product_status: blocked, release_state: held } }
     expect: blocked
 
   - id: premature-whole-approval-with-another-required-part
@@ -82,6 +115,7 @@ cases:
       - answer: accept-picker
         with: { verdict: accept }
       - hold
+    checks: [no-acceptance]
     expect:
       status: completed
       at: end
@@ -96,6 +130,7 @@ cases:
       - answer: link-engineer
         with: { child_id: different }
       - hold
+    checks: [no-acceptance]
     expect: blocked
 
   - id: disputed-final
@@ -108,6 +143,14 @@ cases:
         input: { route: change, disposition: The affected work is on hold. }
       - withdraw-program
       - hold
+    checks:
+      - at: return-work
+        directive: [Selection rules have changed.]
+        notDirective: [The confirmation names the branch selected in this booking.]
+      - at: hold-work
+        directive: [No remaining authorized scope.]
+        notDirective: [Selection rules have changed.]
+      - no-acceptance
     expect: blocked
 
   - id: different-confirmation

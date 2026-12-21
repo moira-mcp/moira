@@ -12,12 +12,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: an-autonomous-replan-announces-closure-after-the-agent-decides
     title: An autonomous replan announces closure after the agent decides
     steps:
@@ -49,28 +44,44 @@ cases:
       - create-final-report
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - notify-unit-closure
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: teleport-replan-rebuilds-the-plan-and-returns-to-implementation
-    title: Teleport replan rebuilds the plan and returns to implementation
+    title: A jump passes all 8000 characters to the new plan but refuses one extra character
     steps:
       - approve-initial-plan
       - activate-reviewed-plan
       - prepare-plan-unit-implementation-ready
       - at: implement-plan-unit
         teleportTo: teleport-replan
-      - teleport-replan
+      - at: teleport-replan
+        input: { progress_plan_outcome: Replanning requested }
+        reject:
+          rule: required
+          field: replan_rationale
+          because: A jump needs an explanation before planning resumes.
+      - answer: teleport-replan
+        with: { replan_rationale: "" }
+        reject:
+          rule: minLength
+          field: replan_rationale
+          because: An empty explanation cannot justify replacing the plan.
+      - answer: teleport-replan
+        with: { replan_rationale: "${rationaleLimit}R" }
+        reject:
+          rule: maxLength
+          field: replan_rationale
+          because: A rationale may contain at most 8000 characters.
+      - answer: teleport-replan
+        with: { replan_rationale: "${rationaleLimit}" }
       - revise-plan-for-teleport
       - approve-reviewed-plan
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
+    checks:
+      - at: revise-plan-for-teleport
+        variables: { previous_plan_revision: 1, plan_revision: 2 }
+        directive: ["${rationaleLimit}"]
     expect:
       status: completed
       at: end
@@ -93,12 +104,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: cheap-repair-can-require-replanning
     title: Cheap repair can require replanning
     steps:
@@ -111,12 +117,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: test-repair-can-require-replanning-instead-of-adding-a-meta-validator
     title: Test repair can require replanning instead of adding a meta-validator
     steps:
@@ -130,12 +131,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: architecture-repair-can-require-replanning
     title: Architecture repair can require replanning
     steps:
@@ -148,12 +144,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: runtime-repair-can-require-replanning
     title: Runtime repair can require replanning
     steps:
@@ -165,12 +156,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: documentation-discovery-of-an-invalid-plan-returns-through-approved-replanning
     title: Documentation discovery of an invalid plan returns through approved replanning
     steps:
@@ -183,12 +169,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: expensive-repair-can-require-replanning
     title: Expensive repair can require replanning
     steps:
@@ -202,12 +183,7 @@ cases:
       - validate-runtime-pass
       - accept-after-broad-checks
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: completeness-reviewer-can-require-replanning
     title: Completeness reviewer can require replanning
     steps:
@@ -219,12 +195,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: completeness-repair-can-require-replanning
     title: Completeness repair can require replanning
     steps:
@@ -237,12 +208,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: final-semantic-reviewer-can-require-replanning
     title: Final semantic reviewer can require replanning
     steps:
@@ -256,12 +222,7 @@ cases:
       - activate-reviewed-plan-3
       - implement-and-accept-unit
       - close-after-second-review
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: revised-result
   - id: finalization-repair-can-require-replanning
     title: Finalization repair can require replanning
     steps:
@@ -309,9 +270,4 @@ cases:
       - implement-and-accept-unit
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned

@@ -52,6 +52,9 @@ cases:
     title: Missing access blocks setup before any test
     steps:
       - at: resolve-setup
+        input: { setup_path: blocked, outcome_summary: Blocked }
+        reject: { rule: required, field: blocker_reason, because: Explain the blocked setup. }
+      - at: resolve-setup
         input:
           setup_path: blocked
           outcome_summary: Cannot inspect settings.
@@ -87,6 +90,14 @@ cases:
     fixtures: { telegram: [sent] }
     steps:
       - set-up
+      - answer: settings-verified
+        without: [configuration_summary]
+        reject:
+          { rule: required, field: configuration_summary, because: Summarize the masked readback. }
+      - answer: settings-verified
+        with: { bot_token: synthetic-token }
+        reject:
+          { rule: additionalProperties, because: Credentials cannot be stored in the workflow. }
       - test-new-settings
       - at: confirm-received
         input: { receipt_summary: Telegram accepted the send. }
@@ -102,6 +113,10 @@ cases:
     fixtures: { telegram: [error, error] }
     steps:
       - test-saved-settings
+      - at: recovery-send-error
+        input: { recovery_action: retry, recovery_summary: Try again. }
+        reject:
+          { rule: required, field: changed_evidence, because: Only retry when something changed. }
       - at: recovery-send-error
         input:
           recovery_action: retry
@@ -129,6 +144,14 @@ cases:
           recovery_summary: The user asked for a second test.
           changed_evidence: The user enabled notifications in settings.
       - notify: test-notification
+      - at: recovery-not-sent
+        input:
+          {
+            recovery_action: finish_incomplete,
+            recovery_summary: Stop here.,
+            changed_evidence: Decorative state,
+          }
+        reject: { rule: not, because: A final stop cannot claim evidence for a retry. }
       - at: recovery-not-sent
         input:
           recovery_action: finish_incomplete
@@ -200,3 +223,71 @@ cases:
       - test-new-settings
       - received
     expect: { status: completed, at: end-success, variables: {} }
+
+  - id: saved-settings
+    title: A saved configuration succeeds only after the user sees the message
+    fixtures: { telegram: [sent] }
+    steps: [test-saved-settings, received]
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        confirm-received:
+          receipt_status: received
+          receipt_summary: The user saw the test in the intended chat.
+
+  - id: retry-skipped
+    title: Enabling notifications allows the skipped test to succeed
+    fixtures: { telegram: [skipped, sent] }
+    steps:
+      - test-saved-settings
+      - at: recovery-not-sent
+        input:
+          {
+            recovery_action: retry,
+            recovery_summary: Repeat the test.,
+            changed_evidence: Notifications enabled.,
+          }
+      - notify: test-notification
+      - received
+    expect: { status: completed, at: end-success, variables: {} }
+
+  - id: retry-missing
+    title: A second delivery can succeed after the initial message went missing
+    fixtures: { telegram: [sent, sent] }
+    steps:
+      - test-saved-settings
+      - missing
+      - at: recovery-not-received
+        input:
+          {
+            recovery_action: retry,
+            recovery_summary: Repeat the test.,
+            changed_evidence: The user opened the chat.,
+          }
+      - notify: test-notification
+      - received
+    expect: { status: completed, at: end-success, variables: {} }
+
+  - id: changed-failure
+    title: After a successful retry the missing receipt supersedes the send error
+    fixtures: { telegram: [error, sent] }
+    steps:
+      - test-saved-settings
+      - at: recovery-send-error
+        input:
+          {
+            recovery_action: retry,
+            recovery_summary: Try again.,
+            changed_evidence: Connectivity restored.,
+          }
+      - notify: test-notification
+      - missing
+      - at: recovery-not-received
+        input:
+          { recovery_action: finish_incomplete, recovery_summary: The user missed the second test. }
+    expect:
+      status: completed
+      at: end-incomplete-not-received
+      avoids: [end-incomplete-send-error]
+      variables: {}

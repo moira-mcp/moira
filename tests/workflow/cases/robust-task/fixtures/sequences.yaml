@@ -29,16 +29,25 @@ sequences:
         progress_plan_outcome: The bookkeeper requires matching by register receipt number.
 
   approve-and-match-receipts:
+    - approve-receipt-plan
+    - match-receipts
+    - accept-receipts
+
+  approve-receipt-plan:
     - answer: review-plan
       with:
         goal_summary: Reconcile the ledger by register receipt number.
         progress_plan_outcome: The register distinguishes equal refunds.
     - notify: notify-plan-approval
     - approve
+
+  match-receipts:
     - at: execute-step
       input:
         evidence_file: steps/1/plans/002/attempts/1/evidence.md
         progress_execution_outcome: Matched each September entry by receipt number.
+
+  accept-receipts:
     - at: review-step
       input:
         verdict_file: steps/1/plans/002/attempts/1/verdict.md
@@ -53,6 +62,9 @@ sequences:
       input: &checkDates
         evidence_file: steps/2/plans/002/attempts/1/evidence.md
         progress_execution_outcome: Compared posting dates with the statement.
+    - accept-dates
+
+  accept-dates:
     - at: review-step
       input:
         verdict_file: steps/2/plans/002/attempts/1/verdict.md
@@ -65,21 +77,32 @@ sequences:
     - notify: notify-completion
 
   report-gap:
+    - answer: disclose-gap
+      with: { delivery_status: complete }
+      reject:
+        rule: const
+        field: delivery_status
+        because: A binding stop forbids a claim of complete delivery.
     - disclose-gap
     - notify: notify-completion
 
   report-missing-dates:
-    - answer: disclose-gap
-      with:
-        summary: September entries matched but the posting dates still need verification.
-        progress_delivery_outcome: Handed off the matches and the disputed dates.
-        result_summary: The entries match but the posting dates are still open.
+    - answer: disclose-dates
+      with: { delivery_status: complete }
+      reject:
+        rule: const
+        field: delivery_status
+        because: The accepted matches cannot close outstanding date checks.
+    - disclose-dates
     - notify: notify-completion
 
-  exhaust-date-corrections:
+  prepare-date-check:
     - open-ledger
     - plan-reconciliation
     - missing-dates
+    - approve-correction
+
+  approve-correction:
     - split-date-check
     - review-dates
     - notify: notify-plan-approval
@@ -90,6 +113,9 @@ sequences:
       with: { verdict_file: steps/1/plans/002/attempts/1/verdict.md }
     - at: execute-step
       input: *checkDates
+
+  correct-dates-and-evidence:
+    - prepare-date-check
     - at: review-step
       input:
         verdict_file: steps/2/plans/002/attempts/1/verdict.md
@@ -116,6 +142,9 @@ sequences:
         evidence_file: steps/2/plans/002/attempts/3/evidence.md
         progress_execution_outcome: Attached the full statement page.
         progress_step_review_outcome: The source dates are now visible.
+
+  exhaust-date-corrections:
+    - correct-dates-and-evidence
     - at: review-step
       input:
         verdict_file: steps/2/plans/002/attempts/3/verdict.md
@@ -136,3 +165,58 @@ sequences:
         repair_owner: result
         failure_summary: The last date still disagrees with the bank.
         progress_step_review_outcome: Resolve the conflicting dates.
+
+  exhaust-evidence-corrections:
+    - correct-dates-and-evidence
+    - answer: missing-receipt
+      with:
+        verdict_file: steps/2/plans/002/attempts/3/verdict.md
+        failure_summary: The page does not show the bank's time zone.
+    - answer: rematch
+      with:
+        evidence_file: steps/2/plans/002/attempts/4/evidence.md
+        progress_execution_outcome: Attached the bank's time zone statement.
+        progress_step_review_outcome: Check the time zone reference.
+    - answer: missing-receipt
+      with:
+        verdict_file: steps/2/plans/002/attempts/4/verdict.md
+        failure_summary: The statement applies only to October.
+
+  review-register-plan:
+    - notify: notify-escalation
+    - choose-register
+    - answer: switch-to-register
+      with: { operating_mode: autonomous }
+      reject:
+        rule: additionalProperties
+        field: operating_mode
+        because: Changing sources cannot silently switch to autonomous decisions.
+    - switch-to-register
+    - review-dates
+    - notify: notify-plan-approval
+    - approve
+    - check-register
+    - accept-register
+    - deliver-reviewed-list
+
+  close-only-matches:
+    - notify: notify-escalation
+    - choose-register
+    - answer: switch-to-register
+      with:
+        plan_steps: [{ title: Match September entries }]
+        progress_plan_outcome: Only accepted matches remain in this proposal.
+    - report-missing-dates
+
+  exhaust-first-match:
+    - start-approved-work
+    - match-entries
+    - mismatch
+    - rematch
+    - answer: mismatch
+      with: { verdict_file: steps/1/plans/001/attempts/2/verdict.md }
+    - notify: notify-escalation
+    - answer: choose-register
+      with:
+        decision_file: steps/1/decisions/001.md
+        decision_summary: Use register receipt numbers to resolve ambiguous matches.

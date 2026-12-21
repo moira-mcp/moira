@@ -52,6 +52,7 @@ cases:
     expect:
       status: completed
       avoids: [start-chosen-workflow, suggest-creation]
+      absent: [child_execution_id]
       variables:
         selected_workflow: moira/data-analysis
         handoff_decision: defer
@@ -87,7 +88,89 @@ cases:
     expect:
       status: completed
       avoids: [start-chosen-workflow, launch-workflow]
+      absent: [child_execution_id]
       variables:
         user_intent: create_own
         selected_workflow: moira/workflow-management-flow
         handoff_decision: defer
+
+  - id: invalid-catalog-identities
+    title: Reject malformed owner and slug components before checking catalog membership
+    steps:
+      - answer: choose-analysis
+        with: { selected_workflow: -usr/slug, selection_valid: false }
+        reject:
+          rule: pattern
+          field: selected_workflow
+          because: Owners cannot start with a hyphen.
+      - answer: choose-analysis
+        with: { selected_workflow: user/-slug, selection_valid: false }
+        reject:
+          rule: pattern
+          field: selected_workflow
+          because: Slugs cannot start with a hyphen.
+      - answer: choose-analysis
+        with: { selected_workflow: us--er/slug, selection_valid: false }
+        reject:
+          rule: pattern
+          field: selected_workflow
+          because: Owners cannot contain consecutive hyphens.
+      - answer: choose-analysis
+        with: { selected_workflow: user/sl--ug, selection_valid: false }
+        reject:
+          rule: pattern
+          field: selected_workflow
+          because: Slugs cannot contain consecutive hyphens.
+      - answer: choose-analysis
+        with:
+          {
+            selected_workflow: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/slug,
+            selection_valid: false,
+          }
+        reject:
+          rule: pattern
+          field: selected_workflow
+          because: The owner exceeds 40 characters.
+      - answer: choose-analysis
+        with:
+          {
+            selected_workflow: user/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+            selection_valid: false,
+          }
+        reject:
+          rule: pattern
+          field: selected_workflow
+          because: The slug exceeds 80 characters.
+      - answer: choose-analysis
+        with: { selected_workflow: moira/not-in-catalog, selection_valid: false }
+      - answer: choose-analysis
+        with: { selected_workflow: moira/test-planning }
+      - at: launch-workflow
+        input: { handoff_decision: defer }
+    expect:
+      status: completed
+      avoids: [start-chosen-workflow, suggest-creation]
+      absent: [child_execution_id]
+      variables:
+        selected_workflow: moira/test-planning
+        handoff_decision: defer
+
+  - id: authoring-requires-management
+    title: Creating a workflow can only start the designated authoring flow
+    steps:
+      - answer: choose-authoring
+        with: { selected_workflow: moira/quick-task }
+        reject:
+          rule: const
+          field: selected_workflow
+          because: Quick Task cannot stand in for Workflow Management.
+      - choose-authoring
+      - at: suggest-creation
+        input: { handoff_decision: start }
+      - at: start-chosen-workflow
+        input: { child_execution_id: 11111111-1111-4111-8111-111111111111 }
+    expect:
+      status: completed
+      avoids: [launch-workflow]
+      variables:
+        child_execution_id: 11111111-1111-4111-8111-111111111111

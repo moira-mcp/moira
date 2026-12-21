@@ -1,0 +1,250 @@
+cases:
+  - id: contradictory-intake
+    title: Distinguish a research contract, a clarification and a blocked request
+    steps:
+      - answer: intake-clarify
+        with: { operating_mode: autonomous }
+        reject: { rule: const, because: Clarification requires an interactive decision. }
+      - answer: intake-blocked
+        with: { without_workspace: true }
+        reject: { rule: not, because: A blocked request cannot authorize retention. }
+      - at: intake
+        input: { intake_outcome: actionable }
+        reject: { rule: required, because: Identify the question and its intended use. }
+      - answer: intake-blocked
+        without: [terminal_reason]
+        reject:
+          { rule: required, field: terminal_reason, because: Explain why research cannot proceed. }
+      - answer: intake-blocked
+        with: { terminal_reason: "   " }
+        reject: { rule: pattern, because: A reason cannot be blank. }
+      - answer: intake-blocked
+        with: { research_question: Draft, operating_mode: interactive }
+        reject: { rule: not, because: Blocked intake cannot also propose research. }
+      - answer: intake-actionable
+        with: { terminal_reason: No authority. }
+        reject: { rule: not, because: An actionable request cannot have a blocker. }
+      - answer: intake-clarify
+        with: { terminal_reason: No authority. }
+        reject: { rule: not, because: A question and a blocker are different outcomes. }
+      - answer: intake-actionable
+        with: { confidentiality_ceiling: "   " }
+        reject: { rule: pattern, because: Specify an access boundary. }
+      - intake-clarify
+      - answer: clarify-question-blocked
+        with: { terminal_reason: "   " }
+        reject: { rule: pattern, because: A clarification blocker needs a reason. }
+      - answer: clarify-question-blocked
+        with:
+          {
+            output_language: English,
+            target_audience: Platform engineers,
+            confidentiality_ceiling: Public sources only.,
+          }
+        reject: { rule: not, because: A blocked clarification cannot save a partial contract. }
+      - answer: clarify-question-ready
+        with: { terminal_reason: No authority. }
+        reject: { rule: not, because: A clarified contract cannot have a blocker. }
+      - clarify-question-ready
+    expect: { status: waiting, at: materialize-workspace }
+
+  - id: conflicting-storage
+    title: Select one verified location or explain why neither is available
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - at: set-scope-initial
+        input: { storage_unavailable: true, storage_mode: workspace }
+        reject: { rule: not, because: A refusal cannot also select a workspace. }
+      - at: set-scope-initial
+        input: { storage_unavailable: true, storage_limitation: Work in memory. }
+        reject: { rule: not, because: A refusal cannot select retention in memory. }
+      - at: set-scope-initial
+        input: { storage_unavailable: false }
+        reject: { rule: const, because: A false refusal does not select a location. }
+      - at: set-scope-initial
+        input: {}
+        reject: { rule: required, because: Delivery alone cannot select storage. }
+      - at: set-scope-initial
+        input: { storage_mode: memory }
+        reject:
+          { rule: required, field: storage_limitation, because: Explain the memory limitation. }
+      - at: set-scope-initial
+        input: { storage_mode: memory, storage_limitation: "   " }
+        reject: { rule: pattern, because: The limitation cannot be blank. }
+      - at: set-scope-initial
+        input: { storage_mode: workspace, storage_limitation: No disk. }
+        reject: { rule: not, because: Workspace storage cannot claim a missing disk. }
+      - set-scope-initial-workspace
+    expect: { status: waiting, at: frame-research, variables: { storage_mode: workspace } }
+
+  - id: policy-and-evidence
+    title: Source approval excludes violations and each repair identifies what must change
+    steps:
+      - open-autonomous-research
+      - frame-research-ready
+      - answer: review-source-policy-pass
+        with: { policy_violation: Requires credentials. }
+        reject: { rule: not, because: Resolve violations before approving a source. }
+      - answer: review-source-policy-repair
+        without: [policy_violation]
+        reject:
+          {
+            rule: required,
+            field: policy_violation,
+            because: Describe what violates source policy.,
+          }
+      - answer: review-source-policy-repair
+        with: { terminal_reason: No source permitted. }
+        reject: { rule: not, because: A repair cannot also end the research. }
+      - answer: review-source-policy-blocked
+        without: [terminal_reason]
+        reject: { rule: required, field: terminal_reason, because: Explain the blocked policy. }
+      - review-source-policy-pass
+      - answer: research-evidence-limited
+        with: { terminal_reason: No data. }
+        reject: { rule: not, because: Usable evidence cannot carry a terminal blocker. }
+      - at: research-evidence
+        input: { evidence_status: blocked, outcome_reason: Invalid criterion. }
+        reject: { rule: not, because: A replan reason cannot explain blocked evidence. }
+      - research-evidence-ready
+      - synthesize-answer-ready
+      - at: package-completion
+        input:
+          { completion_outcome: replan, outcome_reason: Invalid criterion., answer_summary: stale }
+        reject: { rule: not, because: Replanning must discard the old summary. }
+      - package-completion-ready
+      - validate-package-package-repair
+      - answer: repair-answer-changed
+        without: [changed_knowledge]
+        reject:
+          {
+            rule: required,
+            field: changed_knowledge,
+            because: Identify new knowledge after repair.,
+          }
+      - repair-answer-changed
+      - package-completion-ready
+      - validate-package-pass
+      - answer: semantic-review-repair
+        without: [repair_owner]
+        reject:
+          {
+            rule: required,
+            field: repair_owner,
+            because: Identify the person responsible for repair.,
+          }
+      - semantic-review-pass
+      - answer: finalize-result-complete
+        without: [artifact_path]
+        reject:
+          { rule: required, field: artifact_path, because: Workspace completion requires a report. }
+      - answer: finalize-result-complete
+        with: { artifact_path: "   " }
+        reject: { rule: pattern, because: A report path cannot be blank. }
+      - answer: finalize-result-complete
+        with: { terminal_status: limited }
+        reject:
+          {
+            rule: const,
+            field: terminal_status,
+            because: A complete report cannot claim a limited outcome.,
+          }
+      - finalize-result-complete
+      - notify: notify-result-ready
+    expect: { status: completed, at: end, variables: { terminal_status: complete } }
+
+  - id: approval-outcomes
+    title: Approval and cancellation cannot change the reviewed contract or ask for repairs
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - answer: interactive-acceptance-rework-2
+        without: [rework_request]
+        reject: { rule: required, field: rework_request, because: Identify the correction. }
+      - answer: interactive-acceptance-rework-2
+        with: { rework_request: "   " }
+        reject: { rule: pattern, because: A request cannot be blank. }
+      - answer: interactive-acceptance-rework-2
+        without: [rework_owner]
+        reject: { rule: required, field: rework_owner, because: Name who should make the change. }
+      - answer: interactive-acceptance-accept
+        with: { rework_request: Clarify latency. }
+        reject: { rule: not, because: Acceptance cannot also request changes. }
+      - answer: interactive-acceptance-abort
+        with: { rework_owner: answer }
+        reject: { rule: not, because: Cancellation cannot assign rework. }
+      - answer: interactive-acceptance-accept
+        with: { output_language: French }
+        reject: { rule: not, because: Acceptance cannot change language. }
+      - answer: interactive-acceptance-abort
+        with: { target_audience: Customer support }
+        reject: { rule: not, because: Cancellation cannot change the audience. }
+      - interactive-acceptance-accept
+    expect: { status: waiting, at: finalize-result }
+
+  - id: corrected-audience
+    title: Only an approved correction can change the audience
+    steps:
+      - open-autonomous-research
+      - frame-research-replan
+      - answer: reassess-contract-blocked
+        with: { target_audience: Customer support }
+        reject: { rule: not, because: A blocked correction cannot change the audience. }
+      - answer: reassess-contract-corrected
+        with: { target_audience: Regional operations leads }
+      - answer: corrected-contract-review-blocked
+        without: [terminal_reason]
+        reject: { rule: required, field: terminal_reason, because: Identify the blocking issue. }
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    checks:
+      - at: corrected-contract-review
+        directive: [Regional operations leads]
+        notDirective: [Platform engineers choosing a production architecture.]
+    expect:
+      { status: completed, at: end, variables: { target_audience: Regional operations leads } }
+
+  - id: replace-memory-policy
+    title: A second policy refusal cannot reuse the old finding from memory
+    fixtures: { materializeError: true }
+    steps:
+      - intake-actionable
+      - fallback-to-memory
+      - frame-research-ready-2
+      - answer: review-source-policy-repair
+        with:
+          {
+            current_findings: The vendor benchmark requires an account.,
+            policy_violation: The vendor benchmark requires an account.,
+          }
+      - answer: frame-research-ready
+        with: { source_policy: Public archive of the benchmark. }
+      - at: review-source-policy
+        input:
+          {
+            policy_review_outcome: blocked,
+            policy_violation: The archive licence prohibits quotation.,
+            terminal_reason: No permitted source remains.,
+          }
+        reject:
+          {
+            rule: required,
+            field: current_findings,
+            because: The reviewer must return the current issue.,
+          }
+      - answer: review-source-policy-blocked
+        with:
+          {
+            policy_violation: The archive licence prohibits quotation.,
+            terminal_reason: No permitted source remains.,
+            current_findings: The archive licence prohibits quotation.,
+          }
+    expect:
+      {
+        status: waiting,
+        at: finalize-blocked,
+        variables: { current_findings: The archive licence prohibits quotation. },
+      }

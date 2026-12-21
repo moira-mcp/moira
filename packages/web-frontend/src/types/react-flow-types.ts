@@ -150,6 +150,7 @@ export interface ReadNoteNodeData extends MoiraNodeData {
   outputVariable: string;
   filter?: {
     tag?: string;
+    tagIndex?: number;
     keyPattern?: string;
     keySearch?: string;
   };

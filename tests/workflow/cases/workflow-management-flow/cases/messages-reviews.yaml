@@ -1,0 +1,541 @@
+cases:
+  - id: notice-skip-questions-local
+    title: Skip settled audit and delivery questions when the owner keeps the workspace copy
+    delivery: &settled-choices
+      title: &task-title
+        at: get-action-type
+        text: Build the release checklist
+      note: Keep publication authorization separate from the task
+      gates:
+        - present-edit-plan
+        - user-final-review
+      questions:
+        - notify-edit-plan-approval
+        - notify-final-review
+      private: &private-request
+        - Collect and check each release item. Keep the original sign-off decisions in the release brief.
+    steps:
+      - approve-edit-with-settled-choices
+      - decline-both-writes
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            no server save requested for this revision.
+
+            No project update requested.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-skip-questions-synced
+    title: Skip settled audit and delivery questions when the owner requests only a project update
+    delivery: *settled-choices
+    steps:
+      - approve-edit-with-settled-choices
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: true
+          repository_result: authorized
+          decision_summary: No upload was authorized for this run
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            no server save requested for this revision.
+
+            Project copy updated.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-renew-audit-declined
+    title: Honor a changed audit decision when light review raises the edit to standard
+    delivery: &approved-audit
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - present-edit-plan
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-edit-plan-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - open-simple-edit
+      - simple-edit-audit-settled
+      - escalate-audit-and-finish-locally
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-renew-audit-indecisive
+    title: Honor a new audit request when light review raises an undecided edit to standard
+    delivery: *approved-audit
+    steps:
+      - open-simple-edit
+      - plan-simple-edit
+      - escalate-audit-and-finish-locally
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-audit-at-review
+    title: Apply the full audit requested at final review without asking again
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - present-edit-plan
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-final-review
+        - notify-edit-plan-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - open-simple-edit
+      - plan-simple-edit
+      - ask-for-simple-edit-review
+      - at: user-final-review
+        input:
+          progress_delivery_outcome: Pending
+          work_approved: no
+          final_feedback: Audit the entire workflow before rebuilding
+      - at: revise-edit-requirements
+        teleportTo: teleport-revise-process
+      - at: teleport-revise-process
+        input:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          progress_design_outcome: Pending
+          progress_requirements_outcome: Pending
+          progress_review_outcome: Pending
+          revision_base: audit
+          light_repair_pending: ""
+          additional_edit_scope: none
+          audit_predecided: true
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+      - at: gather-edit-requirements
+        input:
+          progress_requirements_outcome: Pending
+          recorded_tier: simple
+          complexity_tier: standard
+          audit_predecided: true
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: yes
+          decision_summary: The person requested a full audit at final review
+      - audit-without-additions
+      - finish-interactive-edit-locally
+    checks:
+      - message-edit-plan-approval
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 2/2
+            ✓ 1. Collect the release items
+            ✓ 2. Check each item
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-expired-audit
+    title: Ask again when a repair adds an approval loop outside the original audit decision
+    delivery: &ask-about-audit
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - ask-full-antipattern-audit
+        - present-edit-plan
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-audit-question
+        - notify-edit-plan-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - open-simple-edit
+      - simple-edit-audit-settled
+      - notify: notify-edit-started
+      - apply-checklist-edit
+      - at: review-workflow-minimum
+        input:
+          progress_review_outcome: Pending
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          light_repair_pending: ""
+          light_review_outcome: repair
+      - at: fix-light-review-findings
+        input:
+          progress_review_outcome: Pending
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          repair_outcome: escalate
+          light_repair_pending: ""
+          complexity_tier: standard
+          escalation_reason: The approval loop lies outside the original audit decision
+          audit_predecided: false
+      - notify: notify-audit-question
+      - decline-full-audit
+      - finish-interactive-edit-locally
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-return-to-standard
+    title: Reuse the audit refusal when a simplified plan returns to standard
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - ask-full-antipattern-audit
+        - present-edit-plan
+        - present-edit-plan
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-audit-question
+        - notify-edit-plan-approval
+        - notify-edit-plan-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - ask-about-full-audit
+      - decline-full-audit
+      - draft-checklist-edit
+      - pass-design-review
+      - notify: notify-edit-plan-approval
+      - at: present-edit-plan
+        input:
+          progress_requirements_outcome: Pending
+          progress_design_outcome: Pending
+          plan_approval: yes
+          lowering_request: Apply this as a simple edit
+          complexity_tier: simple
+          escalation_reason: ""
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+          additional_edit_scope: none
+      - notify: notify-edit-started
+      - apply-checklist-edit
+      - raise-to-standard-with-audit-settled
+      - decline-full-audit
+      - finish-interactive-edit-locally
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-reassess-audit
+    title: Reopen the audit decision after reassessment widens the change
+    delivery: *ask-about-audit
+    steps:
+      - open-standard-edit
+      - standard-edit-audit-settled
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: no
+          decision_summary: Only check the label change
+      - draft-checklist-edit
+      - at: review-workflow-design
+        input:
+          design_review_outcome: replan
+      - at: reassess-design-contract
+        input:
+          progress_requirements_outcome: Pending
+          progress_design_outcome: Pending
+          progress_build_outcome: Pending
+          progress_review_outcome: Pending
+          progress_delivery_outcome: Pending
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+          additional_edit_scope: none
+          revision_base: audit
+          audit_predecided: false
+      - notify: notify-audit-question
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: yes
+          decision_summary: Review the wider approval change
+      - audit-without-additions
+      - finish-interactive-edit-locally
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-revise-after-review
+    title: Show all three steps pending when final feedback adds publication to a simple workflow
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-final-review
+        - notify-final-review
+        - notify-upload-question
+    steps:
+      - build-before-light-review
+      - pass-light-review
+      - notify: notify-final-review
+      - at: user-final-review
+        input:
+          progress_delivery_outcome: Pending
+          work_approved: no
+          final_feedback: Add a publishing step
+      - at: revise-create-requirements
+        input:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          progress_design_outcome: Pending
+          progress_requirements_outcome: Pending
+          progress_review_outcome: Pending
+          planned_changes:
+            - title: Collect the release items
+            - title: Check each item
+            - title: Publish the checklist
+      - finish-simple-rebuild-locally
+    checks:
+      - notify: notify-create-started
+        visit: 2
+        includes:
+          - |-
+            📝 0/3
+            ○ 1. Collect the release items
+            ○ 2. Check each item
+            ○ 3. Publish the checklist
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 3/3
+            ✓ 1. Collect the release items
+            ✓ 2. Check each item
+            ✓ 3. Publish the checklist
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-revise-standard
+    title: Reset both steps when feedback replaces a standard check with sign-off
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - approve-structure
+        - user-final-review
+        - approve-structure
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-structure-approval
+        - notify-final-review
+        - notify-structure-approval
+        - notify-final-review
+        - notify-upload-question
+    steps:
+      - ask-for-design-approval
+      - accept-design
+      - build-standard-checklist
+      - pass-quality-review
+      - notify: notify-final-review
+      - at: user-final-review
+        input:
+          progress_delivery_outcome: Pending
+          work_approved: no
+          final_feedback: Replace the check with a sign-off
+      - at: revise-create-requirements
+        input:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          progress_design_outcome: Pending
+          progress_requirements_outcome: Pending
+          progress_review_outcome: Pending
+          planned_changes:
+            - title: Collect the release items
+            - title: Sign off the release
+      - at: design-workflow-structure
+        input:
+          progress_design_outcome: Pending
+          planned_changes:
+            - title: Collect the release items
+            - title: Sign off the release
+      - pass-design-review
+      - notify: notify-structure-approval
+      - accept-design-and-finish-locally
+    checks:
+      - notify: notify-structure-approval
+        visit: 2
+        includes:
+          - |-
+            📝 0/2
+            ○ 1. Collect the release items
+            ○ 2. Sign off the release
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 2/2
+            ✓ 1. Collect the release items
+            ✓ 2. Sign off the release
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-revise-simple
+    title: Show the corrected tagging step after a jump from light review
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-final-review
+        - notify-upload-question
+    steps:
+      - build-before-light-review
+      - at: review-workflow-minimum
+        teleportTo: teleport-revise-process
+      - at: teleport-revise-process
+        input:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          progress_design_outcome: Pending
+          progress_requirements_outcome: Pending
+          progress_review_outcome: Pending
+          revision_base: current
+          light_repair_pending: ""
+          additional_edit_scope: none
+          planned_changes:
+            - title: Collect the release items
+            - title: Tag the release
+      - finish-simple-rebuild-locally
+    checks:
+      - notify: notify-create-started
+        visit: 2
+        includes:
+          - |-
+            📝 0/2
+            ○ 1. Collect the release items
+            ○ 2. Tag the release
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 2/2
+            ✓ 1. Collect the release items
+            ✓ 2. Tag the release
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-lower-level
+    title: Announce the single remaining step after the owner simplifies the design
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - approve-structure
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-structure-approval
+        - notify-final-review
+        - notify-upload-question
+      private: *private-request
+    steps:
+      - ask-for-design-approval
+      - at: approve-structure
+        input:
+          progress_requirements_outcome: Pending
+          progress_design_outcome: Pending
+          structure_approved: no
+          structure_feedback: Too many stages for this
+          lowering_request: Just a simple list, please
+          complexity_tier: simple
+          escalation_reason: ""
+          planned_changes:
+            - title: List the release items
+      - at: revise-create-requirements
+        input:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          progress_design_outcome: Pending
+          progress_requirements_outcome: Pending
+          progress_review_outcome: Pending
+          planned_changes:
+            - title: List the release items
+      - notify: notify-create-started
+      - build-standard-checklist
+      - accept-light-review-and-ask-delivery
+      - decline-both-writes
+      - notify: notify-finished
+    checks:
+      - notify: notify-create-started
+        includes:
+          - |-
+            📝 0/1
+            ○ 1. List the release items
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 1/1
+            ✓ 1. List the release items
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-lowering-without-plan
+    title: Require a new plan when structure approval lowers the level
+    steps:
+      - ask-for-design-approval
+      - at: approve-structure
+        input:
+          progress_requirements_outcome: Pending
+          progress_design_outcome: Pending
+          structure_approved: no
+          structure_feedback: Too many stages for this
+          lowering_request: Just a simple list, please
+          complexity_tier: simple
+          escalation_reason: ""
+        reject:
+          rule: required
+          field: planned_changes
+          because: The next build notice needs the simplified steps to replace the rejected structure.
+    expect:
+      status: rejected
+      at: approve-structure

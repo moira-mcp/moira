@@ -8,11 +8,7 @@ cases:
       - review-design-completed-2
       - present-for-approval-stale
       - prepare-review-blocker-review-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: review-blocked
+    expect: review-blocked
   - id: process-revision-invalidates-the-first-review-before-approval
     title: Process revision invalidates the first review before approval
     steps:
@@ -24,8 +20,38 @@ cases:
       - review-design-completed-2
       - present-for-approval-accept
       - prepare-limited-reviewed-limited
-    expect:
-      status: completed
-      at: end
-      variables:
-        outcome: reviewed-limited
+    expect: interactive-limited
+
+  - id: stale-after-approval
+    title: Stale evidence overrides inherited acceptance after explicit approval
+    given:
+      outcome: accepted
+      result_summary: Reviewed the pickup specification and future validation plan.
+      reviewed_spec:
+        kind: specification-only
+        scope: Library pickup selection and recovery
+        limitations: []
+    steps:
+      - review-interactive-package
+      - present-for-approval-revise
+      - apply-user-feedback-changed
+      - review-design-completed-2
+      - present-for-approval-accept
+      - prepare-accepted-stale
+      - prepare-review-blocker-review-blocked
+    checks:
+      - at: prepare-review-blocker
+        directive: [The package no longer matches the recorded review.]
+    expect: review-blocked
+
+  - id: revision-before-synthesis
+    title: A process revision before synthesis requires no prior review or classification
+    steps:
+      - start-autonomous-design
+      - at: create-design-package
+        teleportTo: revise-design-process
+      - revise-design-process
+      - create-design-package-reviewable
+      - review-design-completed-2
+      - prepare-accepted-accepted
+    expect: autonomous-accepted

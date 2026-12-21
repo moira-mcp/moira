@@ -2,16 +2,37 @@ cases:
   - id: strategy-corrected-contract-re-entry
     title: A manual correction restarts strategy only after independent review
     steps: [revise-method, revise-strategy]
+    checks:
+      - final:
+          reentry_owner: strategy
+          corrected-contract-review: { contract_review_outcome: pass }
     expect: corrected-and-reviewed
 
   - id: package-corrected-contract-re-entry
     title: An accepted copy correction returns directly to drafting
     steps: [revise-method, revise-copy]
+    checks:
+      - final:
+          reentry_owner: package
+          corrected-contract-review: { contract_review_outcome: pass }
     expect: corrected-and-reviewed
 
   - id: completion-corrected-contract-re-entry
     title: A revised reporting rule returns directly to producer completion
     steps: [revise-method, revise-summary]
+    checks:
+      - final:
+          reentry_owner: completion
+          corrected-contract-review: { contract_review_outcome: pass }
+    expect: corrected-and-reviewed
+
+  - id: evidence-corrected-contract-re-entry
+    title: Revising the method can restart evidence collection after review
+    steps: [revise-method, revise-evidence]
+    checks:
+      - final:
+          reentry_owner: evidence
+          corrected-contract-review: { contract_review_outcome: pass }
     expect: corrected-and-reviewed
 
   - id: evidence-replan-and-replay

@@ -26,6 +26,8 @@ cases:
         with: { delivery_request: requested }
       - accept-first-part
       - hold
+    checks:
+      - final: { end: { product_status: blocked, release_state: held } }
     expect:
       status: completed
       at: end
@@ -39,6 +41,8 @@ cases:
       - answer: approve-staff-build
         with: { requirements: obsolete-brief }
       - hold
+    checks:
+      - final: { end: { product_status: blocked, release_state: held } }
     expect:
       status: completed
       at: end
@@ -68,13 +72,27 @@ cases:
           delivery_request: none
           progress_program_outcome: The pilot was cancelled before dispatch. Continue with branch confirmation.
       - announce
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 2, for_requirements: requirements/002.md }
+      - answer: accept-selector
+        with: { reviewed_requirements: requirements/002.md }
+      - answer: verify-branch
+        with: { verified_requirements: requirements/002.md }
+      - finish
+    checks:
+      - at: choose-work
+        visit: 2
+        variables: { accepted_parts: 1, part_number: 2, part_title: Branch confirmation }
+      - final: { end: { product_status: accepted, release_state: held } }
     expect:
-      status: waiting
-      at: choose-work
+      status: completed
+      at: end
       variables:
-        accepted_parts: 1
-        part_number: 2
-        part_title: Branch confirmation
+        accepted_parts: 2
+        program_parts:
+          - &picker { title: Branch picker, kind: development }
+          - &confirmation { title: Branch confirmation, kind: development }
 
   - id: feedback-after-dispatch
     title: Staff feedback keeps the delivered pilot in the plan and revises the next part
@@ -92,6 +110,10 @@ cases:
           requirements_ref: requirements/002.md
           progress_program_outcome: Staff received the pilot. Their feedback calls for the branch name on the confirmation.
       - announce
+    checks:
+      - at: frame-product
+        visit: 2
+        directive: [staff-receipt]
     expect:
       status: waiting
       at: choose-work
@@ -118,3 +140,147 @@ cases:
         with: { candidate: picker-v2 }
       - hold
     expect: pilot-blocked
+
+  - id: no-release-request
+    title: A release position alone cannot authorize a staff pilot
+    steps:
+      - start-program
+      - answer: staff-pilot
+        with: { delivery_request: none }
+      - accept-first-part
+      - hold
+    expect: pilot-blocked
+
+  - id: wrong-release-position
+    title: A review for the next position cannot dispatch this pilot
+    steps:
+      - review-pilot
+      - answer: approve-staff-build
+        with: { for_part: 3 }
+      - hold
+    expect: pilot-blocked
+
+  - id: release-on-hold
+    title: Missing authority stops the release before dispatch
+    steps:
+      - review-pilot
+      - at: review-release
+        input: { state: stop, summary: Missing authority. }
+      - hold
+    expect: pilot-blocked
+
+  - id: obsolete-receipt
+    title: A delivery receipt must name the current release decision
+    steps:
+      - ready-for-staff
+      - answer: staff-receipt
+        with: { decision_ref: earlier-decision }
+      - hold
+    expect: pilot-blocked
+
+  - id: incomplete-dispatch
+    title: A partial pilot cannot unlock implementation of the next position
+    steps:
+      - ready-for-staff
+      - at: deliver-release
+        input: { state: stop, summary: The pilot is only partly available. }
+      - hold
+    expect: pilot-blocked
+
+  - id: feedback-on-last-position
+    title: Feedback on the last release adds work while retaining the pilot receipt
+    steps:
+      - start-program
+      - answer: staff-pilot
+        with:
+          program_parts: [*picker, &pilot { title: Pilot for staff, kind: release }]
+          progress_program_outcome: Trial the picker with staff.
+      - accept-first-part
+      - approve-staff-build
+      - answer: staff-receipt
+        with: { state: feedback, summary: Staff need branch names. }
+      - answer: staff-pilot
+        with:
+          requirements_ref: requirements/002.md
+          progress_program_outcome: Add the branch name to confirmation.
+      - announce
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 3, for_requirements: requirements/002.md }
+      - answer: accept-selector
+        with: { reviewed_requirements: requirements/002.md }
+      - answer: verify-branch
+        with: { verified_requirements: requirements/002.md }
+      - finish
+    checks:
+      - at: frame-product
+        visit: 2
+        directive: [staff-receipt]
+      - final: { end: { product_status: accepted, release_state: held } }
+    expect:
+      status: completed
+      at: end
+      variables:
+        accepted_parts: 3
+        program_parts: [*picker, *pilot, *confirmation]
+
+  - id: two-dispatches
+    title: Announce the staff receipt once and prevent a third release after public dispatch
+    delivery: {}
+    steps:
+      - start-program
+      - answer: staff-pilot
+        with:
+          program_parts:
+            - *picker
+            - *pilot
+            - *confirmation
+            - { title: Public booking, kind: release }
+          progress_program_outcome: Trial the picker with staff before launching public booking.
+      - accept-first-part
+      - approve-staff-build
+      - staff-receipt
+      - advance
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 3 }
+      - answer: accept-selector
+        with: { verdict: accept_part }
+      - advance
+      - answer: approve-staff-build
+        with:
+          for_part: 4
+          decision_ref: public-decision
+          candidate: selector-v2
+          target: public
+          summary: The booking is ready for all readers.
+      - answer: staff-receipt
+        with:
+          decision_ref: public-decision
+          candidate: selector-v2
+          target: public
+          receipt_ref: public-receipt
+          summary: Readers can book.
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 0 }
+      - accept-selector
+      - confirm-result
+    checks:
+      - notify: notify-program
+        excludes: &staffMessage [Staff received the picker.]
+      - notify: notify-next
+        excludes: *staffMessage
+      - notify: notify-next
+        visit: 2
+        includes: *staffMessage
+      - notify: notify-next
+        visit: 3
+        excludes: *staffMessage
+      - notify: notify-finished
+        excludes: *staffMessage
+      - final: { end: { product_status: accepted, release_state: held } }
+    expect:
+      status: completed
+      at: end
+      variables: { accepted_parts: 4, release_state: held }

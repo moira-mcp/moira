@@ -26,5 +26,29 @@ cases:
       - analyze-reviewed-data
       - review-result-inline-2
       - notify: notify-approve-final
+      - answer: approve-final-revise
+        with: { feedback: Use the full-launch decision context. }
+      - apply-launch-feedback
+      - frame-problem-5
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - full-launch-analysis
+      - review-result-inline-2
+      - notify: notify-approve-final
       - approve-final-accepted
-    expect: interactive-report
+    expect: full-launch
+
+  - id: review-corrects-contract
+    title: A stale launch decision requires a second acquisition after contract repair
+    steps:
+      - capture-context-autonomous
+      - frame-problem
+      - analyze-reviewed-data
+      - answer: review-result-inline-3
+        with: { findings: The canonical decision context is stale. }
+      - repair-launch-decision
+      - answer: frame-problem-5
+        with: { question_notice: false }
+      - full-launch-analysis
+      - review-result-inline
+    expect: full-launch

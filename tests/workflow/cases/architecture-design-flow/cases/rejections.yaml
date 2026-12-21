@@ -1,0 +1,53 @@
+cases:
+  - id: incomplete-workspace-package
+    title: A workspace result needs a complete reviewed package and cannot claim delivery
+    steps:
+      - answer: billing
+        without: [source_path]
+        reject: { rule: required, field: source_path, because: Identify the existing source. }
+      - start-new
+      - answer: requirements
+        with: { revision_request: No active revision request. }
+        reject: { rule: additionalProperties, because: Discovery cannot clear a pending request. }
+      - requirements
+      - design
+      - assemble
+      - answer: complete
+        without: [architecture_summary, limitation_summary]
+        reject: { rule: required, because: Include the decision and limitations. }
+      - complete
+      - answer: fix-package
+        without: [repair_owner]
+        reject: { rule: required, field: repair_owner, because: Specify the repair owner. }
+      - validate
+      - review
+      - answer: report
+        with: { delivery_status: delivered }
+        reject:
+          {
+            rule: additionalProperties,
+            because: A workspace report cannot invent a project transfer.,
+          }
+      - report
+    expect: local
+
+  - id: observed-project-transfer
+    title: A project transfer needs a destination and its receipt survives reporting
+    steps:
+      - answer: order-tracking
+        with: { delivery_scope: project }
+        reject:
+          { rule: required, field: delivery_target, because: Identify the delivery destination. }
+      - project-review
+      - answer: deliver
+        without: [delivery_status]
+        reject: { rule: required, field: delivery_status, because: Record the actual result. }
+      - deliver
+      - answer: report-transfer
+        with: { delivery_status: workspace }
+        reject: { rule: additionalProperties, because: Reporting cannot erase observed delivery. }
+      - report-transfer
+    expect:
+      status: completed
+      at: end
+      variables: { delivery_status: delivered }

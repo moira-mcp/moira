@@ -1,0 +1,424 @@
+answers:
+  request-export:
+    at: capture-task-and-context
+    input:
+      progress_intake_outcome: Pending
+      workspace_path: ./moira-ws/sdf-notifications
+      operating_mode: interactive
+      visual_validation_preference: disabled
+      execution_note: The spreadsheet format still needs a separate review
+      goal_summary: Users can download their data as a spreadsheet
+  prepare-standards:
+    at: materialize-development-standards
+    input: {}
+  accept-requirements:
+    at: confirm-requirements
+    input:
+      progress_intake_outcome: Pending
+      requirements_approval: yes
+  pass-health-check:
+    at: assess-project-health
+    input:
+      progress_intake_outcome: Pending
+      health_outcome: pass
+  plan-export:
+    at: create-plan
+    input:
+      progress_plan_outcome: Pending
+      plan_units:
+        - title: Add the export endpoint
+        - title: Add the export button
+  review-export-plan:
+    at: review-plan
+    input:
+      progress_plan_outcome: Pending
+      review_outcome: pass
+      goal_summary: Users can download their data as a spreadsheet
+  approve-export-plan:
+    at: approve-plan
+    input:
+      progress_plan_outcome: Pending
+      plan_approval: yes
+  start-without-commits:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: Pending
+      current_step_index: 1
+      vcs_commits_authorized: false
+  require-unit-approval:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: Pending
+      preparation_outcome: ready
+      visual_mode: disabled
+      approval_required: true
+  implement-unit:
+    at: implement-plan-unit
+    input:
+      progress_implementation_outcome: Pending
+  complete-unit:
+    at: complete-plan-unit
+    input:
+      progress_implementation_outcome: Pending
+      completion_outcome: ready
+  pass-test-review:
+    at: review-test-adequacy
+    input:
+      progress_tests_outcome: Pending
+      review_outcome: pass
+  pass-architecture-review:
+    at: review-architecture
+    input:
+      progress_review_outcome: Pending
+      review_outcome: pass
+  document-unit:
+    at: update-unit-documentation
+    input:
+      progress_review_outcome: Pending
+      documentation_outcome: ready
+  confirm-unit-result:
+    at: review-unit-completeness
+    input:
+      progress_checkpoint_outcome: Pending
+      progress_review_outcome: Pending
+      review_outcome: pass
+      unit_result_summary: The endpoint returns the data as a spreadsheet
+  accept-unit:
+    at: review-plan-unit-with-user
+    input:
+      progress_review_outcome: Pending
+      acceptance_decision: accepted
+  require-report-and-approval:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: Pending
+      preparation_outcome: ready
+      visual_mode: html_report
+      approval_required: true
+  publish-unit-report:
+    at: create-and-upload-step-report
+    input:
+      progress_review_outcome: Pending
+      report_url: https://moira.example/artifacts/unit-report.html
+  pass-final-review:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: Pending
+      review_outcome: pass
+      gaps_count: 0
+      review_file: ./moira-ws/sdf-notifications/final-reviews/001/review.md
+  publish-final-report:
+    at: create-final-report
+    input:
+      progress_finalize_outcome: Pending
+      final_report_url: https://5bd31ded.static.moira.example/
+      outcome_summary: Users can export their data from the settings page
+      limitations_summary: Exports larger than 10,000 rows are not paged yet
+  accept-export:
+    at: report-and-accept-feature
+    input:
+      progress_finalize_outcome: Pending
+      feature_decision: accepted
+  hand-off-uncommitted-changes:
+    at: reconcile-completion
+    input:
+      progress_finalize_outcome: Pending
+      technical_status: passed
+      checked_scope: Spreadsheet export from settings
+      result_ref: ./moira-ws/sdf-notifications/final-reviews/001/review.md#export-build-2
+      local_closure: settled
+      next_owner: Maintainer
+      handoff_summary: The export changes remain uncommitted in the working tree for maintainer review.
+  request-autonomous-export:
+    at: capture-task-and-context
+    input:
+      progress_intake_outcome: Pending
+      workspace_path: ./moira-ws/sdf-notifications
+      operating_mode: autonomous
+      visual_validation_preference: disabled
+      execution_note: The spreadsheet format still needs a separate review
+      goal_summary: Users can download their data as a spreadsheet
+  start-with-commits:
+    at: activate-reviewed-plan
+    input:
+      progress_plan_outcome: Pending
+      current_step_index: 1
+      vcs_commits_authorized: true
+  skip-unit-approval:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: Pending
+      preparation_outcome: ready
+      visual_mode: disabled
+      approval_required: false
+  record-checkpoint:
+    at: checkpoint-plan-unit
+    input:
+      progress_checkpoint_outcome: Pending
+  finalize-repository:
+    at: finalize-feature
+    input:
+      progress_finalize_outcome: Pending
+      finalization_outcome: pass
+  block-health-check:
+    at: assess-project-health
+    input:
+      progress_intake_outcome: Pending
+      health_outcome: external_blocker
+      blocker_summary: The package registry is unreachable
+  retry-health-check:
+    at: wait-for-health-state-change
+    input:
+      progress_intake_outcome: Pending
+      blocker_decision: retry
+      retry_summary: The registry is now reachable
+  block-runtime:
+    at: validate-runtime
+    input:
+      progress_review_outcome: Registry connection refused in export setup
+      validation_outcome: external_blocker
+      blocker_summary: The package registry is unreachable
+  retry-runtime:
+    at: wait-for-runtime-state-change
+    input:
+      progress_review_outcome: Pending
+      blocker_decision: retry
+      retry_summary: The registry is now reachable
+  block-broad-checks:
+    at: validate-expensive
+    input:
+      progress_review_outcome: Registry connection refused in export setup
+      validation_outcome: external_blocker
+      blocker_summary: The package registry is unreachable
+  retry-broad-checks:
+    at: wait-for-expensive-state-change
+    input:
+      progress_review_outcome: Pending
+      blocker_decision: retry
+      retry_summary: The registry is now reachable
+  block-feature-checks:
+    at: validate-feature-wide
+    input:
+      progress_finalize_outcome: Registry connection refused in export setup
+      validation_outcome: external_blocker
+      blocker_summary: The package registry is unreachable
+  retry-feature-checks:
+    at: wait-for-feature-state-change
+    input:
+      progress_finalize_outcome: Pending
+      blocker_decision: retry
+      retry_summary: The registry is now reachable
+  block-finalization:
+    at: finalize-feature
+    input:
+      progress_finalize_outcome: Pending
+      finalization_outcome: external_blocker
+      blocker_summary: The repository is locked by another process
+  retry-finalization:
+    at: resolve-finalization-blocker
+    input:
+      progress_finalize_outcome: Pending
+      blocker_decision: retry
+      retry_summary: The other process released the repository lock
+  record-stop:
+    at: reconcile-stop
+    input:
+      progress_finalize_outcome: Pending
+      technical_status: stopped
+      local_closure: aborted
+      checked_scope: No final result accepted
+      result_ref: stop-record-1
+      next_owner: Task owner
+      handoff_summary: The task owner will decide when to resume.
+  require-background-job:
+    at: review-architecture
+    input:
+      progress_review_outcome: Pending
+      review_outcome: replan
+      blocker_summary: The export needs a background job the plan lacks
+  approve-unit-closure:
+    at: approve-current-unit-closure
+    input:
+      progress_plan_outcome: Pending
+      closure_decision: approved
+      closure_summary: Large exports need a background job before this unit can continue
+  plan-background-export:
+    at: revise-plan-for-replan
+    input:
+      progress_intake_outcome: Pending
+      progress_plan_outcome: Pending
+      progress_implementation_outcome: Pending
+      progress_tests_outcome: Pending
+      progress_review_outcome: Pending
+      progress_checkpoint_outcome: Pending
+      progress_finalize_outcome: Pending
+      plan_units:
+        - title: Queue an export job
+        - title: Add the export button
+      goal_summary: Run exports in the background
+  review-background-plan:
+    at: review-plan
+    input:
+      progress_plan_outcome: Pending
+      review_outcome: pass
+      goal_summary: Users can queue large exports and keep working
+  require-report-only:
+    at: prepare-plan-unit-implementation
+    input:
+      progress_implementation_outcome: Pending
+      preparation_outcome: ready
+      visual_mode: html_report
+      approval_required: false
+sequences:
+  implement-and-review-unit:
+    - implement-unit
+    - complete-unit
+    - validate-cheap
+    - pass-test-review
+    - pass-architecture-review
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
+    - document-unit
+    - confirm-unit-result
+  approve-spreadsheet-plan:
+    - request-export
+    - prepare-standards
+    - accept-requirements
+    - pass-health-check
+    - plan-export
+    - review-export-plan
+    - notify: notify-plan-approval
+    - approve-export-plan
+  check-unit-architecture:
+    - skip-unit-approval
+    - implement-unit
+    - complete-unit
+    - validate-cheap
+    - pass-test-review
+    - pass-architecture-review
+  checkpoint-both-units:
+    - start-with-commits
+    - skip-unit-approval
+    - implement-and-review-unit
+    - record-checkpoint
+    - skip-unit-approval
+    - implement-and-review-unit
+    - record-checkpoint
+  report-and-accept-export:
+    - verify-and-report-export
+    - notify: notify-final-approval
+    - accept-export
+  announce-autonomous-plan:
+    - request-autonomous-export
+    - prepare-standards
+    - pass-health-check
+    - plan-export
+    - review-export-plan
+    - notify: notify-implementation-started
+  complete-both-without-commits:
+    - start-without-commits
+    - skip-unit-approval
+    - implement-and-review-unit
+    - skip-unit-approval
+    - implement-and-review-unit
+  finalize-and-notify:
+    - finalize-repository
+    - hand-off-uncommitted-changes
+    - notify: notify-workflow-complete
+  document-review-and-checkpoint:
+    - document-unit
+    - confirm-unit-result
+    - record-checkpoint
+  verify-and-report-export:
+    - validate-feature-wide-pass
+    - pass-final-review
+    - publish-final-report
+  review-and-accept-unit:
+    - require-unit-approval
+    - implement-and-review-unit
+    - notify: notify-unit-approval
+    - accept-unit
+  ask-about-locked-repository:
+    - approve-spreadsheet-plan
+    - checkpoint-both-units
+    - report-and-accept-export
+    - block-finalization
+    - notify: notify-finalization-blocker
+  reach-first-runtime-check:
+    - approve-spreadsheet-plan
+    - start-without-commits
+    - check-unit-architecture
+  accept-and-finish-without-commits:
+    - report-and-accept-export
+    - hand-off-uncommitted-changes
+    - notify: notify-workflow-complete
+  confirm-export-request:
+    - request-export
+    - prepare-standards
+    - accept-requirements
+  checkpoint-after-runtime-recovery:
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
+    - document-review-and-checkpoint
+  implement-first-unit:
+    - start-without-commits
+    - skip-unit-approval
+    - implement-unit
+    - complete-unit
+  finish-both-after-broad-retry:
+    - validate-expensive-pass
+    - document-review-and-checkpoint
+    - check-unit-architecture
+    - validate-runtime-pass
+    - validate-expensive-pass
+    - document-review-and-checkpoint
+  prepare-reviewed-plan:
+    - pass-health-check
+    - plan-export
+    - review-export-plan
+  finish-autonomous-plan:
+    - notify: notify-implementation-started
+    - complete-both-without-commits
+    - verify-and-report-export
+    - hand-off-uncommitted-changes
+    - notify: notify-workflow-complete
+  block-first-broad-check:
+    - start-with-commits
+    - check-unit-architecture
+    - validate-runtime-pass
+    - block-broad-checks
+  discover-missing-job:
+    - implement-first-unit
+    - validate-cheap
+    - pass-test-review
+    - require-background-job
+  approve-and-finish-plan:
+    - notify: notify-plan-approval
+    - approve-export-plan
+    - complete-both-without-commits
+    - accept-and-finish-without-commits
+  review-before-final-report:
+    - approve-spreadsheet-plan
+    - complete-both-without-commits
+    - validate-feature-wide-pass
+    - pass-final-review
+  accept-first-unit:
+    - approve-spreadsheet-plan
+    - start-without-commits
+    - review-and-accept-unit
+  prepare-unit-report:
+    - require-report-and-approval
+    - implement-and-review-unit
+    - publish-unit-report
+  ask-about-registry-outage:
+    - confirm-export-request
+    - block-health-check
+    - notify: notify-health-blocker
+  block-first-runtime-check:
+    - start-with-commits
+    - check-unit-architecture
+    - block-runtime
+  finish-both-after-runtime-retry:
+    - checkpoint-after-runtime-recovery
+    - check-unit-architecture
+    - checkpoint-after-runtime-recovery

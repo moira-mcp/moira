@@ -1,0 +1,149 @@
+workflow: notes-demo-metrics-collector
+catalog: examples
+
+answers:
+  march-snapshot:
+    at: gather-metrics
+    input:
+      projectName: river
+      collectionDate: "2025-03-01"
+      metrics:
+        linesOfCode: 15000
+        sourceFiles: 120
+        primaryLanguage: TypeScript
+        totalTests: 1800
+        testPassRate: 99.5
+        testCategories: unit, integration, e2e
+        knownIssues: 5
+        codeReviewStatus: up-to-date
+        documentationCoverage: good
+
+cases:
+  - id: first-snapshot
+    title: Confirm the first collection after saving both the dated snapshot and the latest summary
+    fixtures:
+      notes: {}
+    steps:
+      - march-snapshot
+      - at: confirm-saved
+        input: {}
+    expect:
+      status: completed
+      at: end-success
+      reaches: [start, write-metrics-note, upsert-latest-summary]
+      avoids: [end-error]
+      variables:
+        write-metrics-note: &saved-snapshot
+          writeNoteResults:
+            - { key: metrics-river-2025-03-01, version: 1, created: true }
+        upsert-latest-summary: &created
+          upsertNoteResult: &summary { key: latest-metrics-river, version: 1, created: true }
+          upsertResult: *summary
+        end-success: &first
+          projectName: river
+          collectionDate: "2025-03-01"
+          upsert-latest-summary: *created
+
+  - id: separate-project
+    title: Create the river summary without updating the similarly named river-west project
+    fixtures:
+      notes:
+        entries:
+          latest-metrics-river-west: &neighbor
+            tags: [metrics, river-west, latest-metrics]
+            value: '{"totalTests":12}'
+    steps:
+      - march-snapshot
+      - at: confirm-saved
+        input: {}
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        end-success: *first
+
+  - id: refresh-summary
+    title: Keep the new snapshot separate and advance the existing summary to version two
+    fixtures:
+      notes:
+        entries:
+          latest-metrics-river-west: *neighbor
+          latest-metrics-river:
+            tags: [metrics, river, latest-metrics]
+            value: '{"totalTests":1750,"testPassRate":99}'
+    steps:
+      - march-snapshot
+      - at: confirm-saved
+        input: {}
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        write-metrics-note: *saved-snapshot
+        end-success:
+          projectName: river
+          collectionDate: "2025-03-01"
+          upsert-latest-summary:
+            upsertNoteResult: &updated { key: latest-metrics-river, version: 2, created: false }
+            upsertResult: *updated
+
+  - id: invalid-snapshot-key
+    title: A space in the project name makes the dated note key invalid
+    fixtures:
+      notes: {}
+    steps:
+      - answer: march-snapshot
+        with: { projectName: river west }
+    expect:
+      status: completed
+      at: end-error
+      avoids: [upsert-latest-summary, confirm-saved]
+      variables:
+        write-metrics-note:
+          writeNoteError: >-
+            Invalid note key 'metrics-river west-2025-03-01': Key must contain only letters,
+            numbers, underscores, and hyphens
+
+  - id: oversized-project-tag
+    title: A project name can fit the note key but exceed the tag limit
+    fixtures:
+      notes: {}
+    steps:
+      - answer: march-snapshot
+        with: { projectName: river-west-production-monitoring-and-release-dashboard }
+    expect:
+      status: completed
+      at: end-error
+      avoids: [upsert-latest-summary, confirm-saved]
+      variables:
+        write-metrics-note:
+          writeNoteError: >-
+            Invalid tag 'river-west-production-monitoring-and-release-dashboard':
+            Tag must be at most 50 characters
+
+  - id: snapshot-unavailable
+    title: If the dated snapshot fails, leave the latest summary untouched
+    fixtures:
+      notes: { fail: write-note }
+    steps: [march-snapshot]
+    expect:
+      status: completed
+      at: end-error
+      reaches: [start, write-metrics-note]
+      avoids: [upsert-latest-summary, confirm-saved, end-success]
+      variables:
+        write-metrics-note: { writeNoteError: Simulated write-note failure }
+
+  - id: summary-unavailable
+    title: A summary failure prevents confirmation even after saving the dated snapshot
+    fixtures:
+      notes: { fail: upsert-note }
+    steps: [march-snapshot]
+    expect:
+      status: completed
+      at: end-error
+      reaches: [start, write-metrics-note, upsert-latest-summary]
+      avoids: [confirm-saved, end-success]
+      variables:
+        write-metrics-note: *saved-snapshot
+        upsert-latest-summary: { upsertNoteError: Simulated upsert-note failure }

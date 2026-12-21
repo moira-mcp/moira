@@ -1,18 +1,6 @@
-/** Behavioral contracts for moira/content-creation. */
-import {
-  GraphExecutionEngine,
-  GraphValidator,
-  MaterializeHandler,
-} from "@mcp-moira/workflow-engine";
+import { GraphExecutionEngine, MaterializeHandler } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { runNotificationScenario } from "../../helpers/notification-scenario.js";
 import { resumeEarlierQuestion } from "../../helpers/resume-earlier-question.js";
-import {
-  runScenario,
-  type MockInput,
-  type ScenarioResult,
-  type TestScenario,
-} from "../../helpers/scenario-runner.js";
 
 const workflow = catalogGraph("content-creation");
 const sentinel = "No active revision request.";
@@ -39,13 +27,6 @@ const interactive = {
     "Owner permits a private acceptance signal with a neutral title and link.",
   ],
 };
-const authorized = {
-  ...intake,
-  publication_authority: "authorized",
-  publication_target: "Authorized site/account",
-  notification_authority: "authorized",
-};
-const published = { publication_status: "succeeded", public_url: "https://example.test/content" };
 const preparation = {
   "initialize-contract": { contract_outcome: "ready" },
   "frame-brief": { brief_outcome: "ready", revision_request: sentinel },
@@ -54,25 +35,6 @@ const preparation = {
   "complete-content": completion,
   "validate-package": { validation_outcome: "pass" },
 };
-
-function terminal(status: "complete" | "limited", disclose = false) {
-  return ({ executionId }: { executionId: string }) => ({
-    artifact_path: `./moira-ws/content-creation-${executionId}/final-report.md`,
-    terminal_status: status,
-    disclose_url: disclose,
-  });
-}
-
-function inputs(overrides: Record<string, MockInput>): Record<string, MockInput> {
-  return {
-    intake: authorized,
-    ...preparation,
-    "semantic-review": { review_outcome: "pass", question_notice: false },
-    "publish-content": published,
-    "finalize-complete": terminal("complete"),
-    ...overrides,
-  };
-}
 
 function configureMaterialize(engine: GraphExecutionEngine): void {
   const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
@@ -86,19 +48,7 @@ function configureMaterialize(engine: GraphExecutionEngine): void {
   );
 }
 
-async function run(scenario: TestScenario): Promise<ScenarioResult> {
-  return runScenario(workflow, scenario, { engineSetup: configureMaterialize });
-}
-
 describe("content-creation", () => {
-  test("validates the executable graph and provider-neutral notification boundary", async () => {
-    expect(await new GraphValidator().validateWorkflow(workflow)).toMatchObject({
-      valid: true,
-      errors: [],
-    });
-    expect(workflow.nodes.some((node) => node.type === "telegram-notification")).toBe(false);
-  });
-
   test("a 2.2.1 acceptance pause takes rework on the same visit without a new reminder", async () => {
     const request = "Separate customer assertions from verified claims.";
     const { question, next, resumed, step, read } = await resumeEarlierQuestion(workflow, {
@@ -133,123 +83,4 @@ describe("content-creation", () => {
       { nodeId: "interactive-acceptance" },
     ]);
   });
-
-  test.each([true, false])(
-    "interactive rework asks again with current notice permission %s",
-    async (notice) => {
-      const revised = "The revised package distinguishes verified facts from customer assertions.";
-      const result = await runNotificationScenario(workflow, {
-        mockInputs: {
-          intake: interactive,
-          ...preparation,
-          "semantic-review": [
-            { review_outcome: "pass", question_notice: true },
-            { review_outcome: "pass", question_notice: notice },
-          ],
-          "interactive-acceptance": [
-            {
-              user_decision: "rework",
-              rework_owner: "evidence",
-              revision_request: "Separate customer assertions.",
-            },
-            { user_decision: "accept" },
-          ],
-          "complete-content": [completion, { ...completion, content_summary: revised }],
-          "finalize-complete": terminal("complete"),
-        },
-      });
-      expect(result.pauses.filter((pause) => pause.nodeId === "interactive-acceptance")).toEqual([
-        { nodeId: "interactive-acceptance", visit: 1, gateWaiting: true },
-        { nodeId: "interactive-acceptance", visit: 2, gateWaiting: true },
-      ]);
-      expect(result.notifications.map((message) => message.nodeId)).toEqual(
-        notice
-          ? ["notify-interactive-acceptance", "notify-interactive-acceptance"]
-          : ["notify-interactive-acceptance"],
-      );
-      const repeated = [
-        "build-evidence",
-        "validate-package",
-        "semantic-review",
-        "interactive-acceptance",
-      ];
-      expect(result.route.filter((id) => repeated.includes(id))).toEqual([
-        ...repeated,
-        ...repeated,
-      ]);
-      expect(result.variables.end).toMatchObject({ content_summary: revised });
-    },
-  );
-
-  test("withdrawing publication leaves the separate notification intact without a URL", async () => {
-    const declined = {
-      publication_status: "declined",
-      publication_failure_reason: "The owner withdrew publication before the upload.",
-    };
-    let notification: string | undefined;
-    const result = await run({
-      name: "withdraw publication",
-      mockInputs: inputs({
-        "publish-content": declined,
-        "send-notification": ({ directive }) => {
-          notification = directive;
-          return { notification_status: "sent" };
-        },
-      }),
-      expect: { status: "completed", reaches: ["publish-content", "send-notification", "end"] },
-    });
-    expect(result.passed).toBe(true);
-    expect(notification).toContain("declined");
-    expect(notification).not.toContain(published.public_url);
-    expect(result.finalContext.end).toMatchObject({ ...declined, notification_status: "sent" });
-    expect(result.finalContext.end).not.toHaveProperty("public_url");
-  });
-
-  test.each<["complete" | "limited", boolean, string]>([
-    ["complete", true, "end"],
-    ["limited", true, "end-limited"],
-    ["complete", false, "end-withheld"],
-    ["limited", false, "end-withheld"],
-  ])(
-    "after publication a withdrawn notification preserves the %s result with disclosure %s",
-    async (status, disclose, end) => {
-      const declined = {
-        notification_status: "declined",
-        notification_failure_reason: `The owner withdrew the message about ${published.public_url} before sending.`,
-      };
-      let finalization: string | undefined;
-      const result = await run({
-        name: "withdraw notification",
-        mockInputs: inputs({
-          "build-evidence": {
-            evidence_status: status === "limited" ? "limited" : "ready",
-            revision_request: sentinel,
-          },
-          "complete-content": { ...completion, result_status: status },
-          "send-notification": declined,
-          [`finalize-${status}`]: ({ directive, executionId }) => {
-            finalization = directive;
-            return terminal(status, disclose)({ executionId });
-          },
-        }),
-        expect: { status: "completed", reaches: ["publish-content", "send-notification", end] },
-      });
-      expect(result.passed).toBe(true);
-      expect(finalization).toContain(declined.notification_failure_reason);
-      expect(result.inputSubmissionCounts["publish-content"]).toBe(1);
-      expect(result.finalContext.public_url).toBe(published.public_url);
-      expect(result.finalContext[end]).toEqual({
-        terminal_status: status,
-        artifact_path: expect.stringMatching(/\/final-report\.md$/),
-        publication_status: "succeeded",
-        notification_status: "declined",
-        ...(disclose && {
-          public_url: published.public_url,
-          content_summary: completion.content_summary,
-          limitation_summary: completion.limitation_summary,
-          notification_failure_reason: declined.notification_failure_reason,
-        }),
-      });
-    },
-  );
 });

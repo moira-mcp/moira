@@ -1,0 +1,316 @@
+cases:
+  - id: known-target
+    title: Knowing the project path authorizes neither operation
+    steps:
+      - review-checklist
+      - keep-checklist
+    checks:
+      - at: prepare-edit-workflow
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+      - at: gather-edit-requirements
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: false
+          repository_result: not_requested
+
+  - id: server-only
+    title: Decline upload of a server-only source with no project target
+    steps:
+      - edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-server-only
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - keep-checklist
+    expect:
+      status: completed
+      at: end
+      variables:
+        upload_confirmed: false
+        upload_method: none
+        upload_success: declined
+        sync_authorized: false
+        repository_result: not_requested
+
+  - id: cancel-without-project
+    title: Cancel after a refusal with no authorized project update
+    steps:
+      - review-checklist
+      - upload-only
+      - upload-denied
+      - notify: notify-upload-error
+      - handle-upload-error-cancel
+      - notify: notify-cancelled
+    expect:
+      status: completed
+      at: end-cancelled
+      variables:
+        end-cancelled:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: no
+          sync_authorized: false
+          repository_result: cancelled
+
+  - id: missing-autonomous-target
+    title: Reconsider both decisions before announcing or sending an autonomous save
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-server-only
+      - edit-unrated
+      - edit-without-full-audit
+      - upload-and-sync
+      - sync-only
+      - upload-only
+      - notify: notify-upload-saving
+      - upload-success
+      - notify: notify-finished
+    checks:
+      - exits: { ask-upload: [no-target, no-target, autonomous-save] }
+    expect:
+      status: completed
+      at: end
+      variables: { upload_success: yes, sync_authorized: false, repository_result: not_requested }
+
+  - id: recovered-upload
+    title: Confirm a lost upload reply without sending another save
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - lost-upload-reply
+      - answer: reply-still-unknown
+        with:
+          upload_success: yes
+          progress_delivery_outcome: The server confirmed the original save.
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect: &both-saved
+      status: completed
+      at: end
+      variables:
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: yes
+          sync_authorized: true
+          repository_result: synced
+
+  - id: both-authorized
+    title: Save to the server and the requested project file
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - upload-success
+      - sync-local-file-synced
+      - notify: notify-finished
+    expect: *both-saved
+
+  - id: project-failed
+    title: Preserve a confirmed upload when the project update is failed
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - upload-success
+      - answer: sync-local-file-synced
+        with:
+          repository_result: failed
+          progress_delivery_outcome: "Repository synchronization: failed"
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: yes
+          sync_authorized: true
+          repository_result: failed
+
+  - id: project-unknown
+    title: Preserve a confirmed upload when the project update is unknown
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - upload-success
+      - answer: sync-local-file-synced
+        with:
+          repository_result: unknown
+          progress_delivery_outcome: "Repository synchronization: unknown"
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: yes
+          sync_authorized: true
+          repository_result: unknown
+
+  - id: project-withheld
+    title: Preserve a confirmed upload when the project update is withheld
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - upload-success
+      - answer: sync-local-file-synced
+        with:
+          repository_result: withheld
+          progress_delivery_outcome: "Repository synchronization: withheld"
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: yes
+          sync_authorized: true
+          repository_result: withheld
+
+  - id: permission-withdrawn-before-retry
+    title: Withhold the second save when permission changes after the first refusal
+    steps:
+      - review-checklist
+      - upload-only
+      - upload-maintenance
+      - notify: notify-upload-error
+      - handle-upload-error-retry
+      - answer: upload-withheld
+        with:
+          upload_success: retry_withheld
+          progress_delivery_outcome: The owner withdrew permission before the retry.
+      - notify: notify-finished
+    checks:
+      - exits: { save-workflow-to-target: [success, withheld] }
+      - final:
+          end:
+            upload_confirmed: false
+            upload_success: retry_withheld
+            sync_authorized: false
+            repository_result: not_requested
+    expect:
+      status: completed
+      at: end
+      variables: { upload_success: retry_withheld }
+
+  - id: retry-copy
+    title: Retrying the separate copy must not overwrite the original workflow
+    steps:
+      - review-checklist
+      - upload-only
+      - upload-denied
+      - notify: notify-upload-error
+      - answer: handle-upload-error-retry
+        with:
+          error_action: copy_new
+          upload_method: copy_new
+          progress_delivery_outcome: Retry as a separate copy.
+      - upload-maintenance
+      - notify: notify-upload-error
+      - handle-upload-error-retry
+      - upload-success
+      - notify: notify-finished
+    checks:
+      - at: save-workflow-to-target
+        variables: { upload_method: standard }
+        directive: [using standard.]
+      - at: save-workflow-to-target
+        visit: 2
+        variables: { upload_method: copy_new }
+        directive: [using copy_new.]
+      - at: save-workflow-to-target
+        visit: 3
+        variables: { upload_method: copy_new }
+        directive: [using copy_new.]
+    expect:
+      status: completed
+      at: end
+      variables: { upload_method: copy_new, upload_success: yes }
+
+  - id: retry-admin
+    title: An explicit override changes the upload method for the next save
+    steps:
+      - review-new-checklist
+      - upload-only
+      - answer: upload-denied
+        with: { upload_error: Conflict }
+      - notify: notify-upload-error
+      - answer: handle-upload-error-retry
+        with:
+          error_action: admin_override
+          upload_method: admin_override
+          progress_delivery_outcome: Retry the authorized administrator override.
+      - upload-success
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables: { upload_method: admin_override, upload_success: yes }
+
+  - id: skip-upload
+    title: Skip the unavailable server and retain the local artifact
+    steps:
+      - review-new-checklist
+      - upload-only
+      - upload-unavailable
+      - notify: notify-upload-error
+      - handle-upload-error-skip
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables: { upload_success: no, sync_authorized: false, repository_result: not_requested }

@@ -1,6 +1,6 @@
 # The same register may be requested at different decision points.
 answers:
-  no-register-after-decision:
+  missing-register-after-decision:
     at: replan-from-decision
     input: &noRegister
       blocked_reason: The bank kept no September posting register. See final/open/001.md.
@@ -17,26 +17,83 @@ answers:
       progress_step_review_outcome: Pending
       progress_final_review_outcome: Pending
 
-  no-register-revise-plan: { at: revise-plan, input: *noRegister }
+  missing-register-revise-plan: { at: revise-plan, input: *noRegister }
 
   use-receipts-after-plan-review: { at: replan-from-plan-review, input: *byReceipt }
 
-  no-register-after-plan-review: { at: replan-from-plan-review, input: *noRegister }
+  missing-register-after-plan-review: { at: replan-from-plan-review, input: *noRegister }
 
   use-receipts-after-plan-reassess: { at: replan-from-plan-reassess, input: *byReceipt }
 
-  no-register-after-plan-reassess: { at: replan-from-plan-reassess, input: *noRegister }
+  missing-register-after-plan-reassess: { at: replan-from-plan-reassess, input: *noRegister }
 
   use-receipts-after-verdict: { at: replan-from-verdict, input: *byReceipt }
 
-  no-register-after-verdict: { at: replan-from-verdict, input: *noRegister }
+  missing-register-after-verdict: { at: replan-from-verdict, input: *noRegister }
 
   use-receipts-after-step-reassess: { at: replan-from-step-reassess, input: *byReceipt }
 
-  no-register-after-step-reassess: { at: replan-from-step-reassess, input: *noRegister }
+  missing-register-after-step-reassess: { at: replan-from-step-reassess, input: *noRegister }
 
-  no-register-after-final-review: { at: replan-from-final-review, input: *noRegister }
+  missing-register-after-final-review: { at: replan-from-final-review, input: *noRegister }
 
-  no-register-after-final-reassess: { at: replan-from-final-reassess, input: *noRegister }
+  missing-register-after-final-reassess: { at: replan-from-final-reassess, input: *noRegister }
 
-  no-register-after-reality: { at: replan-from-reality, input: *noRegister }
+  missing-register-after-reality: { at: replan-from-reality, input: *noRegister }
+
+  use-receipts-after-decision: { at: replan-from-decision, input: *byReceipt }
+  use-receipts-after-reality: { at: replan-from-reality, input: *byReceipt }
+
+sequences:
+  no-register-after-decision:
+    - answer: missing-register-after-decision
+      with: &proposed
+        current_plan_file: plans/002/plan.md
+        plan_steps: [{ title: Match September entries }, { title: Check posting dates }]
+        progress_execution_outcome: Pending
+        progress_step_review_outcome: Pending
+        progress_final_review_outcome: Pending
+      reject: &conflict
+        rule: not
+        because: A blocked replacement must leave the previous plan intact.
+    - missing-register-after-decision
+  no-register-revise-plan:
+    - answer: missing-register-revise-plan
+      with: *proposed
+      reject: *conflict
+    - missing-register-revise-plan
+  no-register-after-plan-review:
+    - answer: missing-register-after-plan-review
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-plan-review
+  no-register-after-plan-reassess:
+    - answer: missing-register-after-plan-reassess
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-plan-reassess
+  no-register-after-verdict:
+    - answer: missing-register-after-verdict
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-verdict
+  no-register-after-step-reassess:
+    - answer: missing-register-after-step-reassess
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-step-reassess
+  no-register-after-final-review:
+    - answer: missing-register-after-final-review
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-final-review
+  no-register-after-final-reassess:
+    - answer: missing-register-after-final-reassess
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-final-reassess
+  no-register-after-reality:
+    - answer: missing-register-after-reality
+      with: *proposed
+      reject: *conflict
+    - missing-register-after-reality

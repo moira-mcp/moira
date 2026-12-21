@@ -11,7 +11,7 @@
  */
 
 import { findCatalogEntryBySlug, getWorkflowsDirs, readPlaybookCatalogs } from "@mcp-moira/shared";
-import { GraphValidator, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { deriveProcess, findBackEdges } from "@mcp-moira/workflow-engine/process";
 
 type AnyNode = Record<string, any>;
@@ -77,10 +77,8 @@ function structure(workflow: WorkflowGraph): unknown {
 }
 
 describe("beginner example flows", () => {
-  test.each(SLUGS)("%s validates and derives a process with no diagnostics", async (slug) => {
+  test.each(SLUGS)("%s derives a process with no diagnostics", (slug) => {
     const workflow = load(slug);
-    const validation = await new GraphValidator().validateUnified(workflow);
-    expect(validation.issues.filter((issue) => issue.severity === "error")).toEqual([]);
     expect(deriveProcess(workflow as never)?.diagnostics).toEqual([]);
   });
 

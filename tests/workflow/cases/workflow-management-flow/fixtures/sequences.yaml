@@ -1,22 +1,17 @@
 sequences:
   approve-apply-and-review-edit:
     - create-edit-plan
-    - review-workflow-design-pass
-    - notify: notify-edit-plan-approval
-    - present-edit-plan
-    - apply-workflow-changes
-    - review-workflow-quality-pass
-    - notify: notify-final-review
+    - apply-reviewed-plan
     - user-final-review
     - notify: notify-upload-question
   finish-without-upload:
     - notify: notify-final-review
     - user-final-review
     - notify: notify-upload-question
-    - ask-upload-not-requested
+    - keep-local-artifact
     - notify: notify-finished
   edit-without-full-audit:
-    - ask-full-antipattern-audit
+    - decline-audit
     - notify: notify-audit-skipped
     - create-edit-plan
     - review-workflow-design-pass
@@ -30,14 +25,11 @@ sequences:
     - notify: notify-structure-approval
     - accept-proposed-structure
   choose-audit-scope:
-    - gather-edit-requirements-3
+    - edit-unrated
     - notify: notify-audit-question
-    - ask-full-antipattern-audit
+    - decline-audit
   apply-reviewed-plan:
-    - review-workflow-design-pass
-    - notify: notify-edit-plan-approval
-    - present-edit-plan
-    - apply-workflow-changes
+    - approve-edit
     - review-workflow-quality-pass
     - notify: notify-final-review
   check-minimal-edit:
@@ -46,5 +38,96 @@ sequences:
     - review-workflow-minimum-pass
   design-new-process:
     - materialize-workspace-bootstrap
-    - gather-workflow-requirements
+    - create-standard
     - design-workflow-structure
+  open-checklist:
+    - edit-checklist
+    - materialize-workspace-bootstrap
+    - prepare-checklist
+  review-checklist:
+    - open-checklist
+    - choose-audit-scope
+    - approve-apply-and-review-edit
+  start-simple-create:
+    - create-checklist
+    - materialize-workspace-bootstrap
+    - create-simple
+    - notify: notify-create-started
+    - create-workflow-json
+  review-new-checklist:
+    - create-checklist
+    - materialize-workspace-bootstrap
+    - create-standard
+    - approve-structure
+    - create-workflow-json
+    - review-workflow-quality-pass
+    - notify: notify-final-review
+    - user-final-review
+    - notify: notify-upload-question
+  keep-checklist:
+    - keep-local-artifact
+    - notify: notify-finished
+  approve-edit:
+    - review-workflow-design-pass
+    - notify: notify-edit-plan-approval
+    - present-edit-plan
+    - apply-workflow-changes
+
+  review-before-jump:
+    - create-edit-plan
+    - approve-edit
+    - at: review-workflow-quality
+      teleportTo: teleport-revise-process
+  open-audit:
+    - open-checklist
+    - edit-unrated
+    - notify: notify-audit-question
+    - authorize-audit
+  plan-two-changes:
+    - open-checklist
+    - answer: edit-standard
+      with:
+        planned_changes: &both
+          - title: Check the release date
+          - title: Add the release notes
+    - notify: notify-audit-question
+    - authorize-audit
+    - answer: audit-complete-workflow
+      with: { additional_edit_scope: Check the release date. Add the release notes }
+    - answer: create-edit-plan
+      with: { planned_changes: *both }
+  review-remaining-change:
+    - answer: create-edit-plan
+      with:
+        planned_changes: [{ title: Check the release date }]
+    - apply-reviewed-plan
+    - user-final-review
+    - notify: notify-upload-question
+    - keep-checklist
+outcomes:
+  checklist-kept:
+    status: completed
+    at: end
+    variables:
+      action_type: edit
+      repository_result: not_requested
+      upload_success: declined
+  simple-create:
+    status: completed
+    at: end
+    variables: { action_type: create, complexity_tier: simple, upload_success: declined }
+  simple-edit:
+    status: completed
+    at: end
+    variables: { action_type: edit, complexity_tier: simple, upload_success: declined }
+  standard-edit:
+    status: completed
+    at: end
+    variables: { action_type: edit, complexity_tier: standard, upload_success: declined }
+  date-only:
+    status: completed
+    at: end
+    variables:
+      planned_done: 1
+      additional_edit_scope: Check the release date
+      planned_changes: [{ title: Check the release date }]

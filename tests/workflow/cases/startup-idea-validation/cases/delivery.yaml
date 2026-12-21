@@ -2,8 +2,14 @@ cases:
   - id: interactive-clarification-and-local-choices
     title: Interactive clarification and local choices
     steps:
+      - answer: intake-clarify
+        without: [outcome_reason]
+        reject: { rule: required, field: outcome_reason, because: Identify the ambiguity. }
       - intake-clarify
       - materialize-workspace
+      - at: clarify-idea
+        input: { decision: update }
+        reject: { rule: required, field: feedback, because: Record the new information. }
       - clarify-idea-update
       - revise-intake
       - prepare-validated-package
@@ -79,9 +85,26 @@ cases:
       - materialize-workspace
       - prepare-validated-package
       - semantic-review-pass
+      - answer: publish-artifact-succeeded
+        without: [public_url]
+        reject: { rule: required, field: public_url, because: Success needs an actual URL. }
+      - answer: publish-artifact-succeeded
+        with: { publication_status: declined, failure_reason: Permission withdrawn. }
+        reject: { rule: not, because: A declined upload cannot yield a URL. }
+      - answer: publish-artifact-succeeded
+        with: { publication_status: failed, failure_reason: Upload failed. }
+        reject: { rule: not, because: A failed upload cannot yield a URL. }
       - publish-artifact-succeeded
+      - at: send-notification
+        input: { notification_status: failed }
+        reject: { rule: required, field: failure_reason, because: Explain the failed delivery. }
       - send-notification-sent
       - finalize-result-complete-3
+    checks:
+      - at: send-notification
+        directive:
+          - "Founder brief: assess clinic scheduling software using public data only. No wait signals."
+          - https://example.static.moira-mcp.com/
     expect:
       status: completed
       at: end
@@ -101,6 +124,10 @@ cases:
         with: { publication_authority: declined }
       - send-notification-sent
       - finalize-result-complete
+    checks:
+      - at: send-notification
+        directive: [without implying access to a local path]
+        notDirective: [https://example.static.moira-mcp.com/]
     expect:
       status: completed
       at: end

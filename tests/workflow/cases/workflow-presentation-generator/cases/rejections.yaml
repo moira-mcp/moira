@@ -1,0 +1,34 @@
+cases:
+  - id: incomplete-presentation
+    title: The source, summaries and repair owner must be explicit
+    steps:
+      - at: intake
+        input: { intake_outcome: ready, operating_mode: autonomous, source_type: id }
+        reject:
+          { rule: required, because: An ID alone does not describe the requested presentation. }
+      - start-presentation
+      - at: prepare-source
+        input: { source_outcome: ready }
+        reject: { rule: required, field: revision_request, because: Clear the resolved revision. }
+      - produce-html
+      - answer: complete-presentation-ready-2
+        without: [presentation_summary, limitation_summary]
+        reject: { rule: required, because: A completed presentation needs both summaries. }
+      - complete-presentation-ready-2
+      - at: validate-presentation
+        input: { validation_outcome: repair }
+        reject: { rule: required, because: A repair needs its owner and a revision request. }
+      - validate-and-deliver
+    expect: complete-report
+
+  - id: neutral-revision
+    title: A process revision cannot reuse the neutral marker
+    steps:
+      - start-presentation
+      - at: prepare-source
+        teleportTo: revise-process
+      - at: revise-process
+        input: { revision_request: No active revision request. }
+        reject: { rule: not, because: A revision needs a specific cause. }
+      - revise-process
+    expect: { status: waiting, at: reassess-contract }

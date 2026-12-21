@@ -88,23 +88,27 @@ edits to older runs and checks the public list's sort options independently.
 refusals, jumps, distinct exits, virtual actions and bounded loops.
 [Catalog simulation](workflow/scenarios/catalog-simulation.test.ts) exercises the
 [external cases](workflow/cases/) for every bundled graph and checks outcomes separately
-from observed nodes and exits. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
+from observed nodes and exits. The same runner checks the separate
+[demonstration catalog](workflow/cases/examples/), including artifact publication and isolated
+note reads, writes, summary updates and failures. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
 cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
 cover possible missing reads through joins, guards, loops and jumps.
 [Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,
 search, rejection, open questions and revision comparisons.
 See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
-[Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,
-acceptance of finished parts, repair of a broken interaction, missing evidence, changed
-assignments and delivery holds on the bundled graph.
+[Product coordination cases](workflow/cases/product-orchestrator/cases/) cover prototype consent,
+acceptance, repair, missing evidence, changed assignments and delivery holds.
+[Compatibility](workflow/scenarios/product-orchestrator.test.ts) exercises recovery of an old pause.
+[Notification delivery](workflow/scenarios/notification-harness.test.ts) reuses the cases marked
+with `delivery` to check stored gates, named runs and actual messages on an in-memory channel.
 
 | Level              | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Workflow           | Handler contracts, routing, expression/template/schema validation, materialize, subgraphs, registry and system values: [engine](workflow/engine/). [Node routing](workflow/engine/node-routing.test.ts) protects output selection; [execution route](workflow/engine/execution-route.test.ts) protects recorded visits and progress.                                                                                                                                                |
 | Unit / Integration | Continuation compatibility, diagnosis and guarded recovery: [engine unit](unit/workflow-engine/), [diagnosis](integration/continuation-diagnosis.test.ts), [recovery](integration/continuation-recovery.test.ts). Existing runs after compatible or incompatible content rollback: [history continuation](integration/workflow-content-history-continuation.test.ts). Input retry, degradation and a genuinely broken saved state are different outcomes.                           |
 | Integration        | Nested root/child error provenance and authored recovery: [subgraph errors](integration/subgraph-error-scenarios.test.ts), [nested levels](integration/subgraph-nested-levels.test.ts).                                                                                                                                                                                                                                                                                             |
-| Workflow           | Authored bundled-flow paths and terminal outcomes: [scenarios](workflow/scenarios/). Flow-specific suites own repair/replan, authority, materialization, interactive/autonomous and notification routes.                                                                                                                                                                                                                                                                            |
+| Workflow           | [External cases](workflow/cases/) own repair, replanning, authority, operating modes and outcomes. [Technical suites](workflow/scenarios/) protect the authoring contract, older pauses, materialization and progress projection.                                                                                                                                                                                                                                                   |
 | Workflow           | Measurement behavior: [coverage regression](workflow/scenarios/coverage.test.ts). [Coverage semantics](docs/workflow-scenarios.md#coverage-and-its-limits) distinguish observed nodes, declared non-null engine exits and scenario success, including failed-scenario observations. Waits, retries and teleport redirects do not invent branches; raw cycle visits are separate from the persisted journal. A percentage is not independent semantic review or provider acceptance. |
 
 ## Communication, files and artifacts

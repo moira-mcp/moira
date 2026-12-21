@@ -9,7 +9,8 @@ Use the repository's Node 24 runtime and root npm scripts:
 
 ```bash
 npm run test:unit -- --file tests/unit/web-frontend/mcp-prompts-editor.test.tsx
-npm run test:workflow -- --file tests/workflow/scenarios/quick-task.test.ts
+npm run simulate -- tests/workflow/cases/quick-task.yaml --group revision --trace
+npm run test:workflow -- --file tests/workflow/scenarios/catalog-simulation.test.ts
 npm run test:integration -- --file tests/integration/execution-stop.test.ts
 npm run typecheck:tests
 ```
@@ -35,14 +36,15 @@ Remote tests mutate their selected installation; use an authorized test target a
 
 ## Test level selection guide
 
-| Boundary to prove                                                                             | Suite and source location                                                     |
-| --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Isolated logic, component state, controlled filesystem/process contracts                      | Unit: [unit](unit/)                                                           |
-| Database transactions, component wiring, real transport with controlled external dependencies | Integration: [integration](integration/), including [functional](functional/) |
-| Authored graph paths and engine/executor contracts                                            | Workflow: [workflow](workflow/)                                               |
-| Deployed HTTP admission, status, persistence and authorization                                | API: [api](api/)                                                              |
-| Registered MCP schemas, SDK transport and public tool behavior                                | MCP: [mcp-tools](mcp-tools/)                                                  |
-| Browser interaction, layout, focus, navigation and rendered language                          | E2E: [e2e](e2e/)                                                              |
+| Boundary to prove                                                                             | Suite and source location                                                        |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Isolated logic, component state, controlled filesystem/process contracts                      | Unit: [unit](unit/)                                                              |
+| Database transactions, component wiring, real transport with controlled external dependencies | Integration: [integration](integration/), including [functional](functional/)    |
+| Bundled decisions and graph paths                                                             | Workflow: [external YAML cases](workflow/cases/)                                 |
+| Execution, compatibility, delivery and simulation contracts                                   | Workflow: [engine](workflow/engine/) and [technical suites](workflow/scenarios/) |
+| Deployed HTTP admission, status, persistence and authorization                                | API: [api](api/)                                                                 |
+| Registered MCP schemas, SDK transport and public tool behavior                                | MCP: [mcp-tools](mcp-tools/)                                                     |
+| Browser interaction, layout, focus, navigation and rendered language                          | E2E: [e2e](e2e/)                                                                 |
 
 Choose the lowest level that observes the required behavior. Add another level when it protects a
 different boundary: validation edge cases, HTTP refusal and visible form recovery are different

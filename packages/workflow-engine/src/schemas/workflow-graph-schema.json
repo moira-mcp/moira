@@ -929,15 +929,22 @@
               "type": "string",
               "description": "Filter by tag"
             },
+            "tagIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9,
+              "description": "Match the tag at this zero-based position only"
+            },
             "keyPattern": {
               "type": "string",
-              "description": "Filter by key pattern (prefix match)"
+              "description": "Search within the key"
             },
             "keySearch": {
               "type": "string",
               "description": "Search in key (contains)"
             }
           },
+          "dependencies": { "tagIndex": ["tag"] },
           "additionalProperties": false
         },
         "singleMode": {

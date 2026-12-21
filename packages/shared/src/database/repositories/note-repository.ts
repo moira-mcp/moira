@@ -52,6 +52,7 @@ export const MAX_USER_TOTAL_SIZE = 1024 * 1024;
 export interface NoteFilter {
   userId: string;
   tag?: string; // Filter by tag
+  tagIndex?: number; // Match tag at this zero-based position only
   keySearch?: string; // Search in key (prefix/contains)
   sort?: "updatedAt" | "createdAt" | "key";
   sortOrder?: "asc" | "desc";
@@ -145,11 +146,13 @@ export class NoteRepository {
    * List notes for a user with optional filtering
    */
   async list(filter: NoteFilter): Promise<NoteListResult> {
-    const { userId, tag, keySearch } = filter;
+    const { userId, tag, tagIndex, keySearch } = filter;
+    const filterByTag = Boolean(tag) || tagIndex !== undefined;
 
     this.logger.debug("list() called", {
       userId,
       tag,
+      tagIndex,
       keySearch,
       limit: filter.limit,
       offset: filter.offset,
@@ -158,8 +161,11 @@ export class NoteRepository {
     // Build conditions - always filter by user and exclude deleted
     const conditions = [eq(note.userId, userId), or(eq(note.deleted, false), isNull(note.deleted))];
 
-    if (tag) {
-      conditions.push(sql`json_each.value = ${tag}`);
+    if (filterByTag) {
+      conditions.push(sql`json_each.value = ${tag ?? null}`);
+      if (tagIndex !== undefined) {
+        conditions.push(sql`json_each.key = ${tagIndex}`);
+      }
     }
 
     if (keySearch) {
@@ -196,7 +202,7 @@ export class NoteRepository {
     let rows;
     let total: number;
 
-    if (tag) {
+    if (filterByTag) {
       // Tag filtering requires json_each JOIN — custom query with count provided to builder
       const countResult = await this.db
         .select({ count: sql<number>`count(DISTINCT ${note.id})` })

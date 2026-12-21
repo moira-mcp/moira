@@ -21,6 +21,20 @@ cases:
       - notify: notify-result-ready
       - present-to-user-accept
       - notify: notify-finished
+    checks:
+      - at: execute-step
+        variables:
+          current_step: 0
+          current_plan_file: &original ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+      - at: execute-step
+        visit: 2
+        variables: { current_step: 1, current_plan_file: *original }
+      - at: execute-step
+        visit: 3
+        variables:
+          current_step: 1
+          current_plan_file: &replacement ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+      - changes: { current_step: [1, 2] }
     expect:
       status: completed
       at: end
@@ -29,7 +43,7 @@ cases:
         - fix-issues
         - rework
       variables:
-        current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+        current_plan_file: *replacement
         plan_steps:
           - title: Unit 1
           - title: Unit 2

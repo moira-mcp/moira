@@ -32,6 +32,10 @@ cases:
       - start-new
       - at: discover-new-system
         teleportTo: revise-process
+      - answer: revise-process
+        with: { process_issue: No active revision request. }
+        reject:
+          { rule: not, field: process_issue, because: A process revision needs an active cause. }
       - revise-process
       - revise-discovery
     expect:
@@ -44,19 +48,49 @@ cases:
         discovery_status: ready
         terminal_status: complete
 
+  - id: discovery-accepted-correction
+    title: Revisit discovery after an independent review of the new source requirement
+    steps: [revise-at-review, revise-discovery]
+    checks:
+      - final:
+          reentry_owner: discovery
+          corrected-contract-review: { contract_review_outcome: pass }
+    expect: revised
+
+  - id: completion-accepted-correction
+    title: A disputed summary can reopen completion without rebuilding the whole package
+    steps: [revise-at-review, revise-summary]
+    checks:
+      - final:
+          reentry_owner: completion
+          corrected-contract-review: { contract_review_outcome: pass }
+    expect: revised
+
   - id: architecture-accepted-correction
     title: A revised failure criterion resumes with architecture decisions
     steps: [revise-at-review, revise-design]
+    checks:
+      - final:
+          reentry_owner: architecture
+          corrected-contract-review: { contract_review_outcome: pass }
     expect: revised
 
   - id: package-accepted-correction
     title: A revised presentation criterion resumes with package assembly
     steps: [revise-at-review, revise-package]
+    checks:
+      - final:
+          reentry_owner: package
+          corrected-contract-review: { contract_review_outcome: pass }
     expect: revised
 
   - id: validation-accepted-correction
     title: A revised transfer check leaves the reviewed design intact
     steps: [revise-at-review, revise-check]
+    checks:
+      - final:
+          reentry_owner: validation
+          corrected-contract-review: { contract_review_outcome: pass }
     expect: revised
 
   - id: inconsistent-requirements

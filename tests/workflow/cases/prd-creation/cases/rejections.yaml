@@ -1,0 +1,183 @@
+cases:
+  - id: canonical-path
+    title: The document must be prd.md directly inside a safe workspace
+    steps:
+      - materialize-workspace
+      - answer: author-draft
+        with: { prd_path: ./moira-ws/prd-creation-../../tmp/prd.md }
+        reject: { rule: pattern, field: prd_path, because: Use the canonical document location. }
+      - answer: author-draft
+        with: { prd_path: ./moira-ws/prd-creation-./prd.md }
+        reject: { rule: pattern, field: prd_path, because: Use the canonical document location. }
+      - answer: author-draft
+        with: { prd_path: ./moira-ws/prd-creation-a//prd.md }
+        reject: { rule: pattern, field: prd_path, because: Use the canonical document location. }
+      - answer: author-draft
+        with: { prd_path: ./moira-ws/prd-creation-a/other/prd.md }
+        reject: { rule: pattern, field: prd_path, because: Use the canonical document location. }
+      - answer: author-draft
+        with: { prd_path: ./moira-ws/prd-creation-a/review.md }
+        reject: { rule: pattern, field: prd_path, because: Use the canonical document location. }
+      - author-draft
+    expect: { status: waiting, at: review, variables: { readiness: ready } }
+
+  - id: malformed-handoff
+    title: Handoff lists contain distinct identifiers and a named return owner
+    steps:
+      - materialize-workspace
+      - answer: author-draft-2
+        with: { handoff.return_owner: " " }
+        reject: { rule: pattern, because: The owner cannot be blank. }
+      - answer: author-draft-2
+        with: { handoff.withdrawal_ids: [{ id: D3, authority_ref: Owner decision }] }
+        reject: { rule: type, because: List only withdrawal IDs. }
+      - answer: author-draft-2
+        with: { handoff.question_ids: ["How long does the provider retain a checkout key?"] }
+        reject: { rule: pattern, because: Use question IDs instead of text. }
+      - answer: author-draft-2
+        with: { handoff.eligible_ids: [REQ-2, REQ-2] }
+        reject: { rule: uniqueItems, because: Each requirement appears once. }
+      - answer: author-draft-2
+        with: { handoff.eligible_ids: ["1"] }
+        reject: { rule: pattern, because: Use a qualified requirement ID. }
+      - answer: author-draft-2
+        with:
+          {
+            handoff:
+              {
+                eligible_ids: [REQ-2],
+                held_ids: [REQ-1],
+                question_ids: [Q-retention],
+                gap_ids: [G-provider-terms],
+                limitation_ids: [L-retry-window],
+                withdrawal_ids: [D3],
+                return_owner: Checkout lead,
+                readiness: ready,
+              },
+          }
+        reject: { rule: additionalProperties, because: Keep document metadata outside the handoff. }
+      - answer: author-draft-2
+        with:
+          {
+            handoff:
+              {
+                eligible_ids: [REQ-2],
+                held_ids: [REQ-1],
+                question_ids: [Q-retention],
+                gap_ids: [G-provider-terms],
+                limitation_ids: [L-retry-window],
+                withdrawal_ids: [D3],
+                return_owner: Checkout lead,
+                contract_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              },
+          }
+        reject: { rule: additionalProperties, because: Keep document metadata outside the handoff. }
+      - author-draft-2
+    expect: { status: waiting, at: review, variables: { readiness: ready-with-limitations } }
+
+  - id: conflicting-readiness
+    title: Readiness must match the eligible work, holds and outstanding questions
+    steps:
+      - materialize-workspace
+      - answer: author-draft
+        with: { handoff.eligible_ids: [] }
+        reject: { rule: minItems, because: A ready edition must release work. }
+      - answer: author-draft
+        with: { handoff.held_ids: [REQ-2] }
+        reject: { rule: maxItems, because: A ready edition cannot carry held_ids. }
+      - answer: author-draft
+        with: { handoff.question_ids: [Q-retention] }
+        reject: { rule: maxItems, because: A ready edition cannot carry question_ids. }
+      - answer: author-draft
+        with: { handoff.gap_ids: [G-provider-terms] }
+        reject: { rule: maxItems, because: A ready edition cannot carry gap_ids. }
+      - answer: author-draft
+        with: { handoff.limitation_ids: [L-retry-window] }
+        reject: { rule: maxItems, because: A ready edition cannot carry limitation_ids. }
+      - answer: author-draft-2
+        with: { handoff.eligible_ids: [] }
+        reject: { rule: minItems, because: Limited readiness needs eligible work. }
+      - answer: author-draft-2
+        with: { handoff.limitation_ids: [] }
+        reject: { rule: minItems, because: Limited readiness must name its limitations. }
+      - answer: author-held
+        with: { handoff.eligible_ids: [REQ-2] }
+        reject: { rule: maxItems, because: A held edition cannot release work. }
+      - answer: author-held
+        with: { handoff.held_ids: [] }
+        reject: { rule: minItems, because: Identify the held work. }
+      - author-held
+    expect: { status: waiting, at: review, variables: { readiness: not-ready } }
+
+  - id: exclusive-author-outcomes
+    title: Author either one complete draft or a source issue
+    steps:
+      - materialize-workspace
+      - answer: author-draft
+        with: { prd_contract: { title: Idempotent checkout retries } }
+        reject: { rule: additionalProperties, because: Keep one canonical document. }
+      - answer: author-draft
+        without: [prd_path]
+        reject: { rule: required, field: prd_path, because: Supply prd_path. }
+      - answer: author-draft
+        without: [readiness]
+        reject: { rule: required, field: readiness, because: Supply readiness. }
+      - answer: author-draft
+        without: [handoff]
+        reject: { rule: required, field: handoff, because: Supply handoff. }
+      - answer: author-source-gap
+        without: [source_issue]
+        reject: { rule: required, field: source_issue, because: Supply source_issue. }
+      - answer: author-source-gap
+        with: { prd_path: ./moira-ws/prd-creation-checkout/prd.md }
+        reject: { rule: not, because: A source gap cannot carry prd_path. }
+      - answer: author-source-gap
+        with: { readiness: ready }
+        reject: { rule: not, because: A source gap cannot carry readiness. }
+      - answer: author-source-gap
+        with:
+          {
+            handoff:
+              {
+                eligible_ids: [REQ-1],
+                held_ids: [],
+                question_ids: [],
+                gap_ids: [],
+                limitation_ids: [],
+                withdrawal_ids: [D3],
+                return_owner: Checkout lead,
+              },
+          }
+        reject: { rule: not, because: A source gap cannot carry handoff. }
+      - author-source-gap
+    expect: { status: waiting, at: resolve-source }
+
+  - id: complete-correction
+    title: A correction replaces the whole handoff and preserves withdrawal decisions
+    steps:
+      - materialize-workspace
+      - author-draft
+      - review-repair
+      - answer: repair-changed
+        without: [prd_path]
+        reject: { rule: required, field: prd_path, because: Supply prd_path. }
+      - answer: repair-changed
+        without: [readiness]
+        reject: { rule: required, field: readiness, because: Supply readiness. }
+      - answer: repair-changed
+        without: [handoff]
+        reject: { rule: required, field: handoff, because: Supply handoff. }
+      - answer: repair-changed
+        without: [root_cause_class]
+        reject: { rule: required, field: root_cause_class, because: Supply root_cause_class. }
+      - answer: repair-changed
+        without: [changed_knowledge]
+        reject: { rule: required, field: changed_knowledge, because: Supply changed_knowledge. }
+      - answer: repair-changed
+        without: [handoff.withdrawal_ids]
+        reject: { rule: required, field: withdrawal_ids, because: Supply handoff.withdrawal_ids. }
+      - answer: repair-changed
+        with: { handoff.eligible_ids: [REQ-2] }
+        reject: { rule: maxItems, because: A held correction cannot release work. }
+      - repair-changed
+    expect: { status: waiting, at: review, variables: { readiness: not-ready } }

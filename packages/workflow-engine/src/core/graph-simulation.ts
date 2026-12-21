@@ -3,6 +3,7 @@ import { collectPlaybookReferences } from "@mcp-moira/shared/services/playbook-r
 import { withoutServiceLogs } from "@mcp-moira/shared/logging/context";
 import { IsolatedValidation } from "../utils/schema-validator.js";
 import { GraphExecutionEngine } from "./graph-execution-engine.js";
+import { simulationNotes, type NoteFixtures } from "./simulation-notes.js";
 import type { INodeHandler, WorkflowGraph } from "../interfaces/core-interfaces.js";
 import { AgentDirectiveHandler } from "../handlers/agent-directive-handler.js";
 import { ConditionHandler } from "../handlers/condition-handler.js";
@@ -44,24 +45,32 @@ export interface SimulationFrame {
 
 export interface SimulationFixtures {
   playbooks?: Record<string, string>;
+  notes?: NoteFixtures;
   telegram?: Array<"sent" | "skipped" | "error">;
   notification?: "delivered" | "partial" | "no_configured_channels" | "all_failed";
   materializeError?: boolean;
 }
 
-/** Use the normal expansion passes, but never resolve a host, note or playbook. */
+/** Use the normal expansion passes, but resolve external references only from fixtures. */
 class LocalTemplates extends GraphTemplateProcessor {
   private readonly marker = randomUUID();
 
   constructor(
     encode?: (text: string) => string,
     private readonly playbooks?: Record<string, string>,
+    private readonly noteValue?: (key: string) => string,
   ) {
     super(undefined, undefined, encode, () => "{{runUrl}}");
   }
 
   protected override processDirectiveInternal(text: string, context: ExecutionContext) {
     let result = super.processDirectiveInternal(text, context);
+    const lookup = this.noteValue;
+    if (lookup) {
+      result = result.replace(/\{\{note:([a-zA-Z0-9_-]+)\}\}/gu, (_, key: string) =>
+        this.neutralizeValueBraces(lookup(key)),
+      );
+    }
     if (this.playbooks) {
       for (const reference of collectPlaybookReferences(result)) {
         if (Object.hasOwn(this.playbooks, reference.text)) {
@@ -100,7 +109,8 @@ class LocalTemplates extends GraphTemplateProcessor {
 }
 
 function localHandlers(fixtures: SimulationFixtures = {}): INodeHandler[] {
-  const templates = new LocalTemplates(undefined, fixtures.playbooks);
+  const notes = fixtures.notes && simulationNotes(fixtures.notes, new LocalTemplates());
+  const templates = new LocalTemplates(undefined, fixtures.playbooks, notes?.value);
   let telegramIndex = 0;
   return [
     new StartNodeHandler(),
@@ -109,6 +119,7 @@ function localHandlers(fixtures: SimulationFixtures = {}): INodeHandler[] {
     new ExpressionHandler(),
     new AgentDirectiveHandler(templates),
     new TeleportHandler(templates),
+    ...(notes?.handlers ?? []),
     {
       getNodeType: () => "materialize",
       async execute(node, context, queue, _repository, _engine, input, registry) {

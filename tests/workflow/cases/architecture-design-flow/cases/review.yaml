@@ -16,6 +16,14 @@ cases:
           changed_knowledge: The diagram now labels the external billing service as out of scope.
       - complete
       - check-and-report
+    checks:
+      - at: complete-architecture-package
+        visit: 2
+        directive: [The index now points to the reviewed component diagram.]
+      - at: complete-architecture-package
+        visit: 3
+        directive: [The diagram now labels the external billing service as out of scope.]
+        notDirective: [The index now points to the reviewed component diagram.]
     expect: local
 
   - id: validation-repair-owned-by-architecture
@@ -93,3 +101,34 @@ cases:
       variables:
         terminal_status: complete
         limitation_summary: Payment processing is outside the design boundary.
+
+  - id: fix-one-link
+    title: A first validation finding returns directly to package repair
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input: { repair_outcome: changed, changed_knowledge: The index now links to the diagram. }
+      - complete
+      - check-and-report
+    expect: local
+
+  - id: clarify-one-boundary
+    title: A first semantic finding can repair the package without an earlier validation finding
+    steps:
+      - unclear-boundary
+      - at: repair-package-semantic
+        input:
+          { repair_outcome: changed, changed_knowledge: Billing is marked as an external service. }
+      - complete
+      - check-and-report
+    expect: local
+
+  - id: validation-reopens-completion
+    title: Validation can reject the first summary before any owner feedback
+    steps:
+      - draft
+      - answer: fix-package
+        with: { repair_owner: completion }
+      - complete
+      - check-and-report
+    expect: local

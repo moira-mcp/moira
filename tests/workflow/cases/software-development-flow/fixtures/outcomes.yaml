@@ -1,0 +1,94 @@
+outcomes:
+  closed:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 1
+      technical_status: passed
+      local_closure: settled
+      end: &export
+        workspace_path: ./moira-ws/example
+        technical_status: passed
+        local_closure: settled
+        checked_scope: Export and documentation
+        next_owner: Caller
+        handoff_summary: Export verified locally. Delivery needs separate approval.
+        result_ref: ./moira-ws/example/final-reviews/001/review.md#export-build-1
+  replanned:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 2
+      technical_status: passed
+      local_closure: settled
+  carried:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 2
+      completed_units: 1
+      current_step_index: 1
+      total_steps: 1
+      end: *export
+  revised-result:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 2
+      technical_status: passed
+      local_closure: settled
+      end: &second-review
+        workspace_path: ./moira-ws/example
+        technical_status: passed
+        local_closure: settled
+        checked_scope: Export and documentation
+        next_owner: Caller
+        handoff_summary: Export verified locally. Delivery needs separate approval.
+        result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
+  product-repaired:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 1
+      current_iteration: 2
+      previous_iteration: 1
+      end: *export
+  verification-repaired:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 1
+      current_iteration: 1
+      previous_iteration: 1
+      product_review_iteration: 1
+      end: *export
+  reviewed-again:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 1
+      current_iteration: 1
+      previous_iteration: 0
+      end: *second-review
+  incomplete:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 1
+      technical_status: passed
+      local_closure: incomplete
+      end:
+        workspace_path: ./moira-ws/example
+        technical_status: passed
+        local_closure: incomplete
+        checked_scope: Export and documentation
+        next_owner: Caller
+        handoff_summary: Repository finalization is still blocked.
+        result_ref: ./moira-ws/example/final-reviews/001/review.md#export-build-1
+  twice-replanned:
+    status: completed
+    at: end
+    variables:
+      plan_revision: 3
+      completed_units: 3
+      end: *second-review
