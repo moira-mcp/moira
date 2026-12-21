@@ -75,6 +75,59 @@ cases:
       variables:
         load-all-metrics: { metricsNotes: [] }
 
+  - id: snapshot-without-summary
+    title: Recover the project's dated snapshot when its summary write failed, even for a project named metrics
+    fixtures:
+      notes:
+        missing: [latest-metrics-metrics]
+        entries:
+          latest-metrics-metrics-west: &west
+            tags: [metrics, metrics-west, latest-metrics]
+            value: '{"totalTests":12}'
+          metrics-metrics-2025-03-01:
+            tags: [metrics, metrics, raw-data]
+            value: *snapshot
+    steps:
+      - at: ask-project
+        input: { projectName: metrics }
+      - at: generate-report
+        input:
+          report: &dated "The March snapshot records 1,800 tests. The latest summary is unavailable."
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        end-success:
+          projectName: metrics
+          report: *dated
+          load-all-metrics:
+            metricsNotes:
+              - key: metrics-metrics-2025-03-01
+                value: *snapshot
+                tags: [metrics, metrics, raw-data]
+                version: 1
+                createdAt: 0
+                updatedAt: 0
+
+  - id: shared-tag-only
+    title: The common metrics tag alone cannot identify a project named metrics
+    fixtures:
+      notes:
+        entries:
+          latest-metrics-metrics-west: *west
+    steps:
+      - at: ask-project
+        input: { projectName: metrics }
+      - at: no-data
+        input: {}
+    expect:
+      status: completed
+      at: end-no-data
+      avoids: [generate-report]
+      absent: [report]
+      variables:
+        load-all-metrics: { metricsNotes: [] }
+
   - id: read-unavailable
     title: A failed read sends the user to the collector and skips the report
     fixtures:

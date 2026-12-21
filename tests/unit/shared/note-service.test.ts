@@ -337,6 +337,31 @@ describe("NoteService", () => {
       expect(result.total).toBe(1);
       expect(result.notes[0].key).toBe("key1");
     });
+
+    it("matches the tag at the requested position before counting and paginating", async () => {
+      await noteService.saveBatch(TEST_USER_ID, [
+        { key: "a", value: "other project", tags: ["metrics", "other", "metrics"] },
+        { key: "b", value: "first match", tags: ["metrics", "metrics", "build"] },
+        { key: "c", value: "second match", tags: ["release", "metrics", "test"] },
+      ]);
+
+      const filter = { tag: "metrics", sort: "key", sortOrder: "asc" } as const;
+      const page = await noteService.list(TEST_USER_ID, {
+        ...filter,
+        tagIndex: 1,
+        limit: 1,
+        offset: 1,
+      });
+      expect(page.total).toBe(2);
+      expect(page.notes.map((n) => n.key)).toEqual(["c"]);
+
+      const firstTag = await noteService.list(TEST_USER_ID, { ...filter, tagIndex: 0 });
+      expect(firstTag.notes.map((n) => n.key)).toEqual(["a", "b"]);
+      const anywhere = await noteService.list(TEST_USER_ID, filter);
+      expect(anywhere.notes.map((n) => n.key)).toEqual(["a", "b", "c"]);
+      const emptyTag = await noteService.list(TEST_USER_ID, { tag: "", tagIndex: 1 });
+      expect(emptyTag).toMatchObject({ notes: [], total: 0 });
+    });
   });
 
   describe("getStats", () => {

@@ -613,7 +613,10 @@ export class WorkflowTransformer {
    */
   private static generateReadNoteDescription(node: ReadNoteNode): string {
     const parts: string[] = [];
-    if (node.filter?.tag) parts.push(`tag: ${node.filter.tag}`);
+    if (node.filter?.tag) {
+      const position = node.filter.tagIndex === undefined ? "" : `[${node.filter.tagIndex}]`;
+      parts.push(`tag${position}: ${node.filter.tag}`);
+    }
     if (node.filter?.keyPattern) parts.push(`pattern: ${node.filter.keyPattern}`);
     if (node.filter?.keySearch) parts.push(`search: ${node.filter.keySearch}`);
     if (node.singleMode) parts.push("single");

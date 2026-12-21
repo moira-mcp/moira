@@ -5,7 +5,7 @@
   "id": "26fbb877-d6e2-4d34-a0a9-c1cb1db0317f",
   "metadata": {
     "name": "Notes Demo: Metrics Reporter",
-    "version": "1.2.5",
+    "version": "1.2.6",
     "description": "Demo workflow: reads project metrics from Notes (saved by Metrics Collector) and generates analysis report. Part 2 of the Metrics Pipeline example. Demonstrates read-note node and {{note:KEY}} template syntax."
   },
   "nodes": [
@@ -44,6 +44,7 @@
       "outputVariable": "metricsNotes",
       "filter": {
         "tag": "{{ask-project.projectName}}",
+        "tagIndex": 1,
         "keyPattern": "metrics-{{ask-project.projectName}}"
       },
       "connections": {
@@ -54,7 +55,7 @@
     {
       "type": "agent-directive",
       "id": "generate-report",
-      "directive": "Generate a project metrics report using the collected data.\n\n**Latest metrics snapshot:**\n{{note:latest-metrics-{{ask-project.projectName}}}}\n\n**All collected metrics notes:**\n{{load-all-metrics.metricsNotes}}\n\nCreate a structured report that includes:\n1. **Project Overview** — name, primary language, project size\n2. **Code Health** — lines of code, file count, quality indicators\n3. **Testing Summary** — total tests, pass rate, categories covered\n4. **Trends** — if multiple collection dates exist, note any changes\n5. **Recommendations** — based on the metrics, suggest areas for improvement\n\nFormat the report in clean markdown.",
+      "directive": "Generate a project metrics report using the collected data.\n\n**Latest metrics snapshot:**\n{{note:latest-metrics-{{ask-project.projectName}}}}\n\nIf the latest summary is missing, use the dated snapshots and mention the gap. Only use records for the requested project. A summary can repeat a dated snapshot.\n\n**Matching metrics notes (one page):**\n{{load-all-metrics.metricsNotes}}\n\nCreate a structured report that includes:\n1. **Project Overview** — name, primary language, project size\n2. **Code Health** — lines of code, file count, quality indicators\n3. **Testing Summary** — total tests, pass rate, categories covered\n4. **Trends** — if multiple collection dates exist, note any changes\n5. **Recommendations** — based on the metrics, suggest areas for improvement\n\nFormat the report in clean markdown.",
       "completionCondition": "A complete metrics report has been generated with all available data points analyzed.",
       "inputSchema": {
         "type": "object",

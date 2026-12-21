@@ -60,14 +60,17 @@ export class ReadNoteHandler implements INodeHandler {
 
     try {
       // Process template expressions in filter parameters
-      const filter: { tag?: string; keySearch?: string } = {};
+      const filter: { tag?: string; tagIndex?: number; keySearch?: string } = {};
 
       if (readNode.filter?.tag) {
         filter.tag = this.processTemplate(readNode.filter.tag, context);
       }
 
+      if (readNode.filter?.tagIndex !== undefined) {
+        if (!filter.tag?.trim()) throw new Error("A tag position requires a nonempty tag");
+        filter.tagIndex = readNode.filter.tagIndex;
+      }
       if (readNode.filter?.keyPattern) {
-        // keyPattern is used as keySearch with prefix matching
         filter.keySearch = this.processTemplate(readNode.filter.keyPattern, context);
       }
 
@@ -76,10 +79,7 @@ export class ReadNoteHandler implements INodeHandler {
       }
 
       // Get notes from NoteService
-      const result = await this.noteService.list(context.userId, {
-        tag: filter.tag,
-        keySearch: filter.keySearch,
-      });
+      const result = await this.noteService.list(context.userId, filter);
 
       this.logger.info("Notes retrieved", {
         nodeId: readNode.id,

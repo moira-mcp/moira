@@ -84,8 +84,16 @@ const group = z.strictObject({
                     z.strictObject({ value: z.string(), tags: z.array(name).optional() }),
                   )
                   .optional(),
+                missing: z.array(name).optional(),
                 fail: z.enum(["write-note", "upsert-note", "read-note"]).optional(),
               })
+              .refine(
+                ({ entries, missing }) =>
+                  !missing?.some((key) => Object.hasOwn(entries ?? {}, key)),
+                {
+                  message: "A note cannot be both present and missing",
+                },
+              )
               .optional(),
           })
           .optional(),

@@ -87,6 +87,40 @@ cases:
             upsertNoteResult: &updated { key: latest-metrics-river, version: 2, created: false }
             upsertResult: *updated
 
+  - id: invalid-snapshot-key
+    title: A space in the project name makes the dated note key invalid
+    fixtures:
+      notes: {}
+    steps:
+      - answer: march-snapshot
+        with: { projectName: river west }
+    expect:
+      status: completed
+      at: end-error
+      avoids: [upsert-latest-summary, confirm-saved]
+      variables:
+        write-metrics-note:
+          writeNoteError: >-
+            Invalid note key 'metrics-river west-2025-03-01': Key must contain only letters,
+            numbers, underscores, and hyphens
+
+  - id: oversized-project-tag
+    title: A project name can fit the note key but exceed the tag limit
+    fixtures:
+      notes: {}
+    steps:
+      - answer: march-snapshot
+        with: { projectName: river-west-production-monitoring-and-release-dashboard }
+    expect:
+      status: completed
+      at: end-error
+      avoids: [upsert-latest-summary, confirm-saved]
+      variables:
+        write-metrics-note:
+          writeNoteError: >-
+            Invalid tag 'river-west-production-monitoring-and-release-dashboard':
+            Tag must be at most 50 characters
+
   - id: snapshot-unavailable
     title: If the dated snapshot fails, leave the latest summary untouched
     fixtures:

@@ -1,5 +1,9 @@
 import type { Note } from "@mcp-moira/shared";
-import type { NoteService, SaveNoteOptions } from "@mcp-moira/shared/services/note-service";
+import {
+  assertNoteKeyAndTags,
+  type NoteService,
+  type SaveNoteOptions,
+} from "@mcp-moira/shared/services/note-service";
 import { ReadNoteHandler } from "../handlers/read-note-handler.js";
 import { UpsertNoteHandler } from "../handlers/upsert-note-handler.js";
 import { WriteNoteHandler } from "../handlers/write-note-handler.js";
@@ -9,6 +13,7 @@ type NoteOperation = "read-note" | "write-note" | "upsert-note";
 
 export interface NoteFixtures {
   entries?: Record<string, Omit<SaveNoteOptions, "key">>;
+  missing?: string[];
   fail?: NoteOperation;
 }
 
@@ -53,12 +58,14 @@ export function simulationNotes(fixtures: NoteFixtures, templates: GraphTemplate
         check();
         return lookup(key);
       },
-      async list(_userId, { tag, keySearch } = {}) {
+      async list(_userId, { tag, tagIndex, keySearch } = {}) {
         check();
         const notes = [...entries.values()]
-          .filter(
-            (n) => (!tag || n.tags.includes(tag)) && (!keySearch || n.key.includes(keySearch)),
-          )
+          .filter((n) => {
+            if (keySearch && !n.key.includes(keySearch)) return false;
+            if (tagIndex !== undefined) return tag !== undefined && n.tags[tagIndex] === tag;
+            return !tag || n.tags.includes(tag);
+          })
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .map(({ value, version, ...note }) => ({
             ...note,
@@ -73,6 +80,7 @@ export function simulationNotes(fixtures: NoteFixtures, templates: GraphTemplate
       },
       async save(_userId, options) {
         check();
+        assertNoteKeyAndTags(options);
         clock++;
         const { id, version } = put(options);
         return { id, version };
@@ -81,7 +89,10 @@ export function simulationNotes(fixtures: NoteFixtures, templates: GraphTemplate
   }
 
   return {
-    value: (key: string) => lookup(key).value,
+    value(key: string) {
+      if (!entries.has(key) && fixtures.missing?.includes(key)) return `[NOTE NOT FOUND: ${key}]`;
+      return lookup(key).value;
+    },
     handlers: [
       new ReadNoteHandler(service("read-note"), templates),
       new WriteNoteHandler(service("write-note"), templates),

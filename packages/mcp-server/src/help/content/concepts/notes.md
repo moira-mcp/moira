@@ -87,13 +87,15 @@ Reads notes matching filter criteria into a context variable:
 | Property            | Required | Description                                                                  |
 | ------------------- | -------- | ---------------------------------------------------------------------------- |
 | `outputVariable`    | Yes      | Context variable to store results                                            |
-| `filter.tag`        | No       | Filter by exact tag                                                          |
+| `filter.tag`        | No       | Exact tag match at any position by default                                   |
+| `filter.tagIndex`   | No       | Match only at this position (integer 0–9). Requires a nonempty `filter.tag`  |
 | `filter.keyPattern` | No       | Key search term (contains matching, not a prefix guarantee)                  |
 | `filter.keySearch`  | No       | Search in key (contains)                                                     |
 | `singleMode`        | No       | Object only when the returned page has exactly one match; otherwise an array |
 | `connections.error` | No       | Error handler node                                                           |
 
-The returned value above is local: use `{{load-metrics.metricsNotes}}`, not bare `{{metricsNotes}}`. The automatic node reads one default-sized page, not an unbounded collection; use paged MCP `notes list` when completeness across a large collection is required.
+`read-note` applies the filters before pagination. Its local output `{{load-metrics.metricsNotes}}`
+contains one default-sized page. With no matches, the node returns `[]` and follows `default`.
 
 ### write-note
 
@@ -125,38 +127,36 @@ In batch mode, `source` is a raw context path such as `collect-items.items`, not
 
 ### upsert-note
 
-Finds existing note by search criteria or creates a new one:
-
-An existing search selects the first matching note, not a proved unique match. Use a sufficiently specific key/tag scheme; a broad tag shared across projects is not a project identity.
+For a known key, omit `search`. The node creates or updates the exact key produced by `keyTemplate`.
+If you supply `search`, the first match wins. A shared tag can select another project's note.
 
 ```json
 {
   "type": "upsert-note",
   "id": "update-latest",
-  "search": { "tag": "latest-metrics-{{projectName}}" },
   "keyTemplate": "latest-metrics-{{projectName}}",
   "value": "{{metricsData}}",
-  "tags": ["metrics", "latest-metrics-{{projectName}}"],
+  "tags": ["metrics", "{{projectName}}", "latest-metrics"],
   "connections": {
     "default": "next-step"
   }
 }
 ```
 
-| Property            | Required | Description                      |
-| ------------------- | -------- | -------------------------------- |
-| `search.tag`        | No       | Search by tag                    |
-| `search.keyPattern` | No       | Search within key                |
-| `keyTemplate`       | Yes      | Key for new note if not found    |
-| `value`             | Yes      | Context variable with note value |
-| `tags`              | No       | Tags to assign                   |
-| `outputVariable`    | No       | Store upsert result in context   |
+| Property            | Required | Description                       |
+| ------------------- | -------- | --------------------------------- |
+| `search.tag`        | No       | Search by tag                     |
+| `search.keyPattern` | No       | Search within key                 |
+| `keyTemplate`       | Yes      | Key if search is absent or misses |
+| `value`             | Yes      | Context variable with note value  |
+| `tags`              | No       | Tags to assign                    |
+| `outputVariable`    | No       | Store upsert result in context    |
 
-When `value` resolves to an object or array, the value is auto-serialized to a JSON string.
+The node serializes objects and arrays to JSON. Its local `upsertNoteResult` contains `key`,
+`version` and `created`. Only a save at version `1` sets `created` to `true`.
 
 :::tip
-All filter, key, and tag parameters support `{"{{variable}}"}` template expressions resolved from
-execution context.
+Keys, tags and string filters accept `{{variable}}` templates. Use a fixed integer for `tagIndex`.
 :::
 
 ## Template Syntax
@@ -191,12 +191,12 @@ flowchart LR
     B --> C[write-note]
     C --> D[upsert-note]
     D --> E[confirm-saved]
-    E --> F[end]
+    E --> F[end-success]
+    C -->|error| G[end-error]
+    D -->|error| G
 ```
 
-Key nodes:
-
-**write-note** saves raw metrics with a timestamped key. The `source` field references agent output using dot-path syntax — objects and arrays are auto-serialized to JSON:
+**write-note** saves the metrics from `gather-metrics` as JSON under a dated key.
 
 ```json
 {
@@ -208,38 +208,40 @@ Key nodes:
 }
 ```
 
-**upsert-note** maintains a "latest" reference:
+**upsert-note** saves the same metrics under the project's fixed summary key.
+If this save fails, the dated note remains available and the Collector skips confirmation.
 
 ```json
 {
   "type": "upsert-note",
   "id": "upsert-latest-summary",
-  "search": { "tag": "latest-metrics-{{gather-metrics.projectName}}" },
   "keyTemplate": "latest-metrics-{{gather-metrics.projectName}}",
   "value": "{{gather-metrics.metrics}}",
-  "tags": [
-    "metrics",
-    "{{gather-metrics.projectName}}",
-    "latest-metrics-{{gather-metrics.projectName}}"
-  ]
+  "tags": ["metrics", "{{gather-metrics.projectName}}", "latest-metrics"],
+  "outputVariable": "upsertResult"
 }
 ```
 
 ### Workflow 2: Metrics Reporter
 
-Reads saved metrics and generates a report:
+The Reporter generates a report only if it finds at least one matching note.
+An empty page or a read error leads to `no-data`.
 
 ```mermaid
 flowchart LR
     A[start] --> B[ask-project]
     B --> C[read-note]
-    C --> D[generate-report]
-    D --> E[end]
-    C -->|error| F[no-data]
+    C -->|default| H[check-metrics]
+    H -->|found| D[generate-report]
+    H -->|default| F[no-data]
+    D --> E[end-success]
+    C -->|error| F
     F --> G[end-no-data]
 ```
 
-**read-note** loads a page of matching metrics by tag and key search:
+**read-note** checks the project name in the second tag. Even for a project named `metrics`,
+the shared first tag cannot select another project. The key search matches both dated notes and
+the latest summary.
 
 ```json
 {
@@ -247,13 +249,16 @@ flowchart LR
   "id": "load-all-metrics",
   "outputVariable": "metricsNotes",
   "filter": {
-    "tag": "metrics",
-    "keyPattern": "metrics-"
+    "tag": "{{ask-project.projectName}}",
+    "tagIndex": 1,
+    "keyPattern": "metrics-{{ask-project.projectName}}"
   }
 }
 ```
 
-The report directive uses `{{note:KEY}}` to inject the latest snapshot. Dot-path syntax references agent output from previous nodes:
+The report directive reads the latest summary separately by key and includes the page from
+`load-all-metrics`. Count each snapshot once, even if the summary repeats it. If the summary
+is missing, mention the gap and use the available dated notes.
 
 ```
 Generate a metrics report.
@@ -267,13 +272,15 @@ Matching metrics page:
 
 ### Running the Pipeline
 
-1. Start the Metrics Collector workflow and provide project metrics.
-2. Automatic write-note/upsert-note nodes save the data, using a project-specific search for the latest note.
-3. Start the Metrics Reporter workflow for the same project.
-4. Read the matching page and use `{{note:KEY}}` for the full latest snapshot; collect additional pages through MCP when needed.
-5. Compare the collected dates, explicitly reporting any incomplete collection.
-
-Use a unique collection key when each run must retain a separate note. Reusing a key creates a new version of that note; upsert-note updates the matching latest note rather than proving that a new collection was saved separately.
+1. Run Metrics Collector with a project name such as `river`, a collection date and the metrics.
+   The project name must fit both the key and the tag (up to 50 characters).
+2. Use a distinct `collectionDate` for each separate snapshot. Reusing the same key creates another
+   version of that note.
+3. Run Metrics Reporter with the same project name. If it finds no data, check the name and access
+   before collecting again.
+4. For a longer history, page through MCP `notes list` using `tag` and `keySearch`. The tool matches
+   tags at any position, so check `tags[1]` before reading each value with `get`. Compare the dates
+   and flag any gaps in coverage.
 
 ## Web UI
 

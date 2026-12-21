@@ -233,7 +233,8 @@ export interface ReadNoteNode extends BaseNode {
    */
   filter?: {
     tag?: string; // Filter by tag
-    keyPattern?: string; // Filter by key pattern (prefix match)
+    tagIndex?: number; // Restrict tag matching to this zero-based position
+    keyPattern?: string; // Search within the key
     keySearch?: string; // Search in key (contains)
   };
   /**

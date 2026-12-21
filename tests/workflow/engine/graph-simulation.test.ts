@@ -204,6 +204,29 @@ describe("local graph simulation", () => {
     });
   });
 
+  test("an explicitly missing note shows a marker until a handler saves it", async () => {
+    const graph = workflow(
+      { ...ask, directive: "Before {{note:brief}}", connections: { success: "save" } },
+      {
+        id: "save",
+        type: "write-note",
+        key: "brief",
+        source: "Updated",
+        connections: { default: "check" },
+      },
+      { ...ask, id: "check", directive: "After {{note:brief}}" },
+    );
+    const run = new GraphSimulation(graph, { fixtures: { notes: { missing: ["brief"] } } });
+    expect(await run.start()).toMatchObject({
+      status: "waiting",
+      directive: "Before [NOTE NOT FOUND: brief]",
+    });
+    expect(await run.advance({ input: {} })).toMatchObject({
+      status: "waiting",
+      directive: "After Updated",
+    });
+  });
+
   test.each(["{{note:{{name}}}}", "{{playbook:@moira/example}}", "{{runUrl}}"])(
     "an indirect external reference in a materialized file stops before presentation (%s)",
     async (reference) => {
