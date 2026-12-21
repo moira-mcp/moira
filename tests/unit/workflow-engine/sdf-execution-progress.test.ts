@@ -40,7 +40,7 @@ describe("bundled Software Development Flow progress", () => {
     {
       nodeId: "prepare-plan-unit-implementation",
       activeId: "implement",
-      activeLabel: "Prepare · 2/5",
+      activeLabel: "Design · 2/5",
     },
     { nodeId: "validate-cheap", activeId: "unit-validation", activeLabel: "2/5 i4 · Checks" },
     {
