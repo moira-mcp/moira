@@ -44,6 +44,7 @@ import {
   type OverviewSort,
   type OverviewStatusFilter,
 } from "@mcp-moira/shared";
+import { executionTagsRevision, normalizeExecutionTags } from "@mcp-moira/shared/execution-tags";
 import { overviewPage, overviewRows } from "../services/execution-overview.js";
 import { changeCursor, changesAfter } from "../services/execution-change-stream.js";
 import { parseExecutionStatusQuery } from "../utils/execution-status-query.js";
@@ -302,10 +303,19 @@ router.post(
   }),
 );
 
+/** Repeated tag parameters preserve commas inside a tag. Reject array syntax instead of ignoring it. */
+function executionTagFilter(query: Request["query"]): string[] | undefined {
+  if (Object.keys(query).some((key) => key === "tags" || /^tags?\[/.test(key))) {
+    throw createApiError.badRequest("Repeat the tag parameter for each selected tag");
+  }
+  if (query.tag === undefined) return undefined;
+  return normalizeExecutionTags(typeof query.tag === "string" ? [query.tag] : query.tag);
+}
+
 /**
  * GET /api/executions
  * List user's executions with filters, sorting, and pagination (admins see all)
- * Query params: status, workflowId, search, sort, sortOrder, limit, offset, mine
+ * Query params: status, tag (repeatable), workflowId, search, sort, sortOrder, limit, offset, mine
  */
 router.get(
   "/",
@@ -315,6 +325,7 @@ router.get(
     const isAdmin = userInfo?.isAdmin || false;
 
     const statusFilter = parseExecutionStatusQuery(req.query.status);
+    const tags = executionTagFilter(req.query);
     const workflowId = req.query.workflowId as string | undefined;
     const search = req.query.search as string | undefined;
     const sort = (req.query.sort as "createdAt" | "updatedAt") || "createdAt";
@@ -329,6 +340,7 @@ router.get(
       new ExecutionRepository(db).listSummaries({
         userId: isAdmin && !mine ? undefined : userId, // Admins see all unless `mine`, users see only their own
         ...statusFilter,
+        tags,
         workflowId,
         search,
         sort,
@@ -541,6 +553,9 @@ router.get(
             workflowNameMap.get(execution.workflowId) ??
             "Workflow unavailable",
           taskIdentity: execution.taskIdentity ?? null,
+          tags: execution.tags ?? [],
+          canActOnExecution: await mayActOnExecution(userId, execution),
+          canEditTags: execution.userId === userId,
           stopReason: execution.stopReason ?? null,
           parentExecutionId: execution.parentExecutionId ?? null,
           metadataRevisions: {
@@ -548,6 +563,7 @@ router.get(
             context: metadataRevision(execution.globalContext),
             reminders: metadataRevision(execution.reminders ?? []),
             taskIdentity: metadataRevision(execution.taskIdentity ?? null),
+            tags: executionTagsRevision(execution.tags, execution.tagsChangeId),
           },
           reminders: execution.reminders ?? [],
           context: execution.globalContext,
@@ -627,6 +643,39 @@ router.put(
       expectedRevision,
       expectedTaskIdentityRevision,
       taskTitle,
+    );
+    res.json({ success: true, data: result, timestamp: new Date().toISOString() });
+  }),
+);
+
+const executionTagsRequest = z.strictObject({
+  tags: z.array(z.string()),
+  expectedRevision: z.number().int().nonnegative(),
+  expectedTagsRevision: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+router.put(
+  "/:id/tags",
+  asyncHandler(async (req: Request, res: Response) => {
+    const body = executionTagsRequest.safeParse(req.body);
+    if (!body.success) {
+      throw createApiError.validationFailed(
+        "Provide tags, a non-negative integer expectedRevision and expectedTagsRevision",
+      );
+    }
+    const userId = (req as AuthenticatedRequest).userId;
+    const [execution] = await repository.getExecutionManagementHeaders([req.params.id]);
+    if (!execution) throw createApiError.notFound("Execution not found");
+    if (execution.userId !== userId) {
+      throw createApiError.forbidden("Only the execution owner can edit tags");
+    }
+    const { tags, expectedRevision, expectedTagsRevision } = body.data;
+    const result = await repository.updateExecutionTags(
+      execution.executionId,
+      userId,
+      expectedRevision,
+      expectedTagsRevision,
+      tags,
     );
     res.json({ success: true, data: result, timestamp: new Date().toISOString() });
   }),

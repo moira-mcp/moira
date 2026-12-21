@@ -16,6 +16,7 @@ export type ViewMode = "list" | "grid";
 
 interface TotalPagination {
   mode: "total";
+  disabled?: boolean;
   currentPage: number;
   totalPages: number;
   totalItems: number;
@@ -228,6 +229,7 @@ export function DataListView<T>({
           (pagination.totalItems > 0 || pagination.currentPage > 1) && (
             <ServerPagination
               currentPage={pagination.currentPage}
+              disabled={pagination.disabled}
               totalPages={pagination.totalPages}
               totalItems={pagination.totalItems}
               pageSize={pagination.pageSize}

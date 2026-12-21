@@ -59,6 +59,7 @@ export const runGuide: GuideDefinition = {
       prepare: { panel: "variables" },
     },
     { id: "notifications", anchor: "run.header", kind: "look", revision: 2 },
+    { id: "tags", anchor: "run.tags", kind: "look", revision: 1, optional: true },
     {
       id: "explore",
       anchor: { map: "process.map-toolbar", graph: "process.graph-toolbar" },

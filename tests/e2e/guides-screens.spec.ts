@@ -168,6 +168,7 @@ const TOURS: readonly (readonly [
     [
       ["intro", "runs.header"],
       ["status", "runs.status"],
+      ["tags", "runs.tags"],
       ["list", "runs.list"],
     ],
     [],

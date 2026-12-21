@@ -5,9 +5,9 @@ description: How to read one execution as a process on the run page, follow its 
 
 Opening an execution in the web UI (`/executions/<id>`, or `/admin/executions/<id>` for an
 administrator with cross-user management enabled) shows the **run page**: one run of a workflow
-shown as the process the workflow
-declares. Everything on the page comes from the run's recorded route; nothing is inferred from
-block order. A workflow without a process view (`progress`) shows the technical node graph and the
+shown as the process the workflow declares. The diagram follows the recorded route through the
+blocks. Their order alone tells you nothing about which ones ran.
+A workflow without a process view (`progress`) shows the technical node graph and the
 variables panel instead.
 
 The header shows the canonical task name, the run's own flow name and its arbitrary note separately.
@@ -18,14 +18,51 @@ variables, with metadata identity but no invented process stages.
 
 ## Opening a run from the list
 
-Open **Runs** and choose its card. The card keeps the known start time separately from the last
-recorded accepted step. Editing a run's note or other record data does not move that step time.
+Open **Executions** and choose the task name on a card. The card shows the start time separately
+from the last recorded accepted step. Editing a run's note or tags leaves that step time unchanged.
 **Last step unknown** means no retained accepted-step observation is available; a missing start
 time is not replaced with another date. Notes, status, locks and refusal counts provide context
 before opening the run. An administrator with cross-user management enabled can use the admin
-run list, which also identifies the owner and is not filtered by analytics exclusions. Choosing
-**Locked** filters before pagination, so its total describes locked runs rather than matches on
-only the visible page.
+run list, which also identifies the owner and is not filtered by analytics exclusions.
+In either list, the **Locked** filter counts matching runs across all pages.
+If your session changes while you inspect another person's run from **Executions**, Moira
+returns you to the list. Reopen the run if you still have access.
+
+## Finding runs by tag
+
+In **Executions** (`/executions`), select a tag on a card or type it under **Match all tags
+(case-sensitive)** and press Enter or **+**. Enter one tag at a time. For example, select
+`Atlas` and then `QA, mobile` to find runs with both tags. The comma belongs to the second tag.
+Runs may have other tags too. Neither `atlas`, `Atlas-next` nor a note mentioning Atlas matches
+the tag `Atlas`.
+
+Combine tags with text search, workflow and status. For example, choose **Locked** to find
+matching runs with an active lock. The total covers all matching pages. Changing the tag filter
+returns you to page one. While the list updates, check the filters shown with the results.
+The previous results stay visible with page controls disabled until the new filters load.
+If loading fails, choose **Retry**.
+The banner of locked runs above the list is independent of these filters.
+
+Select the tag again or use **×** to remove just that filter. **Reset** clears all filters
+and restores the default sort order. Your saved tags stay on the runs.
+
+## Editing tags on your run
+
+Open your run from **Executions** and choose **Tags** in the header. Only the owner can edit
+tags, even after completion or a stop. Administrators can inspect other people's tags.
+You can still edit your tags if the diagram fails to load.
+
+Add each tag with Enter or **+** and remove tags with **×**. You can use up to 10 single-line
+tags of 1–50 characters each. Some symbols count twice. Leave out control and formatting
+characters. Moira trims spaces at the ends, keeps internal spaces and ignores duplicates.
+Choose **Save tags** to replace the whole set.
+To clear it, remove every tag and save. Editing tags leaves the agent on the same step.
+
+If the run or its tags change while you edit, compare your draft with **Current tags**.
+**Load current tags** replaces your draft with the saved set. **Keep my draft** lets you
+continue editing. Add any changes you want to keep from the saved set before choosing
+**Save tags** again. If Moira cannot confirm a save, keep a copy of your draft and open
+the run in a new tab to check the saved tags before retrying.
 
 ## Views
 
@@ -183,7 +220,7 @@ the panel's tabs; answering the waiting step yourself — the answer form in the
 the step's answer instead of the agent, checked like the agent's and recorded in the route as your
 adjustment; where Moira's notifications about the run lead (the plan ready for approval, the result
 ready for review, the finished work — each opens with the flow and the task and links to this page);
-and the toolbar. A highlighted card inside the diagram is brought into the camera. A step whose
+tags and the toolbar. A highlighted card inside the diagram is brought into the camera. A step whose
 element is not on this run (no loop, no waiting step) is skipped with a note on the next card. The
 right arrow or Enter goes on, the left arrow goes back and Escape closes. On a phone the card is a
 sheet along the top or the bottom of the screen, whichever leaves the element in sight. The tour

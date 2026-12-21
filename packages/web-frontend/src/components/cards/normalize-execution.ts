@@ -13,6 +13,7 @@ export interface NormalizedExecution extends Partial<ExecutionManagementFields> 
   taskTitle?: string;
   status: string;
   note?: string | null;
+  tags?: string[];
   errorCount?: number;
   error?: string;
   /**
@@ -36,6 +37,7 @@ interface ExecutionListItem extends Partial<ExecutionManagementFields> {
   status: string;
   stopReason?: string | null;
   note?: string | null;
+  tags?: string[];
   createdAt?: number | null;
   lastStepAt?: number | null;
   completedAt?: number;
@@ -57,6 +59,7 @@ interface AdminExecution extends Partial<ExecutionManagementFields> {
   createdAt?: number | null;
   lastStepAt?: number | null;
   note?: string | null;
+  tags?: string[];
   errorCount?: number;
   completedAt?: number;
   error?: string;
@@ -70,7 +73,8 @@ function isAdminExecution(e: AnyExecution): e is AdminExecution {
 }
 
 export function normalizeExecution(execution: AnyExecution): NormalizedExecution {
-  const management = {
+  const shared = {
+    tags: execution.tags,
     revision: execution.revision,
     stopCapability: execution.stopCapability,
     stopReason: execution.stopReason,
@@ -89,7 +93,7 @@ export function normalizeExecution(execution: AnyExecution): NormalizedExecution
     execution.workflowId;
   if (isAdminExecution(execution)) {
     return {
-      ...management,
+      ...shared,
       id: execution.executionId,
       workflowId: execution.workflowId,
       workflowName: execution.workflowName,
@@ -107,7 +111,7 @@ export function normalizeExecution(execution: AnyExecution): NormalizedExecution
   }
 
   return {
-    ...management,
+    ...shared,
     id: execution.executionId,
     workflowId: execution.workflowId,
     workflowName: execution.workflowName,

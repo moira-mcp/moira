@@ -5,10 +5,18 @@ import { afterEach, beforeAll, beforeEach, expect, jest, test } from "@jest/glob
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/jest-globals";
 import { I18nextProvider } from "react-i18next";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import i18n from "../../../packages/web-frontend/src/i18n";
 import { authClient } from "../../../packages/web-frontend/src/auth/better-auth-client";
-import { apiClient } from "../../../packages/web-frontend/src/services/api-client";
+import {
+  apiClient,
+  ApiClientError,
+  type ExecutionDetail,
+} from "../../../packages/web-frontend/src/services/api-client";
+import {
+  observeReadCapabilities,
+  observeReadSession,
+} from "../../../packages/web-frontend/src/services/read-scope";
 import type { ExecutionData } from "../../../packages/web-frontend/src/components/execution/ExecutionInspector";
 import type { LiveOverviewHandlers } from "../../../packages/web-frontend/src/components/overview/useLiveOverview";
 import type {
@@ -47,31 +55,42 @@ jest.unstable_mockModule(
     VariablesPanel: ({
       context,
       progress,
+      waiting,
+      canAdjust,
       onAnswer,
       onSavePath,
     }: {
       context?: Record<string, unknown>;
       progress?: RunProgress | null;
+      waiting: unknown;
+      canAdjust: boolean;
       onAnswer: (input: Record<string, unknown>) => Promise<string | null>;
       onSavePath?: (path: Array<string | number>, value: unknown) => Promise<boolean>;
     }) => (
       <div data-testid="loaded-context">
         {String(context?.marker)}
         <span data-testid="loaded-progress">{progress?.taskTitle ?? "No process"}</span>
-        <button onClick={() => void onAnswer({ result: "accepted" })}>Answer loaded task</button>
-        <button onClick={() => void onSavePath?.(["marker"], "edited")}>Edit loaded task</button>
+        {canAdjust && !!waiting && (
+          <button onClick={() => void onAnswer({ result: "accepted" })}>Answer loaded task</button>
+        )}
+        {onSavePath && (
+          <button onClick={() => void onSavePath(["marker"], "edited")}>Edit loaded task</button>
+        )}
       </div>
     ),
   }),
 );
 
 let Inspector: typeof import("../../../packages/web-frontend/src/components/execution/ExecutionInspector").ExecutionInspector;
+let InspectorPage: typeof import("../../../packages/web-frontend/src/pages/ExecutionInspectorPage").ExecutionInspectorPage;
 let GuideProvider: typeof import("../../../packages/web-frontend/src/guides/GuideContext").GuideProvider;
 const originalReact = (globalThis as typeof globalThis & { React?: typeof React }).React;
 let admitted = true;
 beforeAll(async () => {
   ({ ExecutionInspector: Inspector } =
     await import("../../../packages/web-frontend/src/components/execution/ExecutionInspector"));
+  ({ ExecutionInspectorPage: InspectorPage } =
+    await import("../../../packages/web-frontend/src/pages/ExecutionInspectorPage"));
   ({ GuideProvider } = await import("../../../packages/web-frontend/src/guides/GuideContext"));
   await i18n.changeLanguage("en");
 });
@@ -330,6 +349,264 @@ async function shown(id: string, revision = 1) {
     expect(screen.getByTestId("loaded-graph")).toHaveTextContent(`Flow ${id}`);
   });
 }
+
+function tagged(id: string, tag: string, tagsRevision: string): ExecutionData {
+  const run = execution(id);
+  return {
+    ...run,
+    tags: [tag],
+    canEditTags: true,
+    metadataRevisions: { ...run.metadataRevisions!, tags: tagsRevision },
+  };
+}
+
+function draftTag(tag: string) {
+  fireEvent.click(screen.getByTestId("execution-tags-edit"));
+  expect(screen.getByTestId("execution-tag-input")).toHaveValue("");
+  fireEvent.change(screen.getByTestId("execution-tag-input"), { target: { value: tag } });
+}
+
+function mountInspectorPage(detail: Promise<ExecutionDetail>) {
+  observeReadCapabilities("operator", "user");
+  const fetch = jest.spyOn(apiClient, "getExecution").mockReturnValue(detail);
+  render(
+    <BrowserRouter>
+      <I18nextProvider i18n={i18n}>
+        <GuideProvider>
+          <Routes>
+            <Route path="/executions/:id" element={<InspectorPage />} />
+            <Route path="/executions" element={<div>Execution list</div>} />
+          </Routes>
+        </GuideProvider>
+      </I18nextProvider>
+    </BrowserRouter>,
+  );
+  return fetch;
+}
+
+function pageDetail(userId: string): ExecutionDetail {
+  const owner = userId === "owner";
+  return {
+    ...tagged("A", "Saved", "first"),
+    userId,
+    canEditTags: owner,
+    canActOnExecution: owner,
+    displayStatus: "waiting-user",
+    stopReason: null,
+    stopCapability: owner
+      ? { available: true, revision: 1 }
+      : { available: false, revision: 1, reason: "not-owner" },
+    errors: [],
+  };
+}
+
+test("an admission change keeps the owner's tag draft on the ordinary inspector route", async () => {
+  mountInspectorPage(Promise.resolve(pageDetail("owner")));
+  await shown("A");
+  draftTag("Work in progress");
+  await act(async () => observeReadSession("owner", "renewed-session"));
+  expect(screen.getByTestId("execution-tags")).toHaveTextContent("Saved");
+  await act(async () => observeReadCapabilities("member", "user"));
+  expect(screen.getByTestId("execution-tags")).toHaveTextContent("Saved");
+  fireEvent.click(screen.getByTestId("execution-tags-edit"));
+  expect(screen.getByTestId("execution-tag-input")).toHaveValue("Work in progress");
+});
+
+test.each(["loaded", "pending"])(
+  "an admission change retires a %s foreign run without another detail request",
+  async (state) => {
+    const pending = deferred<ExecutionDetail>();
+    const detail = pageDetail("other");
+    const fetch = mountInspectorPage(
+      state === "loaded" ? Promise.resolve(detail) : pending.promise,
+    );
+    if (state === "loaded") await shown("A");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => observeReadCapabilities("member", "user"));
+    await act(async () => pending.resolve(detail));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Execution list")).toBeVisible();
+    expect(screen.queryByTestId("execution-tags")).toBeNull();
+    expect(apiClient.getWorkflow).toHaveBeenCalledTimes(state === "loaded" ? 1 : 0);
+  },
+);
+
+test("an admission change does not revalidate a foreign run's open lock history", async () => {
+  const locks = jest
+    .spyOn(apiClient, "getUserExecutionLocks")
+    .mockResolvedValue({ total: 0, locks: [] });
+  mountInspectorPage(Promise.resolve(pageDetail("other")));
+  await shown("A");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /^Locks/ }), { button: 0, ctrlKey: false });
+  await screen.findByText(i18n.t("pages.executionInspector.locks.noHistory"));
+  expect(locks).toHaveBeenCalledTimes(1);
+  // Session settlement precedes the new /user/me observation. The old role no
+  // longer authorizes a lock read even in the interval between these updates.
+  await act(async () => observeReadSession("owner", "renewed-session"));
+  expect(locks).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("execution-tags")).toBeNull();
+  await act(async () => observeReadCapabilities("member", "user"));
+  expect(screen.getByText("Execution list")).toBeVisible();
+  expect(locks).toHaveBeenCalledTimes(1);
+});
+
+test("a missing workflow leaves the owner's run identity and tag edits available", async () => {
+  jest.spyOn(apiClient, "getWorkflow").mockRejectedValue(new Error("Workflow not found"));
+  jest.spyOn(apiClient, "getExecutionVariables").mockRejectedValue(new Error("Workflow not found"));
+  let current = tagged("A", "Initial", "first");
+  jest.spyOn(apiClient, "updateExecutionTags").mockImplementation(async (executionId, request) => {
+    current = { ...tagged(executionId, "Initial", "second"), tags: request.tags };
+    return { executionId, tags: request.tags, revision: 1, tagsRevision: "second", changed: true };
+  });
+  mount(async () => current);
+  expect(await screen.findByTestId("run-diagram-error")).toHaveTextContent(
+    i18n.t("pages.executionInspector.graphUnavailable"),
+  );
+  expect(screen.getByTestId("run-task-title")).toHaveTextContent("Task A 1");
+  expect(screen.getByRole("button", { name: "A" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Answer loaded task" })).toBeNull();
+  expect(screen.getByTestId("execution-tags")).toHaveTextContent("Initial");
+  draftTag("History");
+  fireEvent.click(screen.getByTestId("execution-tags-save"));
+  await waitFor(() => expect(screen.getByTestId("execution-tags")).toHaveTextContent("History"));
+  expect(screen.getByTestId("run-diagram-error")).toBeInTheDocument();
+});
+
+test("a failed variable permission read leaves the graph and owner tags available with a read-only context", async () => {
+  jest.spyOn(apiClient, "getExecutionVariables").mockRejectedValue(new Error("Read failed"));
+  mount(async (id) => tagged(id, "Initial", "first"));
+  await shown("A");
+  expect(
+    screen.getByText(i18n.t("pages.executionInspector.variableAccessUnavailable")),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Edit loaded task" })).toBeNull();
+  expect(screen.getByTestId("execution-tags-edit")).toBeEnabled();
+});
+
+test("an operator on the ordinary route sees tags without requesting owner variables or exposing owner actions", async () => {
+  jest.spyOn(apiClient, "getUserExecutionLocks").mockResolvedValue({
+    total: 1,
+    locks: [
+      {
+        id: "lock",
+        nodeId: "work",
+        reason: "Held by owner",
+        lockedBy: "other",
+        status: "active",
+        createdAt: "2026-10-01",
+        unlockedAt: null,
+      },
+    ],
+  });
+  mount(async (id) => ({
+    ...tagged(id, "Visible", "first"),
+    userId: "other",
+    canActOnExecution: false,
+    canEditTags: false,
+    stopCapability: { available: false, revision: 1, reason: "not-owner" },
+  }));
+  await shown("A");
+  expect(screen.getByTestId("execution-tags")).toHaveTextContent("Visible");
+  expect(screen.queryByTestId("execution-tags-edit")).toBeNull();
+  expect(apiClient.getExecutionVariables).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Edit loaded task" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Answer loaded task" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Lock Execution" })).toBeNull();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: /^Locks/ }), { button: 0, ctrlKey: false });
+  expect(await screen.findByText("Held by owner")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Unlock" })).toBeNull();
+});
+
+test("a delayed tag receipt cannot replace a newer live edit being fetched for the same step", async () => {
+  const write = deferred<Awaited<ReturnType<typeof apiClient.updateExecutionTags>>>();
+  jest.spyOn(apiClient, "updateExecutionTags").mockReturnValue(write.promise);
+  const pending = deferred<ExecutionData>();
+  const latest = tagged("A", "Newer edit", "third");
+  const fetch = jest
+    .fn<() => Promise<ExecutionData>>()
+    .mockResolvedValueOnce(tagged("A", "Initial", "first"))
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue(latest);
+  mount(fetch);
+  await shown("A");
+  const graphElement = screen.getByTestId("loaded-graph");
+  draftTag("Mine");
+  fireEvent.click(screen.getByTestId("execution-tags-save"));
+  let liveRead!: Promise<void>;
+  act(() => {
+    liveRead = live.refetchPage();
+  });
+  await act(async () => {
+    write.resolve({
+      executionId: "A",
+      tags: ["Initial", "Mine"],
+      revision: 1,
+      tagsRevision: "second",
+      changed: true,
+    });
+  });
+  expect(screen.queryByTestId("execution-tag-input")).toBeNull();
+  await act(async () => {
+    pending.resolve(latest);
+    await liveRead;
+  });
+  expect(screen.getByTestId("execution-tags")).toHaveTextContent("Newer edit");
+  expect(screen.getByTestId("execution-tags")).not.toHaveTextContent("Mine");
+  expect(screen.getByTestId("loaded-graph")).toBe(graphElement);
+});
+
+test("a retired tag save does not close or change a new draft after A→B→A", async () => {
+  const write = deferred<Awaited<ReturnType<typeof apiClient.updateExecutionTags>>>();
+  jest.spyOn(apiClient, "updateExecutionTags").mockReturnValue(write.promise);
+  const view = mount(async (id) => tagged(id, id, "first"));
+  await shown("A");
+  draftTag("Old draft");
+  fireEvent.click(screen.getByTestId("execution-tags-save"));
+  expect(screen.getByTestId("execution-tag-input")).toBeDisabled();
+  view.go("B");
+  await shown("B");
+  expect(screen.queryByTestId("execution-tag-input")).toBeNull();
+  view.go("A");
+  await shown("A");
+  draftTag("Current draft");
+  await act(async () => {
+    write.resolve({
+      executionId: "A",
+      tags: ["A", "Old draft"],
+      revision: 1,
+      tagsRevision: "retired",
+      changed: true,
+    });
+  });
+  expect(screen.getByTestId("execution-tag-input")).toHaveValue("Current draft");
+  expect(screen.getByTestId("execution-tags-save")).toBeEnabled();
+  expect(screen.getByTestId("execution-tags")).not.toHaveTextContent("Old draft");
+});
+
+test("a failed conflict read keeps the input but requires a fresh comparison before saving", async () => {
+  const save = jest
+    .spyOn(apiClient, "updateExecutionTags")
+    .mockRejectedValueOnce(new ApiClientError("Conflict", undefined, 409));
+  const fetch = jest
+    .fn<() => Promise<ExecutionData>>()
+    .mockResolvedValueOnce(tagged("A", "Initial", "first"))
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValue(tagged("A", "Remote", "second"));
+  mount(fetch);
+  await shown("A");
+  draftTag("Unsubmitted tag");
+  fireEvent.click(screen.getByTestId("execution-tags-save"));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  expect(screen.getByTestId("execution-tags-save")).toBeDisabled();
+  expect(screen.getByTestId("execution-tag-input")).toHaveValue("Unsubmitted tag");
+  fireEvent.click(retry);
+  expect(await screen.findByTestId("execution-tags-current")).toHaveTextContent("Remote");
+  expect(screen.getByTestId("execution-tags-save")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("execution-tags-review"));
+  expect(screen.getByTestId("execution-tags-save")).toBeEnabled();
+  expect(screen.getByTestId("execution-tag-input")).toHaveValue("Unsubmitted tag");
+  expect(save).toHaveBeenCalledTimes(1);
+});
 
 test.each(["B", "ABA"])(
   "a late live A response cannot replace the current %s lifetime or action target",

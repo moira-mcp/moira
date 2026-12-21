@@ -21,6 +21,7 @@ import {
 import type { WorkflowVersionStatistics } from "@mcp-moira/workflow-engine/progress-visual";
 import type { ProcessProjection } from "@mcp-moira/workflow-engine/process";
 import type { ExecutionProgressResult } from "@mcp-moira/workflow-engine";
+import type { ExecutionTagsMutationResult } from "@mcp-moira/shared/execution-tags";
 import type { ExecutionStages } from "@mcp-moira/workflow-engine/progress-visual";
 import type {
   OverviewStatus,
@@ -260,7 +261,16 @@ interface ExecutionDetailBase extends ExecutionManagementFields {
 
 export interface ExecutionDetail extends ExecutionDetailBase {
   waitingForInputNodeId: string | null;
-  metadataRevisions?: { parent: string; context: string; reminders: string; taskIdentity?: string };
+  tags?: string[];
+  canActOnExecution?: boolean;
+  canEditTags?: boolean;
+  metadataRevisions?: {
+    parent: string;
+    context: string;
+    reminders: string;
+    taskIdentity?: string;
+    tags?: string;
+  };
   context: { variables: Record<string, unknown>; nodeStates: Record<string, unknown> };
   errors?: Array<{
     timestamp: number;
@@ -2033,6 +2043,7 @@ export class MoiraApiClient {
 
   async getExecutions(params?: {
     status?: string[];
+    tags?: string[];
     workflowId?: string;
     search?: string;
     sort?: "createdAt" | "updatedAt";
@@ -2059,6 +2070,7 @@ export class MoiraApiClient {
       if (params?.status?.length) {
         queryParams.append("status", params.status.join(","));
       }
+      for (const tag of params?.tags ?? []) queryParams.append("tag", tag);
       if (params?.workflowId) {
         queryParams.append("workflowId", params.workflowId);
       }
@@ -2083,9 +2095,11 @@ export class MoiraApiClient {
 
       const queryString = queryParams.toString();
       const url = queryString ? `/executions?${queryString}` : "/executions";
+      // A manual refresh must observe edits made since an earlier request started.
       const response = await this.client.get<ApiResponse<ExecutionsResponse>>(url);
       return response.data.data!;
     } catch (error) {
+      if (error instanceof ApiClientError) throw error;
       throw new ApiClientError("Failed to get executions", ApiErrorCode.INTERNAL_ERROR);
     }
   }
@@ -2236,6 +2250,19 @@ export class MoiraApiClient {
       const response = await this.client.put<ApiResponse<ExecutionTaskTitleMutationResult>>(
         `/executions/${encodeURIComponent(executionId)}/task-title`,
         { taskTitle, expectedRevision, expectedTaskIdentityRevision },
+      );
+      return response.data.data!;
+    });
+  }
+
+  async updateExecutionTags(
+    executionId: string,
+    request: { tags: string[]; expectedRevision: number; expectedTagsRevision: string },
+  ): Promise<ExecutionTagsMutationResult> {
+    return this.wrapFailure("update execution tags", async () => {
+      const response = await this.client.put<ApiResponse<ExecutionTagsMutationResult>>(
+        `/executions/${encodeURIComponent(executionId)}/tags`,
+        request,
       );
       return response.data.data!;
     });

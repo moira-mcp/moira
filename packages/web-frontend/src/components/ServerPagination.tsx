@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 
 interface BaseProps {
   currentPage: number;
+  /** Retain the count but prevent navigation when it describes a different query. */
+  disabled?: boolean;
   onPageChange: (page: number) => void;
   className?: string;
   /**
@@ -43,8 +45,9 @@ export function ServerPagination(props: ServerPaginationProps) {
   if (!isCursor && props.totalPages <= 1 && currentPage <= 1) return null;
   if (isCursor && currentPage === 1 && !props.hasMore) return null;
 
-  const canGoBack = currentPage > 1;
-  const canGoForward = isCursor ? props.hasMore : currentPage < props.totalPages;
+  const canGoBack = !props.disabled && currentPage > 1;
+  const canGoForward =
+    !props.disabled && (isCursor ? props.hasMore : currentPage < props.totalPages);
   const hasRows =
     !isCursor && props.itemCount !== 0 && (currentPage - 1) * props.pageSize < props.totalItems;
 

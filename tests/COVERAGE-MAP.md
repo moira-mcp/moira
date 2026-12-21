@@ -55,6 +55,14 @@ checks existing runs and attempts. [MCP metadata](mcp-tools/execution-task-ident
 checks tag selection and replay through the SDK. [Execution selection](integration/execution-overview-selection.test.ts)
 checks lock filtering, status combinations and totals across pages.
 
+[HTTP metadata](api/execution-task-identity.test.ts) distinguishes inspection from ownership,
+checks tag replacement on finished runs and verifies filtered counts. [Browser and agent](e2e/execution-tags.spec.ts)
+follows one run from creation through filtering and editing to a refused stale edit and a replayed
+step. [Inspector lifetime](unit/web-frontend/execution-inspector-lifetime.test.tsx) covers retained
+drafts, missing definitions and changes of access. [List results](unit/web-frontend/list-retained-regions.test.tsx)
+checks refresh during an older read, paging across filter changes and removal of operator
+data after a role change.
+
 | Level       | Boundary and suite                                                                                                                                                                                                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Integration | Persisted task name independent of notes, guarded updates, no-op bytes/activity and concurrent writers: [identity](integration/execution-task-identity.test.ts). Bundled flow compatibility uses [catalog identity](integration/catalog-task-identity.test.ts) and complete earlier-definition fixtures. |

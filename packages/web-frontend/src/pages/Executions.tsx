@@ -8,7 +8,9 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Play } from "lucide-react";
 import { apiClient, type ExecutionSummary } from "../services/api-client";
+import { getUserAdmission, subscribeReadScope } from "../services/read-scope";
 import { ExecutionStopProvider } from "../components/execution/ExecutionStop";
+import { ExecutionTagField } from "../components/execution/ExecutionTagField";
 import { ROUTES } from "../constants/routes";
 import { PageShell } from "../components/PageShell";
 import { FilterBar } from "../components/FilterBar";
@@ -35,6 +37,16 @@ import { DataRegion } from "@/components/DataRegion";
 type ExecutionListItem = ExecutionSummary;
 
 export const Executions: React.FC = () => {
+  const admission = React.useSyncExternalStore(
+    subscribeReadScope,
+    getUserAdmission,
+    getUserAdmission,
+  );
+  // Rows, selected tags, locked runs and their totals can all belong to the previous role.
+  return <ExecutionList key={admission} />;
+};
+
+const ExecutionList: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { pageSize, containerRef, onViewModeChange } = useListPageSize(() => setCurrentPage(1));
@@ -46,6 +58,7 @@ export const Executions: React.FC = () => {
     page: number;
     pageSize: number;
     search: string;
+    tags: string[];
     status: string;
     workflowId: string;
     sortBy: string;
@@ -65,6 +78,8 @@ export const Executions: React.FC = () => {
 
   // Filter state
   const [searchQuery, setSearchQuery] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [workflowFilter, setWorkflowFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"createdAt" | "updatedAt">("createdAt");
@@ -79,8 +94,19 @@ export const Executions: React.FC = () => {
     setCurrentPage(1);
   };
 
+  const changeTags = (next: string[]) => {
+    setTags(next);
+    setCurrentPage(1);
+  };
+
+  const toggleTag = (tag: string) => {
+    changeTags(tags.includes(tag) ? tags.filter((item) => item !== tag) : [...tags, tag]);
+  };
+
   const handleReset = () => {
     setSearchQuery("");
+    setTags([]);
+    setTagInput("");
     setStatusFilter("all");
     setWorkflowFilter("all");
     setSortBy("createdAt");
@@ -88,8 +114,9 @@ export const Executions: React.FC = () => {
     setCurrentPage(1);
   };
 
-  // Debounce search
-  const debouncedSearch = useDebounce(searchQuery, 300);
+  // Clearing the filters must not request the previous search with the newly cleared tags.
+  const delayedSearch = useDebounce(searchQuery, 300);
+  const debouncedSearch = searchQuery ? delayedSearch : "";
 
   // Reset page on search change
   useEffect(() => {
@@ -102,15 +129,11 @@ export const Executions: React.FC = () => {
     try {
       setLoading(true);
 
-      const statusList =
-        statusFilter === "all"
-          ? undefined
-          : [statusFilter as "running" | "waiting" | "completed" | "failed"];
-
       const result = await apiClient.getExecutions({
-        status: statusList,
+        status: statusFilter === "all" ? undefined : [statusFilter],
         workflowId: workflowFilter === "all" ? undefined : workflowFilter,
         search: debouncedSearch || undefined,
+        tags: tags.length ? tags : undefined,
         sort: sortBy,
         sortOrder,
         limit: pageSize,
@@ -124,6 +147,7 @@ export const Executions: React.FC = () => {
         page: currentPage,
         pageSize,
         search: debouncedSearch,
+        tags,
         status: statusFilter,
         workflowId: workflowFilter,
         sortBy,
@@ -142,6 +166,7 @@ export const Executions: React.FC = () => {
     statusFilter,
     workflowFilter,
     debouncedSearch,
+    tags,
     sortBy,
     sortOrder,
     currentPage,
@@ -158,6 +183,18 @@ export const Executions: React.FC = () => {
   };
 
   const totalPages = Math.ceil(total / (accepted?.pageSize ?? pageSize));
+  // A retained page can still be read after a failed filter change. Its offsets
+  // are meaningful only for the selection that produced it.
+  const canPage =
+    accepted !== null &&
+    accepted.pageSize === pageSize &&
+    accepted.search === searchQuery &&
+    accepted.search === debouncedSearch &&
+    accepted.tags === tags &&
+    accepted.status === statusFilter &&
+    accepted.workflowId === workflowFilter &&
+    accepted.sortBy === sortBy &&
+    accepted.sortOrder === sortOrder;
 
   return (
     <ExecutionStopProvider
@@ -172,6 +209,7 @@ export const Executions: React.FC = () => {
         description={t("pages.executions.subtitle")}
       >
         <FilterBar
+          className="items-start gap-x-3 gap-y-2 [&>button]:mt-5 [&>button]:self-start"
           search={searchQuery}
           onSearchChange={setSearchQuery}
           searchPlaceholder={t("pages.executions.filters.searchPlaceholder")}
@@ -230,7 +268,19 @@ export const Executions: React.FC = () => {
                 />
               </LabeledFilter>
 
+              <div className="w-56 max-w-full" {...guideAnchor("runs.tags")}>
+                <ExecutionTagField
+                  tags={tags}
+                  onChange={changeTags}
+                  input={tagInput}
+                  onInputChange={setTagInput}
+                  label={t("pages.executionTags.filter")}
+                  testId="execution-tag-filter"
+                />
+              </div>
+
               <SortSelect
+                className="w-[150px]"
                 value={sortValue}
                 onChange={handleSortChange}
                 label={t("common.filters.sort")}
@@ -273,6 +323,7 @@ export const Executions: React.FC = () => {
           renderCard={(execution, viewMode) => (
             <ExecutionCard
               execution={normalizeExecution(execution)}
+              tagFilter={{ tags, onToggle: toggleTag }}
               compact={viewMode === "grid"}
               onClick={() => handleExecutionClick(execution.executionId)}
             />
@@ -287,12 +338,25 @@ export const Executions: React.FC = () => {
           onRefresh={loadExecutions}
           resultScope={
             accepted && (
-              <span>
+              <span className="block max-h-24 overflow-auto [overflow-wrap:anywhere]">
                 {t("common.pagination.page", {
                   current: accepted.page,
                   total: Math.max(1, totalPages),
                 })}
                 {accepted.search && ` · ${t("common.filters.search")}: ${accepted.search}`}
+                {accepted.tags.length > 0 && (
+                  <>
+                    {` · ${t("pages.executionTags.filter")}`}
+                    {accepted.tags.map((tag) => (
+                      <bdi
+                        key={tag}
+                        className="ml-1 rounded bg-muted px-1 whitespace-pre-wrap text-foreground"
+                      >
+                        {tag}
+                      </bdi>
+                    ))}
+                  </>
+                )}
                 {accepted.status !== "all" &&
                   ` · ${t("common.filters.status")}: ${t(accepted.status === "stopped" ? "pages.overview.runStatus.stopped" : accepted.status === "running" ? "pages.executions.filters.active" : `common.status.${accepted.status}`)}`}
                 {accepted.workflowId !== "all" &&
@@ -304,6 +368,7 @@ export const Executions: React.FC = () => {
           emptyIcon={Play}
           emptyTitle={
             accepted?.search ||
+            accepted?.tags.length ||
             (accepted && accepted.status !== "all") ||
             (accepted && accepted.workflowId !== "all")
               ? t("pages.executions.noResults")
@@ -312,13 +377,14 @@ export const Executions: React.FC = () => {
           containerRef={containerRef}
           pagination={{
             mode: "total",
+            disabled: !canPage,
             currentPage: accepted?.page ?? currentPage,
             totalPages,
             totalItems: total,
             pageSize: accepted?.pageSize ?? pageSize,
             onPageChange: setCurrentPage,
           }}
-          className="flex-1 min-h-0 flex flex-col"
+          className="flex-1 min-h-[28rem] flex flex-col"
         />
       </PageShell>
     </ExecutionStopProvider>

@@ -186,7 +186,7 @@ intentional stop is separate from genuine completion and completed-with-refusals
 
 | Request                                            | Inputs and result                                                                                                                                           |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/executions`                              | `status`, `workflowId`, `search`, `sort` (`createdAt` or `updatedAt`), `sortOrder`, limit/offset, `mine`; default 20/max 100, no default active-only filter |
+| `GET /api/executions`                              | `status`, repeated `tag`, `workflowId`, `search`, `sort` (`createdAt` or `updatedAt`), `sortOrder`, limit/offset, `mine`. Default 20/max 100, all statuses. |
 | `GET /api/executions/:id`                          | Full context, errors, current/wait node, task identity, parent/reminders and their metadata revisions, active lock and current wait notification            |
 | `GET /api/executions/:id/progress?at=`             | Trace projection or metadata-only result; optional nonnegative visit cursor                                                                                 |
 | `POST /api/executions/:id/answer`                  | `{ input: object, expectedRevision: integer }`; ordinary engine answer to the current wait                                                                  |
@@ -222,13 +222,30 @@ validation may append diagnostics and advance revision before returning 400. Acc
 ID, revision/status/current/wait node and projected progress. Replay, actor adjustments and
 [recovery](execution.md#diagnosis-and-recovery) belong to the execution contract.
 
+### Execution tags
+
+List rows and execution details expose `tags`. To find runs with both `Atlas` and `QA, mobile`,
+request `GET /api/executions?tag=Atlas&tag=QA%2C%20mobile`. Repeat `tag` once per value.
+Omit it to clear the filter. An empty string is invalid. The server applies
+[exact, case-sensitive tag matching](execution.md#execution-tags) along with the other filters
+before counting and paging.
+
+Read `data.execution` from `GET /api/executions/:id`. Use `canActOnExecution` for working-state
+access such as reading variables and `canEditTags` for tag edits. Only the run owner can replace
+tags, including after completion. Send `PUT /api/executions/:id/tags` with the complete `tags`
+array (use `[]` to clear it), `expectedRevision` from `revision` and `expectedTagsRevision`
+from `metadataRevisions.tags`. The result in `data` contains `executionId`, `tags`, `changed`,
+`tagsRevision` and the unchanged step `revision`. A non-owner receives 403. A stale revision
+returns 409. After a conflict or a lost reply, reload the detail and reconcile both sets before
+submitting another change.
+
 ### Execution task title
 
 `PUT /api/executions/:id/task-title` accepts `{ taskTitle, expectedRevision,
 expectedTaskIdentityRevision }`. The execution revision must be a nonnegative integer and identity
 revision a SHA-256 token. Only the active owner may rename. Title normalization/limits apply;
 same normalized title returns `changed:false`. Actual change advances task identity/activity without
-consuming step generation. Detail exposes revisions for parent, context, reminders and task identity
+consuming step generation. Detail exposes revisions for parent, context, reminders, tags and task identity
 separately; use the token for the field being changed.
 
 ### Live execution reads

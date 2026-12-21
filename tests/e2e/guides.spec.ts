@@ -37,6 +37,7 @@ const RUN_STEPS = [
   "panel-tabs",
   "answer",
   "notifications",
+  "tags",
   "explore",
 ];
 // Bundled Quick Task is tagged complexity:complex; it names no playbook, so that step is skipped.
