@@ -1,0 +1,52 @@
+cases:
+  - id: complete
+    title: A reviewed campaign keeps its offer and limitations in the local report
+    steps: [first-draft, check-and-report]
+    expect: complete-report
+
+  - id: limited
+    title: A missing endorsement stays out of the limited campaign after review
+    steps:
+      - start-campaign
+      - strategy
+      - answer: evidence
+        with: { evidence_status: limited }
+      - draft
+      - answer: complete
+        with:
+          result_status: limited
+          limitation_summary: The customer endorsement lacks permission and was omitted.
+      - validate
+      - review
+      - report-limits
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        evidence_status: limited
+        result_status: limited
+        end-limited:
+          terminal_status: limited
+          campaign_summary: The copy invites local retailers to book a team plan demo.
+          limitation_summary: The customer endorsement lacks permission and was omitted.
+          artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+
+  - id: interactive-abort
+    title: The owner can stop a reviewed campaign before final classification
+    steps:
+      - ask-owner
+      - at: interactive-acceptance
+        input: { user_decision: abort }
+      - at: finalize-aborted
+        input:
+          artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md
+          terminal_status: aborted
+    expect:
+      status: completed
+      at: end-aborted
+      avoids: [finalize-complete, finalize-limited]
+      variables:
+        operating_mode: interactive
+        end-aborted:
+          terminal_status: aborted
+          artifact_path: ./moira-ws/marketing-campaign-${executionId}/final-report.md

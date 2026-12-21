@@ -25,7 +25,7 @@ import {
 import { NodeResultBuilder, type NodeExecutionResult } from "../types/node-execution.js";
 import { SchemaValidator } from "../utils/schema-validator.js";
 
-const EMPTY_COMPLETION_SCHEMA = {
+export const EMPTY_COMPLETION_SCHEMA = {
   type: ["object", "null"],
   additionalProperties: false,
   maxProperties: 0,
@@ -115,17 +115,21 @@ export class MaterializeHandler implements INodeHandler {
       }
     }
 
-    const validation = SchemaValidator.validate(input, EMPTY_COMPLETION_SCHEMA);
-    if (!validation.isValid) {
-      throw new ValidationError("Materialize completion must be null or {}", {
-        nodeId: node.id,
-        validationContext: {
-          schema: EMPTY_COMPLETION_SCHEMA,
-          input,
-          errors: validation.errors ?? [],
-        },
-      });
-    }
-    return NodeResultBuilder.continue(node.id, "success");
+    return completeMaterialize(node.id, input);
   }
+}
+
+export function completeMaterialize(nodeId: string, input: unknown): NodeExecutionResult {
+  const validation = SchemaValidator.validate(input, EMPTY_COMPLETION_SCHEMA);
+  if (!validation.isValid) {
+    throw new ValidationError("Materialize completion must be null or {}", {
+      nodeId,
+      validationContext: {
+        schema: EMPTY_COMPLETION_SCHEMA,
+        input,
+        errors: validation.errors ?? [],
+      },
+    });
+  }
+  return NodeResultBuilder.continue(nodeId, "success");
 }

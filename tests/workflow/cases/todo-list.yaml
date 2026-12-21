@@ -1,0 +1,180 @@
+workflow: todo-list
+answers:
+  materialize-workflow-guide:
+    at: materialize-workflow-guide
+    input: {}
+  obtain-tasks-1-ordered-tasks-ready:
+    at: obtain-tasks
+    input:
+      tasks:
+        - action: Create the requested file and inspect its contents
+          expected_result: The file exists with exactly the requested contents
+      progress_checklist_outcome: 1 ordered tasks ready
+      execution_note: Work the checklist
+  execute-task-task-checked-invalid:
+    at: execute-task
+    input:
+      evidence: ""
+      progress_execution_outcome: Task checked
+    reject:
+      rule: minLength
+      field: evidence
+      because: evidence validation before advancement
+  execute-task-task-checked-invalid-2:
+    at: execute-task
+    input:
+      evidence: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      progress_execution_outcome: Task checked
+    reject:
+      rule: maxLength
+      field: evidence
+      because: evidence validation before advancement
+  execute-task:
+    at: execute-task
+    input:
+      evidence: File contents matched the expected value
+      progress_execution_outcome: File contents matched the expected value
+  obtain-tasks-3-ordered-tasks-ready:
+    at: obtain-tasks
+    input:
+      tasks:
+        - action: Create the requested file and inspect its contents
+          expected_result: The file exists with exactly the requested contents
+        - action: Run the relevant test command
+          expected_result: The command exits successfully and all relevant tests pass
+        - action: Check the generated documentation
+          expected_result: The published example matches the requested file
+      progress_checklist_outcome: 3 ordered tasks ready
+      execution_note: Work the checklist
+  execute-task-verified-task-1:
+    at: execute-task
+    input:
+      evidence: Verified task 1
+      progress_execution_outcome: Verified task 1
+  teleport-revise-tasks-file-verified-invalid:
+    at: teleport-revise-tasks
+    input:
+      tasks:
+        - action: Create the requested file and inspect its contents
+          expected_result: Any file exists
+        - action: Run the relevant test command
+          expected_result: The command exits successfully and all relevant tests pass
+        - action: Check the generated documentation
+          expected_result: The published example matches the requested file
+      resume_from_task: 2
+      progress_checklist_outcome: Check documentation before running tests
+      progress_execution_outcome: File verified
+    reject:
+      rule: xPreservePlanPrefix
+      because: protect the completed action and its expected result
+  teleport-revise-tasks-file-verified-invalid-2:
+    at: teleport-revise-tasks
+    input:
+      tasks:
+        - action: Run the relevant test command
+          expected_result: The command exits successfully and all relevant tests pass
+        - action: Check the generated documentation
+          expected_result: The published example matches the requested file
+      resume_from_task: 2
+      progress_checklist_outcome: Check documentation before running tests
+      progress_execution_outcome: File verified
+    reject:
+      rule: xPreservePlanPrefix
+      because: protect the completed action and its expected result
+  teleport-revise-tasks-file-verified:
+    at: teleport-revise-tasks
+    input:
+      tasks:
+        - action: Create the requested file and inspect its contents
+          expected_result: The file exists with exactly the requested contents
+        - action: Check the generated documentation
+          expected_result: The published example matches the requested file
+        - action: Run the relevant test command
+          expected_result: The command exits successfully and all relevant tests pass
+      resume_from_task: 2
+      progress_checklist_outcome: Check documentation before running tests
+      progress_execution_outcome: File verified
+  execute-task-verified-task-2:
+    at: execute-task
+    input:
+      evidence: Verified task 2
+      progress_execution_outcome: Verified task 2
+  execute-task-verified-task-3:
+    at: execute-task
+    input:
+      evidence: Verified task 3
+      progress_execution_outcome: Verified task 3
+  teleport-revise-tasks-unconfirmed-checklist-invalid:
+    at: teleport-revise-tasks
+    input:
+      tasks:
+        - action: Create the requested file and inspect its contents
+          expected_result: The file exists with exactly the requested contents
+        - action: Run the relevant test command
+          expected_result: The command exits successfully and all relevant tests pass
+        - action: Check the generated documentation
+          expected_result: The published example matches the requested file
+      resume_from_task: 1
+      progress_checklist_outcome: Unconfirmed checklist
+      progress_execution_outcome: Pending
+    reject:
+      rule: xPreservePlanPrefix
+      because: recover an early jump without bypassing checklist intake
+  teleport-revise-tasks:
+    at: teleport-revise-tasks
+    input: {}
+  execute-task-file-verified:
+    at: execute-task
+    input:
+      evidence: File verified
+      progress_execution_outcome: File verified
+cases:
+  - id: evidence-validation-before-advancement
+    title: evidence validation before advancement
+    steps:
+      - materialize-workflow-guide
+      - obtain-tasks-1-ordered-tasks-ready
+      - notify: notify-checklist-ready
+      - execute-task-task-checked-invalid
+      - execute-task-task-checked-invalid-2
+      - execute-task
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        current_task: 2
+  - id: protect-the-completed-action-and-its-expected-result
+    title: protect the completed action and its expected result
+    steps:
+      - materialize-workflow-guide
+      - obtain-tasks-3-ordered-tasks-ready
+      - notify: notify-checklist-ready
+      - execute-task-verified-task-1
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - teleport-revise-tasks-file-verified-invalid
+      - teleport-revise-tasks-file-verified-invalid-2
+      - teleport-revise-tasks-file-verified
+      - execute-task-verified-task-2
+      - execute-task-verified-task-3
+      - notify: notify-finished
+    expect:
+      status: completed
+      variables: { total_tasks: 3, current_task: 4 }
+  - id: recover-an-early-jump-without-bypassing-checklist-intake
+    title: recover an early jump without bypassing checklist intake
+    steps:
+      - materialize-workflow-guide
+      - at: obtain-tasks
+        teleportTo: teleport-revise-tasks
+      - teleport-revise-tasks-unconfirmed-checklist-invalid
+      - teleport-revise-tasks
+      - materialize-workflow-guide
+      - obtain-tasks-1-ordered-tasks-ready
+      - notify: notify-checklist-ready
+      - execute-task-file-verified
+      - notify: notify-finished
+    expect:
+      status: completed
+      variables: { total_tasks: 1, current_task: 2 }

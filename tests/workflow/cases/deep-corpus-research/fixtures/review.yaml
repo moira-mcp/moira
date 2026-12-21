@@ -1,0 +1,46 @@
+answers:
+  challenge-plan:
+    at: review-plan
+    input: { plan_review_outcome: repair }
+  validate-plan-gap:
+    at: validate-package
+    input: { validation_outcome: plan_repair }
+  validate-package-gap:
+    at: validate-package
+    input: { validation_outcome: package_repair }
+  validate-evidence-gap:
+    at: validate-package
+    input: { validation_outcome: evidence_repair }
+  question-plan:
+    at: semantic-review
+    input: { review_outcome: repair, repair_owner: plan }
+  question-package:
+    at: semantic-review
+    input: { review_outcome: repair, repair_owner: package }
+  question-evidence:
+    at: semantic-review
+    input: { review_outcome: repair, repair_owner: evidence }
+  correct-contract:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The corrected criterion now distinguishes the relevant states.
+      reentry_owner: completion
+  approve-contract:
+    at: corrected-contract-review
+    input: { contract_review_outcome: pass }
+
+sequences:
+  correct-and-package: [correct-contract, approve-contract, package-report, finish]
+  correct-and-plan:
+    - answer: correct-contract
+      with: { reentry_owner: plan }
+    - approve-contract
+    - plan-and-study
+    - finish
+  correct-and-research:
+    - answer: correct-contract
+      with: { reentry_owner: research }
+    - approve-contract
+    - examine-and-write
+    - finish

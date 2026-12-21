@@ -1,0 +1,38 @@
+answers:
+  authorize:
+    at: intake
+    input:
+      intake_outcome: authorized
+      research_question: Which architecture fits the constraints?
+      research_use: Choose one architecture.
+      research_scope: [Primary corpus]
+      operating_mode: autonomous
+      expensive_run_consent: explicitly_authorized
+  ask-permission:
+    at: intake
+    input:
+      intake_outcome: clarify
+      operating_mode: interactive
+      clarification_request: May I inspect the full archive at the quoted cost?
+  prepare-files:
+    at: materialize-workspace
+    input: {}
+  open-contract:
+    at: initialize-original-contract
+    input: { contract_outcome: ready }
+
+sequences:
+  setup: [prepare-files, open-contract]
+  begin: [authorize, setup]
+  interactive:
+    - answer: authorize
+      with: { operating_mode: interactive }
+    - setup
+  frame: [begin, available]
+  propose: [frame, propose-plan]
+  approved: [propose, approve-plan]
+  studied: [approved, examine]
+  drafted: [studied, synthesize]
+  packaged: [drafted, package-report]
+  validated: [packaged, validate]
+  consult: [interactive, study, review-report]

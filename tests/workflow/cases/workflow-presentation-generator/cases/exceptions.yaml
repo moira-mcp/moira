@@ -1,0 +1,146 @@
+cases:
+  - id: reviewed-limited
+    title: Reviewed limited
+    steps:
+      - start-presentation
+      - produce-html
+      - complete-presentation-ready
+      - validate-presentation-pass
+      - presentation-review-pass
+      - finalize-limited-limited
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        terminal_status: limited
+  - id: intake-blocked
+    title: Intake blocked
+    steps:
+      - intake-blocked
+      - finalize-intake-blocked-blocked
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids:
+        - materialize-workspace
+      variables:
+        terminal_status: blocked
+  - id: workspace-blocked
+    title: Workspace blocked
+    fixtures:
+      materializeError: true
+    steps:
+      - intake-ready
+      - finalize-workspace-blocked-blocked
+    expect:
+      status: completed
+      at: end-workspace-blocked
+      variables:
+        terminal_status: blocked
+  - id: source-blocked
+    title: Source blocked
+    steps:
+      - start-presentation
+      - prepare-source-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: interactive-abort
+    title: Interactive abort
+    steps:
+      - intake-ready-2
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-pass
+      - interactive-acceptance-abort
+      - finalize-aborted-aborted
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        terminal_status: aborted
+  - id: contract-blocked
+    title: Contract blocked
+    steps:
+      - intake-ready
+      - materialize-workspace
+      - initialize-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: correction-review-blocked
+    title: Correction review blocked
+    steps:
+      - start-presentation
+      - at: prepare-source
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-corrected
+      - corrected-contract-review-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: develop-content-blocked
+    title: Develop-content blocked
+    steps:
+      - start-presentation
+      - prepare-source-ready
+      - develop-content-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: generate-html-blocked
+    title: Generate-html blocked
+    steps:
+      - start-presentation
+      - prepare-source-ready
+      - develop-content-ready
+      - generate-html-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: complete-presentation-blocked
+    title: Complete-presentation blocked
+    steps:
+      - start-presentation
+      - produce-html
+      - complete-presentation-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: validate-presentation-blocked
+    title: Validate-presentation blocked
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked
+  - id: presentation-review-blocked
+    title: Presentation-review blocked
+    steps:
+      - intake-ready
+      - build-presentation
+      - validate-presentation-pass
+      - presentation-review-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        terminal_status: blocked

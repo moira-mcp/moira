@@ -16,7 +16,6 @@ import {
 
 const workflow = catalogGraph("content-creation");
 const sentinel = "No active revision request.";
-const changed = { repair_outcome: "changed", changed_knowledge: "The reproduced class changed." };
 const completion = {
   completion_outcome: "ready",
   result_status: "complete",
@@ -56,62 +55,28 @@ const preparation = {
   "validate-package": { validation_outcome: "pass" },
 };
 
-function terminal(status: "complete" | "limited" | "blocked" | "aborted", disclose = false) {
+function terminal(status: "complete" | "limited", disclose = false) {
   return ({ executionId }: { executionId: string }) => ({
     artifact_path: `./moira-ws/content-creation-${executionId}/final-report.md`,
     terminal_status: status,
-    ...((status === "complete" || status === "limited") && { disclose_url: disclose }),
+    disclose_url: disclose,
   });
 }
 
-function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockInput> {
+function inputs(overrides: Record<string, MockInput>): Record<string, MockInput> {
   return {
-    intake,
+    intake: authorized,
     ...preparation,
     "semantic-review": { review_outcome: "pass", question_notice: false },
-    "repair-content-validation": changed,
-    "repair-content-semantic": changed,
-    "repair-evidence-validation": changed,
-    "repair-evidence-semantic": changed,
-    "repair-brief-validation": changed,
-    "repair-brief-semantic": changed,
-    "reassess-contract": {
-      reassessment_outcome: "corrected",
-      changed_knowledge: "The cumulative supplement preserves prior accepted corrections.",
-      reentry_owner: "completion",
-    },
-    "corrected-contract-review": { contract_review_outcome: "pass", revision_request: sentinel },
-    "interactive-acceptance": { user_decision: "accept" },
     "publish-content": published,
-    "send-notification": { notification_status: "sent" },
     "finalize-complete": terminal("complete"),
-    "finalize-limited": terminal("limited"),
-    "finalize-blocked": terminal("blocked"),
-    "finalize-aborted": terminal("aborted"),
-    "finalize-workspace-blocked": {
-      terminal_reason: "Workspace unavailable.",
-      terminal_status: "blocked",
-    },
-    "finalize-intake-blocked": { terminal_status: "blocked" },
-    "revise-process": { revision_request: "The campaign criterion cannot distinguish states." },
     ...overrides,
   };
 }
 
-function configureMaterialize(engine: GraphExecutionEngine, error = false): void {
-  const handlers = (engine as unknown as { nodeHandlers: Map<string, any> }).nodeHandlers;
-  if (error) {
-    handlers.set("materialize", {
-      getNodeType: () => "materialize",
-      execute: async (current: { id: string }) => ({
-        nodeId: current.id,
-        action: "continue",
-        outputPath: "error",
-        data: {},
-      }),
-    });
-    return;
-  }
+function configureMaterialize(engine: GraphExecutionEngine): void {
+  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
+    .nodeHandlers;
   handlers.set(
     "materialize",
     new MaterializeHandler(
@@ -121,10 +86,8 @@ function configureMaterialize(engine: GraphExecutionEngine, error = false): void
   );
 }
 
-async function run(scenario: TestScenario, materializeError = false): Promise<ScenarioResult> {
-  return runScenario(workflow, scenario, {
-    engineSetup: (engine) => configureMaterialize(engine, materializeError),
-  });
+async function run(scenario: TestScenario): Promise<ScenarioResult> {
+  return runScenario(workflow, scenario, { engineSetup: configureMaterialize });
 }
 
 describe("content-creation", () => {
@@ -218,49 +181,6 @@ describe("content-creation", () => {
     },
   );
 
-  test.each<[string, string, MockInput, Record<string, MockInput>]>([
-    ["brief replan without active cause", "frame-brief", { brief_outcome: "replan" }, {}],
-    ["evidence success without reset", "build-evidence", { evidence_status: "ready" }, {}],
-    [
-      "misquoted deadline without an observation",
-      "repair-content-validation",
-      { repair_outcome: "evidence" },
-      { "validate-package": { validation_outcome: "repair", repair_owner: "content" } },
-    ],
-    [
-      "semantic repair without owner",
-      "semantic-review",
-      { review_outcome: "repair", question_notice: false },
-      {},
-    ],
-    [
-      "interactive rework without active request",
-      "interactive-acceptance",
-      { user_decision: "rework", rework_owner: "evidence" },
-      { intake: interactive, "semantic-review": { review_outcome: "pass", question_notice: true } },
-    ],
-    [
-      "withdrawn publication with a URL",
-      "publish-content",
-      { ...published, publication_status: "declined", publication_failure_reason: "Withdrawn." },
-      { intake: authorized },
-    ],
-    [
-      "withdrawn notification without a reason",
-      "send-notification",
-      { notification_status: "declined" },
-      { intake: authorized },
-    ],
-  ])("rejects contradictory response: %s", async (name, target, invalid, setup) => {
-    const result = await run({
-      name,
-      mockInputs: inputs({ ...setup, [target]: invalid }),
-      expect: { status: "failed" },
-    });
-    expect(result.status).toBe("failed");
-    expect(result.error).toContain(`Input validation failed for node '${target}'`);
-  });
-
   test("withdrawing publication leaves the separate notification intact without a URL", async () => {
     const declined = {
       publication_status: "declined",
@@ -270,7 +190,6 @@ describe("content-creation", () => {
     const result = await run({
       name: "withdraw publication",
       mockInputs: inputs({
-        intake: authorized,
         "publish-content": declined,
         "send-notification": ({ directive }) => {
           notification = directive;
@@ -302,7 +221,6 @@ describe("content-creation", () => {
       const result = await run({
         name: "withdraw notification",
         mockInputs: inputs({
-          intake: authorized,
           "build-evidence": {
             evidence_status: status === "limited" ? "limited" : "ready",
             revision_request: sentinel,
@@ -334,197 +252,4 @@ describe("content-creation", () => {
       });
     },
   );
-
-  test("rejects the neutral sentinel as a teleport cause", async () => {
-    const result = await run({
-      name: "teleport sentinel",
-      mockInputs: inputs({ "revise-process": { revision_request: sentinel } }),
-      teleportAfter: { afterNode: "frame-brief", teleportTo: "revise-process" },
-      expect: { status: "failed" },
-    });
-    expect(result.status).toBe("failed");
-    expect(result.error).toContain("Input validation failed for node 'revise-process'");
-  });
-
-  test.each(["validation", "semantic"] as const)(
-    "a deadline error found during %s repair returns to its source without changing the assignment",
-    async (source) => {
-      const text = `repair-content-${source}`;
-      const records = `repair-evidence-${source}`;
-      const brief = `repair-brief-${source}`;
-      const pass = { review_outcome: "pass", question_notice: false };
-      const result = await run({
-        name: "trace the wrong deadline to the brief",
-        mockInputs: inputs({
-          ...(source === "validation"
-            ? {
-                "validate-package": [
-                  { validation_outcome: "repair", repair_owner: "content" },
-                  { validation_outcome: "pass" },
-                ],
-              }
-            : {
-                "semantic-review": [
-                  { ...pass, review_outcome: "repair", repair_owner: "content" },
-                  pass,
-                ],
-              }),
-          [text]: {
-            repair_outcome: "evidence",
-            changed_knowledge: "The register cites an expired policy.",
-          },
-          [records]: {
-            repair_outcome: "brief",
-            changed_knowledge: "The brief selected last year's terms.",
-          },
-          [brief]: {
-            repair_outcome: "changed",
-            changed_knowledge: "The brief now uses the current terms.",
-          },
-        }),
-        expect: {
-          status: "completed",
-          reaches: [text, records, brief, "end"],
-          avoids: ["reassess-contract", "publish-content", "send-notification"],
-        },
-      });
-      expect(result.passed).toBe(true);
-      expect(result.inputSubmissionCounts).toMatchObject({
-        "build-evidence": 2,
-        "create-content": 2,
-        "complete-content": 2,
-        "validate-package": 2,
-        "semantic-review": source === "validation" ? 1 : 2,
-      });
-    },
-  );
-
-  test("executes principal outcomes and repair cones", async () => {
-    const cases: Array<{ scenario: TestScenario; materializeError?: boolean }> = [
-      {
-        scenario: {
-          name: "complete",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["end"] },
-        },
-      },
-      {
-        scenario: {
-          name: "limited",
-          mockInputs: inputs({
-            "build-evidence": { evidence_status: "limited", revision_request: sentinel },
-            "complete-content": { ...completion, result_status: "limited" },
-          }),
-          expect: { status: "completed", reaches: ["end-limited"] },
-        },
-      },
-      {
-        scenario: {
-          name: "pre-workspace blocked",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "blocked",
-              operating_mode: "autonomous",
-              terminal_reason: "Authority missing.",
-            },
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["end-intake-blocked"],
-            avoids: ["materialize-workspace", "finalize-blocked"],
-          },
-        },
-      },
-      {
-        materializeError: true,
-        scenario: {
-          name: "workspace blocked",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["end-workspace-blocked"] },
-        },
-      },
-      {
-        scenario: {
-          name: "process revision",
-          mockInputs: inputs({
-            "reassess-contract": {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "The cumulative method changed.",
-              reentry_owner: "brief",
-            },
-          }),
-          teleportAfter: { afterNode: "frame-brief", teleportTo: "revise-process" },
-          expect: {
-            status: "completed",
-            reaches: ["revise-process", "corrected-contract-review", "end"],
-          },
-        },
-      },
-    ];
-
-    cases.push(
-      {
-        scenario: {
-          name: "authorized effects",
-          mockInputs: inputs({
-            intake: authorized,
-            "finalize-complete": terminal("complete", true),
-          }),
-          expect: { status: "completed", reaches: ["publish-content", "send-notification", "end"] },
-        },
-      },
-      {
-        scenario: {
-          name: "declined effects",
-          mockInputs: inputs({
-            intake: {
-              ...intake,
-              publication_authority: "declined",
-              notification_authority: "declined",
-            },
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["set-publication-declined", "set-notification-declined", "end"],
-          },
-        },
-      },
-    );
-
-    for (const owner of ["content", "evidence", "brief"] as const) {
-      for (const source of ["validation", "semantic"] as const) {
-        const repair = `repair-${owner}-${source}`;
-        cases.push({
-          scenario: {
-            name: `${repair} changed`,
-            mockInputs: inputs(
-              source === "validation"
-                ? {
-                    "validate-package": [
-                      { validation_outcome: "repair", repair_owner: owner },
-                      { validation_outcome: "pass" },
-                    ],
-                  }
-                : {
-                    "validate-package": [
-                      { validation_outcome: "pass" },
-                      { validation_outcome: "pass" },
-                    ],
-                    "semantic-review": [
-                      { review_outcome: "repair", repair_owner: owner, question_notice: false },
-                      { review_outcome: "pass", question_notice: false },
-                    ],
-                  },
-            ),
-            expect: { status: "completed", reaches: [repair, "complete-content", "end"] },
-          },
-        });
-      }
-    }
-
-    for (const current of cases) {
-      const result = await run(current.scenario, current.materializeError);
-      if (!result.passed) throw new Error(`${current.scenario.name}: ${JSON.stringify(result)}`);
-    }
-  });
 });

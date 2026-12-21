@@ -1,0 +1,82 @@
+answers:
+  revise-process:
+    at: revise-process
+    input: { process_issue: The architecture evidence criterion is invalid. }
+  approve-correction:
+    at: corrected-contract-review
+    input: { contract_review_outcome: pass }
+  correct-discovery:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Source references must identify the exact edition.
+      reentry_owner: discovery
+  correct-design:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Each decision must address recovery from lost responses.
+      reentry_owner: architecture
+  correct-package:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Every diagram needs a standalone view in the package.
+      reentry_owner: package
+  correct-completion:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The outgoing summary must disclose which diagrams were verified.
+      reentry_owner: completion
+  correct-validation:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Verify the full file set in a standalone copy.
+      reentry_owner: validation
+  fix-package:
+    at: validate-architecture-package
+    input: { validation_outcome: repair, repair_owner: package }
+  clarify-boundary:
+    at: architecture-review
+    input: { review_outcome: repair, repair_owner: package }
+
+sequences:
+  revise-at-review:
+    - checked-draft
+    - at: architecture-review
+      teleportTo: revise-process
+    - revise-process
+  revise-discovery: [correct-discovery, approve-correction, prepare, check-and-report]
+  revise-design: [correct-design, approve-correction, design, assemble, complete, check-and-report]
+  revise-package: [correct-package, approve-correction, assemble, complete, check-and-report]
+  revise-summary: [correct-completion, approve-correction, complete, check-and-report]
+  revise-check: [correct-validation, approve-correction, check-and-report]
+
+  broken-link: [draft, fix-package]
+  unclear-boundary: [checked-draft, clarify-boundary]
+  missing-decision:
+    - draft
+    - answer: fix-package
+      with: { repair_owner: architecture }
+  unsafe-retry:
+    - checked-draft
+    - answer: clarify-boundary
+      with: { repair_owner: architecture }
+  missing-source:
+    - draft
+    - answer: fix-package
+      with: { repair_owner: discovery }
+  stale-source:
+    - checked-draft
+    - answer: clarify-boundary
+      with: { repair_owner: discovery }
+  faulty-check:
+    - draft
+    - answer: fix-package
+      with: { repair_owner: validation }
+  insufficient-check:
+    - checked-draft
+    - answer: clarify-boundary
+      with: { repair_owner: validation }

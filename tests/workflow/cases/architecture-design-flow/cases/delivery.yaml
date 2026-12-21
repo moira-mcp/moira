@@ -1,0 +1,105 @@
+cases:
+  - id: new-system-complete-in-workspace
+    title: The reviewed order tracking package stays in the local workspace
+    steps: [draft, check-and-report]
+    expect: local
+
+  - id: existing-system-complete
+    title: Billing analysis uses the authorized source and stays local
+    steps: [start-existing, prepare-billing, check-and-report]
+    expect:
+      status: completed
+      at: end
+      avoids: [discover-new-system, deliver-package]
+      variables:
+        source_path: /workspace/billing
+        scenario_type: existing
+        architecture_summary: Billing owns payment status and exposes it to order tracking.
+        terminal_status: complete
+        delivery_status: workspace
+
+  - id: reviewed-limited
+    title: An estimate remains a limitation in the workspace report
+    steps: [start-new, limited-design, report-limits]
+    expect:
+      status: completed
+      at: end-limited
+      avoids: [deliver-package]
+      variables:
+        terminal_status: limited
+        discovery_status: limited
+        limitation_summary: Peak throughput remains an estimate.
+        delivery_status: workspace
+
+  - id: project-copy
+    title: An approved transfer preserves the exact project destination
+    steps: [project-review, deliver, report-transfer]
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_target: /workspace/project/docs/architecture
+        delivery_status: delivered
+        terminal_status: complete
+
+  - id: limited-project-copy
+    title: A verified project copy keeps the reviewed throughput limitation
+    steps: [start-project, limited-design, deliver, report-limited-transfer]
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        end-limited:
+          delivery_status: delivered
+          terminal_status: limited
+          architecture_summary: Order tracking owns shipment updates and calls billing for payment status.
+          limitation_summary: Peak throughput remains an estimate.
+          artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+          package_path: ./moira-ws/architecture-design-flow-${executionId}/package
+
+  - id: change-before-approval
+    title: Changed diagrams prevent delivery even after independent review
+    steps:
+      - answer: order-tracking
+        with:
+          operating_mode: interactive
+          delivery_scope: project
+          delivery_target: /workspace/project/docs
+      - workspace
+      - contract
+      - prepare
+      - validate
+      - review
+      - at: interactive-acceptance
+        input:
+          user_decision: stale
+          terminal_reason: The diagrams changed after the independent review.
+      - report-blocker
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [deliver-package, end]
+      variables:
+        end-blocked:
+          terminal_status: blocked
+          terminal_reason: The diagrams changed after the independent review.
+          delivery_status: workspace
+          artifact_path: ./moira-ws/architecture-design-flow-${executionId}/final-report.md
+
+  - id: project-delivery-blocked
+    title: An unwritable target leaves project delivery unconfirmed
+    steps:
+      - project-review
+      - at: deliver-package
+        input:
+          delivery_outcome: blocked
+          delivery_status: unconfirmed
+          terminal_reason: Destination is not writable.
+      - report-blocker
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+        delivery_status: unconfirmed
+        terminal_reason: Destination is not writable.

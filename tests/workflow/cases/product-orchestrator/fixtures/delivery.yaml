@@ -1,0 +1,82 @@
+answers:
+  verify-branch:
+    at: verify-outcome
+    input:
+      decision_ref: decision-2
+      reason: The confirmation names the branch selected in this booking.
+      next_owner: booking owner
+      state: current
+      technical_status: passed
+      verified_ref: selector-v2
+      verified_requirements: requirements/001.md
+  record-stop:
+    at: report-stopped
+    input:
+      decision_ref: decision-2
+      reason: The current selection has not been verified.
+      next_owner: booking owner
+      technical_status: blocked
+      product_status: blocked
+  block:
+    at: hold-work
+    input:
+      decision_ref: decision-2
+      reason: The current selection has not been verified.
+      next_owner: booking owner
+      technical_status: blocked
+      product_status: blocked
+
+sequences:
+  hold: [block, finish]
+  confirm-result: [verify-branch, finish]
+  deliver: [build-confirmation, accept-selector, confirm-result]
+
+outcomes:
+  eligible:
+    status: completed
+    at: end
+    variables:
+      accepted_parts: 1
+      end:
+        requirements_ref: requirements/001.md
+        decision_ref: decision-2
+        technical_status: passed
+        product_status: accepted
+        release_state: eligible_for_caller_check
+        reason: The confirmation names the branch selected in this booking.
+        next_owner: booking owner
+  blocked:
+    status: completed
+    at: end
+    variables:
+      technical_status: blocked
+      product_status: blocked
+      release_state: held
+      next_owner: booking owner
+      reason: The current selection has not been verified.
+  invalid-verification:
+    status: completed
+    at: end
+    avoids: [return-work, report-stopped]
+    variables:
+      accepted_parts: 0
+      technical_status: blocked
+      product_status: blocked
+      release_state: held
+  limited:
+    status: completed
+    at: end
+    avoids: [hold-work, report-stopped]
+    variables:
+      accepted_parts: 0
+      technical_status: passed
+      product_status: limited
+      release_state: held
+  reassessed:
+    status: completed
+    at: end
+    variables:
+      decision_ref: whole-after-observation
+      technical_status: passed
+      product_status: accepted
+      release_state: eligible_for_caller_check

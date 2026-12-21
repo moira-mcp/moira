@@ -1,0 +1,18 @@
+cases:
+  - id: a-wording-edit-with-uncertain-disclosure-scope-needs-reclassification
+    title: A wording edit with uncertain disclosure scope needs reclassification
+    steps:
+      - reconstruct-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report-2
+      - repair-final-report
+      - acquire-and-reconstruct-evidence-2
+      - write-no-data-report
+      - review-final-report-3
+      - present-retrospective
+    expect:
+      status: completed
+      at: end
+      variables:
+        evidence_state: unavailable

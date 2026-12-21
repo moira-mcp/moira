@@ -55,6 +55,7 @@ import {
   AgentMessageQueue,
   AgentMessageType,
   GraphTemplateProcessor,
+  teleportTarget,
   type WorkflowGraph,
   type ExecutionContext,
   type DirectiveMessage,
@@ -236,29 +237,35 @@ export async function runScenario(
     let currentNodeId = startNode.id;
     let status: "running" | "waiting" | "completed" | "failed" = "running";
     let teleportFired = false;
+    let presentJump = false;
 
     // Execute steps until completion or max steps
     while (stepCount < maxSteps && status !== "completed" && status !== "failed") {
       const messageQueue = new AgentMessageQueue();
 
       // Get mock input for current node, supporting dynamic inputs
-      let mockInput = resolveMockInput(
-        scenario.mockInputs[currentNodeId],
-        currentNodeId,
-        context.variables as Record<string, unknown>,
-        context.executionId,
-        nodeVisitCounts,
-        renderedDirectives.get(currentNodeId),
-      );
+      // An explicit jump presents its target before consuming an answer.
+      // Only answered visits advance a dynamic fixture or retry sequence.
+      let mockInput = presentJump
+        ? undefined
+        : resolveMockInput(
+            scenario.mockInputs[currentNodeId],
+            currentNodeId,
+            context.variables as Record<string, unknown>,
+            context.executionId,
+            nodeVisitCounts,
+            renderedDirectives.get(currentNodeId),
+          );
       if (currentNodeId === startNode.id && scenario.initialVariables) {
         mockInput = { ...scenario.initialVariables, ...mockInput };
       }
-      if (Object.keys(mockInput).length > 0) {
+      if (mockInput && Object.keys(mockInput).length > 0) {
         inputSubmissionCounts[currentNodeId] = (inputSubmissionCounts[currentNodeId] || 0) + 1;
       }
 
       // Increment visit count for this node
-      nodeVisitCounts[currentNodeId] = (nodeVisitCounts[currentNodeId] || 0) + 1;
+      if (mockInput) nodeVisitCounts[currentNodeId] = (nodeVisitCounts[currentNodeId] || 0) + 1;
+      presentJump = false;
 
       // Execute graph from current node
       const result = await engine.executeGraph(
@@ -275,7 +282,7 @@ export async function runScenario(
 
       // Check for input validation errors - fail fast instead of looping
       if (!scenario.allowValidationErrorsAt?.includes(currentNodeId)) {
-        checkForValidationError(messageQueue, currentNodeId, mockInput);
+        checkForValidationError(messageQueue, currentNodeId, mockInput ?? {});
       }
 
       // Validate rendered directives - check for unrendered templates
@@ -323,7 +330,8 @@ export async function runScenario(
         // Count how many times afterNode appeared in ALL visited nodes so far
         const totalVisits = allVisitedNodes.filter((id) => id === afterNode).length;
         if (totalVisits >= visitNumber) {
-          currentNodeId = teleportTo;
+          currentNodeId = teleportTarget(workflow, teleportTo).id;
+          presentJump = true;
           teleportFired = true;
         }
       }

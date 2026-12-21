@@ -1,0 +1,47 @@
+answers:
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}
+  capture-design-contract-autonomous:
+    at: capture-design-contract
+    input:
+      design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+      validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+      operating_mode: autonomous
+      intake_status: blocked
+      blocker_summary: No approver has been designated.
+  capture-design-contract-autonomous-2:
+    at: capture-design-contract
+    input:
+      design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+      validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+      operating_mode: autonomous
+      intake_status: ready
+  capture-design-contract-interactive:
+    at: capture-design-contract
+    input:
+      design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+      validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+      operating_mode: interactive
+      intake_status: ready
+  clarify-inputs-blocked:
+    at: clarify-inputs
+    input:
+      decision: blocked
+      blocker_summary: No approver has been designated.
+  clarify-inputs-abort:
+    at: clarify-inputs
+    input:
+      decision: abort
+  capture-design-contract-autonomous-3:
+    at: capture-design-contract
+    input:
+      design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+      validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+      operating_mode: autonomous
+      intake_status: abort
+  clarify-inputs-answer:
+    at: clarify-inputs
+    input:
+      decision: answer
+      answer: I will approve the final specification.

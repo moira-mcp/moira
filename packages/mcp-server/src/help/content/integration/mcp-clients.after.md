@@ -48,6 +48,24 @@ other server entries when merging a token alternative. An already working connec
 new token or login.
 :::
 
+## Identify the server build
+
+Open **Settings** and scroll to **Moira server** at the bottom of any tab.
+Use **Refresh server version** to check again after an update. If the request
+fails, any details still visible are from the last successful check. Choose **Retry**
+before reporting them. If the release is unknown, report the package version
+separately and include any **Modified sources** warning.
+
+After connecting, check `serverInfo.version` and `serverInfo.description` in the
+`initialize` response. The description includes the release, application commit and
+build time in UTC when available. A modified build is marked `modified`.
+If the release is unknown, the version can be the package version or `0.0.0`.
+
+For a bug report, replace `/mcp` in the server URL with `/api/version` and keep
+the same protocol, host and port. Open that address in a browser. Compare
+`data.commit` and `data.buildTime` before and after an update. Two builds can have the
+same version. The tool catalog revision controls when clients need to reconnect.
+
 ## Static Catalog Refresh
 
 Tool descriptions and schemas are a static catalog shipped with the Moira server. A client accepts

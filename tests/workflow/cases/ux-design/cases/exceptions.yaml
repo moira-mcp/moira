@@ -1,0 +1,168 @@
+cases:
+  - id: workspace-grant-failed
+    title: Workspace grant failed
+    fixtures:
+      materializeError: true
+    steps:
+      - prepare-workspace-blocker-workspace-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: workspace-blocked
+  - id: intake-blocked-after-workspace-verification
+    title: Intake blocked after workspace verification
+    steps:
+      - materialize-workspace
+      - inspect-inputs-ready
+      - capture-design-contract-autonomous
+      - prepare-intake-blocker-intake-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: intake-blocked
+  - id: missing-policy-prevents-a-safe-repair
+    title: Missing policy prevents a safe repair
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable
+      - review-design-completed
+      - repair-design-blocked
+      - prepare-repair-blocker-repair-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: repair-blocked
+  - id: owner-cancels-at-presentation
+    title: Owner cancels at presentation
+    steps:
+      - review-interactive-package
+      - present-for-approval-abort
+      - prepare-abort-aborted
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: aborted
+  - id: delivery-succeeded-but-the-files-are-unavailable
+    title: Delivery succeeded but the files are unavailable
+    steps:
+      - materialize-workspace
+      - inspect-inputs-unavailable
+      - prepare-workspace-blocker-workspace-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: workspace-blocked
+  - id: cannot-ask-for-the-missing-decision
+    title: Cannot ask for the missing decision
+    steps:
+      - materialize-workspace
+      - inspect-inputs-blocked
+      - prepare-intake-blocker-intake-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: intake-blocked
+  - id: owner-cancels-at-clarification
+    title: Owner cancels at clarification
+    steps:
+      - materialize-workspace
+      - inspect-inputs-clarify
+      - clarify-inputs-abort
+      - prepare-abort-aborted
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: aborted
+  - id: owner-cancels-during-intake
+    title: Owner cancels during intake
+    steps:
+      - materialize-workspace
+      - inspect-inputs-ready
+      - capture-design-contract-autonomous-3
+      - prepare-abort-aborted
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: aborted
+  - id: a-stale-review-blocks-a-first-delivery-without-any-prior-outcome
+    title: A stale review blocks a first delivery without any prior outcome
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable
+      - review-design-completed-2
+      - prepare-accepted-stale
+      - prepare-review-blocker-review-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: review-blocked
+  - id: a-lost-reviewer-cannot-be-replaced-by-the-previous-clean-result
+    title: A lost reviewer cannot be replaced by the previous clean result
+    steps:
+      - review-interactive-package
+      - present-for-approval-revise
+      - apply-user-feedback-changed
+      - review-design-blocked
+      - prepare-review-blocker-review-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: review-blocked
+  - id: stale-evidence-overrides-an-inherited-limited-handoff
+    title: Stale evidence overrides an inherited limited handoff
+    given:
+      outcome: reviewed-limited
+      result_summary: Reviewed pickup selection with a gap in branch hours.
+      reviewed_spec:
+        kind: specification-only
+        scope: Library pickup selection and recovery
+        limitations:
+          - Holiday hours are unknown.
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable-2
+      - review-design-completed-2
+      - prepare-limited-stale
+      - prepare-review-blocker-review-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: review-blocked
+  - id: a-contained-repair-limits-the-package-and-needs-a-clean-review
+    title: A contained repair limits the package and needs a clean review
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable
+      - review-design-completed
+      - repair-design-changed
+      - review-design-completed-2
+      - prepare-limited-reviewed-limited
+    expect:
+      status: completed
+      at: end
+      variables:
+        outcome: reviewed-limited
+  - id: blocked-synthesis-after-feedback-withholds-the-previously-reviewed-package
+    title: Blocked synthesis after feedback withholds the previously reviewed package
+    steps:
+      - review-interactive-package
+      - present-for-approval-revise
+      - apply-user-feedback-changed-2
+      - create-design-package-blocked
+      - prepare-design-blocker-design-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: design-blocked

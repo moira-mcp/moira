@@ -1,21 +1,15 @@
 /** Behavioral contracts for moira/workflow-presentation-generator. */
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
+import { randomUUID } from "node:crypto";
 import {
   GraphExecutionEngine,
   GraphValidator,
   MaterializeHandler,
-  type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import {
-  runScenario,
-  type MockInput,
-  type ScenarioResult,
-  type TestScenario,
-} from "../../helpers/scenario-runner.js";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
+import { catalogGraph } from "../../helpers/catalog-graphs.js";
+import { runScenario, type MockInput, type TestScenario } from "../../helpers/scenario-runner.js";
+import { loadCases, runCase } from "../../helpers/simulation-cases.js";
 
-const entry = findCatalogEntryBySlug("workflow-presentation-generator")!;
-const workflow = (): WorkflowGraph => structuredClone(entry.graph) as unknown as WorkflowGraph;
+const workflow = () => catalogGraph("workflow-presentation-generator");
 const sentinel = "No active revision request.";
 const eq = (path: string, right: string) => ({
   operator: "eq",
@@ -43,13 +37,6 @@ const completion = {
   revision_request: sentinel,
 };
 
-function terminal(status: "complete" | "limited" | "blocked" | "aborted"): MockInput {
-  return ({ executionId }) => ({
-    artifact_path: `./moira-ws/workflow-presentation-generator-${executionId}/final-report.md`,
-    terminal_status: status,
-  });
-}
-
 function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockInput> {
   return {
     intake: {
@@ -69,41 +56,13 @@ function inputs(overrides: Record<string, MockInput> = {}): Record<string, MockI
     "complete-presentation": completion,
     "validate-presentation": { validation_outcome: "pass", revision_request: sentinel },
     "presentation-review": { review_outcome: "pass" },
-    "reassess-contract": {
-      reassessment_outcome: "corrected",
-      changed_knowledge: "The cumulative correction preserves source and local-only authority.",
-      reentry_owner: "completion",
-    },
-    "corrected-contract-review": { contract_review_outcome: "pass" },
-    "interactive-acceptance": { user_decision: "accept" },
-    "finalize-complete": terminal("complete"),
-    "finalize-limited": terminal("limited"),
-    "finalize-blocked": terminal("blocked"),
-    "finalize-aborted": terminal("aborted"),
-    "finalize-workspace-blocked": {
-      terminal_reason: "Workspace materialization failed.",
-      terminal_status: "blocked",
-    },
-    "finalize-intake-blocked": { terminal_status: "blocked" },
-    "revise-process": { revision_request: "The presentation evidence criterion is invalid." },
     ...overrides,
   };
 }
 
-function configureMaterialize(engine: GraphExecutionEngine, error = false): void {
-  const handlers = (engine as unknown as { nodeHandlers: Map<string, any> }).nodeHandlers;
-  if (error) {
-    handlers.set("materialize", {
-      getNodeType: () => "materialize",
-      execute: async (current: { id: string }) => ({
-        nodeId: current.id,
-        action: "continue",
-        outputPath: "error",
-        data: {},
-      }),
-    });
-    return;
-  }
+function configureMaterialize(engine: GraphExecutionEngine): void {
+  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
+    .nodeHandlers;
   handlers.set(
     "materialize",
     new MaterializeHandler(
@@ -113,10 +72,8 @@ function configureMaterialize(engine: GraphExecutionEngine, error = false): void
   );
 }
 
-async function run(scenario: TestScenario, materializeError = false): Promise<ScenarioResult> {
-  return runScenario(workflow(), scenario, {
-    engineSetup: (engine) => configureMaterialize(engine, materializeError),
-  });
+function run(scenario: TestScenario) {
+  return runScenario(workflow(), scenario, { engineSetup: configureMaterialize });
 }
 
 describe("workflow-presentation-generator", () => {
@@ -131,11 +88,22 @@ describe("workflow-presentation-generator", () => {
     expect(intake.directive).toContain("moira/verified-research");
     expect(intake.directive).toContain("never removed moira/research");
     expect(graph.nodes.some((node) => node.type === "telegram-notification")).toBe(false);
-    expect(graph.nodes.filter((node) => node.type === "condition").map((node) => node.id)).toEqual([
-      "route-reentry-source",
-      "route-mode",
-      "route-final-status",
-    ]);
+    function routingAfter(id: string) {
+      const source = graph.nodes.find((node) => node.id === id);
+      if (source?.type !== "agent-directive") throw new Error(`Missing directive: ${id}`);
+      const target = graph.nodes.find((node) => node.id === source.connections.success);
+      if (target?.type !== "condition") throw new Error(`Missing routing condition after ${id}`);
+      return target.id;
+    }
+    const reentry = routingAfter("corrected-contract-review");
+    const mode = routingAfter("presentation-review");
+    const finalStatus = routingAfter("interactive-acceptance");
+    expect(
+      graph.nodes
+        .filter((node) => node.type === "condition")
+        .map((node) => node.id)
+        .sort(),
+    ).toEqual([reentry, mode, finalStatus].sort());
     const expectedRoutes: Array<{
       id: string;
       cases: unknown[];
@@ -169,7 +137,7 @@ describe("workflow-presentation-generator", () => {
       ...(
         [
           ["validate-presentation", "validation_outcome", "presentation-review"],
-          ["presentation-review", "review_outcome", "route-mode"],
+          ["presentation-review", "review_outcome", mode],
         ] as const
       ).map(([id, field, next]) => ({
         id,
@@ -213,7 +181,7 @@ describe("workflow-presentation-generator", () => {
         connections: {
           replan: "reassess-contract",
           blocked: "finalize-blocked",
-          success: "route-reentry-source",
+          success: reentry,
         },
       },
       {
@@ -232,11 +200,11 @@ describe("workflow-presentation-generator", () => {
           validation: "validate-presentation",
           completion: "complete-presentation",
           contract: "reassess-contract",
-          success: "route-final-status",
+          success: finalStatus,
         },
       },
       {
-        id: "route-reentry-source",
+        id: reentry,
         cases: [
           ...(["source", "content", "html", "validation"] as const).map((owner) => ({
             when: eq("reentry_owner", owner),
@@ -312,436 +280,22 @@ describe("workflow-presentation-generator", () => {
     expect(teleport.error).toContain("Input validation failed for node 'revise-process'");
   });
 
-  test("executes source, outcome, mode, and contract-revision routes", async () => {
-    const cases: Array<{ scenario: TestScenario; materializeError?: boolean }> = [
-      {
-        scenario: {
-          name: "ID source complete",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["prepare-source", "end-complete"] },
-        },
-      },
-      {
-        scenario: {
-          name: "file source complete",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "autonomous",
-              source_type: "file",
-              workflow_source: "/workspace/workflow.json",
-              target_audience: "Maintainers",
-              presentation_use: "Technical onboarding",
-              output_language: "English",
-              presentation_scope: ["Large graph", "Local-only"],
-            },
-          }),
-          expect: { status: "completed", reaches: ["prepare-source", "end-complete"] },
-        },
-      },
-      {
-        scenario: {
-          name: "reviewed limited",
-          mockInputs: inputs({
-            "complete-presentation": { ...completion, result_status: "limited" },
-          }),
-          expect: { status: "completed", reaches: ["end-limited"] },
-        },
-      },
-      {
-        scenario: {
-          name: "intake blocked",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "blocked",
-              operating_mode: "autonomous",
-              terminal_reason: "Source authority is missing.",
-            },
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["end-intake-blocked"],
-            avoids: ["materialize-workspace"],
-          },
-        },
-      },
-      {
-        materializeError: true,
-        scenario: {
-          name: "workspace blocked",
-          mockInputs: inputs(),
-          expect: { status: "completed", reaches: ["end-workspace-blocked"] },
-        },
-      },
-      {
-        scenario: {
-          name: "source blocked",
-          mockInputs: inputs({
-            "prepare-source": {
-              source_outcome: "blocked",
-              terminal_reason: "The complete source cannot be acquired.",
-            },
-          }),
-          expect: { status: "completed", reaches: ["end-blocked"] },
-        },
-      },
-      {
-        scenario: {
-          name: "interactive content rework",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "interactive",
-              source_type: "id",
-              workflow_source: "moira/verified-research",
-              target_audience: "Maintainers",
-              presentation_use: "Review behavior",
-              output_language: "English",
-              presentation_scope: ["Local-only"],
-            },
-            "develop-content": [
-              { content_outcome: "ready", revision_request: sentinel },
-              { content_outcome: "ready", revision_request: sentinel },
-            ],
-            "generate-html": [
-              { html_outcome: "ready", revision_request: sentinel },
-              { html_outcome: "ready", revision_request: sentinel },
-            ],
-            "complete-presentation": [completion, completion],
-            "validate-presentation": [
-              { validation_outcome: "pass", revision_request: sentinel },
-              { validation_outcome: "pass", revision_request: sentinel },
-            ],
-            "presentation-review": [{ review_outcome: "pass" }, { review_outcome: "pass" }],
-            "interactive-acceptance": [
-              {
-                user_decision: "rework",
-                rework_owner: "content",
-                revision_request: "Clarify the business inference labels.",
-              },
-              { user_decision: "accept" },
-            ],
-          }),
-          expect: {
-            status: "completed",
-            reaches: ["interactive-acceptance", "develop-content", "end-complete"],
-          },
-        },
-      },
-      {
-        scenario: {
-          name: "interactive abort",
-          mockInputs: inputs({
-            intake: {
-              intake_outcome: "ready",
-              operating_mode: "interactive",
-              source_type: "id",
-              workflow_source: "moira/verified-research",
-              target_audience: "Maintainers",
-              presentation_use: "Review behavior",
-              output_language: "English",
-              presentation_scope: ["Local-only"],
-            },
-            "interactive-acceptance": { user_decision: "abort" },
-          }),
-          expect: { status: "completed", reaches: ["end-aborted"] },
-        },
-      },
-      {
-        scenario: {
-          name: "guarded process revision",
-          mockInputs: inputs({
-            "reassess-contract": {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "The large-graph criterion changed.",
-              reentry_owner: "source",
-            },
-          }),
-          teleportAfter: { afterNode: "prepare-source", teleportTo: "revise-process" },
-          expect: {
-            status: "completed",
-            reaches: ["revise-process", "corrected-contract-review", "end-complete"],
-          },
-        },
-      },
-    ];
-
-    for (const current of cases) {
-      const result = await run(current.scenario, current.materializeError);
-      if (!result.passed) throw new Error(`${current.scenario.name}: ${JSON.stringify(result)}`);
-      if (current.scenario.name === "interactive content rework") {
-        expect(result.inputSubmissionCounts["develop-content"]).toBe(2);
-      }
-    }
-  });
-
-  test("executes every deterministic and semantic repair owner", async () => {
-    const owners = ["source", "content", "html", "validation", "completion"] as const;
-    const targetByOwner = {
-      source: "prepare-source",
-      content: "develop-content",
-      html: "generate-html",
-      validation: "validate-presentation",
-      completion: "complete-presentation",
-    } as const;
-
-    for (const owner of owners) {
-      for (const source of ["validation", "review"] as const) {
-        const overrides: Record<string, MockInput> = {};
-        if (source === "validation") {
-          overrides["validate-presentation"] = [
-            { validation_outcome: "repair", repair_owner: owner },
-            { validation_outcome: "pass", revision_request: sentinel },
-          ];
-        } else {
-          overrides["validate-presentation"] = [
-            { validation_outcome: "pass", revision_request: sentinel },
-            { validation_outcome: "pass", revision_request: sentinel },
-          ];
-          overrides["presentation-review"] = [
-            { review_outcome: "repair", repair_owner: owner },
-            { review_outcome: "pass" },
-          ];
-        }
-        const result = await run({
-          name: `${source} repair owned by ${owner}`,
-          mockInputs: inputs(overrides),
-          expect: {
-            status: "completed",
-            reaches: [targetByOwner[owner], "validate-presentation", "end-complete"],
-          },
-        });
-        if (!result.passed) throw new Error(`${source}/${owner}: ${JSON.stringify(result)}`);
-      }
-    }
-  });
-
-  test("combined scenarios cover every remaining node and branch", async () => {
-    const cases: Array<{
-      name: string;
-      overrides?: Record<string, MockInput>;
-      teleport?: boolean;
-      teleportAfter?: string;
-      materializeError?: boolean;
-    }> = [
-      { name: "complete" },
-      {
-        name: "limited",
-        overrides: { "complete-presentation": { ...completion, result_status: "limited" } },
-      },
-      {
-        name: "intake blocked",
-        overrides: {
-          intake: {
-            intake_outcome: "blocked",
-            operating_mode: "autonomous",
-            terminal_reason: "No authorized source.",
-          },
-        },
-      },
-      { name: "workspace blocked", materializeError: true },
-      {
-        name: "contract blocked",
-        overrides: {
-          "initialize-contract": {
-            contract_outcome: "blocked",
-            terminal_reason: "Contract cannot be recorded.",
-          },
-        },
-      },
-      {
-        name: "reassessment blocked",
-        teleport: true,
-        overrides: {
-          "reassess-contract": {
-            reassessment_outcome: "blocked",
-            terminal_reason: "Correction cannot preserve source authority.",
-          },
-        },
-      },
-      {
-        name: "correction review blocked",
-        teleport: true,
-        overrides: {
-          "corrected-contract-review": {
-            contract_review_outcome: "blocked",
-            terminal_reason: "Correction violates the contract.",
-          },
-        },
-      },
-      {
-        name: "correction review replan",
-        teleport: true,
-        overrides: {
-          "reassess-contract": [
-            {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "First corrected criterion.",
-              reentry_owner: "completion",
-            },
-            {
-              reassessment_outcome: "corrected",
-              changed_knowledge: "Revised corrected criterion.",
-              reentry_owner: "completion",
-            },
-          ],
-          "corrected-contract-review": [
-            { contract_review_outcome: "replan", revision_request: "Correct the criterion again." },
-            { contract_review_outcome: "pass" },
-          ],
-        },
-      },
-    ];
-    for (const [id, field, owner] of [
-      ["prepare-source", "source_outcome", "source"],
-      ["develop-content", "content_outcome", "content"],
-      ["generate-html", "html_outcome", "html"],
-      ["complete-presentation", "completion_outcome", "completion"],
-    ] as const) {
-      cases.push({
-        name: `${id} blocked`,
-        overrides: {
-          [id]: { [field]: "blocked", terminal_reason: `${id} is irreducibly blocked.` },
-        },
-      });
-      cases.push({
-        name: `${id} replan`,
-        overrides: {
-          [id]: [
-            { [field]: "replan", revision_request: `Replan the ${owner} criterion.` },
-            id === "complete-presentation"
-              ? completion
-              : { [field]: "ready", revision_request: sentinel },
-          ],
-          "reassess-contract": {
-            reassessment_outcome: "corrected",
-            changed_knowledge: `Changed ${owner} criterion.`,
-            reentry_owner: owner,
-          },
-        },
-      });
-    }
-    for (const [id, field] of [
-      ["validate-presentation", "validation_outcome"],
-      ["presentation-review", "review_outcome"],
-    ] as const) {
-      cases.push({
-        name: `${id} blocked`,
-        overrides: { [id]: { [field]: "blocked", terminal_reason: `${id} cannot complete.` } },
-      });
-      cases.push({
-        name: `${id} replan`,
-        overrides: {
-          [id]: [
-            { [field]: "replan", revision_request: `Replan the ${id} criterion.` },
-            id === "validate-presentation"
-              ? { validation_outcome: "pass", revision_request: sentinel }
-              : { review_outcome: "pass" },
-          ],
-          "reassess-contract": {
-            reassessment_outcome: "corrected",
-            changed_knowledge: `Changed ${id} criterion.`,
-            reentry_owner: "validation",
-          },
-        },
-      });
-      for (const owner of ["source", "content", "html", "validation", "completion"] as const) {
-        cases.push({
-          name: `${id} repairs ${owner}`,
-          overrides: {
-            [id]: [
-              { [field]: "repair", repair_owner: owner },
-              id === "validate-presentation"
-                ? { validation_outcome: "pass", revision_request: sentinel }
-                : { review_outcome: "pass" },
-            ],
-          },
-        });
-      }
-    }
-    for (const owner of ["source", "content", "html", "validation", "completion"] as const) {
-      cases.push({
-        name: `reentry ${owner}`,
-        teleport: true,
-        teleportAfter: owner === "validation" ? "validate-presentation" : "prepare-source",
-        overrides: {
-          "reassess-contract": {
-            reassessment_outcome: "corrected",
-            changed_knowledge: `Changed ${owner} criterion.`,
-            reentry_owner: owner,
-          },
-        },
-      });
-    }
-    const interactiveIntake = {
-      ...(inputs().intake as Record<string, unknown>),
-      operating_mode: "interactive",
-    };
-    cases.push({ name: "interactive accepted", overrides: { intake: interactiveIntake } });
-    cases.push({
-      name: "interactive aborted",
-      overrides: {
-        intake: interactiveIntake,
-        "interactive-acceptance": { user_decision: "abort" },
-      },
-    });
-    for (const owner of [
-      "source",
-      "content",
-      "html",
-      "validation",
-      "completion",
-      "contract",
-    ] as const) {
-      cases.push({
-        name: `interactive rework ${owner}`,
-        overrides: {
-          intake: interactiveIntake,
-          "interactive-acceptance": [
-            {
-              user_decision: "rework",
-              rework_owner: owner,
-              revision_request: `Rework the ${owner} stage.`,
-            },
-            { user_decision: "accept" },
-          ],
-          ...(owner === "contract"
-            ? {
-                "reassess-contract": {
-                  reassessment_outcome: "corrected",
-                  changed_knowledge: "Changed contract criterion.",
-                  reentry_owner: "completion",
-                },
-              }
-            : {}),
-        },
-      });
-    }
-    const results: ScenarioResult[] = [];
-    for (const current of cases) {
-      const result = await run(
-        {
-          name: current.name,
-          mockInputs: inputs(current.overrides),
-          ...(current.teleport
-            ? {
-                teleportAfter: {
-                  afterNode: current.teleportAfter ?? "prepare-source",
-                  teleportTo: "revise-process",
-                },
-              }
-            : {}),
-          expect: { status: "completed" },
-        },
-        current.materializeError,
-      );
-      if (!result.passed) throw new Error(`${current.name}: ${JSON.stringify(result)}`);
-      results.push(result);
-    }
-    const coverage = calculateCoverage(workflow(), results, { includeGapAnalysis: true });
-    expect(coverage.unvisitedNodes).toEqual([]);
-    expect(coverage.uncoveredBranches).toEqual([]);
-    expect(coverage.nodeCoverage).toBe(100);
-    expect(coverage.branchCoverage).toBe(100);
+  test("acceptance and finalization refer to the HTML of this execution", async () => {
+    const suite = loadCases("tests/workflow/cases/workflow-presentation-generator.yaml");
+    const example = suite.cases.find((item) => item.id === "interactive-content-rework")!;
+    const executionId = randomUUID();
+    const result = await runCase(workflow(), example, true, executionId);
+    if (!result.passed) throw new Error(result.error);
+    const presentation = `./moira-ws/workflow-presentation-generator-${executionId}/presentation.html`;
+    const directives = result
+      .frames!.filter((frame) =>
+        ["interactive-acceptance", "finalize-complete"].includes(frame.nodeId ?? ""),
+      )
+      .map((frame) => frame.directive);
+    expect(directives).toEqual([
+      expect.stringContaining(presentation),
+      expect.stringContaining(presentation),
+      expect.stringContaining(presentation),
+    ]);
   });
 });

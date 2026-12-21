@@ -17,6 +17,7 @@
     "test": "testfold unit workflow integration api e2e mcp-tools -e local",
     "test:unit": "testfold unit",
     "test:workflow": "testfold workflow",
+    "simulate": "tsx tests/simulate.ts",
     "test:integration": "testfold integration",
     "test:api": "testfold api -e local",
     "test:api:ci": "testfold api -e ci",

@@ -1,0 +1,50 @@
+sequences:
+  approve-apply-and-review-edit:
+    - create-edit-plan
+    - review-workflow-design-pass
+    - notify: notify-edit-plan-approval
+    - present-edit-plan
+    - apply-workflow-changes
+    - review-workflow-quality-pass
+    - notify: notify-final-review
+    - user-final-review
+    - notify: notify-upload-question
+  finish-without-upload:
+    - notify: notify-final-review
+    - user-final-review
+    - notify: notify-upload-question
+    - ask-upload-not-requested
+    - notify: notify-finished
+  edit-without-full-audit:
+    - ask-full-antipattern-audit
+    - notify: notify-audit-skipped
+    - create-edit-plan
+    - review-workflow-design-pass
+    - notify: notify-edit-started
+    - apply-workflow-changes
+    - review-workflow-quality-pass
+    - report-final-result
+  approve-structure:
+    - design-workflow-structure
+    - review-workflow-design-pass
+    - notify: notify-structure-approval
+    - accept-proposed-structure
+  choose-audit-scope:
+    - gather-edit-requirements-3
+    - notify: notify-audit-question
+    - ask-full-antipattern-audit
+  apply-reviewed-plan:
+    - review-workflow-design-pass
+    - notify: notify-edit-plan-approval
+    - present-edit-plan
+    - apply-workflow-changes
+    - review-workflow-quality-pass
+    - notify: notify-final-review
+  check-minimal-edit:
+    - notify: notify-edit-started
+    - apply-workflow-changes
+    - review-workflow-minimum-pass
+  design-new-process:
+    - materialize-workspace-bootstrap
+    - gather-workflow-requirements
+    - design-workflow-structure

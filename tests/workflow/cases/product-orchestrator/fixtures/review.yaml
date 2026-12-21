@@ -1,0 +1,144 @@
+answers:
+  select-engineer:
+    at: choose-work
+    input:
+      route: child
+      workflow: moira/software-development-flow
+      assignment_ref: pickup-selector
+  select-picker:
+    at: choose-work
+    input:
+      route: child
+      workflow: moira/software-development-flow
+      assignment_ref: choose-branch
+  request-advice:
+    at: choose-work
+    input:
+      workflow: moira/verified-research
+      assignment_ref: lookup
+      route: assist
+  write-plan:
+    at: choose-work
+    input:
+      route: direct
+      assignment_ref: whole-plan
+  offer-picker:
+    at: choose-work
+    input:
+      route: propose
+      question_summary: Show just the branch picker before implementing the confirmation?
+  commission-picker:
+    at: ask-owner
+    input:
+      answer: revise
+      response: Show only the picker first.
+  accept-selector:
+    at: review-product
+    input:
+      verdict: accept
+      reviewed_assignment: pickup-selector
+      review_ref: assessment-2
+      reviewed_ref: selector-v2
+      reviewed_requirements: requirements/001.md
+      basis_summary: The confirmation names the branch selected in this booking.
+      choice: routine
+  accept-picker:
+    at: review-product
+    input:
+      verdict: accept_part
+      reviewed_assignment: choose-branch
+      review_ref: picker-review
+      reviewed_ref: picker-v1
+      reviewed_requirements: requirements/001.md
+      basis_summary: Selection works. The confirmation screen still needs the chosen branch.
+      choice: routine
+  accept-list:
+    at: review-product
+    input:
+      verdict: accept_part
+      reviewed_assignment: lookup
+      review_ref: source-review
+      reviewed_ref: finding
+      reviewed_requirements: requirements/001.md
+      basis_summary: The register lists the open branches.
+      choice: routine
+  accept-plan:
+    at: review-product
+    input:
+      verdict: accept
+      reviewed_assignment: whole-plan
+      review_ref: plan-review
+      reviewed_ref: plan
+      reviewed_requirements: requirements/001.md
+      basis_summary: The confirmation names the branch selected in this booking.
+      choice: routine
+  request-evidence:
+    at: review-product
+    input:
+      verdict: evidence
+      reviewed_ref: selector-v2
+      reviewed_requirements: requirements/001.md
+      reviewed_assignment: pickup-selector
+      review_ref: missing
+      basis_summary: No unaided attempt was observed.
+  observe:
+    at: return-work
+    input:
+      route: evidence
+      disposition: A new reader used the existing selector without prompts.
+  repair-handoff:
+    at: return-work
+    input:
+      route: assign
+      disposition: Fix only the handoff to confirmation.
+  check-closures:
+    at: choose-work
+    input:
+      route: change
+      cause: The branch register now lists weekend closures.
+  revise-locations:
+    at: revise-product
+    input:
+      revision_reason: The owner added a second pickup location.
+  pilot-only:
+    at: review-product
+    input:
+      verdict: limited
+      reviewed_assignment: pickup-selector
+      review_ref: assessment-2
+      reviewed_ref: selector-v2
+      reviewed_requirements: requirements/001.md
+      basis_summary: The pilot lacks evidence from readers.
+      choice: routine
+  approve-picker:
+    at: confirm-use
+    input:
+      answer: approve
+      confirmed_ref: picker-v1
+      response: Use this picker for the confirmation.
+  revise-choice:
+    at: confirm-use
+    input:
+      answer: revise
+      response: Selection rules have changed.
+  lost-branch:
+    at: verify-outcome
+    input:
+      state: repair
+      verified_ref: picker-v1
+      verified_requirements: requirements/001.md
+      finding: The confirmation lost the selected branch.
+
+sequences:
+  reserve-decision:
+    - answer: accept-selector
+      with: { choice: reserved }
+    - seek-consent
+  new-evidence:
+    - answer: verify-branch
+      with:
+        state: restored
+        new_review_ref: independent-observation
+        delivery_current: true
+        decision_ref: whole-after-observation
+        reason: Readers chose the intended branch without hints.

@@ -1,0 +1,35 @@
+answers:
+  review-design-completed:
+    at: review-design
+    input:
+      review_status: completed
+      issues_count: 2
+  repair-design-blocked:
+    at: repair-design
+    input:
+      repair_status: blocked
+      blocker_summary: The pickup policy is unavailable.
+  review-design-completed-2:
+    at: review-design
+    input:
+      review_status: completed
+      issues_count: 0
+  review-design-blocked:
+    at: review-design
+    input:
+      review_status: blocked
+      blocker_summary: The reviewer is unavailable.
+  repair-design-changed:
+    at: repair-design
+    input:
+      repair_status: changed
+      repair_reach: contained
+      result_kind: limited
+  repair-design-changed-2:
+    at: repair-design
+    input:
+      repair_status: changed
+      repair_reach: contract
+  revise-design-process:
+    at: revise-design-process
+    input: {}

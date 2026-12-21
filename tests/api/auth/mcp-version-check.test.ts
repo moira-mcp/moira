@@ -1,5 +1,5 @@
 /**
- * MCP OAuth tools-revision integration.
+ * MCP server build diagnostics and OAuth tools-revision integration.
  *
  * Null and stale revision decisions are deterministic unit-tested contract
  * cases. This suite keeps the real OAuth exchange, initialization-gated
@@ -10,6 +10,7 @@ import { beforeAll, describe, expect, test } from "@jest/globals";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { MCP_TOOLS_REVISION } from "@mcp-moira/mcp-server/tool-contract";
+import type { BuildInfo } from "@mcp-moira/shared";
 import { getAdminCredentials, getTestBaseUrl } from "../../utils/test-config.js";
 import { oauthTokenDigest } from "../../../packages/shared/src/auth/oauth-token.js";
 import {
@@ -95,11 +96,68 @@ async function refreshOAuthToken(credential: OAuthCredential): Promise<OAuthCred
   };
 }
 
-describe("MCP OAuth tools revision", () => {
+describe("MCP server build and OAuth tools revision", () => {
   let adminCredentials: { email: string; password: string };
 
   beforeAll(() => {
     adminCredentials = getAdminCredentials();
+  });
+
+  test("reports one build across public HTTP, upgrade guidance and SDK initialization", async () => {
+    const [response, discovery, webHealth, mcpHealth] = await Promise.all([
+      fetch(`${BASE_URL}/api/version`),
+      fetch(`${BASE_URL}/api/`),
+      fetch(`${BASE_URL}/api/health`),
+      fetch(`${BASE_URL}/health`),
+    ]);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    const { success, data: build } = (await response.json()) as {
+      success: boolean;
+      data: BuildInfo;
+    };
+    expect(success).toBe(true);
+    expect(Object.keys(build).sort()).toEqual([
+      "buildTime",
+      "commit",
+      "dirty",
+      "packageVersion",
+      "release",
+      "version",
+    ]);
+    expect(build.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(await discovery.json()).toMatchObject({
+      version: build.version,
+      endpoints: { version: "GET /api/version" },
+    });
+    expect(await webHealth.json()).toMatchObject({ data: { version: build.version } });
+    expect(await mcpHealth.json()).toMatchObject({ mode: "stateless", version: build.version });
+
+    const { accessToken } = await createOAuthToken(
+      adminCredentials.email,
+      adminCredentials.password,
+    );
+    const upgrade = await mcpRequest(accessToken, { jsonrpc: "2.0", method: "tools/list", id: 1 });
+    expect(upgrade.status).toBe(426);
+    expect(await upgrade.json()).toMatchObject({
+      serverVersion: build.version,
+      toolsRevision: MCP_TOOLS_REVISION,
+    });
+
+    const { client, transport } = createSdkClient(
+      new Headers({ Authorization: `Bearer ${accessToken}` }),
+    );
+    try {
+      await client.connect(transport);
+      const server = client.getServerVersion();
+      expect(server).toMatchObject({ name: "mcp-moira", version: build.version });
+      expect(server?.description).toContain(`release ${build.release ?? "unknown"}`);
+      expect(server?.description).toContain(`commit ${build.commit ?? "unknown"}`);
+      expect(server?.description).toContain(`built ${build.buildTime ?? "unknown"}`);
+      expect(server?.description?.includes("(modified)")).toBe(build.dirty === true);
+    } finally {
+      await client.close();
+    }
   });
 
   test("records exactly one attributed audit event for each accepted grant and update", async () => {

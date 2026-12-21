@@ -1,0 +1,17 @@
+workflow: example-simple-steps-ru
+cases:
+  - id: rename-file
+    title: Перед отчётом агент проверяет новое имя файла
+    fixtures:
+      playbooks:
+        "@moira/clear-report-ru": Укажите, что изменили и как это проверили.
+    steps:
+      - at: understand-task
+        input: { task: Переименовать draft.txt в notes.txt. }
+      - at: do-task
+        input: { result: Переименовал файл. }
+      - at: check-result
+        input: { check: В списке файлов вместо draft.txt появился notes.txt. }
+      - at: report
+        input: { report: Переименовал draft.txt в notes.txt и проверил список файлов. }
+    expect: { status: completed, at: end, variables: {} }

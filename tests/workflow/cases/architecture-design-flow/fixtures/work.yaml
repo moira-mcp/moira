@@ -1,0 +1,70 @@
+answers:
+  requirements:
+    at: discover-new-system
+    input: { discovery_outcome: ready, discovery_status: ready }
+  inspect-billing:
+    at: discover-existing-system
+    input: { discovery_outcome: ready, discovery_status: ready }
+  design:
+    at: design-architecture
+    input: { architecture_outcome: ready }
+  assemble:
+    at: create-architecture-package
+    input: { package_outcome: ready }
+  complete:
+    at: complete-architecture-package
+    input:
+      completion_outcome: ready
+      result_status: complete
+      architecture_summary: Order tracking owns shipment updates and calls billing for payment status.
+      limitation_summary: The design covers order tracking only.
+  validate:
+    at: validate-architecture-package
+    input: { validation_outcome: pass }
+  review:
+    at: architecture-review
+    input: { review_outcome: pass }
+  accept:
+    at: interactive-acceptance
+    input: { user_decision: accept }
+  abort:
+    at: interactive-acceptance
+    input: { user_decision: abort, terminal_reason: Owner declined. }
+  rework:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: completion
+      revision_request: repair-account.md#owner-evidence-links
+
+sequences:
+  prepare: [requirements, design, assemble, complete]
+  prepare-billing:
+    - inspect-billing
+    - design
+    - assemble
+    - answer: complete
+      with:
+        architecture_summary: Billing owns payment status and exposes it to order tracking.
+        limitation_summary: The analysis covers the current billing service only.
+  limited-design:
+    - answer: requirements
+      with: { discovery_status: limited }
+    - design
+    - assemble
+    - answer: complete
+      with:
+        result_status: limited
+        limitation_summary: Peak throughput remains an estimate.
+    - validate
+    - review
+  draft: [start-new, prepare]
+  checked-draft: [draft, validate]
+  ask-owner: [start-interactive, prepare, validate, review]
+  project-review: [start-project, prepare, validate, review]
+  review-revision: [validate, review, accept, report]
+  revise-limits:
+    - answer: complete
+      with:
+        limitation_summary: Links resolve in a standalone copy. The system itself was not tested.
+    - review-revision

@@ -1,0 +1,36 @@
+cases:
+  - id: mid-execution-replan-re-enters-review-and-resumes-at-the-preserved-cursor
+    title: Mid-execution replan re-enters review and resumes at the preserved cursor
+    steps:
+      - materialize-workspace
+      - get-task-interactive
+      - create-plan-3
+      - plan-review-6
+      - notify: notify-plan-approval
+      - present-plan-4
+      - execute-step-2
+      - at: execute-step
+        teleportTo: teleport-replan
+      - teleport-replan
+      - revise-plan-2
+      - plan-review-7
+      - notify: notify-plan-approval
+      - present-plan-5
+      - execute-step-4
+      - final-review
+      - notify: notify-result-ready
+      - present-to-user-accept
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - repair-plan
+        - fix-issues
+        - rework
+      variables:
+        current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+        plan_steps:
+          - title: Unit 1
+          - title: Unit 2
+        current_step: 2

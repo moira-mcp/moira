@@ -1,0 +1,66 @@
+answers:
+  present-result-accept:
+    at: present-result
+    input:
+      decision: accept
+  finalize-result-complete:
+    at: finalize-result
+    input:
+      delivery_status: complete
+      disclose_url: false
+      artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+      summary: Truthful complete startup validation result.
+  finalize-aborted-aborted:
+    at: finalize-aborted
+    input:
+      delivery_status: aborted
+      artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+      summary: Truthful aborted startup validation result.
+  finalize-blocked-blocked:
+    at: finalize-blocked
+    input:
+      delivery_status: blocked
+      artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+      summary: Truthful blocked startup validation result.
+  finalize-workspace-blocked-blocked:
+    at: finalize-workspace-blocked
+    input:
+      delivery_status: blocked
+      summary: Workspace materialization failed.
+  present-result-rework:
+    at: present-result
+    input:
+      decision: rework
+      feedback: Correct the accepted package.
+  present-result-abort:
+    at: present-result
+    input:
+      decision: abort
+  publish-artifact-succeeded:
+    at: publish-artifact
+    input:
+      publication_status: succeeded
+      public_url: https://example.static.moira-mcp.com/
+  send-notification-failed:
+    at: send-notification
+    input:
+      notification_status: failed
+      failure_reason: Only the first channel accepted the message.
+  finalize-result-complete-2:
+    at: finalize-result
+    input:
+      delivery_status: complete
+      artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+      summary: The upload succeeded. Only the first channel accepted the message.
+      disclose_url: false
+  send-notification-sent:
+    at: send-notification
+    input:
+      notification_status: sent
+  finalize-result-complete-3:
+    at: finalize-result
+    input:
+      delivery_status: complete
+      disclose_url: true
+      artifact_path: ./moira-ws/startup-idea-validation-${executionId}/final-report.md
+      summary: Truthful complete startup validation result.

@@ -1,0 +1,40 @@
+answers:
+  deliver:
+    at: deliver
+    input: {}
+  approve-draft-approve:
+    at: approve-draft
+    input:
+      choice: approve
+  approve-film-approve:
+    at: approve-film
+    input:
+      choice: approve
+  approve-draft-stop:
+    at: approve-draft
+    input:
+      choice: stop
+  approve-film-stop:
+    at: approve-film
+    input:
+      choice: stop
+  approve-draft-story:
+    at: approve-draft
+    input:
+      choice: story
+  approve-draft-stage:
+    at: approve-draft
+    input:
+      choice: stage
+  approve-film-story:
+    at: approve-film
+    input:
+      choice: story
+  approve-film-stage:
+    at: approve-film
+    input:
+      choice: stage
+  approve-film-sound:
+    at: approve-film
+    input:
+      choice: sound

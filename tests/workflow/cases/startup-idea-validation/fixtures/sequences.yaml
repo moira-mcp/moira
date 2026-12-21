@@ -1,0 +1,19 @@
+sequences:
+  prepare-validated-package:
+    - frame-idea-ready
+    - research-evidence-ready
+    - analyze-feasibility
+    - synthesize-package
+    - package-completion-ready
+    - validate-package-pass
+  synthesize-initial-analysis:
+    - intake-actionable
+    - materialize-workspace
+    - frame-idea-ready
+    - research-evidence-ready
+    - analyze-feasibility
+    - synthesize-package
+  review-package:
+    - package-completion-ready
+    - validate-package-pass
+    - semantic-review-pass

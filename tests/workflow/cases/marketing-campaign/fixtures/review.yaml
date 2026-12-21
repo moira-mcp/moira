@@ -1,0 +1,75 @@
+answers:
+  validate:
+    at: validate-package
+    input: { validation_outcome: pass }
+  review:
+    at: semantic-review
+    input: { review_outcome: pass }
+  accept:
+    at: interactive-acceptance
+    input: { user_decision: accept }
+  request-rework:
+    at: interactive-acceptance
+    input:
+      user_decision: rework
+      rework_owner: evidence
+      revision_request: Separate customer assertions from independently verified claims.
+  correct-strategy:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The audience excludes national chains.
+      reentry_owner: strategy
+  correct-evidence:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Customer testimonials count as assertions only.
+      reentry_owner: evidence
+  correct-copy:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Each channel needs its own demo link.
+      reentry_owner: package
+  correct-completion:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The summary must specify which plan the offer covers.
+      reentry_owner: completion
+  approve-correction:
+    at: corrected-contract-review
+    input: { contract_review_outcome: pass, revision_request: No active revision request. }
+
+sequences:
+  revise-method:
+    - start-campaign
+    - at: frame-strategy
+      teleportTo: revise-process
+    - at: revise-process
+      input: { revision_request: The campaign criterion cannot distinguish eligible offers. }
+  broken-link:
+    - first-draft
+    - at: validate-package
+      input: { validation_outcome: repair, repair_owner: package }
+  misleading-copy:
+    - validated-draft
+    - at: semantic-review
+      input: { review_outcome: repair, repair_owner: package }
+  missing-reference:
+    - first-draft
+    - at: validate-package
+      input: { validation_outcome: repair, repair_owner: evidence }
+  unverified-claim:
+    - validated-draft
+    - at: semantic-review
+      input: { review_outcome: repair, repair_owner: evidence }
+  missing-channel:
+    - first-draft
+    - at: validate-package
+      input: { validation_outcome: repair, repair_owner: strategy }
+  wrong-audience:
+    - validated-draft
+    - at: semantic-review
+      input: { review_outcome: repair, repair_owner: strategy }

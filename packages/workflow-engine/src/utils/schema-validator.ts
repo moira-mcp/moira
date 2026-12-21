@@ -2,16 +2,18 @@
  * Schema validation utility for workflow steps
  */
 
-import AjvDefault from "ajv";
+import { AsyncLocalStorage } from "node:async_hooks";
+import AjvDefault, { type ErrorObject } from "ajv";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Ajv = (AjvDefault as any).default || AjvDefault;
 
-const ajv = new Ajv({
+const options = {
   // Stop on invalid input instead of accumulating a diagnostic for every item in a step.
   allErrors: false,
   verbose: true,
   strict: false,
-});
+};
+const ajv = new Ajv(options);
 
 export const ORDERED_UNIQUE_REFERENCES_KEYWORD = "xOrderedUniqueReferences";
 export const EVIDENCE_BOUNDARY_KEYWORD = "xEvidenceBoundary";
@@ -102,9 +104,32 @@ export function registerWorkflowSchemaKeywords(instance: {
 
 registerWorkflowSchemaKeywords(ajv);
 
+// A simulation must neither register schemas on the live validator nor depend on the
+// order in which other definitions were evaluated. This also covers registry checks.
+const localValidation = new AsyncLocalStorage<IsolatedValidation>();
+
+export class IsolatedValidation {
+  readonly compiler = new Ajv({ ...options, addUsedSchema: false });
+  rejection?: { rule: string; field?: string };
+
+  constructor() {
+    registerWorkflowSchemaKeywords(this.compiler);
+  }
+
+  run<T>(work: () => T): T {
+    this.rejection = undefined;
+    return localValidation.run(this, work);
+  }
+}
+
+function recordRejection(rule: string, field?: string) {
+  const local = localValidation.getStore();
+  if (local) local.rejection = { rule, field };
+}
+
 export function validateSchema(data: unknown, schema: Record<string, unknown>): boolean {
   try {
-    const validate = ajv.compile(schema);
+    const validate = (localValidation.getStore()?.compiler ?? ajv).compile(schema);
     return validate(data);
   } catch {
     return false;
@@ -128,10 +153,15 @@ export class SchemaValidator {
     validatedData?: unknown;
   } {
     try {
-      const validate = ajv.compile(schema);
+      const validate = (localValidation.getStore()?.compiler ?? ajv).compile(schema);
       const isValid = validate(data);
 
       if (!isValid) {
+        const first: ErrorObject | undefined = validate.errors?.[0];
+        if (first) {
+          const field = first.params.missingProperty ?? first.params.additionalProperty;
+          recordRejection(first.keyword, field ?? (first.instancePath.slice(1) || undefined));
+        }
         const errors = validate.errors?.map((err: unknown) =>
           SchemaValidator.formatValidationError(err, schema),
         ) || ["Unknown validation error"];
@@ -144,14 +174,17 @@ export class SchemaValidator {
 
       const contextualError = SchemaValidator.validateEvidenceBoundary(data, schema, context);
       if (contextualError) {
+        recordRejection(EVIDENCE_BOUNDARY_KEYWORD);
         return { isValid: false, errors: [contextualError] };
       }
       const prefixError = SchemaValidator.validatePlanPrefix(data, schema, context);
       if (prefixError) {
+        recordRejection(PRESERVE_PLAN_PREFIX_KEYWORD);
         return { isValid: false, errors: [prefixError] };
       }
       const pathError = SchemaValidator.validateContextPathSuffixes(data, schema, context);
       if (pathError) {
+        recordRejection(CONTEXT_PATH_SUFFIXES_KEYWORD);
         return { isValid: false, errors: [pathError] };
       }
 

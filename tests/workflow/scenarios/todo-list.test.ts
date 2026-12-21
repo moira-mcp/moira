@@ -8,19 +8,14 @@ import {
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import {
   runScenario as executeScenario,
-  type ScenarioResult,
   type TestScenario,
 } from "../../helpers/scenario-runner.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
-const coverageResults: ScenarioResult[] = [];
-
 async function runScenario(workflow: WorkflowGraph, scenario: TestScenario) {
   const result = await executeScenario(workflow, scenario, { engineSetup: configureMaterialize });
-  coverageResults.push(result);
   if (!result.passed) throw new Error(JSON.stringify(result, null, 2));
   return result;
 }
@@ -165,7 +160,6 @@ describe("todo-list minimal sequential checklist", () => {
     expect(obtain.directive).toContain("otherwise plan the checklist once");
     expect(obtain.directive).not.toContain("Content and order are separate responsibilities");
     expect(obtain.completionCondition).toContain("guide-compliant");
-    expect(obtain.expressions).toEqual(["total_tasks = tasks.length", "current_task = 1"]);
     // The checklist is announced before work starts; the finish is announced before the end.
     expect(obtain.connections).toEqual({ success: "notify-checklist-ready" });
 
@@ -191,8 +185,6 @@ describe("todo-list minimal sequential checklist", () => {
     expect(execute.directive).toContain(
       'If the task is incomplete or blocked, do not call `execution({ action: "step", processId, attemptId, input })`',
     );
-    expect(execute.expressions).toEqual(["current_task = current_task + 1"]);
-    expect(execute.connections).toEqual({ success: "check-tasks-remaining" });
     expect(execute.connectionLabels?.success).toEqual({
       label: "task done, prepare the next one",
       cycle: {
@@ -252,7 +244,6 @@ describe("todo-list minimal sequential checklist", () => {
       "canAppend",
       "audit_mode",
       "task_source_path",
-      "check-tasks-supplied",
     ]) {
       expect(serialized).not.toContain(removedContract);
     }
@@ -418,7 +409,7 @@ describe("todo-list minimal sequential checklist", () => {
       },
       expect: {
         status: "completed",
-        reaches: ["obtain-tasks", "project-current-task", "execute-task", "end"],
+        reaches: ["obtain-tasks", "execute-task", "notify-finished", "end"],
         contextContains: { total_tasks: 2, current_task: 3 },
       },
     });
@@ -444,7 +435,7 @@ describe("todo-list minimal sequential checklist", () => {
       },
       expect: {
         status: "completed",
-        reaches: ["obtain-tasks", "check-tasks-remaining", "execute-task", "end"],
+        reaches: ["obtain-tasks", "execute-task", "notify-finished", "end"],
         contextContains: { total_tasks: 2, current_task: 3 },
       },
     });
@@ -471,7 +462,7 @@ describe("todo-list minimal sequential checklist", () => {
       allowValidationErrorsAt: ["execute-task"],
       expect: {
         status: "completed",
-        reaches: ["execute-task", "check-tasks-remaining", "end"],
+        reaches: ["execute-task", "notify-finished", "end"],
         contextContains: { current_task: 2 },
       },
     });
@@ -488,7 +479,7 @@ describe("todo-list minimal sequential checklist", () => {
         "obtain-tasks": intake([suppliedTasks[0]]),
         "execute-task": completedTask("x".repeat(500)),
       },
-      expect: { status: "completed", reaches: ["execute-task", "check-tasks-remaining", "end"] },
+      expect: { status: "completed", reaches: ["execute-task", "notify-finished", "end"] },
     });
 
     expect(result.inputSubmissionCounts["execute-task"]).toBe(1);
@@ -509,7 +500,7 @@ describe("todo-list minimal sequential checklist", () => {
         ],
       },
       allowValidationErrorsAt: ["execute-task"],
-      expect: { status: "completed", reaches: ["execute-task", "check-tasks-remaining", "end"] },
+      expect: { status: "completed", reaches: ["execute-task", "notify-finished", "end"] },
     });
 
     expect(result.inputSubmissionCounts["execute-task"]).toBe(2);
@@ -771,11 +762,5 @@ describe("todo-list minimal sequential checklist", () => {
     expect(executedActions).toEqual([suppliedTasks[0].action]);
     expect(result.finalContext.tasks).toEqual([suppliedTasks[0]]);
     expect(result.inputSubmissionCounts["execute-task"]).toBe(1);
-  });
-
-  test("covers every reachable node and every declared exit", () => {
-    const coverage = calculateCoverage(workflow, coverageResults, { includeGapAnalysis: true });
-    expect(coverage.unvisitedNodes).toEqual([]);
-    expect(coverage.uncoveredBranches).toEqual([]);
   });
 });

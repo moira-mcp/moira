@@ -1,0 +1,5 @@
+answers:
+  present-retrospective:
+    at: present-retrospective
+    input:
+      report_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239/retrospective.md

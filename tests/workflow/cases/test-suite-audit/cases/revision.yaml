@@ -1,0 +1,74 @@
+cases:
+  - id: a-revised-boundary-retires-the-original-inventory-before-delivery
+    title: A revised boundary retires the original inventory before delivery
+    steps:
+      - review-mapped-batch
+      - present-recommendations-analysis-only
+      - write-final-report
+      - review-final-report
+      - at: delivery-decision
+        teleportTo: revise-scope
+      - revise-scope
+      - confirm-revised-inventory
+      - deliver-analysis-only
+    expect:
+      status: completed
+      at: end-report
+      variables:
+        batch_total: 0
+        outcome: analysis_only
+  - id: analysis-repair-reaches-and-revise
+    title: Analysis repair reaches and revise
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - confirm-revised-inventory
+      - analyze-suite
+      - review-analysis-2
+      - repair-analysis
+      - review-analysis-2
+      - repair-analysis-2
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - analyze-suite
+      - review-analysis-2
+      - repair-analysis-3
+      - confirm-revised-inventory
+      - analyze-suite
+      - review-analysis
+      - present-recommendations-revise
+      - revise-recommendations
+      - review-analysis
+      - present-recommendations-analysis-only
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: recommendation-taxonomy-revision-abort
+    title: Recommendation taxonomy revision abort
+    steps:
+      - review-empty-inventory
+      - present-recommendations-revise-2
+      - revise-recommendations-2
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - analyze-suite
+      - review-analysis
+      - present-recommendations-abort
+    expect:
+      status: completed
+      variables:
+        outcome: aborted
+  - id: recommendation-scope-revision-regenerates-corpus
+    title: Recommendation scope revision regenerates corpus
+    steps:
+      - review-empty-inventory
+      - present-recommendations-revise-3
+      - revise-recommendations-3
+      - confirm-revised-inventory
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only

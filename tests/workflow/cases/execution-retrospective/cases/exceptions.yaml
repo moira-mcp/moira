@@ -1,0 +1,33 @@
+cases:
+  - id: repair-a-diagnosis-of-a-failed-check-under-unchanged-evidence
+    title: Repair a diagnosis of a failed check under unchanged evidence
+    steps:
+      - reconstruct-and-diagnose
+      - review-analysis-2
+      - repair-analysis
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report
+      - present-retrospective
+    expect:
+      status: completed
+      at: end
+      variables:
+        evidence_state: sufficient
+  - id: a-source-is-withdrawn-while-reviewing-the-analysis
+    title: A source is withdrawn while reviewing the analysis
+    steps:
+      - reconstruct-and-diagnose
+      - review-analysis-2
+      - repair-analysis-2
+      - acquire-and-reconstruct-evidence-2
+      - write-no-data-report
+      - review-final-report-3
+      - present-retrospective
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - synthesize-retrospective
+      variables:
+        evidence_state: unavailable

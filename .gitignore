@@ -1,29 +1,40 @@
-# Dependencies
+# Dependencies and build outputs
 node_modules/
-
-# Build outputs
 dist/
 **/*.d.ts
 **/*.d.ts.map
 **/*.js.map
 *.tsbuildinfo
-# But allow config files
-!*.config.js
-!jest.config.cjs
 
-# Storage
+# Local storage and databases
 .moira-storage/
 .moira-upgrade/
 .graph-storage/
+/data/
+data-self-host/
+*.db
+*.db-shm
+*.db-wal
 
-# IDE
+# Editors and OS files
 .idea/
 .vscode/
+.DS_Store
+Thumbs.db
 
-# Claude Code harness config (personal, not shipped)
+# Local agent tools and workspaces
 .claude/
+/GEMINI.md
+.mcp.json
+/.playwright-mcp/
+agent_temp_files_local/
+claude-temp-files/
+moira-ws/
+mcp-tools-context.json
+MOIRA-BUGS.md
+issues-todo.json
 
-# Environment - ignore all except the public examples + the self-host/CI build env
+# Environment files except public examples and build inputs
 .env*
 !.env.example
 !.env.local.example
@@ -37,77 +48,29 @@ dist/
 config/docker-compose.*.yml
 *-remote.yml
 config/deploy-hooks/
-.env.production*
-.env.staging*
 .deploy-log-*.txt
 deploy-logs/
 
-# MCP configuration
-.mcp.json
-
-# Test storage
+# Test storage and reports
 .moira-test-storage/
-
-# Test coverage
+.test-graph-storage-*
+.graph-storage-test
+test-workflow-storage.db*
+.test-results-*.json
+test-results/
+playwright-report/
+load-tests/results/
 coverage/
 .nyc_output/
 *.lcov
 
-# Logs
+# Generated test discovery includes absolute project paths
+tests/DISCOVERED-TESTS.json
+
+# Logs and backups
 logs/
 *.log
 npm-debug.log*
 *.log.gz
-
-# Workflow backups
 workflow-backups/
-
-# Database backups
 backups/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Development artifacts
-
-# Project structure - keep organized  
-# tests/ - comprehensive test suite
-# scripts/ - development utilities
-
-# Experimental directories
-*-experiment/
-*-feature/
-*-analysis/
-/.playwright-mcp/
-
-# Test storage directories (cleanup)
-.test-graph-storage-*
-.graph-storage-test
-claude-temp-files/
-agent_temp_files_local/
-
-# Generated test-discovery artifact (contains absolute project paths)
-tests/DISCOVERED-TESTS.json
-
-MOIRA-BUGS.md
-test-results/
-playwright-report/
-
-# Database files
-/data/
-*.db
-*.db-shm
-*.db-wal
-test-workflow-storage.db*
-.test-results-*.json
-.env.*.backup
-mcp-tools-context.json
-/GEMINI.md
-issues-todo.json
-
-# Load tests
-load-tests/results/
-moira-ws/
-
-data-self-host/

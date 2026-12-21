@@ -1,0 +1,115 @@
+cases:
+  - id: limited-at-intake
+    title: A known storage constraint skips file delivery and limits the final answer
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-5
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - finalize-limited-limited-2
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      avoids: [materialize-workspace, set-scope-initial, end]
+      variables:
+        storage_selected: true
+        storage_mode: memory
+        storage_limitation:
+          No writable workspace was established for this run. The report is available only in the
+          working conversation.
+        terminal_status: limited
+
+  - id: revision-before-storage
+    title: Revision cannot begin while the storage decision is pending
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - at: set-scope-initial
+        teleportTo: revise-process
+      - revise-process
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids: [frame-research, reassess-contract, research-evidence]
+      variables:
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason: Research revision requires a verified storage decision.
+
+  - id: revision-with-workspace
+    title: Revision with verified storage requires a fresh contract review
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - at: frame-research
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables: { storage_mode: workspace, terminal_status: complete }
+
+  - id: contract-review-replan
+    title: A rejected correction goes through reassessment again before research restarts
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-replan
+      - reassess-contract-corrected
+      - answer: corrected-contract-review-repair
+        with: { contract_review_outcome: replan }
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables: { terminal_status: complete }
+
+  - id: interactive-rework-to-answer
+    title: The owner requests a clearer answer with the accepted evidence intact
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - answer: interactive-acceptance-rework-4
+        with: { rework_owner: answer }
+      - synthesize-answer-ready
+      - package-completion-ready
+      - validate-package-pass
+      - approve-and-deliver-answer
+    expect:
+      status: completed
+      at: end
+      variables: { terminal_status: complete, operating_mode: interactive }
+
+  - id: failed-notification-after-review
+    title: A delivery failure preserves the accepted report and records the failure
+    fixtures:
+      notification: all_failed
+    steps: [open-autonomous-research, prepare-and-validate-answer, deliver-reviewed-answer]
+    expect:
+      status: completed
+      at: end
+      variables:
+        notification_status: failed
+        terminal_status: complete
+        end:
+          terminal_status: complete
+          review_status: accepted
+          artifact_path: ./moira-ws/verified-research-${executionId}/final-report.md
+          answer_summary: A regional token bucket can enforce per-region quotas.
+          limitation_summary: Regional quotas do not guarantee a precise global limit.
+          storage_limitation: ""
+          notification_status: failed

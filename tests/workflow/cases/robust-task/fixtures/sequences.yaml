@@ -1,0 +1,138 @@
+# Shared stretches of work, including notices and approvals.
+sequences:
+  open-ledger:
+    - intake
+    - read-guide
+
+  open-ledger-autonomously:
+    - answer: intake
+      with:
+        operating_mode: autonomous
+        progress_intake_outcome: The bookkeeper delegated planning and recovery decisions.
+    - read-guide
+
+  start-approved-work:
+    - open-ledger
+    - plan-reconciliation
+    - review-plan
+    - notify: notify-plan-approval
+    - approve
+
+  request-new-source:
+    - open-ledger
+    - plan-reconciliation
+    - review-plan
+    - notify: notify-plan-approval
+    - at: approve-plan
+      input:
+        decision: no
+        progress_plan_outcome: The bookkeeper requires matching by register receipt number.
+
+  approve-and-match-receipts:
+    - answer: review-plan
+      with:
+        goal_summary: Reconcile the ledger by register receipt number.
+        progress_plan_outcome: The register distinguishes equal refunds.
+    - notify: notify-plan-approval
+    - approve
+    - at: execute-step
+      input:
+        evidence_file: steps/1/plans/002/attempts/1/evidence.md
+        progress_execution_outcome: Matched each September entry by receipt number.
+    - at: review-step
+      input:
+        verdict_file: steps/1/plans/002/attempts/1/verdict.md
+        review_outcome: pass
+        progress_step_review_outcome: Every receipt maps to exactly one purchase.
+
+  approve-and-check-dates:
+    - review-dates
+    - notify: notify-plan-approval
+    - approve
+    - at: execute-step
+      input: &checkDates
+        evidence_file: steps/2/plans/002/attempts/1/evidence.md
+        progress_execution_outcome: Compared posting dates with the statement.
+    - at: review-step
+      input:
+        verdict_file: steps/2/plans/002/attempts/1/verdict.md
+        review_outcome: pass
+        progress_step_review_outcome: The statement confirms each posting date.
+
+  deliver-reviewed-list:
+    - sign-off
+    - deliver
+    - notify: notify-completion
+
+  report-gap:
+    - disclose-gap
+    - notify: notify-completion
+
+  report-missing-dates:
+    - answer: disclose-gap
+      with:
+        summary: September entries matched but the posting dates still need verification.
+        progress_delivery_outcome: Handed off the matches and the disputed dates.
+        result_summary: The entries match but the posting dates are still open.
+    - notify: notify-completion
+
+  exhaust-date-corrections:
+    - open-ledger
+    - plan-reconciliation
+    - missing-dates
+    - split-date-check
+    - review-dates
+    - notify: notify-plan-approval
+    - approve
+    - answer: match-entries
+      with: { evidence_file: steps/1/plans/002/attempts/1/evidence.md }
+    - answer: accept-matches
+      with: { verdict_file: steps/1/plans/002/attempts/1/verdict.md }
+    - at: execute-step
+      input: *checkDates
+    - at: review-step
+      input:
+        verdict_file: steps/2/plans/002/attempts/1/verdict.md
+        review_outcome: repair
+        repair_owner: result
+        failure_summary: The refund date is the purchase date.
+        progress_step_review_outcome: Use the actual posting date.
+    - at: repair-step
+      input:
+        repair_outcome: changed
+        evidence_file: steps/2/plans/002/attempts/2/evidence.md
+        progress_execution_outcome: Replaced purchase dates with posted dates.
+        progress_step_review_outcome: Recheck the revised date column.
+    - at: review-step
+      input:
+        verdict_file: steps/2/plans/002/attempts/2/verdict.md
+        review_outcome: repair
+        repair_owner: evidence_projection
+        failure_summary: The statement page showing the corrected date is missing.
+        progress_step_review_outcome: Attach the missing page.
+    - at: repair-step
+      input:
+        repair_outcome: changed
+        evidence_file: steps/2/plans/002/attempts/3/evidence.md
+        progress_execution_outcome: Attached the full statement page.
+        progress_step_review_outcome: The source dates are now visible.
+    - at: review-step
+      input:
+        verdict_file: steps/2/plans/002/attempts/3/verdict.md
+        review_outcome: repair
+        repair_owner: result
+        failure_summary: Two refunds used the wrong time zone.
+        progress_step_review_outcome: Normalize the date column to bank time.
+    - at: repair-step
+      input:
+        repair_outcome: changed
+        evidence_file: steps/2/plans/002/attempts/4/evidence.md
+        progress_execution_outcome: Converted both timestamps to bank time.
+        progress_step_review_outcome: Check the corrected September cutoff.
+    - at: review-step
+      input:
+        verdict_file: steps/2/plans/002/attempts/4/verdict.md
+        review_outcome: repair
+        repair_owner: result
+        failure_summary: The last date still disagrees with the bank.
+        progress_step_review_outcome: Resolve the conflicting dates.

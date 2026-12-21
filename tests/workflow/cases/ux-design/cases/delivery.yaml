@@ -1,0 +1,41 @@
+cases:
+  - id: feedback-cannot-be-applied
+    title: Feedback cannot be applied
+    steps:
+      - review-interactive-package
+      - present-for-approval-revise
+      - apply-user-feedback-blocked
+      - prepare-feedback-blocker-feedback-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: feedback-blocked
+  - id: owner-cannot-resolve-the-question
+    title: Owner cannot resolve the question
+    steps:
+      - materialize-workspace
+      - inspect-inputs-clarify
+      - clarify-inputs-blocked
+      - prepare-intake-blocker-intake-blocked
+    expect:
+      status: completed
+      at: end-without-package
+      variables:
+        outcome: intake-blocked
+  - id: clarification-selects-interactive-approval
+    title: Clarification selects interactive approval
+    steps:
+      - materialize-workspace
+      - inspect-inputs-clarify
+      - clarify-inputs-answer
+      - capture-design-contract-interactive
+      - create-design-package-reviewable
+      - review-design-completed-2
+      - present-for-approval-accept
+      - prepare-accepted-accepted
+    expect:
+      status: completed
+      at: end
+      variables:
+        outcome: accepted

@@ -20,6 +20,12 @@ import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
 const USER_ID = "wmf-compatibility-user";
 const current = catalogGraph("workflow-management-flow");
+const internalNodes = new Set(
+  current.nodes
+    .filter((node) => node.type === "condition" || node.type === "expression")
+    .map((node) => node.id),
+);
+
 function earlierDefinition(version: string): WorkflowGraph {
   return JSON.parse(
     readFileSync(
@@ -258,7 +264,9 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       const next = revisit ? "audit-complete-workflow" : "create-edit-plan";
       expect(moved).toMatchObject({ executionId, currentNodeId: next });
       // The reminder for a genuine wait is keyed by the sequence of its open visit.
-      expect(moved.visits?.slice(paused.visits!.length - 1)).toMatchObject([
+      expect(
+        moved.visits?.slice(paused.visits!.length - 1).filter((v) => !internalNodes.has(v.nodeId)),
+      ).toMatchObject([
         { nodeId, seq: paused.visits!.at(-1)!.seq, exitKey: revisit ? "audit" : "success" },
         { nodeId: next },
       ]);
@@ -323,11 +331,12 @@ describe("Workflow Management Flow runs started before the authoring rules chang
     });
     await step(decision, declineAudit);
     const moved = (await repository.getExecution(executionId))!;
-    expect(moved.visits?.slice(paused.visits!.length - 1).map((visit) => visit.nodeId)).toEqual([
-      nodeId,
-      "ask-full-antipattern-audit",
-      "create-edit-plan",
-    ]);
+    expect(
+      moved.visits
+        ?.slice(paused.visits!.length - 1)
+        .map((visit) => visit.nodeId)
+        .filter((id) => !internalNodes.has(id)),
+    ).toEqual([nodeId, "ask-full-antipattern-audit", "create-edit-plan"]);
   });
 
   test.each([
@@ -527,11 +536,11 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
       upload_success: "declined",
       repository_result: "not_requested",
     });
-    expect(finished.visits?.slice(paused.visits!.length - 1).map((visit) => visit.nodeId)).toEqual([
-      "ask-upload",
-      "route-local-sync",
-      "notify-finished",
-      "end",
-    ]);
+    expect(
+      finished.visits
+        ?.slice(paused.visits!.length - 1)
+        .map((visit) => visit.nodeId)
+        .filter((id) => !internalNodes.has(id)),
+    ).toEqual(["ask-upload", "notify-finished", "end"]);
   });
 });

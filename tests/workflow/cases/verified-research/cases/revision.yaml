@@ -1,0 +1,180 @@
+cases:
+  - id: early-jump-cannot-use-unconfirmed-storage-after-delivery-failure
+    title: Early jump cannot use unconfirmed storage after delivery failure
+    fixtures:
+      materializeError: true
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - at: fallback-to-memory
+        teleportTo: revise-process
+      - revise-process
+    expect:
+      status: completed
+      at: end-intake-blocked
+      avoids:
+        - frame-research
+        - reassess-contract
+      variables:
+        terminal_status: blocked
+  - id: evidence-replan-then-ready
+    title: Evidence replan then ready
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: synthesis-replan-then-ready
+    title: Synthesis replan then ready
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-ready
+      - synthesize-answer-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: completion-replan
+    title: Completion replan
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - research-evidence-ready
+      - synthesize-answer-ready
+      - package-completion-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: validation-replan
+    title: Validation replan
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: semantic-replan
+    title: Semantic replan
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-replan
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: answer-repair-reassess
+    title: Answer repair reassess
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - approve-source-policy
+      - synthesize-evidence
+      - validate-package-package-repair
+      - repair-answer-reassess
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: evidence-repair-reassess
+    title: Evidence repair reassess
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-repair
+      - repair-evidence-reassess
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - deliver-reviewed-answer
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+  - id: reassessment-blocked
+    title: Reassessment blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - open-autonomous-research
+      - frame-research-replan
+      - reassess-contract-blocked
+      - finalize-blocked-blocked-10
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        terminal_status: blocked
+  - id: revision-after-context-only-delivery
+    title: Revision after context-only delivery
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - set-scope-initial-memory
+      - at: frame-research
+        teleportTo: revise-process
+      - revise-process
+      - reassess-contract-corrected
+      - corrected-contract-review-pass
+      - prepare-and-validate-answer
+      - semantic-review-pass
+      - finalize-limited-limited-2
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      avoids:
+        - end-intake-blocked
+        - finalize-result
+      variables:
+        storage_mode: memory
+        terminal_status: limited

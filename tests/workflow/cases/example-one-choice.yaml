@@ -1,0 +1,31 @@
+workflow: example-one-choice
+cases:
+  - id: complete-note
+    title: A complete note goes straight to the report
+    steps:
+      - at: do-task
+        input: { result: Wrote both sections of the note. }
+      - at: check-result
+        input: { matches: "yes" }
+      - at: report
+        input: { report: Both sections are ready to read. }
+    expect:
+      status: completed
+      at: end-done
+      avoids: [explain-gap]
+      variables: {}
+
+  - id: missing-figures
+    title: Missing figures require an explanation before the flow ends
+    steps:
+      - at: do-task
+        input: { result: Wrote only the first section of the note. }
+      - at: check-result
+        input: { matches: "no" }
+      - at: explain-gap
+        input: { report: Please send the figures needed for the second section. }
+    expect:
+      status: completed
+      at: end-gap
+      avoids: [report, end-done]
+      variables: {}

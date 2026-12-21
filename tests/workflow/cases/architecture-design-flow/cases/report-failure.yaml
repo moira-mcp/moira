@@ -1,0 +1,102 @@
+cases:
+  - id: the-local-directory-is-lost-after-verified-project-delivery
+    title: A lost local directory preserves the confirmed transfer and prevents success
+    steps:
+      - project-review
+      - deliver
+      - answer: report-transfer
+        with:
+          report_status: unavailable
+          terminal_status: blocked
+          terminal_reason: Report directory lost after delivery.
+    expect:
+      status: completed
+      at: end-without-report
+      avoids: [end]
+      variables:
+        end-without-report:
+          delivery_status: delivered
+          terminal_status: blocked
+          terminal_reason: Report directory lost after delivery.
+
+  - id: missing-limited-project-report
+    title: A missing report preserves both the limited result and verified delivery
+    steps:
+      - start-project
+      - limited-design
+      - deliver
+      - answer: report-limited-transfer
+        with:
+          report_status: unavailable
+          terminal_status: blocked
+          terminal_reason: No space left for the report after delivery.
+    expect:
+      status: completed
+      at: end-without-report
+      variables: { delivery_status: delivered, result_status: limited, terminal_status: blocked }
+
+  - id: missing-local-report
+    title: A reviewed local design still needs a readable report
+    steps:
+      - checked-draft
+      - review
+      - answer: report
+        with:
+          report_status: unavailable
+          terminal_status: blocked
+          terminal_reason: The saved report could not be read back.
+    expect:
+      status: completed
+      at: end-without-report
+      variables: { delivery_status: workspace, result_status: complete, terminal_status: blocked }
+
+  - id: missing-local-limits
+    title: A missing local report blocks even limited success
+    steps:
+      - start-new
+      - limited-design
+      - answer: report-limits
+        with:
+          report_status: unavailable
+          terminal_status: blocked
+          terminal_reason: The report directory became read-only.
+    expect:
+      status: completed
+      at: end-without-report
+      variables: { delivery_status: workspace, result_status: limited, terminal_status: blocked }
+
+  - id: missing-blocker-report
+    title: A failed blocker report retains the original obstacle in the explanation
+    steps:
+      - start-existing
+      - at: discover-existing-system
+        input: { discovery_outcome: blocked, terminal_reason: Billing source unavailable. }
+      - answer: report-blocker
+        with:
+          report_status: unavailable
+          terminal_reason: Billing source unavailable and the report directory is read-only.
+    expect:
+      status: completed
+      at: end-without-report
+      variables:
+        terminal_status: blocked
+        terminal_reason: Billing source unavailable and the report directory is read-only.
+
+  - id: missing-cancellation-report
+    title: Cancellation stands when the report cannot be saved
+    steps:
+      - ask-owner
+      - abort
+      - answer: report-abort
+        with:
+          report_status: unavailable
+          terminal_reason: Owner declined and the report directory is read-only.
+    expect:
+      status: completed
+      at: end-without-report
+      avoids: [deliver-package]
+      variables:
+        end-without-report:
+          delivery_status: workspace
+          terminal_status: aborted
+          terminal_reason: Owner declined and the report directory is read-only.

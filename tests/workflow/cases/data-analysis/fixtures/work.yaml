@@ -1,0 +1,242 @@
+answers:
+  frame-problem:
+    at: frame-problem
+    input:
+      problem_summary:
+        Current framing evaluates the supplied checkout aggregate for a launch decision,
+        preserves source authority and confidentiality, and requires evidence-traceable findings,
+        limitations, and recommendations before delivery.
+      question_notice: false
+  acquire-sources:
+    at: acquire-sources
+    input:
+      source_evidence:
+        - id: checkout-events
+          actual_availability: available
+          access_outcome: usable
+          sanitized_provenance: Aggregate supplied by the authorized release owner.
+          limitation: One release-candidate sample.
+      usable_source_count: 1
+      acquisition_summary:
+        The authorized checkout sample covers a single release candidate. Aggregate
+        counts omit identifiers, but lack a production baseline.
+  prepare-data:
+    at: prepare-data
+    input:
+      readiness_record: The aggregate has documented provenance, preparation choices, missing-data
+        handling, sampling limits, lawful-use constraints, and reproducible readiness evidence for
+        the stated decision.
+  analyze-and-synthesize:
+    at: analyze-and-synthesize
+    input: &inline-report
+      analysis_result:
+        status: complete
+        delivery_mode: inline
+        decision_context: Decide whether the checkout change is ready for a controlled launch
+        sources:
+          - id: checkout-events
+            type: inline
+            locator: supplied checkout event aggregate
+            authorization: authorized
+            initial_availability: available
+            actual_availability: available
+            access_outcome: usable
+            sanitized_provenance: Aggregate supplied by the authorized release owner.
+            data_classification: internal
+            limitation: One release-candidate sample.
+        executive_summary: The supplied aggregate supports a bounded checkout readiness conclusion.
+        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
+        limitations:
+          - The evidence covers one release candidate and cannot establish causality.
+        recommendations:
+          - Use this result only for the stated launch decision.
+        visualization_summary: No visualization is needed for this bounded decision.
+        reproducibility: Verify the current contract and recorded source outcome before any analysis.
+        inline_report: >-
+          # Checkout analysis
+
+
+          The supplied aggregate supports a bounded checkout readiness conclusion. The evidence
+          covers one release candidate and cannot establish causality. Use this result only for
+          the stated launch decision.
+  produce-limited-result:
+    at: produce-limited-result
+    input: &limited-report
+      analysis_result:
+        status: limited
+        delivery_mode: inline
+        decision_context: Decide whether the checkout change is ready for a controlled launch
+        sources:
+          - id: checkout-events
+            type: inline
+            locator: supplied checkout event aggregate
+            authorization: authorized
+            initial_availability: available
+            actual_availability: available
+            access_outcome: usable
+            sanitized_provenance: Aggregate supplied by the authorized release owner.
+            data_classification: internal
+            limitation: One release-candidate sample.
+        executive_summary: The current evidence cannot support a launch recommendation.
+        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
+        limitations:
+          - The evidence covers one release candidate and cannot establish causality.
+        recommendations:
+          - Obtain authorized and adequately sampled data before making a launch decision.
+        visualization_summary: No visualization is needed for this bounded decision.
+        reproducibility: Verify the current contract and recorded source outcome before any analysis.
+        inline_report: >-
+          # Checkout analysis
+
+
+          The current evidence cannot support a launch recommendation. The evidence covers one
+          release candidate and cannot establish causality. Obtain authorized and adequately
+          sampled data before making a launch decision.
+  frame-problem-2:
+    at: frame-problem
+    input:
+      problem_summary:
+        Initial framing evaluates the supplied checkout aggregate for a launch decision,
+        preserves source authority and confidentiality, and requires evidence-traceable findings,
+        limitations, and recommendations before delivery.
+      question_notice: true
+  frame-problem-3:
+    at: frame-problem
+    input:
+      problem_summary:
+        Access withdrawn framing evaluates the supplied checkout aggregate for a launch
+        decision, preserves source authority and confidentiality, and requires evidence-traceable
+        findings, limitations, and recommendations before delivery.
+      question_notice: false
+  acquire-sources-2:
+    at: acquire-sources
+    input:
+      source_evidence:
+        - id: checkout-events
+          actual_availability: unknown
+          access_outcome: not_authorized
+          sanitized_provenance: Only the owner's source declaration is available.
+          limitation: "Source outcome: not_authorized."
+      usable_source_count: 0
+      acquisition_summary:
+        The current contract provides no usable source. No aggregate was inspected.
+        Earlier samples must not inform this launch decision.
+  produce-limited-result-2:
+    at: produce-limited-result
+    input: &withdrawn-report
+      analysis_result:
+        status: limited
+        delivery_mode: inline
+        decision_context: Decide whether the checkout change is ready for a controlled launch
+        sources:
+          - id: checkout-events
+            type: inline
+            locator: supplied checkout event aggregate
+            authorization: not_authorized
+            initial_availability: unknown
+            actual_availability: unknown
+            access_outcome: not_authorized
+            sanitized_provenance: Only the owner's source declaration is available.
+            data_classification: internal
+            limitation: "Source outcome: not_authorized."
+        executive_summary: The current evidence cannot support a launch recommendation.
+        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
+        limitations:
+          - No authorized usable aggregate is available under the current source contract.
+        recommendations:
+          - Obtain authorized and adequately sampled data before making a launch decision.
+        visualization_summary: No visualization is needed for this bounded decision.
+        reproducibility: Verify the current contract and recorded source outcome before any analysis.
+        inline_report: >-
+          # Checkout analysis
+
+
+          The current evidence cannot support a launch recommendation. No authorized usable
+          aggregate is available under the current source contract. Obtain authorized and
+          adequately sampled data before making a launch decision.
+  analyze-and-synthesize-2:
+    at: analyze-and-synthesize
+    input: &file-report
+      analysis_result:
+        status: complete
+        delivery_mode: filesystem
+        decision_context: Decide whether the checkout change is ready for a controlled launch
+        sources:
+          - id: checkout-events
+            type: inline
+            locator: supplied checkout event aggregate
+            authorization: authorized
+            initial_availability: available
+            actual_availability: available
+            access_outcome: usable
+            sanitized_provenance: Aggregate supplied by the authorized release owner.
+            data_classification: internal
+            limitation: One release-candidate sample.
+        executive_summary: The supplied aggregate supports a bounded checkout readiness conclusion.
+        evidence_summary: Evidence and uncertainty are traced to the typed source outcome.
+        limitations:
+          - The evidence covers one release candidate and cannot establish causality.
+        recommendations:
+          - Use this result only for the stated launch decision.
+        visualization_summary: No visualization is needed for this bounded decision.
+        reproducibility: Verify the current contract and recorded source outcome before any analysis.
+        report_path: ./moira-ws/data-analysis-checkout_20260820/analysis-report.md
+        artifact_paths: []
+  frame-problem-4:
+    at: frame-problem
+    input:
+      problem_summary:
+        Current framing evaluates the supplied checkout aggregate for a launch decision,
+        preserves source authority and confidentiality, and requires evidence-traceable findings,
+        limitations, and recommendations before delivery.
+      question_notice: true
+  frame-problem-5:
+    at: frame-problem
+    input:
+      problem_summary:
+        Revised framing evaluates the supplied checkout aggregate for a launch decision,
+        preserves source authority and confidentiality, and requires evidence-traceable findings,
+        limitations, and recommendations before delivery.
+      question_notice: true
+
+outcomes:
+  autonomous-report:
+    status: completed
+    avoids: [approve-problem, approve-final, materialize-workspace]
+    variables:
+      delivery_mode: inline
+      operating_mode: autonomous
+      end: *inline-report
+  interactive-report:
+    status: completed
+    variables:
+      delivery_mode: inline
+      operating_mode: interactive
+      end: *inline-report
+  filesystem-report:
+    status: completed
+    variables:
+      delivery_mode: filesystem
+      operating_mode: autonomous
+      end: *file-report
+  limited-readiness:
+    status: completed
+    variables:
+      delivery_mode: inline
+      operating_mode: autonomous
+      end: *limited-report
+  withdrawn-access:
+    status: completed
+    variables:
+      delivery_mode: inline
+      operating_mode: interactive
+      readiness_record: ""
+      readiness_issues: -1
+      end: *withdrawn-report
+  retained-readiness:
+    status: completed
+    variables:
+      delivery_mode: inline
+      operating_mode: autonomous
+      readiness_issues: 0
+      end: *inline-report

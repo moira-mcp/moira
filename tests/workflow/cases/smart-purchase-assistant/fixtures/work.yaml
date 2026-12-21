@@ -1,0 +1,90 @@
+answers:
+  frame-contract-ready:
+    at: frame-contract
+    input:
+      contract_outcome: ready
+  research-evidence-ready:
+    at: research-evidence
+    input:
+      research_outcome: ready
+      evidence_status: sufficient
+  produce-report-ready:
+    at: produce-report
+    input:
+      production_outcome: ready
+      result_class: complete
+      recommendation_summary: Two current laptops fit the stated development use and budget.
+      limitations_summary: Prices and stock remain time-sensitive until checkout.
+  semantic-review-pass:
+    at: semantic-review
+    input:
+      review_outcome: pass
+      publication_authorized: false
+      publication_status: not_requested
+      notification_authorized: false
+      notification_status: not_requested
+  semantic-review-repair:
+    at: semantic-review
+    input:
+      review_outcome: repair
+      repair_owner: report
+  semantic-review-repair-2:
+    at: semantic-review
+    input:
+      review_outcome: repair
+      repair_owner: evidence
+  semantic-review-pass-2:
+    at: semantic-review
+    input:
+      review_outcome: pass
+      publication_authorized: true
+      notification_authorized: true
+      notification_summary: The shortlist is ready. Prices may change.
+  semantic-review-pass-3:
+    at: semantic-review
+    input:
+      review_outcome: pass
+      publication_authorized: false
+      publication_status: not_requested
+      notification_authorized: true
+      notification_summary: The shortlist is ready. Prices may change.
+  frame-contract-blocked:
+    at: frame-contract
+    input:
+      contract_outcome: blocked
+      outcome_reason: A material product category is missing.
+  frame-contract-reassess:
+    at: frame-contract
+    input:
+      contract_outcome: reassess
+      outcome_reason: The initial market boundary is not evidence-capable.
+  research-evidence-blocked:
+    at: research-evidence
+    input:
+      research_outcome: blocked
+      outcome_reason: No responsible comparison is possible.
+  research-evidence-reassess:
+    at: research-evidence
+    input:
+      research_outcome: reassess
+      outcome_reason: The evidence geography conflicts with the contract.
+  produce-report-blocked:
+    at: produce-report
+    input:
+      production_outcome: blocked
+      outcome_reason: A safe self-contained report cannot be produced.
+  produce-report-reassess:
+    at: produce-report
+    input:
+      production_outcome: reassess
+      outcome_reason: The HTML criterion cannot distinguish a stale report.
+  semantic-review-blocked:
+    at: semantic-review
+    input:
+      review_outcome: blocked
+      outcome_reason: No independent reviewer is available.
+  semantic-review-reassess:
+    at: semantic-review
+    input:
+      review_outcome: reassess
+      outcome_reason: The price criterion accepts outdated offers.

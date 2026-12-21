@@ -1,0 +1,298 @@
+cases:
+  - id: study-part-returns-deepen-to-study-part
+    title: Study part requests deepen and returns to study part
+    steps:
+      - accept-story-brief
+      - study-part-deepen
+      - study-part-grounded
+      - finish-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: compose-part-returns-research-to-study-part
+    title: Compose part requests research and returns to study part
+    steps:
+      - accept-story-brief
+      - study-part-grounded
+      - compose-part-research
+      - study-part-grounded
+      - finish-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: author-part-returns-research-to-study-part
+    title: Author part requests research and returns to study part
+    steps:
+      - compose-opening
+      - author-part-research
+      - study-part-grounded
+      - finish-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: check-part-returns-repair-to-compose-part
+    title: Check part requests repair and returns to compose part
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-repair
+      - finish-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: check-part-returns-research-to-study-part
+    title: Check part requests research and returns to study part
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-research
+      - study-part-grounded
+      - finish-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: read-draft-returns-story-to-narrative
+    title: Read draft requests story and returns to narrative
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-integrated
+      - stage-preview-ready-2
+      - read-draft-story
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: read-draft-returns-stage-to-stage
+    title: Read draft requests stage and returns to stage
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-integrated
+      - stage-preview-ready-2
+      - read-draft-stage
+      - stage-preview-ready-2
+      - read-draft-pass
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: approve-draft-returns-story-to-narrative
+    title: Approve draft requests story and returns to narrative
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-story
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: approve-draft-returns-stage-to-stage
+    title: Approve draft requests stage and returns to stage
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-stage
+      - stage-preview-ready-2
+      - read-draft-pass
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: authorize-sound-returns-story-to-narrative
+    title: Authorize sound requests story and returns to narrative
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound-5
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: authorize-sound-returns-stage-to-stage
+    title: Authorize sound requests stage and returns to stage
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound-6
+      - stage-preview-ready-2
+      - read-draft-pass
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: produce-returns-story-to-narrative
+    title: Produce requests story and returns to narrative
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-story
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: produce-returns-stage-to-stage
+    title: Produce requests stage and returns to stage
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-stage
+      - stage-preview-ready-2
+      - read-draft-pass
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: produce-returns-sound-to-authorize-sound
+    title: Produce requests sound and returns to authorize sound
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-sound
+      - produce-and-watch
+      - approve-film-approve
+      - commit-policy-4
+      - handoff-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: watch-returns-story-to-narrative
+    title: Watch requests story and returns to narrative
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-ready
+      - watch-story
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: watch-returns-stage-to-stage
+    title: Watch requests stage and returns to stage
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-ready
+      - watch-stage
+      - stage-preview-ready-2
+      - read-draft-pass
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: approve-film-returns-story-to-narrative
+    title: Approve film requests story and returns to narrative
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - produce-and-watch
+      - approve-film-story
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: approve-film-returns-stage-to-stage
+    title: Approve film requests stage and returns to stage
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - produce-and-watch
+      - approve-film-stage
+      - stage-preview-ready-2
+      - read-draft-pass
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: approve-film-returns-sound-to-authorize-sound
+    title: Approve film requests sound and returns to authorize sound
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - produce-and-watch
+      - approve-film-sound
+      - produce-and-watch
+      - approve-film-approve
+      - commit-policy-4
+      - handoff-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy

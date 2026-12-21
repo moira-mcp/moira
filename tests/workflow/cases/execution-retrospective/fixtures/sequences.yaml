@@ -1,0 +1,6 @@
+sequences:
+  reconstruct-and-diagnose:
+    - resolve-subject-and-workspace-ready
+    - materialize-retrospective-bootstrap
+    - acquire-and-reconstruct-evidence
+    - evaluate-and-diagnose

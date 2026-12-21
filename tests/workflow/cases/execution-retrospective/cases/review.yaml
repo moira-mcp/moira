@@ -1,0 +1,43 @@
+cases:
+  - id: clarify-the-subject-before-a-clean-no-change-review
+    title: Clarify the subject before a clean no-change review
+    steps:
+      - resolve-subject-and-workspace-clarify
+      - clarify-subject
+      - reconstruct-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report
+      - present-retrospective
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - write-no-data-report
+        - repair-analysis
+        - repair-final-report
+      variables:
+        evidence_state: sufficient
+  - id: a-correction-before-presentation
+    title: A correction before presentation
+    steps:
+      - reconstruct-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report
+      - at: present-retrospective
+        teleportTo: revise-evidence
+      - revise-evidence
+      - acquire-and-reconstruct-evidence-3
+      - evaluate-and-diagnose
+      - review-analysis
+      - synthesize-retrospective
+      - review-final-report-2
+      - repair-final-report-2
+      - review-final-report-4
+      - present-retrospective
+    expect:
+      status: completed
+      at: end
+      variables:
+        evidence_state: partial

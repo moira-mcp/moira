@@ -1,0 +1,30 @@
+cases:
+  - id: teleport-presentation-revision
+    title: Teleport presentation revision
+    steps:
+      - capture-context-autonomous
+      - collect-and-prepare-sources
+      - review-data-inline
+      - at: analyze-and-synthesize
+        teleportTo: revise-analysis-process
+      - revise-analysis-process
+      - frame-problem
+      - analyze-and-synthesize
+      - review-result-inline
+    expect: retained-readiness
+  - id: coverage-interactive-revision
+    title: Interactive revision
+    steps:
+      - capture-context-interactive
+      - frame-problem-2
+      - notify: notify-approve-problem
+      - approve-problem-revise
+      - revise-problem
+      - frame-problem-5
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - analyze-reviewed-data
+      - review-result-inline-2
+      - notify: notify-approve-final
+      - approve-final-accepted
+    expect: interactive-report

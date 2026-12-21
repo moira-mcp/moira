@@ -1,0 +1,31 @@
+sequences:
+  build-presentation:
+    - materialize-workspace
+    - initialize-contract-ready
+    - prepare-source-ready
+    - develop-content-ready
+    - generate-html-ready
+    - complete-presentation-ready-2
+  complete-reviewed-presentation:
+    - complete-presentation-ready-2
+    - validate-presentation-pass
+    - presentation-review-pass
+    - finalize-complete-complete
+  start-presentation:
+    - intake-ready
+    - materialize-workspace
+    - initialize-contract-ready
+  complete-approved-presentation:
+    - complete-presentation-ready-2
+    - validate-presentation-pass
+    - presentation-review-pass
+    - interactive-acceptance-accept
+    - finalize-complete-complete
+  produce-html:
+    - prepare-source-ready
+    - develop-content-ready
+    - generate-html-ready
+  validate-and-deliver:
+    - validate-presentation-pass
+    - presentation-review-pass
+    - finalize-complete-complete

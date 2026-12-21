@@ -1,0 +1,19 @@
+answers:
+  approve-problem-accepted:
+    at: approve-problem
+    input:
+      decision: accepted
+  approve-final-revise:
+    at: approve-final
+    input:
+      decision: revise
+      feedback: Stop using my checkout aggregate.
+  approve-final-accepted:
+    at: approve-final
+    input:
+      decision: accepted
+  approve-problem-revise:
+    at: approve-problem
+    input:
+      decision: revise
+      feedback: Clarify scope.

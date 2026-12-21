@@ -44,6 +44,14 @@ const session = {
 };
 beforeEach(async () => {
   globalThis.React = React;
+  jest.spyOn(apiClient, "getBuildInfo").mockResolvedValue({
+    version: "0.3.5",
+    packageVersion: "0.3.5",
+    release: null,
+    buildTime: null,
+    commit: null,
+    dirty: null,
+  });
   retireReads();
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     if (String(input).includes("/get-session")) return Response.json(session);
@@ -312,6 +320,7 @@ test("the actual settings composition keeps navigation and independent controls 
     </BrowserRouter>,
   );
   const navigation = screen.getByTestId("settings-nav");
+  expect(await screen.findByText("Package 0.3.5")).toBeVisible();
   expect(navigation).toHaveAttribute("data-guide", "settings.nav");
   const theme = screen.getByTestId("preferences-theme-dark");
   expect(theme).toBeEnabled();
@@ -400,6 +409,46 @@ function mountSettingsProfile(
     </MemoryRouter>,
   );
 }
+
+test("a server update can fail and recover without presenting an old release as current or replacing a draft", async () => {
+  mountSettingsProfile(async () => Response.json({ success: true, data: storedProfile }));
+  const name = await screen.findByTestId("profile-name-input");
+  fireEvent.change(name, { target: { value: "Keep this draft" } });
+  const build = within(screen.getByTestId("server-build"));
+  expect(await build.findByText("Release unknown")).toBeVisible();
+  expect(build.getByText("Package 0.3.5")).toBeVisible();
+  const released = {
+    version: "11.2.3",
+    packageVersion: "0.3.5",
+    release: "11.2.3",
+    buildTime: "2026-10-10T23:22:11.000Z",
+    commit: "1".repeat(40),
+    dirty: false,
+  };
+  const failed = deferred<typeof released>();
+  jest
+    .mocked(apiClient.getBuildInfo)
+    .mockResolvedValueOnce(released)
+    .mockReturnValueOnce(failed.promise)
+    .mockResolvedValueOnce({ ...released, version: "0.3.5", release: null, dirty: true });
+  fireEvent.click(build.getByRole("button", { name: "Refresh server version" }));
+  expect(await build.findByText("Release 11.2.3")).toBeVisible();
+  expect(build.getByText(released.commit)).toBeVisible();
+  expect(build.getByText(/UTC/)).toHaveAttribute("datetime", released.buildTime);
+  const hidden = jest.spyOn(document, "hidden", "get");
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange"));
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(build.getByRole("status")).toHaveTextContent("Updating");
+  await act(async () => failed.reject(new Error("offline")));
+  expect(build.getByText("Showing the last loaded results.")).toBeVisible();
+  expect(build.getByText("Release 11.2.3")).toBeVisible();
+  fireEvent.click(build.getByRole("button", { name: "Retry" }));
+  expect(await build.findByText("Modified sources")).toBeVisible();
+  expect(build.queryByText("Release 11.2.3")).toBeNull();
+  expect(name).toHaveValue("Keep this draft");
+});
 
 test("the mounted Settings profile keeps confirmed handle and independent dirty name after an older native GET settles", async () => {
   const held = deferred<Response>();

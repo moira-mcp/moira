@@ -1,0 +1,84 @@
+cases:
+  - id: closure-end-workflow-cannot-advance-the-approved-cursor
+    title: Closure end_workflow cannot advance the approved cursor
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - check-implementation
+      - review-architecture-replan
+      - notify: notify-unit-closure
+      - approve-current-unit-closure-end-workflow
+      - reconcile-stop-stopped
+      - notify: notify-workflow-stopped
+    expect:
+      status: completed
+      at: end-aborted
+      avoids:
+        - revise-plan-for-replan
+      variables:
+        technical_status: stopped
+        local_closure: aborted
+  - id: a-unit-with-both-a-report-and-an-approval-sends-one-message-with-the-report-link
+    title: A unit with both a report and an approval sends one message with the report link
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - prepare-plan-unit-implementation-ready-3
+      - implement-plan-unit
+      - check-implementation
+      - review-architecture-pass
+      - validate-runtime-pass-2
+      - validate-expensive-not-applicable
+      - update-unit-documentation-ready
+      - review-unit-completeness-pass
+      - create-and-upload-step-report
+      - notify: notify-unit-approval-report
+      - review-plan-unit-with-user-accepted
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - notify-report-ready
+        - notify-unit-approval
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: documentation-discovery-of-a-product-defect-restarts-product-evidence
+    title: Documentation discovery of a product defect restarts product evidence
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - validate-runtime-pass
+      - validate-expensive-not-applicable
+      - update-unit-documentation-product-repair
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled
+  - id: removing-the-only-remaining-unit-preserves-the-completed-work-for-validation
+    title: Removing the only remaining unit preserves the completed work for validation
+    steps:
+      - confirm-interactive-scope
+      - assess-project-health-pass
+      - create-plan-2
+      - approve-reviewed-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - prepare-plan-unit-implementation-replan
+      - authorize-replan
+      - activate-reviewed-plan-3
+      - activate-reviewed-plan
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        technical_status: passed
+        local_closure: settled

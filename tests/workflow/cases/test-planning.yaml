@@ -1,0 +1,100 @@
+workflow: test-planning
+answers:
+  plan:
+    at: plan
+    input:
+      workspace_path: ./moira-ws/test-planning-checkout_20260820
+      plan_contract:
+        risks:
+          - id: R-1
+            statement: A retry can create a duplicate charge
+            impact: "High: customer is charged twice"
+            likelihood: Medium under a timeout and retry
+        cases:
+          - id: TC-1
+            title: Successful checkout charges once
+            category: Integration and data integrity
+            priority: P0
+            priority_rationale: Duplicate charging is release-blocking
+            preconditions:
+              - A payable cart and deterministic payment test double exist
+            steps:
+              - Submit checkout
+              - Simulate a timeout
+              - Retry the same idempotency key
+            expected_result: Exactly one charge and one order exist for the idempotency key
+            acceptance_criterion_ids:
+              - AC-1
+            risk_ids:
+              - R-1
+  accept-plan:
+    at: review
+    input:
+      issues_count: 0
+  present:
+    at: present
+    input:
+      result_summary: "Accepted plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md; no
+        remaining limitations."
+  report-mismatch:
+    at: review
+    input:
+      issues_count: 1
+  repair:
+    at: repair
+    input:
+      plan_contract:
+        risks:
+          - id: R-1
+            statement: A retry can create a duplicate charge
+            impact: "High: customer is charged twice"
+            likelihood: Medium under a timeout and retry
+        cases:
+          - id: TC-1
+            title: Retry preserves a single charge and order
+            category: Integration and data integrity
+            priority: P0
+            priority_rationale: Duplicate charging is release-blocking
+            preconditions:
+              - A payable cart and deterministic payment test double exist
+            steps:
+              - Submit checkout
+              - Simulate a timeout
+              - Retry the same idempotency key
+            expected_result: Exactly one charge and one order exist for the idempotency key
+            acceptance_criterion_ids:
+              - AC-1
+            risk_ids:
+              - R-1
+  deliver-repair:
+    at: present
+    input:
+      result_summary: "Accepted repaired plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md."
+cases:
+  - id: clean-reviewed-plan
+    title: A zero-finding review lets the checkout plan go straight to delivery
+    steps:
+      - plan
+      - accept-plan
+      - present
+    expect:
+      status: completed
+      avoids:
+        - repair
+      variables:
+        workspace_path: ./moira-ws/test-planning-checkout_20260820
+        issues_count: 0
+      absent: [contract_path, plan_path]
+  - id: projection-mismatch-repaired
+    title: The Markdown plan disagrees with the contract and must pass review again
+    steps:
+      - plan
+      - report-mismatch
+      - repair
+      - accept-plan
+      - deliver-repair
+    expect:
+      status: completed
+      variables:
+        issues_count: 0
+        result_summary: "Accepted repaired plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md."

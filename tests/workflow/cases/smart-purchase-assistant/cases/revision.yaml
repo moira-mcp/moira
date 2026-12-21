@@ -1,0 +1,117 @@
+cases:
+  - id: coverage-frame-reassessment
+    title: Frame reassessment
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-reassess
+      - finish-after-contract-review
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-research-reassessment
+    title: Research reassessment
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-ready
+      - research-evidence-reassess
+      - finish-after-contract-review
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-production-reassessment
+    title: Production reassessment
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - frame-contract-ready
+      - research-evidence-ready
+      - produce-report-reassess
+      - finish-after-contract-review
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-evidence-repair-reassess
+    title: Evidence repair reassess
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-repair-2
+      - repair-evidence-reassess
+      - finish-after-contract-review
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-corrected-contract-reassess-then-block
+    title: Corrected contract reassess then block
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-reassess
+      - reassess-contract-eligible-2
+      - review-corrected-contract-reassess
+      - reassess-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-report-repair-reassess
+    title: Report repair reassess
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-repair
+      - repair-report-reassess
+      - finish-after-contract-review
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-corrected-contract-blocked
+    title: Corrected contract blocked
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-reassess
+      - reassess-contract-eligible
+      - review-corrected-contract-blocked
+      - finalize-blocked-blocked
+    expect:
+      status: completed
+      variables:
+        result_class: blocked
+  - id: coverage-process-teleport
+    title: Process teleport
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - materialize-workspace
+      - at: frame-contract
+        teleportTo: teleport-revise-process
+      - teleport-revise-process
+      - finish-after-contract-review
+    expect:
+      status: completed
+      variables:
+        result_class: complete

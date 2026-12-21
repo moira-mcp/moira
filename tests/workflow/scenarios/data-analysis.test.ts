@@ -9,14 +9,9 @@ import {
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import { runNotificationScenario } from "../../helpers/notification-scenario.js";
 import { resumeEarlierQuestion } from "../../helpers/resume-earlier-question.js";
-import {
-  runScenario,
-  type ScenarioResult,
-  type TestScenario,
-} from "../../helpers/scenario-runner.js";
+import { runScenario } from "../../helpers/scenario-runner.js";
 
 type Delivery = "filesystem" | "inline";
 type Mode = "autonomous" | "interactive";
@@ -250,28 +245,20 @@ function cleanInputs(delivery: Delivery = "inline", mode: Mode = "autonomous") {
   };
 }
 
-function compactRoute(result: ScenarioResult): string[] {
-  return result.visitedNodes.filter((id, index, all) => id !== all[index - 1]);
-}
-
 describe("data-analysis", () => {
   test("validates the graph and terminal analysis projection", async () => {
     expect(node(workflow, "end").finalOutput).toEqual(["analysis_result"]);
-    for (const removed of [
-      "delivery-mode-file",
-      "problem-approval-gate",
-      "usable-sources-gate",
-      "review-data-file-gate",
-      "review-data-inline-gate",
-      "review-result-file-gate",
-      "review-result-inline-gate",
-      "final-approval-gate",
-      "route-data-repair-limited",
-      "route-result-repair-source",
-      "route-result-repair-data",
-    ]) {
-      expect(workflow.nodes.find((candidate) => candidate.id === removed)).toBeUndefined();
+    const next = (id: string) => node(workflow, id).connections.success;
+    const resume = next("approve-problem");
+    const dataRepair = next("repair-data-inline");
+    const resultRepair = next("repair-result-inline");
+    const finalApproval = next("review-result-inline");
+    for (const id of [resume, dataRepair, resultRepair, finalApproval]) {
+      expect(node(workflow, id).type).toBe("condition");
     }
+    expect(next("repair-data-file")).toBe(dataRepair);
+    expect(next("repair-result-file")).toBe(resultRepair);
+    expect(next("revise-final-from-feedback")).toBe(resultRepair);
     for (const expected of [
       {
         id: "capture-context",
@@ -285,7 +272,7 @@ describe("data-analysis", () => {
         cases: [
           { path: "approve-problem.decision", operator: "eq", right: "revise", output: "revise" },
         ],
-        connections: { revise: "revise-problem", success: "resume-stage-gate" },
+        connections: { revise: "revise-problem", success: resume },
       },
       {
         id: "acquire-sources",
@@ -311,14 +298,14 @@ describe("data-analysis", () => {
         cases: [
           { path: "review-result-file.issues_count", operator: "gt", right: 0, output: "repair" },
         ],
-        connections: { repair: "repair-result-file", success: "final-approval-mode" },
+        connections: { repair: "repair-result-file", success: finalApproval },
       },
       {
         id: "review-result-inline",
         cases: [
           { path: "review-result-inline.issues_count", operator: "gt", right: 0, output: "repair" },
         ],
-        connections: { repair: "repair-result-inline", success: "final-approval-mode" },
+        connections: { repair: "repair-result-inline", success: finalApproval },
       },
       {
         id: "approve-final",
@@ -328,7 +315,7 @@ describe("data-analysis", () => {
         connections: { revise: "revise-final-from-feedback", success: "end" },
       },
       {
-        id: "route-data-repair-source",
+        id: dataRepair,
         cases: [
           { path: "readiness_repair_reach", operator: "eq", right: "source", output: "source" },
           { path: "readiness_repair_reach", operator: "eq", right: "limited", output: "limited" },
@@ -336,11 +323,11 @@ describe("data-analysis", () => {
         connections: {
           source: "acquire-sources",
           limited: "produce-limited-result",
-          default: "readiness-review-mode",
+          default: next("prepare-data"),
         },
       },
       {
-        id: "route-result-repair-contract",
+        id: resultRepair,
         cases: [
           { path: "result_repair_reach", operator: "eq", right: "contract", output: "contract" },
           { path: "result_repair_reach", operator: "eq", right: "source", output: "source" },
@@ -350,7 +337,7 @@ describe("data-analysis", () => {
           contract: "frame-problem",
           source: "acquire-sources",
           data: "prepare-data",
-          default: "final-review-mode",
+          default: next("analyze-and-synthesize"),
         },
       },
     ]) {
@@ -504,35 +491,6 @@ describe("data-analysis", () => {
     });
     expect(result.status).toBe("failed");
     expect(result.error).toContain("Input validation failed for node 'repair-result-inline'");
-  });
-
-  test("autonomous inline delivery retains every substantive gate", async () => {
-    const result = await runScenario(workflow, {
-      name: "inline clean",
-      mockInputs: cleanInputs(),
-      expect: {
-        status: "completed",
-        avoids: ["approve-problem", "approve-final", "materialize-workspace"],
-      },
-    });
-    expect(result.passed).toBe(true);
-    expect(compactRoute(result)).toEqual([
-      "start",
-      "capture-context",
-      "frame-problem",
-      "retire-readiness",
-      "problem-approval-mode",
-      "resume-stage-gate",
-      "acquire-sources",
-      "prepare-data",
-      "readiness-review-mode",
-      "review-data-inline",
-      "analyze-and-synthesize",
-      "final-review-mode",
-      "review-result-inline",
-      "final-approval-mode",
-      "end",
-    ]);
   });
 
   test("filesystem delivery materializes and reviews the current workspace", async () => {
@@ -698,7 +656,7 @@ describe("data-analysis", () => {
           resume_stage: "acquisition",
         },
       },
-      expect: { status: "completed", reaches: ["route-result-repair-contract"] },
+      expect: { status: "completed" },
     });
     expect(result.passed).toBe(true);
     expect(result.finalContext.decision_context).toBe(revisedDecision);
@@ -787,7 +745,7 @@ describe("data-analysis", () => {
     expect(result.finalContext.readiness_issues).toBe(0);
   });
 
-  test("combined scenarios cover every ordinary node and branch", async () => {
+  test("withdrawal retires prior readiness before acquisition and review", async () => {
     const withdrawn = source("not_authorized", "unknown");
     const limited = analysisResult("inline", "limited", withdrawn, "not_authorized");
     const reason = "The owner withdrew access to the aggregate. Retire the previous preparation.";
@@ -835,199 +793,18 @@ describe("data-analysis", () => {
     ]);
     expect(limitedReview).toContain(limited.executive_summary);
     expect(limitedReview).not.toContain(readiness().readiness_record);
-    expect(withdrawal.finalContext.end).toEqual({ analysis_result: limited });
+  });
 
-    const fileRepair: TestScenario = {
-      name: "file final source repair",
-      mockInputs: {
-        ...cleanInputs("filesystem"),
-        "acquire-sources": [acquisition(), acquisition()],
-        "prepare-data": [readiness(), readiness()],
-        "review-data-file": [{ issues_count: 0 }, { issues_count: 0 }],
-        "analyze-and-synthesize": [
-          { analysis_result: analysisResult("filesystem") },
-          { analysis_result: analysisResult("filesystem") },
-        ],
-        "review-result-file": [
-          { issues_count: 1, question_notice: false },
-          { issues_count: 0, question_notice: false },
-        ],
-        "repair-result-file": {
-          result_repair_reach: "source",
-          repair_summary: "Changed the reproduced provenance defect.",
-          analysis_result: analysisResult("filesystem"),
-        },
+  test("failed notification delivery still leaves both decisions to the user", async () => {
+    const result = await runScenario(
+      workflow,
+      {
+        name: "a delivery failure still leaves both decisions to the user",
+        mockInputs: cleanInputs("inline", "interactive"),
+        expect: { status: "completed", reaches: ["approve-problem", "approve-final"] },
       },
-      expect: { status: "completed" },
-    };
-    const dataRepair: TestScenario = {
-      name: "inline final data repair",
-      mockInputs: {
-        ...cleanInputs(),
-        "prepare-data": [readiness(), readiness()],
-        "review-data-inline": [{ issues_count: 0 }, { issues_count: 0 }],
-        "analyze-and-synthesize": [
-          { analysis_result: analysisResult() },
-          { analysis_result: analysisResult() },
-        ],
-        "review-result-inline": [
-          { issues_count: 1, findings: "Preparation evidence is stale.", question_notice: false },
-          { issues_count: 0, question_notice: false },
-        ],
-        "repair-result-inline": {
-          result_repair_reach: "data",
-          repair_summary: "Changed the reproduced stale preparation evidence.",
-          analysis_result: analysisResult(),
-        },
-      },
-      expect: { status: "completed" },
-    };
-    const results = await Promise.all([
-      runScenario(
-        workflow,
-        {
-          name: "a delivery failure still leaves both decisions to the user",
-          mockInputs: cleanInputs("inline", "interactive"),
-          expect: { status: "completed", reaches: ["approve-problem", "approve-final"] },
-        },
-        { engineSetup: failQuestionDelivery },
-      ),
-      runScenario(workflow, {
-        name: "coverage inline",
-        mockInputs: cleanInputs(),
-        expect: { status: "completed" },
-      }),
-      runScenario(workflow, fileRepair, { engineSetup: useScenarioMaterializeGrant }),
-      runScenario(workflow, dataRepair),
-      runScenario(workflow, {
-        name: "coverage limited",
-        mockInputs: {
-          ...cleanInputs(),
-          "review-data-inline": { issues_count: 1, findings: "Evidence is insufficient." },
-          "repair-data-inline": {
-            readiness_repair_reach: "limited",
-            readiness_record: readiness().readiness_record + " Evidence remains insufficient.",
-            repair_summary: "Confirmed a limited result is required.",
-          },
-          "produce-limited-result": { analysis_result: analysisResult("inline", "limited") },
-        },
-        expect: { status: "completed" },
-      }),
-      runScenario(workflow, {
-        name: "coverage interactive revision",
-        mockInputs: {
-          ...cleanInputs("inline", "interactive"),
-          "frame-problem": [framing("Initial", true), framing("Revised", true)],
-          "approve-problem": [
-            { decision: "revise", feedback: "Clarify scope." },
-            { decision: "accepted" },
-          ],
-          "revise-problem": {
-            revision_summary: "Clarified scope in the canonical contract.",
-            ...contractRevision(),
-            resume_stage: "acquisition",
-          },
-          "approve-final": { decision: "accepted" },
-        },
-        expect: { status: "completed" },
-      }),
-      runScenario(
-        workflow,
-        {
-          name: "coverage file readiness repair",
-          mockInputs: {
-            ...cleanInputs("filesystem"),
-            "review-data-file": [{ issues_count: 1 }, { issues_count: 0 }],
-            "repair-data-file": {
-              readiness_repair_reach: "contained",
-              repair_summary: "Corrected the reproduced file-readiness finding.",
-            },
-          },
-          expect: { status: "completed" },
-        },
-        { engineSetup: useScenarioMaterializeGrant },
-      ),
-      withdrawal,
-      runScenario(workflow, {
-        name: "coverage guarded process revision",
-        mockInputs: {
-          ...cleanInputs(),
-          "revise-analysis-process": {
-            revision_summary: "Changed only audience presentation after readiness review.",
-            ...contractRevision(),
-            audience: "Release owner, engineering team, and support lead",
-            resume_stage: "analysis",
-          },
-        },
-        teleportAfter: {
-          afterNode: "analyze-and-synthesize",
-          visitNumber: 1,
-          teleportTo: "revise-analysis-process",
-        },
-        expect: { status: "completed" },
-      }),
-      runScenario(workflow, {
-        name: "coverage zero usable sources",
-        mockInputs: {
-          "capture-context": capture("inline", "autonomous", source("not_authorized", "unknown")),
-          "frame-problem": framing(),
-          "acquire-sources": acquisition("not_authorized"),
-          "produce-limited-result": {
-            analysis_result: analysisResult(
-              "inline",
-              "limited",
-              source("not_authorized", "unknown"),
-              "not_authorized",
-            ),
-          },
-          "review-result-inline": { issues_count: 0, question_notice: false },
-        },
-        expect: { status: "completed" },
-      }),
-      runScenario(workflow, {
-        name: "coverage readiness source repair",
-        mockInputs: {
-          ...cleanInputs(),
-          "acquire-sources": [acquisition(), acquisition()],
-          "prepare-data": [readiness(), readiness()],
-          "review-data-inline": [
-            { issues_count: 1, findings: "Reacquire provenance." },
-            { issues_count: 0 },
-          ],
-          "repair-data-inline": {
-            readiness_repair_reach: "source",
-            readiness_record: readiness().readiness_record + " Reacquisition required.",
-            repair_summary: "Reproduced the provenance defect and selected reacquisition.",
-          },
-        },
-        expect: { status: "completed" },
-      }),
-      runScenario(workflow, {
-        name: "coverage contained result repair",
-        mockInputs: {
-          ...cleanInputs(),
-          "analyze-and-synthesize": [
-            { analysis_result: analysisResult() },
-            { analysis_result: analysisResult() },
-          ],
-          "review-result-inline": [
-            { issues_count: 1, findings: "Correct presentation.", question_notice: false },
-            { issues_count: 0, question_notice: false },
-          ],
-          "repair-result-inline": {
-            result_repair_reach: "contained",
-            repair_summary: "Corrected the reproduced presentation defect.",
-            analysis_result: analysisResult(),
-          },
-        },
-        expect: { status: "completed" },
-      }),
-    ]);
-    expect(results.filter((result) => !result.passed)).toEqual([]);
-    const coverage = calculateCoverage(workflow, results, { includeGapAnalysis: true });
-    expect(coverage.unvisitedNodes).toEqual([]);
-    expect(coverage.uncoveredBranches).toEqual([]);
-    expect(coverage.nodeCoverage).toBe(100);
-    expect(coverage.branchCoverage).toBe(100);
+      { engineSetup: failQuestionDelivery },
+    );
+    expect([result.passed, result.error]).toEqual([true, undefined]);
   });
 });

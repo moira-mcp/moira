@@ -7,7 +7,6 @@
 
 import { findCatalogEntryBySlug } from "@mcp-moira/shared";
 import { GraphValidator, type WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { calculateCoverage } from "../../helpers/coverage-calculator.js";
 import {
   runScenario,
   type ScenarioResult,
@@ -21,19 +20,19 @@ function loadWorkflow(): WorkflowGraph {
   return structuredClone(catalogEntry.graph) as unknown as WorkflowGraph;
 }
 
-function node(workflow: WorkflowGraph, id: string): any {
-  const found = workflow.nodes.find((candidate) => candidate.id === id);
-  expect(found).toBeDefined();
-  return found;
-}
-
-async function runInvalidWelcome(input: Record<string, unknown>): Promise<ScenarioResult> {
-  return runScenario(loadWorkflow(), {
+async function expectRejectedWelcome(input: Record<string, unknown>): Promise<void> {
+  const result = await runScenario(loadWorkflow(), {
     name: "invalid onboarding selection",
     description: "The real response boundary must reject an invalid selection contract",
     mockInputs: { welcome: input },
     expect: { status: "completed" },
   });
+  expect(result.status).toBe("failed");
+  expect(result.error).toContain("Input validation failed for node 'welcome'");
+  expect(result.visits.slice(-2)).toMatchObject([
+    { nodeId: "welcome", waited: true, exitKey: null },
+    { nodeId: "welcome", waited: true, exitKey: null },
+  ]);
 }
 
 describe("user-onboarding", () => {
@@ -43,29 +42,17 @@ describe("user-onboarding", () => {
     workflow = loadWorkflow();
   });
 
-  test("validates selection and handoff routing", async () => {
+  test("validates the onboarding graph", async () => {
     const validation = await new GraphValidator().validateUnified(workflow);
     expect(validation.issues.filter((issue) => issue.severity === "error")).toEqual([]);
-    expect(node(workflow, "selection-valid").connections).toEqual({
-      true: "route-intent",
-      default: "welcome",
-    });
-    expect(node(workflow, "check-start-now").connections).toEqual({
-      true: "start-chosen-workflow",
-      default: "end",
-    });
   });
 
   test("binds create-own to the workflow authoring flow at the response boundary", async () => {
-    const result = await runInvalidWelcome({
+    await expectRejectedWelcome({
       user_intent: "create_own",
       selected_workflow: "moira/quick-task",
       selection_valid: true,
     });
-
-    expect(result.status).toBe("failed");
-    expect(result.error).toContain("Input validation failed for node 'welcome'");
-    expect(result.visitedNodes).not.toContain("route-intent");
   });
 
   test.each([
@@ -76,18 +63,14 @@ describe("user-onboarding", () => {
     `${"a".repeat(41)}/slug`,
     `user/${"b".repeat(81)}`,
   ])("rejects invalid qualified identity %s", async (selected_workflow) => {
-    const result = await runInvalidWelcome({
+    await expectRejectedWelcome({
       user_intent: "try_existing",
       selected_workflow,
       selection_valid: false,
     });
-
-    expect(result.status).toBe("failed");
-    expect(result.error).toContain("Input validation failed for node 'welcome'");
-    expect(result.visitedNodes).not.toContain("selection-valid");
   });
 
-  test("covers existing, authoring, start, defer, and invalid-selection retry routes", async () => {
+  test("supports direct starts, defers without a child and retries absent selections", async () => {
     const scenarios: TestScenario[] = [
       {
         name: "existing workflow starts as a linked child",
@@ -137,7 +120,7 @@ describe("user-onboarding", () => {
           "suggest-creation": { handoff_decision: "start" },
           "start-chosen-workflow": { child_execution_id: childId },
         },
-        expect: { status: "completed", reaches: ["suggest-creation"] },
+        expect: { status: "completed", contextContains: { child_execution_id: childId } },
       },
       {
         name: "workflow authoring is deferred",
@@ -168,7 +151,10 @@ describe("user-onboarding", () => {
           ],
           "launch-workflow": { handoff_decision: "defer" },
         },
-        expect: { status: "completed", reaches: ["selection-valid", "launch-workflow"] },
+        expect: {
+          status: "completed",
+          contextContains: { selected_workflow: "moira/test-planning", handoff_decision: "defer" },
+        },
       },
     ];
 
@@ -178,12 +164,17 @@ describe("user-onboarding", () => {
     }
 
     expect(results.filter((result) => !result.passed)).toEqual([]);
-    expect(results[4].inputSubmissionCounts.welcome).toBe(2);
+    expect(
+      results.map(({ visits }) => visits.filter((visit) => visit.waited).map((v) => v.nodeId)),
+    ).toEqual([
+      ["welcome", "launch-workflow", "start-chosen-workflow"],
+      ["welcome", "launch-workflow"],
+      ["welcome", "suggest-creation", "start-chosen-workflow"],
+      ["welcome", "suggest-creation"],
+      ["welcome", "welcome", "launch-workflow"],
+    ]);
     expect(results[1].finalContext.child_execution_id).toBeUndefined();
     expect(results[3].finalContext.child_execution_id).toBeUndefined();
-
-    const coverage = calculateCoverage(workflow, results, { includeGapAnalysis: true });
-    expect(coverage.nodeCoverage).toBe(100);
-    expect(coverage.branchCoverage).toBe(100);
+    expect(results[4].finalContext.child_execution_id).toBeUndefined();
   });
 });

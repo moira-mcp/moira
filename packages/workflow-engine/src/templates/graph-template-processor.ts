@@ -47,8 +47,9 @@ export class GraphTemplateProcessor extends TemplateCore {
     noteService?: NoteService,
     playbookService?: PlaybookService,
     valueEncoder?: (text: string) => string,
+    resolveRunUrl: (context: ExecutionContext) => string = runPageUrl,
   ) {
-    super(valueEncoder, runPageUrl, createLogger({ component: "GraphTemplateProcessor" }));
+    super(valueEncoder, resolveRunUrl, createLogger({ component: "GraphTemplateProcessor" }));
     this._noteService = noteService ?? null;
     this._playbookService = playbookService ?? null;
   }
@@ -145,16 +146,17 @@ export class GraphTemplateProcessor extends TemplateCore {
       // Use internal version to avoid double-escape handling
       processed = this.processDirectiveInternal(processed, context);
 
-      if (
-        external === "reject" &&
-        (/\{\{note:([a-zA-Z0-9_-]+)\}\}/u.test(processed) ||
-          collectPlaybookReferences(processed).length > 0)
-      ) {
-        throw new Error("Presentation requires external template resolution");
+      if (external === "reject") {
+        if (
+          /\{\{note:([a-zA-Z0-9_-]+)\}\}/u.test(processed) ||
+          collectPlaybookReferences(processed).length > 0
+        ) {
+          throw new Error("Presentation requires external template resolution (note or playbook)");
+        }
+      } else {
+        processed = await this.processNoteReferences(processed, context, external === "inspect");
+        processed = await this.processPlaybookReferences(processed, context, unresolvedPlaybooks);
       }
-
-      processed = await this.processNoteReferences(processed, context, external === "inspect");
-      processed = await this.processPlaybookReferences(processed, context, unresolvedPlaybooks);
 
       iterations++;
     }

@@ -1,0 +1,73 @@
+# A new bank statement arrives during the run.
+cases:
+  - id: changed-statement
+    title: A replacement statement changes only the unfinished work and requires fresh approval
+    steps:
+      - open-ledger
+      - answer: plan-reconciliation
+        with:
+          plan_steps:
+            - title: Match September entries
+            - title: Compare closing balances
+          progress_plan_outcome: Match entries and compare closing balances.
+      - review-plan
+      - notify: notify-plan-approval
+      - approve
+      - match-entries
+      - accept-matches
+      - at: execute-step
+        teleportTo: teleport-replan
+      - new-statement
+      - answer: change-date-source
+        with:
+          plan_steps:
+            - title: Redo the whole reconciliation
+            - title: Check posting dates
+        reject:
+          rule: xPreservePlanPrefix
+          because: A new statement cannot invalidate the accepted part of the plan.
+      - change-date-source
+      - approve-and-check-dates
+      - deliver-reviewed-list
+    expect:
+      status: completed
+      variables:
+        current_step: 3
+        current_step_title: Check posting dates
+        plan_steps:
+          - title: Match September entries
+          - title: Check posting dates
+        evidence_file: steps/2/plans/002/attempts/1/evidence.md
+        delivery_status: complete
+
+  - id: changed-statement-blocked
+    title: A new statement without a usable register leaves the original plan open
+    steps:
+      - start-approved-work
+      - at: execute-step
+        teleportTo: teleport-replan
+      - new-statement
+      - no-register-after-reality
+      - report-gap
+    expect: original-plan-open
+
+  - id: binding-stop
+    title: A jump from mandatory incomplete delivery cannot reopen the plan
+    given: { max_review_rounds: 1 }
+    steps:
+      - open-ledger
+      - plan-reconciliation
+      - missing-cutoff
+      - notify: notify-plan-review-limit
+      - stop-planning
+      - at: deliver-incomplete
+        teleportTo: teleport-replan
+      - new-statement
+      - answer: disclose-gap
+        with: { delivery_status: complete }
+        reject:
+          rule: const
+          field: delivery_status
+          because: A jump cannot turn a mandatory incomplete delivery into success.
+      - report-gap
+    expect: original-plan-open

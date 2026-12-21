@@ -1,0 +1,127 @@
+cases:
+  - id: a-simple-repair-that-shows-the-flow-needs-more-raises-the-level-from-the-repair
+    title: A simple repair that shows the flow needs more raises the level from the repair
+    steps:
+      - get-action-type-create-2
+      - materialize-workspace-bootstrap
+      - gather-workflow-requirements-2
+      - notify: notify-create-started
+      - create-workflow-json-2
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-changed
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-escalate
+      - approve-structure
+      - create-workflow-json-2
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables:
+        complexity_tier: complex
+        light_repair_pending: ""
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-standard-workflow-the-quality-review-finds-needs-the-complex-level-is-designed-again
+    title: A standard workflow the quality review finds needs the complex level is designed again
+    steps:
+      - get-action-type-create-3
+      - materialize-workspace-bootstrap
+      - gather-workflow-requirements
+      - approve-structure
+      - create-workflow-json-3
+      - review-workflow-quality-escalate
+      - approve-structure
+      - create-workflow-json-3
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - review-workflow-minimum
+      variables:
+        complexity_tier: complex
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: a-simple-edit-the-light-review-finds-needs-more-is-raised-into-the-edit-plan
+    title: A simple edit the light review finds needs more is raised into the edit plan
+    steps:
+      - get-action-type-edit-8
+      - materialize-workspace-bootstrap
+      - prepare-edit-workflow-8
+      - gather-edit-requirements-4
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-minimum-escalate
+      - notify: notify-audit-question
+      - ask-full-antipattern-audit
+      - approve-apply-and-review-edit
+      - ask-upload-not-requested
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - audit-complete-workflow
+        - fix-light-review-findings
+      variables:
+        complexity_tier: standard
+        action_type: edit
+        repository_result: not_requested
+        upload_success: declined
+  - id: create-refinement-quality-repair-and-final-feedback
+    title: Create refinement quality repair and final feedback
+    steps:
+      - get-action-type-create-7
+      - design-new-process
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - approve-structure-4
+      - refine-structure
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - accept-proposed-structure
+      - create-workflow-json-7
+      - review-workflow-quality-repair
+      - fix-quality-issues-changed
+      - review-workflow-quality-pass
+      - notify: notify-final-review
+      - user-final-review-4
+      - revise-create-requirements
+      - approve-structure
+      - create-workflow-json-7
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined
+  - id: repairable-create-design-returns-with-changed-knowledge
+    title: Repairable create design returns with changed knowledge
+    steps:
+      - get-action-type-create-8
+      - design-new-process
+      - review-workflow-design-repair
+      - fix-create-design-changed
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - accept-proposed-structure
+      - create-workflow-json-8
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - reassess-design-contract
+      variables:
+        action_type: create
+        repository_result: not_requested
+        upload_success: declined

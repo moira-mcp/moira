@@ -1,0 +1,85 @@
+cases:
+  - id: all-review-and-user-feedback-branches-use-immutable-file-references
+    title: All review and user-feedback branches use immutable file references
+    steps:
+      - materialize-workspace
+      - get-task-interactive
+      - create-plan-3
+      - plan-review-3
+      - repair-plan
+      - plan-review-4
+      - notify: notify-plan-approval
+      - present-plan-2
+      - revise-plan
+      - plan-review-5
+      - notify: notify-plan-approval
+      - present-plan-3
+      - execute-step-2
+      - execute-step-3
+      - final-review-2
+      - fix-issues
+      - final-review-3
+      - notify: notify-result-ready
+      - present-to-user-rework
+      - rework-corrected
+      - final-review-4
+      - notify: notify-result-ready
+      - present-to-user-accept-2
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        current_plan_file: ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+        plan_steps:
+          - title: Unit 1
+          - title: Unit 2
+        current_step: 2
+  - id: a-correction-followed-by-a-changed-criterion-preserves-the-completed-unit-and-both-decisions
+    title: A correction followed by a changed criterion preserves the completed unit and both decisions
+    steps:
+      - materialize-workspace
+      - get-task-interactive-2
+      - create-plan-4
+      - plan-review-8
+      - notify: notify-plan-approval
+      - present-plan-monthly-totals-approved
+      - execute-step-5
+      - final-review-monthly-totals
+      - notify: notify-result-ready
+      - present-to-user-rework-2
+      - rework-corrected-2
+      - final-review-monthly-totals-2
+      - notify: notify-result-ready
+      - present-to-user-rework-3
+      - rework-replan
+      - revise-plan-invalid
+      - revise-plan-invalid-2
+      - revise-plan-3
+      - plan-review-9
+      - repair-plan-invalid
+      - repair-plan-2
+      - plan-review-10
+      - notify: notify-plan-approval
+      - present-plan-weekly-totals-approved
+      - execute-step-all-weeks-reconciled
+      - final-review-weekly-totals
+      - fix-issues-2
+      - final-review-weekly-totals-2
+      - notify: notify-result-ready
+      - present-to-user-accept-3
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - teleport-replan
+        - present-autonomous-result
+      variables:
+        plan_steps:
+          - title: Report the monthly totals
+          - title: Verify weekly totals including partial weeks
+        current_step: 2
+        total_steps: 2
+        progress_scope_outcome: Report weekly totals interactively for the supplied period only
+        operating_mode: interactive

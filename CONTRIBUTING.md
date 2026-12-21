@@ -340,7 +340,8 @@ secrets or manual steps are involved (the release uses only the built-in
 Self-host users upgrade simply by pulling the new image — see
 [Update and recover](README.md#update-and-recover) in the README.
 
-**CI on pull requests** runs PR Policy, Security Checks, Lint, Unit, Integration,
+**CI on pull requests** runs PR Policy, Security Checks, Lint, Unit,
+[workflow scenarios](tests/docs/workflow-scenarios.md#check-a-catalog-change-in-ci), Integration,
 and a Docker build + API/MCP tests. The Playwright **E2E** suite is flaky on shared
 runners, so it runs nightly (and on demand) via `.github/workflows/e2e.yml` rather
 than gating PRs.

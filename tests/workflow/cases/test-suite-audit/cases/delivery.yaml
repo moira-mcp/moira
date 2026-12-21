@@ -1,0 +1,114 @@
+cases:
+  - id: mapping-taxonomy
+    title: Mapping taxonomy
+    steps:
+      - find-mapping-problem
+      - repair-mapping-2
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - map-batch
+      - review-mapping
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: mapping-scope
+    title: Mapping scope
+    steps:
+      - find-mapping-problem
+      - repair-mapping-3
+      - confirm-revised-inventory
+      - deliver-analysis-only
+    expect:
+      status: completed
+      variables:
+        outcome: analysis_only
+  - id: empty-local-report
+    title: An empty inventory yields a local analysis with no external delivery
+    steps:
+      - review-empty-inventory
+      - present-recommendations-analysis-only
+      - approve-local-report
+    expect:
+      status: completed
+      avoids: [map-batch, apply-change-class, upload-report, notify-user]
+      variables:
+        end-report:
+          outcome: analysis_only
+          report_path: final-report.md
+          report_url: ""
+          notification_state: not_requested
+  - id: two-batches-two-change-classes
+    title: Review each batch and check each change class before publishing and notifying
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - discover-corpus
+      - review-taxonomy
+      - confirm-scope-taxonomy-accept
+      - repeat: 2
+        steps: [map-batch, review-mapping]
+      - analyze-suite
+      - review-analysis
+      - present-recommendations-apply
+      - answer: establish-baseline-3
+        with: { change_class_total: 2 }
+      - repeat: 2
+        steps: [apply-change-class, targeted-check-class-2]
+      - review-changes
+      - broad-verification
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report-2
+      - answer: notify-user
+        with: { disclose_url: true }
+    expect:
+      status: completed
+      variables:
+        batch_cursor: 2
+        change_class_cursor: 2
+        end-report:
+          outcome: changes_applied
+          report_path: final-report.md
+          report_url: https://audit.static.moira-mcp.com/
+          notification_state: sent
+  - id: declined-notification
+    title: A declined notification still permits disclosure of the report URL
+    steps:
+      - review-mapped-batch
+      - present-recommendations-analysis-only
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report-2
+      - at: notify-user
+        input: { notification_state: declined, disclose_url: true }
+    expect:
+      status: completed
+      variables:
+        end-report:
+          outcome: analysis_only
+          report_path: final-report.md
+          report_url: https://audit.static.moira-mcp.com/
+          notification_state: declined
+  - id: partial-notification
+    title: Partial notification preserves the shareable report URL
+    steps:
+      - review-mapped-batch
+      - present-recommendations-analysis-only
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report-2
+      - at: notify-user
+        input: { notification_state: partial, disclose_url: true }
+    expect:
+      status: completed
+      variables:
+        end-report:
+          outcome: analysis_only
+          report_path: final-report.md
+          report_url: https://audit.static.moira-mcp.com/
+          notification_state: partial

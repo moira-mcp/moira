@@ -1,0 +1,100 @@
+cases:
+  - id: study-part-returns-replan-to-narrative
+    title: Study part requests replan and returns to narrative
+    steps:
+      - accept-story-brief
+      - study-part-replan
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: compose-part-returns-replan-to-narrative
+    title: Compose part requests replan and returns to narrative
+    steps:
+      - accept-story-brief
+      - study-part-grounded
+      - compose-part-replan
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: author-part-returns-replan-to-narrative
+    title: Author part requests replan and returns to narrative
+    steps:
+      - compose-opening
+      - author-part-replan
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: check-part-returns-replan-to-narrative
+    title: Check part requests replan and returns to narrative
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-replan
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: integrate-parts-returns-replan-to-narrative
+    title: Integrate parts requests replan and returns to narrative
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-replan
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy
+  - id: stage-returns-story-to-narrative
+    title: A story problem during staging requires another full draft review
+    steps:
+      - compose-opening
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-integrated
+      - stage-preview-ready-4
+      - prepare-reviewed-draft
+      - approve-produce-and-hand-off
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_draft_outcome: Causal link understood
+        progress_result_outcome: Accepted local copy
+  - id: watch-returns-sound-to-authorization
+    title: An audio correction requires another screening before owner approval
+    steps:
+      - commission-interactive
+      - guide
+      - prepare-reviewed-draft
+      - approve-draft-approve
+      - authorize-sound
+      - produce-ready
+      - watch-sound
+      - produce-and-watch
+      - approve-film-approve
+      - commit-policy-4
+      - handoff-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_result_outcome: Accepted local copy

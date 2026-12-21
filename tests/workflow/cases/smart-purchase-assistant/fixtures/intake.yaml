@@ -1,0 +1,59 @@
+answers:
+  intake-actionable:
+    at: intake
+    input:
+      intake_outcome: actionable
+      filesystem_available: true
+      operating_mode: autonomous
+      publication_authorized: false
+      notification_authorized: false
+      purchase_request: Choose a current evidence-backed laptop for software development in Germany under EUR 1800.
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}
+  intake-actionable-2:
+    at: intake
+    input:
+      intake_outcome: actionable
+      filesystem_available: false
+      operating_mode: autonomous
+      publication_authorized: false
+      notification_authorized: false
+      purchase_request: Choose an evidence-backed laptop under EUR 1800 in Germany.
+  intake-actionable-3:
+    at: intake
+    input:
+      intake_outcome: actionable
+      filesystem_available: true
+      operating_mode: autonomous
+      publication_authorized: true
+      notification_authorized: true
+      purchase_request: Choose an evidence-backed laptop under EUR 1800 in Germany.
+  intake-actionable-4:
+    at: intake
+    input:
+      intake_outcome: actionable
+      filesystem_available: true
+      operating_mode: autonomous
+      publication_authorized: false
+      notification_authorized: true
+      purchase_request: Choose an evidence-backed laptop under EUR 1800 in Germany.
+  intake-blocked:
+    at: intake
+    input:
+      intake_outcome: blocked
+      outcome_reason: The product need is not identifiable.
+      filesystem_available: true
+      operating_mode: autonomous
+      publication_authorized: false
+      notification_authorized: false
+      purchase_request: Help with an unspecified purchase that lacks a product category.
+  intake-actionable-5:
+    at: intake
+    input:
+      intake_outcome: actionable
+      filesystem_available: true
+      operating_mode: interactive
+      publication_authorized: false
+      notification_authorized: false
+      purchase_request: Choose an evidence-backed laptop under EUR 1800 in Germany.

@@ -1,0 +1,57 @@
+answers:
+  intake-ready:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: autonomous
+      source_type: id
+      workflow_source: moira/verified-research
+      target_audience: Product stakeholders and workflow maintainers
+      presentation_use: Explain value, behavior, and technical topology.
+      output_language: English
+      presentation_scope:
+        - Local-only
+        - Do not expose private literals
+  materialize-workspace:
+    at: materialize-workspace
+    input: {}
+  initialize-contract-ready:
+    at: initialize-contract
+    input:
+      contract_outcome: ready
+  intake-blocked:
+    at: intake
+    input:
+      intake_outcome: blocked
+      operating_mode: autonomous
+      terminal_reason: Source authority is missing.
+  intake-ready-2:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: interactive
+      source_type: id
+      workflow_source: moira/verified-research
+      target_audience: Maintainers
+      presentation_use: Review behavior
+      output_language: English
+      presentation_scope:
+        - Local-only
+  initialize-contract-blocked:
+    at: initialize-contract
+    input:
+      contract_outcome: blocked
+      terminal_reason: Contract cannot be recorded.
+  intake-ready-3:
+    at: intake
+    input:
+      intake_outcome: ready
+      operating_mode: interactive
+      source_type: id
+      workflow_source: moira/verified-research
+      target_audience: Product stakeholders and workflow maintainers
+      presentation_use: Explain value, behavior, and technical topology.
+      output_language: English
+      presentation_scope:
+        - Local-only
+        - Do not expose private literals

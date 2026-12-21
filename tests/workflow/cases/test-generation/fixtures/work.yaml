@@ -1,0 +1,45 @@
+answers:
+  plan-change-eligible:
+    at: plan-change
+    input:
+      planning_outcome: eligible
+  implement-change-ready:
+    at: implement-change
+    input:
+      implementation_outcome: ready
+  producer-completion-ready:
+    at: producer-completion
+    input:
+      completion_outcome: ready
+  validate-change-pass:
+    at: validate-change
+    input:
+      validation_outcome: pass
+  semantic-review-pass:
+    at: semantic-review
+    input:
+      review_outcome: pass
+  implement-change-handoff:
+    at: implement-change
+    input:
+      implementation_outcome: handoff
+      outcome_reason: Production seam required.
+  validate-change-test-repair:
+    at: validate-change
+    input:
+      validation_outcome: test_repair
+      cause_summary: Assertion defect.
+  validate-change-verification-repair:
+    at: validate-change
+    input:
+      validation_outcome: verification_repair
+      cause_summary: Command evidence stale.
+  producer-completion-replan:
+    at: producer-completion
+    input:
+      completion_outcome: replan
+      outcome_reason: Target criterion invalid.
+  reanalyze-target-ready:
+    at: reanalyze-target
+    input:
+      analysis_outcome: ready

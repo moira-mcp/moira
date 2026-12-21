@@ -1,0 +1,40 @@
+answers:
+  review-repair:
+    at: review
+    input:
+      review_outcome: repair
+  repair-changed:
+    at: repair
+    input:
+      repair_outcome: changed
+      root_cause_class: Unsupported retention claim
+      changed_knowledge: The provider agreement omits retention. REQ-1 must remain on hold.
+      prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+      readiness: not-ready
+      handoff:
+        eligible_ids: []
+        held_ids:
+          - REQ-1
+        question_ids:
+          - Q-retention
+        gap_ids:
+          - G-provider-terms
+        limitation_ids:
+          - L-retry-window
+        withdrawal_ids:
+          - D3
+        return_owner: Checkout lead
+  review-pass:
+    at: review
+    input:
+      review_outcome: pass
+  review-replan:
+    at: review
+    input:
+      review_outcome: replan
+      source_issue: D3 does not withdraw REQ-3.
+  repair-reassess:
+    at: repair
+    input:
+      repair_outcome: reassess
+      source_issue: The brief and the provider terms disagree on retention.

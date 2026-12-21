@@ -22,7 +22,7 @@ import {
 } from "./tools/public-tool-contract.js";
 import { extractPromptContext } from "./utils/prompt-context.js";
 
-export const MCP_SERVER_VERSION = getMcpServerVersion() || "0.0.0";
+export const MCP_SERVER_VERSION = getMcpServerVersion();
 const logger = createLogger({ component: "MCPServer" });
 
 export type AuthenticatedCatalogCredential = (

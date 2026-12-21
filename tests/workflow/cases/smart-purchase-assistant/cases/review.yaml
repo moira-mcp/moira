@@ -1,0 +1,94 @@
+cases:
+  - id: report-repair-and-rereview
+    title: Report repair and rereview
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-repair
+      - repair-report-changed
+      - semantic-review-pass
+      - finalize-result
+    expect:
+      status: completed
+      at: end-success
+      avoids:
+        - reassess-contract
+      variables:
+        result_class: complete
+  - id: evidence-repair-recomputes-dependents
+    title: Evidence repair recomputes dependents
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-repair-2
+      - repair-evidence-changed
+      - research-evidence-ready
+      - produce-report-ready
+      - semantic-review-pass
+      - finalize-result
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-interactive-contract-rework
+    title: Interactive contract rework
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-5
+      - research-and-prepare-report
+      - semantic-review-pass
+      - present-result-rework
+      - rework-result-contract
+      - reassess-contract-eligible
+      - review-corrected-contract-pass
+      - research-evidence-ready
+      - produce-report-ready
+      - semantic-review-pass
+      - present-result-accept
+      - finalize-result
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-interactive-evidence-rework
+    title: Interactive evidence rework
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-5
+      - research-and-prepare-report
+      - semantic-review-pass
+      - present-result-rework-2
+      - rework-result-evidence
+      - research-evidence-ready
+      - produce-report-ready
+      - semantic-review-pass
+      - present-result-accept
+      - finalize-result
+    expect:
+      status: completed
+      variables:
+        result_class: complete
+  - id: coverage-interactive-report-rework
+    title: Interactive report rework
+    fixtures:
+      notification: no_configured_channels
+    steps:
+      - intake-actionable-5
+      - research-and-prepare-report
+      - semantic-review-pass
+      - present-result-rework-3
+      - rework-result-report
+      - produce-report-ready
+      - semantic-review-pass
+      - present-result-accept
+      - finalize-result
+    expect:
+      status: completed
+      variables:
+        result_class: complete

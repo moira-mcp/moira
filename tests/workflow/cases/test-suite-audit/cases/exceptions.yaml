@@ -1,0 +1,316 @@
+cases:
+  - id: a-later-decision-withdraws-apply-before-a-baseline-is-created
+    title: A later decision withdraws apply before a baseline is created
+    steps:
+      - review-empty-inventory
+      - present-recommendations-apply
+      - at: establish-baseline
+        teleportTo: revise-decision
+      - revise-decision
+      - present-recommendations-analysis-only
+      - approve-local-report
+    expect:
+      status: completed
+      at: end-report
+      avoids:
+        - apply-change-class
+      variables:
+        outcome: analysis_only
+  - id: publication-withdrawn-before-upload-leaves-no-receipt-or-notification
+    title: Publication withdrawn before upload leaves no receipt or notification
+    steps:
+      - review-mapped-batch
+      - present-recommendations-analysis-only
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report
+    expect:
+      status: completed
+      avoids:
+        - notify-user
+        - end-report
+      variables:
+        report_url: ""
+        end-withheld:
+          outcome: analysis_only
+          report_path: final-report.md
+          notification_state: declined
+  - id: withdrawal-after-sending-excludes-the-url-but-preserves-the-delivery-result
+    title: Withdrawal after sending excludes the URL but preserves the delivery result
+    steps:
+      - review-mapped-batch
+      - present-recommendations-analysis-only
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report-2
+      - notify-user
+    expect:
+      status: completed
+      variables:
+        report_url: https://audit.static.moira-mcp.com/
+        end-withheld:
+          outcome: analysis_only
+          report_path: final-report.md
+          notification_state: sent
+  - id: irreducible-taxonomy-limited-upload-failure
+    title: Irreducible taxonomy limited upload failure
+    steps:
+      - resolve-scope
+      - materialize-workspace
+      - discover-corpus-2
+      - review-taxonomy-3
+      - repair-taxonomy-3
+      - irreducible-decision-limited-report
+      - write-final-report
+      - review-final-report
+      - delivery-decision-3
+      - upload-report-3
+    expect:
+      status: completed
+      avoids:
+        - notify-user
+      variables:
+        outcome: limited_analysis
+        report_url: ""
+        notification_state: upload_failed
+  - id: irreducible-mapping-abort
+    title: Irreducible mapping abort
+    steps:
+      - find-mapping-problem
+      - repair-mapping
+      - irreducible-decision-abort
+    expect:
+      status: completed
+      avoids:
+        - write-final-report
+      variables:
+        end-abort:
+          outcome: aborted
+  - id: baseline-limited-report
+    title: Baseline limited_report
+    steps:
+      - review-empty-inventory
+      - present-recommendations-apply
+      - establish-baseline-2
+      - baseline-limited-decision-limited-report
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: limited_analysis
+  - id: baseline-abort
+    title: Baseline abort
+    steps:
+      - review-empty-inventory
+      - present-recommendations-apply
+      - establish-baseline-2
+      - baseline-limited-decision-abort
+    expect:
+      status: completed
+      variables:
+        outcome: aborted
+  - id: class-failure-repair
+    title: Class failure repair
+    steps:
+      - review-empty-inventory
+      - present-recommendations-apply
+      - establish-baseline-3
+      - apply-change-class
+      - targeted-check-class
+      - class-failure-decision-repair
+      - repair-class-failure
+      - targeted-check-class-2
+      - review-changes
+      - broad-verification
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: changes_applied
+  - id: class-failure-revert
+    title: Class failure revert
+    steps:
+      - review-empty-inventory
+      - present-recommendations-apply
+      - establish-baseline-3
+      - apply-change-class
+      - targeted-check-class
+      - class-failure-decision-revert
+      - revert-changes
+      - approve-local-report
+    expect:
+      status: completed
+      variables:
+        outcome: changes_reverted
+  - id: new-evidence-at-the-next-recommendation-decision-blocks-a-clean-return
+    title: New evidence at the next recommendation decision blocks a clean return
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes-2
+      - repair-changes-2
+      - review-analysis
+      - present-recommendations-blocked
+    expect:
+      status: completed
+      avoids:
+        - write-final-report
+        - revert-changes
+        - delivery-decision
+      variables:
+        end-blocked:
+          outcome: recovery_blocked
+  - id: changes-repair-ends-with-abort-after-a-decision-on-remaining-edits
+    title: Changes repair ends with abort after a decision on remaining edits
+    steps:
+      - review-mapped-batch
+      - apply-and-check-class
+      - review-changes-2
+      - repair-changes-3
+    expect:
+      status: completed
+      avoids:
+        - delivery-decision
+        - upload-report
+        - notify-user
+        - revert-changes
+        - broad-verification
+        - write-final-report
+      variables:
+        end-abort:
+          outcome: aborted
+  - id: final-report-repair-ends-with-abort-after-a-decision-on-remaining-edits
+    title: Final-report repair ends with abort after a decision on remaining edits
+    steps:
+      - review-mapped-batch
+      - apply-and-check-class
+      - review-changes
+      - broad-verification
+      - write-final-report
+      - review-final-report-2
+      - repair-final-report
+    expect:
+      status: completed
+      avoids:
+        - delivery-decision
+        - upload-report
+        - notify-user
+        - revert-changes
+      variables:
+        end-abort:
+          outcome: aborted
+  - id: changes-repair-ends-with-blocked-after-a-decision-on-remaining-edits
+    title: Changes repair ends with blocked after a decision on remaining edits
+    steps:
+      - review-mapped-batch
+      - apply-and-check-class
+      - review-changes-2
+      - repair-changes-4
+    expect:
+      status: completed
+      avoids:
+        - delivery-decision
+        - upload-report
+        - notify-user
+        - revert-changes
+        - broad-verification
+        - write-final-report
+      variables:
+        end-blocked:
+          outcome: recovery_blocked
+  - id: final-report-repair-ends-with-blocked-after-a-decision-on-remaining-edits
+    title: Final-report repair ends with blocked after a decision on remaining edits
+    steps:
+      - review-mapped-batch
+      - apply-and-check-class
+      - review-changes
+      - broad-verification
+      - write-final-report
+      - review-final-report-2
+      - repair-final-report-2
+    expect:
+      status: completed
+      avoids:
+        - delivery-decision
+        - upload-report
+        - notify-user
+        - revert-changes
+      variables:
+        end-blocked:
+          outcome: recovery_blocked
+  - id: broad-revert-blocked
+    title: Broad revert blocked
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes
+      - broad-verification-2
+      - failure-decision-revert
+      - revert-changes-2
+    expect:
+      status: completed
+      variables:
+        outcome: recovery_blocked
+  - id: final-reverted-work-repair-notify-failure
+    title: Final reverted work repair notify failure
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes
+      - broad-verification-2
+      - failure-decision-revert
+      - revert-changes
+      - write-final-report
+      - review-final-report-2
+      - repair-final-report-8
+      - repair-final-reverted-work
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report-2
+      - notify-user-2
+    expect:
+      status: completed
+      variables:
+        outcome: changes_reverted
+        notification_state: failed
+        report_url: https://audit.static.moira-mcp.com/
+  - id: final-reverted-repair-remains-restoration-blocked
+    title: Final reverted repair remains restoration blocked
+    steps:
+      - review-empty-inventory
+      - apply-and-check-class
+      - review-changes
+      - broad-verification-2
+      - failure-decision-revert
+      - revert-changes
+      - write-final-report
+      - review-final-report-2
+      - repair-final-report-8
+      - repair-final-reverted-work-2
+    expect:
+      status: completed
+      variables:
+        outcome: recovery_blocked
+  - id: impossible-nonmutating-work-blocks
+    title: Impossible nonmutating work blocks
+    steps:
+      - review-empty-inventory
+      - review-finds-report-error
+      - repair-final-report-7
+    expect:
+      status: completed
+      variables:
+        outcome: recovery_blocked
+  - id: impossible-nonmutating-revert-repair-blocks
+    title: Impossible nonmutating revert repair blocks
+    steps:
+      - review-empty-inventory
+      - review-finds-report-error
+      - repair-final-report-8
+    expect:
+      status: completed
+      variables:
+        outcome: recovery_blocked

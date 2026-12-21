@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, expect, test } from "@jest/globals";
+import { parse } from "yaml";
 
 describe("OSS image contract", () => {
   const dockerfile = readFileSync(resolve(process.cwd(), "config", "Dockerfile"), "utf8");
@@ -14,6 +17,9 @@ describe("OSS image contract", () => {
   const publish = readFileSync(
     resolve(process.cwd(), ".github", "workflows", "publish-image.yml"),
     "utf8",
+  );
+  const capture = parse(publish).jobs.build.steps.find(
+    (step: { id?: string }) => step.id === "release",
   );
   const buildScript = readFileSync(
     resolve(process.cwd(), "scripts", "docker-build-and-run.sh"),
@@ -56,8 +62,34 @@ describe("OSS image contract", () => {
     expect(publish).toContain("id: build-time");
     expect(publish).toContain("date -u +%Y-%m-%dT%H:%M:%SZ");
     expect(publish).toContain("BUILD_TIME=${{ steps.build-time.outputs.value }}");
+    expect(capture.env.RELEASE_VERSION).toBe("${{ inputs.version }}");
+    expect(publish).toContain("RELEASE_VERSION=${{ steps.release.outputs.version }}");
+    expect(dockerfile).toContain('ARG RELEASE_VERSION=""');
+    expect(dockerfile).toContain("release: ${RELEASE_VERSION}");
     expect(buildScript).toContain("node scripts/git-tree-identity.mjs");
     expect(buildScript).not.toContain("git rev-parse --short HEAD");
+  });
+
+  test.each([
+    ["refs/heads/master", "10.8.1", 0, "version=10.8.1\n"],
+    ["refs/tags/v0.4.0", "", 0, "version=0.4.0\n"],
+    ["refs/heads/v10.8.1", "", 0, ""],
+    ["refs/tags/v01.2.3", "", 0, ""],
+    ["refs/tags/v1.2.3-rc.1", "", 0, ""],
+    ["refs/heads/master", "1.2.3\nversion=2.3.4", 1, ""],
+  ])("selects release metadata for %s with input %j", (ref, version, status, output) => {
+    const directory = mkdtempSync(resolve(tmpdir(), "moira-release-"));
+    try {
+      const file = resolve(directory, "output");
+      writeFileSync(file, "");
+      const result = spawnSync("bash", ["-ec", capture.run], {
+        env: { GITHUB_REF: ref, RELEASE_VERSION: version, GITHUB_OUTPUT: file },
+      });
+      expect(result.status).toBe(status);
+      expect(readFileSync(file, "utf8")).toBe(output);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   test("runs deployment-specific API suites through non-empty root commands", () => {

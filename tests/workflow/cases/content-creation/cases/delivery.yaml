@@ -1,0 +1,98 @@
+cases:
+  - id: complete
+    title: Approved local copy remains private when no delivery was requested
+    steps: [draft-only, accepted-draft, finalize-copy]
+    expect: local-result
+
+  - id: limited
+    title: Missing regional terms remain a limitation in the final report
+    steps: [draft-only, limited-copy, finalize-limited]
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        terminal_status: limited
+        evidence_status: limited
+        limitation_summary: The source confirms the deadline but omits regional eligibility.
+
+  - id: declined-effects
+    title: Declining both deliveries still permits a complete local package
+    steps:
+      - answer: request-copy
+        with: { publication_authority: declined, notification_authority: declined }
+      - agree-scope
+      - accepted-draft
+      - finalize-copy
+    expect:
+      status: completed
+      at: end
+      avoids: [publish-content, send-notification]
+      variables:
+        { terminal_status: complete, publication_status: declined, notification_status: declined }
+
+  - id: authorized-effects
+    title: Publish the reviewed edition and send the authorized message once
+    steps:
+      - allow-delivery
+      - accepted-draft
+      - publish
+      - notify-owner
+      - answer: finalize-copy
+        with: { disclose_url: true }
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          terminal_status: complete
+          artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+          content_summary: The page and email explain how to request a demo before the deadline.
+          limitation_summary: Offer terms apply only to accounting teams.
+          publication_status: succeeded
+          notification_status: sent
+          public_url: https://example.test/content
+
+  - id: withdraw-publication
+    title: Withdrawal cancels publication while the separate message can still go out without a link
+    steps:
+      - allow-delivery
+      - accepted-draft
+      - answer: publish
+        with: { publication_status: declined, publication_failure_reason: Permission withdrawn. }
+        reject: { rule: not, because: An unpublished edition cannot have a public URL. }
+      - at: publish-content
+        input: { publication_status: declined, publication_failure_reason: Permission withdrawn. }
+      - notify-owner
+      - finalize-copy
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          terminal_status: complete
+          artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+          content_summary: The page and email explain how to request a demo before the deadline.
+          limitation_summary: Offer terms apply only to accounting teams.
+          publication_status: declined
+          publication_failure_reason: Permission withdrawn.
+          notification_status: sent
+
+  - id: failed-effects
+    title: Delivery failures remain visible without changing the quality of accepted copy
+    steps:
+      - allow-delivery
+      - accepted-draft
+      - at: publish-content
+        input: { publication_status: failed, publication_failure_reason: Upload rejected. }
+      - at: send-notification
+        input: { notification_status: failed, notification_failure_reason: All channels failed. }
+      - finalize-copy
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+        publication_status: failed
+        publication_failure_reason: Upload rejected.
+        notification_status: failed
+        notification_failure_reason: All channels failed.

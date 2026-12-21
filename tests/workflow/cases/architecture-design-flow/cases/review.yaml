@@ -1,0 +1,95 @@
+cases:
+  - id: repair-package-links-then-correct-the-system-boundary
+    title: Two distinct diagram repairs each require completion and validation
+    steps:
+      - broken-link
+      - at: repair-package-validation
+        input:
+          repair_outcome: changed
+          changed_knowledge: The index now points to the reviewed component diagram.
+      - complete
+      - validate
+      - clarify-boundary
+      - at: repair-package-semantic
+        input:
+          repair_outcome: changed
+          changed_knowledge: The diagram now labels the external billing service as out of scope.
+      - complete
+      - check-and-report
+    expect: local
+
+  - id: validation-repair-owned-by-architecture
+    title: Restoring a missing decision requires fresh views
+    steps:
+      - missing-decision
+      - at: repair-architecture-validation
+        input: { repair_outcome: changed, changed_knowledge: All decision links now resolve. }
+      - assemble
+      - complete
+      - check-and-report
+    expect: local
+
+  - id: semantic-repair-owned-by-architecture
+    title: A safer retry decision requires updated diagrams
+    steps:
+      - unsafe-retry
+      - at: repair-architecture-semantic
+        input: { repair_outcome: changed, changed_knowledge: Retries preserve the order ID. }
+      - assemble
+      - complete
+      - check-and-report
+    expect: local
+
+  - id: validation-repair-owned-by-discovery
+    title: Corrected source links reopen discovery for the new system
+    steps:
+      - missing-source
+      - at: repair-discovery-validation
+        input: { repair_outcome: changed, changed_knowledge: The requirement links are current. }
+      - prepare
+      - check-and-report
+    expect: local
+
+  - id: semantic-repair-owned-by-discovery
+    title: An amended reliability target must inform the new design
+    steps:
+      - stale-source
+      - at: repair-discovery-semantic
+        input: { repair_outcome: changed, changed_knowledge: The revised recovery target applies. }
+      - prepare
+      - check-and-report
+    expect: local
+
+  - id: validation-repair-owned-by-validation
+    title: A repaired link checker reruns validation on the same package
+    steps:
+      - faulty-check
+      - at: repair-validation-mechanical
+        input: { repair_outcome: changed, changed_knowledge: The checker reads relative links. }
+      - check-and-report
+    expect: local
+
+  - id: semantic-repair-owned-by-validation
+    title: A disputed diagram check returns to validation before approval
+    steps:
+      - insufficient-check
+      - at: repair-validation-semantic
+        input: { repair_outcome: changed, changed_knowledge: Diagrams are rendered in isolation. }
+      - check-and-report
+    expect: local
+
+  - id: semantic-repair-owned-by-completion
+    title: A stale summary returns to completion without rebuilding the package
+    steps:
+      - checked-draft
+      - answer: clarify-boundary
+        with: { repair_owner: completion }
+      - answer: complete
+        with: { limitation_summary: Payment processing is outside the design boundary. }
+      - check-and-report
+    expect:
+      status: completed
+      at: end
+      variables:
+        terminal_status: complete
+        limitation_summary: Payment processing is outside the design boundary.

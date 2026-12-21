@@ -1,0 +1,19 @@
+answers:
+  present-for-approval-revise:
+    at: present-for-approval
+    input:
+      decision: revise
+      feedback: Describe recovery when a branch closes.
+  present-for-approval-abort:
+    at: present-for-approval
+    input:
+      decision: abort
+  present-for-approval-accept:
+    at: present-for-approval
+    input:
+      decision: accept
+  present-for-approval-stale:
+    at: present-for-approval
+    input:
+      decision: stale
+      blocker_summary: The package no longer matches the recorded review.

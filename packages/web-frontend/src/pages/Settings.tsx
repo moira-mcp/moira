@@ -51,6 +51,7 @@ import { LocalDeviceSettings } from "./settings/LocalDeviceSettings";
 import { CodespaceAutoPause } from "./settings/CodespaceAutoPause";
 import { CodespaceBillingFromData } from "./settings/CodespaceBillingPanel";
 import { PreferencesSettings } from "./settings/PreferencesSettings";
+import { ServerBuild } from "./settings/ServerBuild";
 import { useGuidePage, useGuides } from "@/guides/GuideContext";
 import { guideAnchor } from "@/guides/anchors";
 
@@ -652,6 +653,7 @@ export const Settings: React.FC = () => {
               </DataRegion>
             </SettingsSection>
           </TabsContent>
+          <ServerBuild />
         </div>
       </Tabs>
     </div>

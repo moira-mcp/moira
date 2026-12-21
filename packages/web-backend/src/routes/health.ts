@@ -10,6 +10,7 @@ import { ApiResponse, HealthCheckResponse, ServerConfigResponse } from "../types
 import { asyncHandler } from "../middleware/error-middleware.js";
 import { WorkflowValidationService } from "../services/validation-service.js";
 import {
+  getBuildInfo,
   getWebBackendPort,
   getNodeEnv,
   getSqliteInstance,
@@ -64,7 +65,7 @@ router.get(
       codespaces,
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
-      version: "0.1.0",
+      version: getBuildInfo().version,
     };
 
     const apiResponse: ApiResponse<HealthCheckResponse> = {

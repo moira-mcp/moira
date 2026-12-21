@@ -1,0 +1,70 @@
+answers:
+  confirm-scope-taxonomy-correct:
+    at: confirm-scope-taxonomy
+    input:
+      decision: correct
+      correction_target: scope
+      feedback: Exclude generated tests.
+  confirm-scope-taxonomy-accept:
+    at: confirm-scope-taxonomy
+    input:
+      decision: accept
+  present-recommendations-analysis-only:
+    at: present-recommendations
+    input:
+      decision: analysis_only
+  delivery-decision:
+    at: delivery-decision
+    input:
+      delivery: local
+  present-recommendations-apply:
+    at: present-recommendations
+    input:
+      decision: apply
+  delivery-decision-2:
+    at: delivery-decision
+    input:
+      delivery: publish_notify
+  notify-user:
+    at: notify-user
+    input:
+      notification_state: sent
+      disclose_url: false
+  confirm-scope-taxonomy-correct-2:
+    at: confirm-scope-taxonomy
+    input:
+      decision: correct
+      correction_target: taxonomy
+      feedback: Separate authentication behavior from generic infrastructure.
+  delivery-decision-3:
+    at: delivery-decision
+    input:
+      delivery: publish
+  present-recommendations-revise:
+    at: present-recommendations
+    input:
+      decision: revise
+      feedback: Narrow the recommendation.
+  present-recommendations-revise-2:
+    at: present-recommendations
+    input:
+      decision: revise
+      feedback: Correct taxonomy.
+  present-recommendations-abort:
+    at: present-recommendations
+    input:
+      decision: abort
+  present-recommendations-revise-3:
+    at: present-recommendations
+    input:
+      decision: revise
+      feedback: Remove generated fixtures from scope.
+  present-recommendations-blocked:
+    at: present-recommendations
+    input:
+      decision: blocked
+  notify-user-2:
+    at: notify-user
+    input:
+      notification_state: failed
+      disclose_url: true

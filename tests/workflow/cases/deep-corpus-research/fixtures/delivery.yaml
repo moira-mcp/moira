@@ -1,0 +1,57 @@
+answers:
+  deliver:
+    at: finalize-result
+    input:
+      {
+        artifact_path: "./moira-ws/deep-corpus-research-${executionId}/final-report.md",
+        terminal_status: complete,
+      }
+  deliver-limited:
+    at: finalize-limited
+    input:
+      {
+        artifact_path: "./moira-ws/deep-corpus-research-${executionId}/final-report.md",
+        terminal_status: limited,
+      }
+  stop-research:
+    at: finalize-blocked
+    input:
+      {
+        artifact_path: "./moira-ws/deep-corpus-research-${executionId}/final-report.md",
+        terminal_status: blocked,
+      }
+  cancel:
+    at: finalize-aborted
+    input:
+      {
+        artifact_path: "./moira-ws/deep-corpus-research-${executionId}/final-report.md",
+        terminal_status: aborted,
+      }
+
+outcomes:
+  full-report:
+    status: completed
+    at: end
+    variables:
+      expensive_run_consent: explicitly_authorized
+      end:
+        terminal_status: complete
+        artifact_path: ./moira-ws/deep-corpus-research-${executionId}/final-report.md
+        answer_summary: The corpus supports the decision-facing synthesis.
+        limitation_summary: Access and applicability limits remain explicit.
+  repair-blocked:
+    status: completed
+    at: end-blocked
+    variables:
+      end-blocked:
+        terminal_status: blocked
+        artifact_path: ./moira-ws/deep-corpus-research-${executionId}/final-report.md
+        terminal_reason: Repair prerequisite unavailable.
+  access-lost:
+    status: completed
+    at: end-blocked
+    variables:
+      end-blocked:
+        terminal_status: blocked
+        artifact_path: ./moira-ws/deep-corpus-research-${executionId}/final-report.md
+        terminal_reason: Permission to inspect the primary corpus expired.

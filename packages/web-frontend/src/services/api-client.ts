@@ -8,6 +8,7 @@
 
 import axios, { AxiosInstance, AxiosResponse, AxiosError, AxiosRequestConfig } from "axios";
 import { z } from "zod";
+import { isValidSemver } from "@mcp-moira/shared/utils/version-utils";
 import { ConditionalReadStore, ReadRetiredError } from "./conditional-read-store";
 import {
   getReadIdentity,
@@ -72,6 +73,27 @@ import type {
 } from "@mcp-moira/shared";
 
 const workflowHistoryUuid = z.string().uuid();
+
+const buildVersion = z.string().refine(isValidSemver);
+const buildInfoSchema = z
+  .object({
+    version: buildVersion,
+    release: buildVersion.nullable(),
+    packageVersion: buildVersion.nullable(),
+    commit: z
+      .string()
+      .regex(/^[a-f0-9]+$/)
+      .nullable(),
+    buildTime: z.iso.datetime().nullable(),
+    dirty: z.boolean().nullable(),
+  })
+  .refine(({ commit, dirty }) => (commit === null) === (dirty === null))
+  .refine(
+    ({ release, version, dirty, buildTime }) =>
+      release === null || (release === version && dirty === false && buildTime !== null),
+  );
+
+export type BuildInfo = Readonly<z.infer<typeof buildInfoSchema>>;
 
 /** The latest notification about the wait a run stands in: what the run page shows under its banner. */
 export interface WaitingNotificationMark {
@@ -675,6 +697,22 @@ export class MoiraApiClient {
       }
       throw new ApiClientError("Health check failed", ApiErrorCode.INTERNAL_ERROR);
     }
+  }
+
+  /** Check the running server on each visit, even if a previous request is still in flight. */
+  getBuildInfo(): Promise<BuildInfo> {
+    return this.wrapFailure("get build information", async () => {
+      const response = await this.client.get<ApiResponse>("/version");
+      const result = buildInfoSchema.safeParse(response.data?.data);
+      if (response.data?.success !== true || !result.success) {
+        throw new ApiClientError(
+          "Invalid build information",
+          ApiErrorCode.INVALID_FORMAT,
+          response.status,
+        );
+      }
+      return result.data;
+    });
   }
 
   /**

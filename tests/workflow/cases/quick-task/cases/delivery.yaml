@@ -1,0 +1,54 @@
+cases:
+  - id: autonomous-run-skips-the-plan-approval-and-still-delivers-the-result
+    title: Autonomous run skips the plan approval and still delivers the result
+    steps:
+      - materialize-workspace
+      - get-task-autonomous
+      - create-plan
+      - plan-review
+      - notify: notify-work-started
+      - execute-step
+      - final-review
+      - present-autonomous-result
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      absent: [present-to-user]
+      avoids:
+        - present-plan
+        - revise-plan
+        - present-to-user
+        - rework
+      variables:
+        operating_mode: autonomous
+        result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
+  - id: clean-two-unit-filesystem-backed-execution
+    title: Clean two-unit filesystem-backed execution
+    steps:
+      - materialize-workspace
+      - get-task-interactive
+      - create-plan-2
+      - plan-review-2
+      - notify: notify-plan-approval
+      - present-plan
+      - execute-step
+      - execute-step
+      - final-review
+      - notify: notify-result-ready
+      - present-to-user-accept
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - repair-plan
+        - revise-plan
+        - fix-issues
+        - rework
+      variables:
+        current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+        plan_steps:
+          - title: Unit 1
+          - title: Unit 2
+        current_step: 2

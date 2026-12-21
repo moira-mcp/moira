@@ -1,0 +1,134 @@
+cases:
+  - id: no-contract
+    title: Record the failed contract write without asking for a missing brief
+    steps:
+      - request-copy
+      - materialize-workspace
+      - at: initialize-contract
+        input: { contract_outcome: blocked, terminal_reason: Contract file is read-only. }
+      - blocked
+    expect:
+      status: completed
+      at: end-blocked
+      avoids: [frame-brief]
+      variables:
+        end-blocked:
+          terminal_status: blocked
+          artifact_path: ./moira-ws/content-creation-${executionId}/final-report.md
+          terminal_reason: Contract file is read-only.
+
+  - id: disputed-audience
+    title: Two conflicting audience decisions stop the brief before research
+    steps:
+      - draft-only
+      - at: frame-brief
+        input:
+          { brief_outcome: blocked, terminal_reason: No owner can resolve the target audience. }
+      - blocked
+    expect: no-delivery
+
+  - id: missing-terms
+    title: Without authorized offer terms the writer cannot substantiate any draft
+    steps:
+      - local-brief
+      - at: build-evidence
+        input: { evidence_status: blocked, terminal_reason: Access to all source terms expired. }
+      - blocked
+    expect: no-delivery
+
+  - id: unsafe-draft
+    title: A privacy restriction prevents writing the requested examples
+    steps:
+      - local-sources
+      - at: create-content
+        input: { package_outcome: blocked, terminal_reason: Consent for the case study is missing. }
+      - blocked
+    expect: no-delivery
+
+  - id: lost-draft
+    title: The producer cannot mark a missing draft complete
+    steps:
+      - local-text
+      - at: complete-content
+        input: { completion_outcome: blocked, terminal_reason: The draft is inaccessible. }
+      - blocked
+    expect: no-delivery
+
+  - id: link-service-offline
+    title: Mandatory link checks cannot run and a reviewed package cannot be claimed
+    steps:
+      - local-package
+      - at: validate-package
+        input: { validation_outcome: blocked, terminal_reason: Required checker unavailable. }
+      - blocked
+    expect: no-delivery
+
+  - id: unavailable-reviewer
+    title: Permission to publish does not bypass the unavailable independent reviewer
+    steps:
+      - allow-delivery
+      - prepare-copy
+      - validate-package-pass
+      - at: semantic-review
+        input:
+          {
+            review_outcome: blocked,
+            question_notice: false,
+            terminal_reason: No independent reviewer.,
+          }
+      - blocked
+    expect: no-delivery
+
+  - id: destination-unavailable
+    title: The writer cannot replace a broken link without a verified destination
+    steps:
+      - invalid-text
+      - at: repair-content-validation
+        input: { repair_outcome: blocked, terminal_reason: The booking form has no replacement. }
+      - blocked
+    expect: no-delivery
+
+  - id: no-approved-wording
+    title: A reviewer flags mandatory language that only the owner can amend
+    steps:
+      - misleading-text
+      - at: repair-content-semantic
+        input: { repair_outcome: blocked, terminal_reason: Awaiting approved replacement wording. }
+      - blocked
+    expect: no-delivery
+
+  - id: inaccessible-source
+    title: The broken citation cannot be repaired without the original
+    steps:
+      - invalid-citation
+      - at: repair-evidence-validation
+        input: { repair_outcome: blocked, terminal_reason: Original source offline. }
+      - blocked
+    expect: no-delivery
+
+  - id: disputed-claim
+    title: No authorized source resolves the disputed pricing claim
+    steps:
+      - weak-sources
+      - at: repair-evidence-semantic
+        input: { repair_outcome: blocked, terminal_reason: Price lists conflict. }
+      - blocked
+    expect: no-delivery
+
+  - id: deadline-unavailable
+    title: The brief has an invalid date and the campaign calendar cannot be read
+    steps:
+      - invalid-brief
+      - at: repair-brief-validation
+        input: { repair_outcome: blocked, terminal_reason: The calendar is unavailable. }
+      - blocked
+    expect: no-delivery
+
+  - id: unresolved-scope
+    title: A reviewer finds a conflicting audience instruction the brief writer cannot resolve
+    steps:
+      - wrong-brief
+      - at: repair-brief-semantic
+        input: { repair_outcome: blocked, terminal_reason: Both audience approvals have expired. }
+      - blocked
+    expect: no-delivery

@@ -1,0 +1,171 @@
+cases:
+  - id: process-revision
+    title: A process change must explain the problem and the accepted brief correction resets it
+    steps:
+      - draft-only
+      - at: frame-brief
+        teleportTo: revise-process
+      - at: revise-process
+        input: { revision_request: No active revision request. }
+        reject: { rule: not, because: A neutral response cannot explain a change. }
+      - at: revise-process
+        input: { revision_request: The audience criterion includes ineligible teams. }
+      - reopen-brief
+    expect: revised-brief
+
+  - id: brief-reconsidered
+    title: An ambiguous audience requires a second correction before drafting
+    steps:
+      - draft-only
+      - at: frame-brief
+        input: { brief_outcome: replan }
+        reject: { rule: required, field: revision_request, because: Explain the disputed premise. }
+      - at: frame-brief
+        input: { brief_outcome: replan, revision_request: The assignment includes resellers. }
+      - answer: revise-brief
+        with: { changed_knowledge: Exclude resellers. }
+      - at: corrected-contract-review
+        input:
+          {
+            contract_review_outcome: replan,
+            revision_request: The remaining audience is still ambiguous.,
+          }
+      - reopen-brief
+    expect: revised-brief
+
+  - id: superseded-terms
+    title: Replace the obsolete source rule and resume at evidence collection
+    steps:
+      - local-brief
+      - at: build-evidence
+        input:
+          {
+            evidence_status: replan,
+            revision_request: Historical prices cannot support current claims.,
+          }
+      - reopen-sources
+    expect: revised-sources
+
+  - id: time-zone
+    title: A drafting conflict over time zones requires a reviewed format rule
+    steps:
+      - local-sources
+      - at: create-content
+        input:
+          { package_outcome: replan, revision_request: The two formats use different time zones. }
+      - reopen-copy
+    expect: revised-copy
+
+  - id: audience-in-summary
+    title: A completion rule that omits eligibility is corrected before review
+    steps:
+      - local-text
+      - at: complete-content
+        input: { completion_outcome: replan, revision_request: Require eligibility in the summary. }
+      - reopen-summary
+    expect: revised-summary
+
+  - id: invalid-validation-rule
+    title: The required reference policy is impossible and no substitute has been authorized
+    steps:
+      - local-package
+      - at: validate-package
+        input:
+          { validation_outcome: replan, revision_request: Replace the withdrawn mandatory source. }
+      - at: reassess-contract
+        input: { reassessment_outcome: blocked, terminal_reason: No authorized alternative. }
+      - blocked
+    expect: no-delivery
+
+  - id: unavailable-contract-review
+    title: The writer cannot apply a reviewer-requested audience change before independent approval
+    steps:
+      - local-package
+      - validate-package-pass
+      - at: semantic-review
+        input:
+          {
+            review_outcome: replan,
+            revision_request: Exclude unqualified leads.,
+            question_notice: false,
+          }
+      - revise-brief
+      - at: corrected-contract-review
+        input:
+          { contract_review_outcome: blocked, terminal_reason: Independent review unavailable. }
+      - blocked
+    expect: no-delivery
+
+  - id: incompatible-date-rules
+    title: Repairing inconsistent date strings reveals a conflicting assignment
+    steps:
+      - invalid-text
+      - at: repair-content-validation
+        input: { repair_outcome: reassess, revision_request: Require a consistent time zone. }
+      - reopen-copy
+    expect: revised-copy
+
+  - id: confusing-deadline
+    title: A reviewer cannot interpret the closing time under the original format rule
+    steps:
+      - misleading-text
+      - at: repair-content-semantic
+        input:
+          {
+            repair_outcome: reassess,
+            revision_request: Readers need the deadline in their own time zone.,
+          }
+      - reopen-copy
+    expect: revised-copy
+
+  - id: obsolete-citation-policy
+    title: A broken citation exposes an invalid source selection rule
+    steps:
+      - invalid-citation
+      - at: repair-evidence-validation
+        input:
+          {
+            repair_outcome: reassess,
+            revision_request: The mandatory archived rate card disappeared.,
+          }
+      - reopen-sources
+    expect: revised-sources
+
+  - id: historic-price
+    title: A reviewer disputes using an old rate card to substantiate today's prices
+    steps:
+      - weak-sources
+      - at: repair-evidence-semantic
+        input:
+          {
+            repair_outcome: reassess,
+            revision_request: Historical rates misrepresent the current offer.,
+          }
+      - reopen-sources
+    expect: revised-sources
+
+  - id: incompatible-audience-tags
+    title: Conflicting audience codes in the assignment require a new brief
+    steps:
+      - invalid-brief
+      - at: repair-brief-validation
+        input:
+          {
+            repair_outcome: reassess,
+            revision_request: The assignment requires incompatible segments.,
+          }
+      - reopen-brief
+    expect: revised-brief
+
+  - id: shifted-audience
+    title: The reviewer discovers that the assignment promises the offer to ineligible teams
+    steps:
+      - wrong-brief
+      - at: repair-brief-semantic
+        input:
+          {
+            repair_outcome: reassess,
+            revision_request: The assignment contradicts the eligibility criteria.,
+          }
+      - reopen-brief
+    expect: revised-brief

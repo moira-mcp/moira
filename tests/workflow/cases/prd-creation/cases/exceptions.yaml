@@ -1,0 +1,39 @@
+cases:
+  - id: a-missing-source-can-block-the-document-before-a-prd-exists
+    title: A missing source can block the document before a PRD exists
+    steps:
+      - materialize-workspace
+      - author-source-gap
+      - resolve-source-blocked
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        document_status: blocked
+  - id: an-unconfirmed-withdrawal-goes-from-review-to-its-owner-without-delivery
+    title: An unconfirmed withdrawal goes from review to its owner without delivery
+    steps:
+      - materialize-workspace
+      - author-draft
+      - review-replan
+      - resolve-source-blocked-2
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        document_status: blocked
+  - id: a-changed-source-after-review-blocks-handoff-even-after-an-earlier-resolution
+    title: A changed source after review blocks handoff even after an earlier resolution
+    steps:
+      - materialize-workspace
+      - author-source-gap
+      - resolve-source-resolved-2
+      - author-draft
+      - review-pass
+      - present-stale
+      - resolve-source-blocked-2
+    expect:
+      status: completed
+      at: end-blocked
+      variables:
+        document_status: blocked

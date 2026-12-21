@@ -1,0 +1,84 @@
+answers:
+  revise-process:
+    at: revise-process
+    input:
+      revision_request: The presentation evidence criterion is invalid.
+  reassess-contract-blocked:
+    at: reassess-contract
+    input:
+      reassessment_outcome: blocked
+      terminal_reason: Correction cannot preserve source authority.
+  reassess-contract-corrected:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: The cumulative correction preserves source and local-only authority.
+      reentry_owner: completion
+  corrected-contract-review-blocked:
+    at: corrected-contract-review
+    input:
+      contract_review_outcome: blocked
+      terminal_reason: Correction violates the contract.
+  reassess-contract-corrected-2:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: First corrected criterion.
+      reentry_owner: completion
+  corrected-contract-review-replan:
+    at: corrected-contract-review
+    input:
+      contract_review_outcome: replan
+      revision_request: Correct the criterion again.
+  reassess-contract-corrected-3:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Revised corrected criterion.
+      reentry_owner: completion
+  corrected-contract-review-pass:
+    at: corrected-contract-review
+    input:
+      contract_review_outcome: pass
+  reassess-contract-corrected-4:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed source criterion.
+      reentry_owner: source
+  reassess-contract-corrected-5:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed content criterion.
+      reentry_owner: content
+  reassess-contract-corrected-6:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed html criterion.
+      reentry_owner: html
+  reassess-contract-corrected-7:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed completion criterion.
+      reentry_owner: completion
+  reassess-contract-corrected-8:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed validate-presentation criterion.
+      reentry_owner: validation
+  reassess-contract-corrected-9:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed presentation-review criterion.
+      reentry_owner: validation
+  reassess-contract-corrected-10:
+    at: reassess-contract
+    input:
+      reassessment_outcome: corrected
+      changed_knowledge: Changed contract criterion.
+      reentry_owner: completion

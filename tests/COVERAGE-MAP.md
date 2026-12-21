@@ -84,6 +84,17 @@ edits to older runs and checks the public list's sort options independently.
 
 ## Engine execution and scenarios
 
+[Local simulation](workflow/engine/graph-simulation.test.ts) covers isolated handler execution,
+refusals, jumps, distinct exits, virtual actions and bounded loops.
+[Catalog simulation](workflow/scenarios/catalog-simulation.test.ts) exercises the
+[external cases](workflow/cases/) for every bundled graph and checks outcomes separately
+from observed nodes and exits. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
+cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
+cover possible missing reads through joins, guards, loops and jumps.
+[Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,
+search, rejection, open questions and revision comparisons.
+See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
+
 [Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,
 acceptance of finished parts, repair of a broken interaction, missing evidence, changed
 assignments and delivery holds on the bundled graph.
@@ -164,6 +175,11 @@ themselves establish each named control's full behavior; use the boundary-specif
 | E2E   | Platform-dependent image comparison: [visual regression](e2e/visual-regression.spec.ts), behind its external opt-in and actual baseline preparation.                                                                                                                                                                                               |
 
 ## HTTP, observability and security
+
+[Image packaging](unit/config/docker-image-contract.test.ts) checks release selection.
+[Build metadata](unit/shared/build-info.test.ts) covers rebuilt, modified and incomplete builds.
+[MCP initialization](api/auth/mcp-version-check.test.ts) compares the SDK response with
+HTTP discovery, the version endpoint, both health responses and upgrade guidance.
 
 | Level             | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,0 +1,120 @@
+cases:
+  - id: staff-pilot-before-confirmation
+    title: Receipt for the approved staff build unlocks confirmation without another dispatch at the end
+    steps:
+      - ready-for-staff
+      - staff-receipt
+      - advance
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 3 }
+      - accept-selector
+      - confirm-result
+    expect:
+      status: completed
+      at: end
+      variables:
+        accepted_parts: 3
+        product_status: accepted
+        release_state: held
+
+  - id: final-check-only
+    title: A request for a final release check cannot authorize a pilot midway through the work
+    steps:
+      - start-program
+      - answer: staff-pilot
+        with: { delivery_request: requested }
+      - accept-first-part
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [review-release, deliver-release]
+      variables: { accepted_parts: 1, product_status: blocked, release_state: held }
+
+  - id: obsolete-pilot-review
+    title: Approval for a previous brief cannot send the picker to staff
+    steps:
+      - review-pilot
+      - answer: approve-staff-build
+        with: { requirements: obsolete-brief }
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [deliver-release]
+      variables: { accepted_parts: 1, product_status: blocked, release_state: held }
+
+  - id: change-pilot-audience
+    title: Changing the pilot audience during review reopens the plan before any dispatch
+    steps:
+      - review-pilot
+      - at: review-release
+        input: { state: revise, summary: Only managers may use the pilot. }
+    expect:
+      status: waiting
+      at: frame-product
+      variables: { accepted_parts: 1 }
+
+  - id: cancel-before-dispatch
+    title: Withdrawal after approval lets the owner remove the unsent pilot
+    steps:
+      - ready-for-staff
+      - at: deliver-release
+        input: { state: revise, summary: Cancel the staff pilot before sending it. }
+      - answer: picker-first
+        with:
+          requirements_ref: requirements/002.md
+          delivery_request: none
+          progress_program_outcome: The pilot was cancelled before dispatch. Continue with branch confirmation.
+      - announce
+    expect:
+      status: waiting
+      at: choose-work
+      variables:
+        accepted_parts: 1
+        part_number: 2
+        part_title: Branch confirmation
+
+  - id: feedback-after-dispatch
+    title: Staff feedback keeps the delivered pilot in the plan and revises the next part
+    steps:
+      - ready-for-staff
+      - answer: staff-receipt
+        with: { state: feedback, summary: Staff need branch names on the confirmation. }
+      - answer: picker-first
+        with: { requirements_ref: requirements/002.md }
+        reject:
+          rule: xPreservePlanPrefix
+          because: The delivered pilot cannot be removed as if it had never happened.
+      - answer: staff-pilot
+        with:
+          requirements_ref: requirements/002.md
+          progress_program_outcome: Staff received the pilot. Their feedback calls for the branch name on the confirmation.
+      - announce
+    expect:
+      status: waiting
+      at: choose-work
+      variables:
+        accepted_parts: 2
+        part_number: 3
+        part_title: Branch confirmation
+        requirements_ref: requirements/002.md
+
+  - id: wrong-pilot-audience
+    title: A public receipt cannot confirm delivery to staff
+    steps:
+      - ready-for-staff
+      - answer: staff-receipt
+        with: { target: public }
+      - hold
+    expect: pilot-blocked
+
+  - id: wrong-pilot-build
+    title: A receipt for a different picker build leaves the pilot unconfirmed
+    steps:
+      - ready-for-staff
+      - answer: staff-receipt
+        with: { candidate: picker-v2 }
+      - hold
+    expect: pilot-blocked
