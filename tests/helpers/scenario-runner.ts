@@ -72,29 +72,8 @@ import { migrateWorkflowGraph } from "@mcp-moira/workflow-engine/migration";
 export const TEST_USER_ID = "workflow-test-user";
 const MAX_STEPS_DEFAULT = 100;
 
-/**
- * Context passed to dynamic mock input functions
- */
-export interface MockInputContext {
-  variables: Record<string, unknown>;
-  /** Engine-owned execution ID for inputs that must be correlated to the current run. */
-  executionId: string;
-  visitCount: number; // How many times this node has been visited
-  nodeId: string;
-  /** Rendered directive presented when this node paused on the preceding engine cycle. */
-  directive?: string;
-}
-
-/**
- * Mock input can be:
- * - A static object (used as-is)
- * - A function that receives context and returns the input
- * - An array of objects (used in order for each visit)
- */
-export type MockInput =
-  | Record<string, unknown>
-  | ((ctx: MockInputContext) => Record<string, unknown>)
-  | Record<string, unknown>[];
+/** A single answer or a sequence that cycles on repeated answers to the same node. */
+type MockInput = Record<string, unknown> | Record<string, unknown>[];
 
 /**
  * Test scenario format
@@ -104,18 +83,11 @@ export interface TestScenario {
   description?: string;
   mockInputs: Record<string, MockInput>;
   expect: ScenarioExpectations;
-  /** Seed globals for focused branch scenarios before the start node initializes defaults. */
-  initialVariables?: Record<string, unknown>;
   /** Validation errors expected as part of a bounded input-retry scenario. */
   allowValidationErrorsAt?: string[];
-  /**
-   * Teleport jump configuration: after visiting a node, jump to a teleport node.
-   * Format: { afterNode: "node-id", visitNumber: 1, teleportTo: "teleport-node-id" }
-   * The jump happens AFTER the specified node visit instead of following normal connections.
-   */
+  /** Redirect once at the first pause after visiting the specified node. */
   teleportAfter?: {
     afterNode: string;
-    visitNumber?: number; // defaults to 1 (first visit)
     teleportTo: string;
   };
 }
@@ -137,11 +109,9 @@ export interface ScenarioResult {
   finalContext: Record<string, unknown>;
   stepCount: number;
   executionTime: number;
-  status: "completed" | "failed" | "running" | "waiting";
+  status: "completed" | "failed" | "running";
   error?: string;
   failedExpectations?: string[];
-  /** Number of non-empty mock inputs submitted while each node was current. */
-  inputSubmissionCounts: Record<string, number>;
   /** Diagnostic info when scenario hits max steps (likely loop) */
   loopDiagnostics?: LoopDiagnostics;
 }
@@ -183,7 +153,6 @@ export async function runScenario(
   const startTime = Date.now();
   const allVisitedNodes: string[] = [];
   const visits: EngineVisit[] = [];
-  const inputSubmissionCounts: Record<string, number> = {};
   const maxSteps = scenario.expect.maxSteps ?? MAX_STEPS_DEFAULT;
 
   // Create fresh repository and engine for each scenario
@@ -214,7 +183,6 @@ export async function runScenario(
       executionTime: Date.now() - startTime,
       status: "failed",
       error: "No start node found",
-      inputSubmissionCounts,
     };
   }
 
@@ -228,43 +196,26 @@ export async function runScenario(
     userId: TEST_USER_ID,
   };
 
-  // Track how many times each node has been visited (for dynamic mock inputs)
+  // Only answered visits advance a retry sequence.
   const nodeVisitCounts: Record<string, number> = {};
-  const renderedDirectives = new Map<string, string>();
 
   try {
     let stepCount = 0;
     let currentNodeId = startNode.id;
-    let status: "running" | "waiting" | "completed" | "failed" = "running";
-    let teleportFired = false;
+    let status: ScenarioResult["status"] = "running";
+    let jump = scenario.teleportAfter;
     let presentJump = false;
 
     // Execute steps until completion or max steps
     while (stepCount < maxSteps && status !== "completed" && status !== "failed") {
       const messageQueue = new AgentMessageQueue();
 
-      // Get mock input for current node, supporting dynamic inputs
       // An explicit jump presents its target before consuming an answer.
-      // Only answered visits advance a dynamic fixture or retry sequence.
-      let mockInput = presentJump
+      const visitCount = nodeVisitCounts[currentNodeId] ?? 0;
+      const mockInput = presentJump
         ? undefined
-        : resolveMockInput(
-            scenario.mockInputs[currentNodeId],
-            currentNodeId,
-            context.variables as Record<string, unknown>,
-            context.executionId,
-            nodeVisitCounts,
-            renderedDirectives.get(currentNodeId),
-          );
-      if (currentNodeId === startNode.id && scenario.initialVariables) {
-        mockInput = { ...scenario.initialVariables, ...mockInput };
-      }
-      if (mockInput && Object.keys(mockInput).length > 0) {
-        inputSubmissionCounts[currentNodeId] = (inputSubmissionCounts[currentNodeId] || 0) + 1;
-      }
-
-      // Increment visit count for this node
-      if (mockInput) nodeVisitCounts[currentNodeId] = (nodeVisitCounts[currentNodeId] || 0) + 1;
+        : resolveMockInput(scenario.mockInputs[currentNodeId], visitCount);
+      if (mockInput) nodeVisitCounts[currentNodeId] = visitCount + 1;
       presentJump = false;
 
       // Execute graph from current node
@@ -280,24 +231,13 @@ export async function runScenario(
       allVisitedNodes.push(...(result.visitedNodes ?? []));
       visits.push(...(result.visits ?? []));
 
-      // Check for input validation errors - fail fast instead of looping
+      const directives = messageQueue
+        .flush(executionId)
+        .messages.filter((message) => message.type === AgentMessageType.DIRECTIVE);
       if (!scenario.allowValidationErrorsAt?.includes(currentNodeId)) {
-        checkForValidationError(messageQueue, currentNodeId, mockInput ?? {});
+        checkForValidationError(directives, currentNodeId, mockInput ?? {});
       }
-
-      // Validate rendered directives - check for unrendered templates
-      validateRenderedDirectives(messageQueue, currentNodeId);
-      for (const message of (messageQueue as unknown as { messages?: unknown[] }).messages ?? []) {
-        if ((message as { type?: unknown }).type === AgentMessageType.DIRECTIVE) {
-          const directiveMessage = message as DirectiveMessage;
-          if (
-            !directiveMessage.directive.includes("EXPECTED INPUT FORMAT:") &&
-            !directiveMessage.directive.includes("Validation failed:")
-          ) {
-            renderedDirectives.set(directiveMessage.nodeId, directiveMessage.directive);
-          }
-        }
-      }
+      validateRenderedDirectives(directives);
 
       // Update context
       context = result.context;
@@ -312,28 +252,15 @@ export async function runScenario(
         case "pause":
           if (result.nextNodeId) {
             currentNodeId = result.nextNodeId;
+            if (jump && allVisitedNodes.includes(jump.afterNode)) {
+              currentNodeId = teleportTarget(workflow, jump.teleportTo).id;
+              presentJump = true;
+              jump = undefined;
+            }
           } else {
             status = "failed";
           }
           break;
-      }
-
-      // Check for teleport jump: after visiting specified node, redirect to teleport target
-      // Uses a one-shot flag to ensure teleport fires exactly once
-      if (
-        scenario.teleportAfter &&
-        !teleportFired &&
-        result.action === "pause" &&
-        status !== "failed"
-      ) {
-        const { afterNode, visitNumber = 1, teleportTo } = scenario.teleportAfter;
-        // Count how many times afterNode appeared in ALL visited nodes so far
-        const totalVisits = allVisitedNodes.filter((id) => id === afterNode).length;
-        if (totalVisits >= visitNumber) {
-          currentNodeId = teleportTarget(workflow, teleportTo).id;
-          presentJump = true;
-          teleportFired = true;
-        }
       }
 
       stepCount++;
@@ -372,7 +299,6 @@ export async function runScenario(
       status,
       error: loopError,
       failedExpectations: failedExpectations.length > 0 ? failedExpectations : undefined,
-      inputSubmissionCounts,
       loopDiagnostics,
     };
   } catch (error) {
@@ -389,51 +315,18 @@ export async function runScenario(
       executionTime: Date.now() - startTime,
       status: "failed",
       error: errorStack ? `${errorMessage}\n\nStack trace:\n${errorStack}` : errorMessage,
-      inputSubmissionCounts,
     };
   }
 }
 
-/**
- * Resolve mock input based on type:
- * - undefined: return empty object (nodes without inputSchema accept only empty input)
- * - function: call with context
- * - array: return element by visit count (cycling if needed)
- * - object: return as-is
- */
 function resolveMockInput(
   mockInput: MockInput | undefined,
-  nodeId: string,
-  variables: Record<string, unknown>,
-  executionId: string,
-  visitCounts: Record<string, number>,
-  directive?: string,
+  visitCount: number,
 ): Record<string, unknown> {
-  // Default: empty object for nodes without mockInputs
-  // Nodes without inputSchema only accept null or {}.
-  if (mockInput === undefined) {
-    return {};
-  }
-
-  const visitCount = visitCounts[nodeId] || 0;
-
-  // Function: call with context
-  if (typeof mockInput === "function") {
-    return mockInput({ variables, executionId, visitCount, nodeId, directive });
-  }
-
-  // Array: return element by visit count (cycle through array)
   if (Array.isArray(mockInput)) {
-    if (mockInput.length === 0) {
-      return {};
-    }
-    // Cycle through array if we've visited more times than array length
-    const index = visitCount % mockInput.length;
-    return mockInput[index];
+    return mockInput.length ? mockInput[visitCount % mockInput.length] : {};
   }
-
-  // Object: return as-is (even if empty)
-  return mockInput;
+  return mockInput ?? {};
 }
 
 /**
@@ -494,24 +387,11 @@ function checkExpectations(
  * @throws Error with validation details and provided mockInput
  */
 function checkForValidationError(
-  messageQueue: AgentMessageQueue,
+  directives: DirectiveMessage[],
   nodeId: string,
   mockInput: Record<string, unknown>,
 ): void {
-  const messages = (messageQueue as unknown as { messages: unknown[] }).messages;
-
-  if (!messages || messages.length === 0) {
-    return;
-  }
-
-  for (const message of messages) {
-    if ((message as { type: unknown }).type !== AgentMessageType.DIRECTIVE) {
-      continue;
-    }
-
-    const directiveMessage = message as DirectiveMessage;
-    const { directive } = directiveMessage;
-
+  for (const { directive } of directives) {
     // Check for validation error markers
     const hasValidationError =
       directive.includes("EXPECTED INPUT FORMAT:") || directive.includes("VALIDATION ERROR");
@@ -669,34 +549,18 @@ function formatLoopError(diag: LoopDiagnostics, maxSteps: number): string {
  *
  * @throws Error with node ID and problematic content excerpt
  */
-function validateRenderedDirectives(messageQueue: AgentMessageQueue, nodeId: string): void {
-  // Access messages through flush (returns and clears)
-  // We need to get messages without clearing, so we'll check the queue state
-  const messages = (messageQueue as unknown as { messages: unknown[] }).messages;
-
-  if (!messages || messages.length === 0) {
-    return;
-  }
-
-  for (const message of messages) {
-    // Only check directive messages
-    if ((message as { type: unknown }).type !== AgentMessageType.DIRECTIVE) {
-      continue;
-    }
-
-    const directiveMessage = message as DirectiveMessage;
-    const { directive, completionCondition } = directiveMessage;
-
+function validateRenderedDirectives(directives: DirectiveMessage[]): void {
+  for (const { directive, completionCondition, nodeId } of directives) {
     // Skip system/validation error messages (contain schema validation output)
     if (directive.includes("EXPECTED INPUT FORMAT:") || directive.includes("Validation failed:")) {
       continue;
     }
 
     // Check directive field
-    validateTemplateField(directive, directiveMessage.nodeId, "directive");
+    validateTemplateField(directive, nodeId, "directive");
 
     // Check completionCondition field
-    validateTemplateField(completionCondition, directiveMessage.nodeId, "completionCondition");
+    validateTemplateField(completionCondition, nodeId, "completionCondition");
   }
 }
 

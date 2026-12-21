@@ -36,6 +36,23 @@ function graph(...nodes: GraphNode[]): WorkflowGraph {
 }
 
 describe("template reads on possible routes", () => {
+  test("only the successful note read guarantees a page of results", () => {
+    const reader = { ...announce, message: "{{lookup.records}}" };
+    const flow = graph(
+      {
+        type: "read-note",
+        id: "lookup",
+        outputVariable: "records",
+        connections: { default: "show", error: "failure" },
+      },
+      reader,
+      { ...reader, id: "failure" },
+    );
+    expect(templateRisks(flow)).toEqual([
+      expect.objectContaining({ nodeId: "failure", reference: "lookup.records" }),
+    ]);
+  });
+
   test("a join reports the incoming route without a writer and ignores disconnected readers", () => {
     const flow = graph(
       {

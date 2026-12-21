@@ -179,6 +179,14 @@ function exits(graph: WorkflowGraph, node: GraphNode): Edge[] {
         schema: { type: failed ? "string" : "boolean" },
       });
     }
+    // A successful read always supplies its local output, including an empty list.
+    // singleMode may return an object or a list, so it cannot guarantee a list length.
+    if (node.type === "read-note" && output === "default" && !node.singleMode) {
+      writes.set(node.id + "." + node.outputVariable, {
+        required: true,
+        schema: { type: "array" },
+      });
+    }
     result.push({ target, output, writes, tests });
   }
 

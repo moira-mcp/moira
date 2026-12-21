@@ -198,7 +198,7 @@ async function main() {
         );
         if (!r.passed && !r.probes.length)
           console.log("  Fix the original case before checking smaller inputs.");
-        if (!r.expectedFields.length) console.log("  Path and status only. No expected variables.");
+        if (!r.expectedFields.length) console.log("  No exact fields in expect.variables.");
         for (const error of r.errors) console.log("  " + error);
         for (const p of r.probes.filter((p) => p.status === "branch"))
           console.log(`  Alternate path at ${p.at} (${p.kind} ${p.field}): ${p.reason}`);
@@ -257,8 +257,8 @@ async function main() {
           `\n${result.passed ? "PASS" : "FAIL"}  ${result.id} — ${result.title} · ${location(result.id).file}`,
         );
         console.log(
-          "  Expected variables:",
-          result.expectedFields.join(", ") || "none (path and status only)",
+          "  Fields in expect.variables or expect.absent:",
+          result.expectedFields.join(", ") || "none",
         );
         for (const side of ["before", "after"] as const) {
           const run = result[side];
@@ -330,8 +330,7 @@ async function main() {
       if (source.group && source.file !== previous) console.log(heading(result.id));
       previous = source.file;
       console.log(`${result.passed ? "PASS" : "FAIL"}  ${result.id} — ${result.title}`);
-      if (!result.expectedFields.length)
-        console.log("  Path and status only. No expected variables.");
+      if (!result.expectedFields.length) console.log("  No exact fields in expect.variables.");
       if (result.frames) printTrace(result.frames, Boolean(values.trace));
       if (result.frames && Object.keys(result.outcome).length) {
         console.log("  Observed", JSON.stringify(result.outcome));
