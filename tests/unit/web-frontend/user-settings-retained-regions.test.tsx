@@ -44,6 +44,10 @@ const session = {
 };
 beforeEach(async () => {
   globalThis.React = React;
+  // Axios can bypass the fetch fixture. Fail even if a panel handles the network error.
+  jest.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {
+    throw new Error("Unexpected settings request");
+  });
   jest.spyOn(apiClient, "getBuildInfo").mockResolvedValue({
     version: "0.3.5",
     packageVersion: "0.3.5",
@@ -63,12 +67,14 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  const requests = jest.mocked(XMLHttpRequest.prototype.send).mock.calls.length;
   jest.restoreAllMocks();
   globalThis.React = originalReact;
   if (originalScroll)
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
   else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   window.history.replaceState(null, "", "/");
+  expect(requests).toBe(0);
 });
 function show(children: React.ReactNode) {
   return render(<I18nextProvider i18n={i18n}>{children}</I18nextProvider>);
@@ -256,6 +262,31 @@ test("saving the handle preserves the unrelated display-name draft when the real
   expect(name).toHaveFocus();
 });
 
+function mockSettingsPanels() {
+  jest
+    .spyOn(apiClient, "getFeatures")
+    .mockResolvedValue({ deploymentMode: "self-host", features: {} } as never);
+  jest.spyOn(apiClient, "getUserSettings").mockResolvedValue({});
+  jest
+    .spyOn(apiClient, "getSessions")
+    .mockResolvedValue({ sessions: [], total: 0, limit: 8, offset: 0 });
+  jest
+    .spyOn(apiClient, "getOAuthConsents")
+    .mockResolvedValue({ consents: [], total: 0, limit: 8, offset: 0 });
+  jest.spyOn(apiClient, "getApiTokens").mockResolvedValue({ tokens: [], total: 0 });
+  jest.spyOn(apiClient, "getLocalDevices").mockResolvedValue({ devices: [], pairings: [] });
+  jest
+    .spyOn(apiClient, "getGitHubCodespaceConnection")
+    .mockRejectedValue(new Error("provider unavailable"));
+  jest.spyOn(apiClient, "getCodespaces").mockRejectedValue(new Error("provider unavailable"));
+  jest.spyOn(apiClient, "getCodespaceTargets").mockRejectedValue(new Error("provider unavailable"));
+  jest
+    .spyOn(apiClient, "refreshCodespaceTargets")
+    .mockRejectedValue(new Error("provider unavailable"));
+  jest.spyOn(apiClient, "refreshCodespaces").mockRejectedValue(new Error("provider unavailable"));
+  jest.spyOn(apiClient, "getCodespaceBilling").mockRejectedValue(new Error("provider unavailable"));
+}
+
 test("the actual settings composition keeps navigation and independent controls during a profile-only failure and retry", async () => {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
     configurable: true,
@@ -293,21 +324,7 @@ test("the actual settings composition keeps navigation and independent controls 
       return Response.json({ success: true, data: [] });
     throw new Error(`Unexpected request: ${url}`);
   });
-  jest
-    .spyOn(apiClient, "getFeatures")
-    .mockResolvedValue({ deploymentMode: "self-host", features: {} } as never);
-  jest.spyOn(apiClient, "getUserSettings").mockResolvedValue({});
-  jest
-    .spyOn(apiClient, "getSessions")
-    .mockResolvedValue({ sessions: [], total: 0, limit: 8, offset: 0 });
-  jest
-    .spyOn(apiClient, "getOAuthConsents")
-    .mockResolvedValue({ consents: [], total: 0, limit: 8, offset: 0 });
-  jest.spyOn(apiClient, "getApiTokens").mockResolvedValue({ tokens: [], total: 0 });
-  jest
-    .spyOn(apiClient, "getGitHubCodespaceConnection")
-    .mockRejectedValue(new Error("provider unavailable"));
-  jest.spyOn(apiClient, "getCodespaces").mockRejectedValue(new Error("provider unavailable"));
+  mockSettingsPanels();
   show(
     <BrowserRouter>
       <FeaturesProvider>
@@ -375,22 +392,7 @@ function mountSettingsProfile(
       return Response.json({ success: true, data: [] });
     throw new Error(`Unexpected request: ${url}`);
   });
-  jest
-    .spyOn(apiClient, "getFeatures")
-    .mockResolvedValue({ deploymentMode: "self-host", features: {} } as never);
-  jest.spyOn(apiClient, "getUserSettings").mockResolvedValue({});
-  jest
-    .spyOn(apiClient, "getSessions")
-    .mockResolvedValue({ sessions: [], total: 0, limit: 8, offset: 0 });
-  jest
-    .spyOn(apiClient, "getOAuthConsents")
-    .mockResolvedValue({ consents: [], total: 0, limit: 8, offset: 0 });
-  jest.spyOn(apiClient, "getApiTokens").mockResolvedValue({ tokens: [], total: 0 });
-  jest.spyOn(apiClient, "getLocalDevices").mockResolvedValue({ devices: [], pairings: [] });
-  jest
-    .spyOn(apiClient, "getGitHubCodespaceConnection")
-    .mockRejectedValue(new Error("provider unavailable"));
-  jest.spyOn(apiClient, "getCodespaces").mockRejectedValue(new Error("provider unavailable"));
+  mockSettingsPanels();
   return show(
     <MemoryRouter initialEntries={[initialEntry]}>
       <FeaturesProvider>
