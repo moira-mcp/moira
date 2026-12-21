@@ -161,6 +161,8 @@ describe("MCP tool definitions", () => {
   it("publishes the same admissible argument combinations that the server accepts", () => {
     const run = { action: "step", processId: "run", attemptId: "attempt" };
     const start = { action: "prepare", workflowId: "flow", parentExecutionId: "none" };
+    const tagUpdate = { action: "update-tags", executionId: "run", expectedRevision: 0 };
+    const guardedTags = { ...tagUpdate, expectedTagsRevision: "a".repeat(64) };
     const ask = { action: "await-user", executionId: "run" };
     const move = { action: "move-node", workflowId: "flow", nodeId: "node" };
     const resolve = {
@@ -189,6 +191,33 @@ describe("MCP tool definitions", () => {
       ["execution", { ...start, skipNotificationCheck: false }, true],
       ["execution", { ...start, skipNotificationCheck: true, skipTelegramCheck: true }, true],
       ["execution", { ...start, skipNotificationCheck: false, skipTelegramCheck: true }, false],
+      ["execution", { ...start, tags: ["release"] }, true],
+      ["execution", { ...start, tags: ["  "] }, false],
+      [
+        "execution",
+        { action: "execute", startAttemptId: "00000000-0000-4000-8000-000000000000", tags: [] },
+        false,
+      ],
+      [
+        "execution",
+        { action: "executions", tags: ["project", "release"], status: ["locked"] },
+        true,
+      ],
+      ["execution", { action: "executions", tags: Array(11).fill("project") }, false],
+      ["execution", { ...guardedTags, tags: [] }, true],
+      ["execution", { ...guardedTags, tags: ["project"] }, true],
+      ["execution", guardedTags, false],
+      ["execution", { ...tagUpdate, tags: [] }, false],
+      [
+        "execution",
+        {
+          action: "update-tags",
+          executionId: "run",
+          tags: [],
+          expectedTagsRevision: "a".repeat(64),
+        },
+        false,
+      ],
       ["workflow", { ...move, afterNodeId: "next" }, true],
       ["workflow", { ...move, targetIndex: 0 }, true],
       ["workflow", { ...move, targetIndex: 0, afterNodeId: "next" }, false],

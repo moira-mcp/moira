@@ -9,6 +9,7 @@
 
 import { sql, type SQL } from "drizzle-orm";
 import type { WorkflowExecution } from "@mcp-moira/workflow-engine";
+import { normalizeExecutionTags } from "../types/execution-tags.js";
 import { workflowExecution } from "./schema.js";
 import { executionActivity } from "./execution-activity.js";
 
@@ -34,6 +35,14 @@ export interface ExecutionRowFields {
   refusalCount: number;
   updatedAt: number;
   completedAt: number | null;
+}
+
+/** Only inserts take tags from a run snapshot. Later edits have their own revision guard. */
+export function initialExecutionTags(execution: WorkflowExecution) {
+  return {
+    tags: JSON.stringify(normalizeExecutionTags(execution.tags ?? [])),
+    tagsChangeId: execution.tagsChangeId ?? null,
+  };
 }
 
 export function executionRowFields(execution: WorkflowExecution): ExecutionRowFields {

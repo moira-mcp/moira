@@ -1,10 +1,19 @@
-import { sql, type SQL } from "drizzle-orm";
+import { inArray, sql, type SQL } from "drizzle-orm";
 
-/** A malformed or non-array journal has no usable entries, like defensive repository reads. */
-function safeJournal(errors: SQL): SQL {
-  return sql`CASE WHEN json_valid(${errors})
-    THEN CASE WHEN json_type(${errors}) = 'array' THEN ${errors} ELSE '[]' END
+/** Malformed or non-array JSON has no usable entries, like defensive repository reads. */
+function safeJsonArray(value: SQL): SQL {
+  return sql`CASE WHEN json_valid(${value})
+    THEN CASE WHEN json_type(${value}) = 'array' THEN ${value} ELSE '[]' END
     ELSE '[]' END`;
+}
+
+/** Match every distinct selected tag without multiplying rows in the count or page. */
+export function hasAllExecutionTags(stored: SQL, selected: string[]): SQL {
+  return sql`(
+    SELECT count(DISTINCT tag.value) FILTER (WHERE ${inArray(sql`tag.value`, selected)})
+    FROM json_each(${safeJsonArray(stored)}) AS tag
+    HAVING count(*) FILTER (WHERE tag.type <> 'text') = 0
+  ) = ${selected.length}`;
 }
 
 /** SQL counterpart of isRefusal: only explicitly marked degradation entries are excluded. */
@@ -15,7 +24,7 @@ const isRefusal = sql`CASE WHEN journal.type = 'object'
 /** Count refusals without loading raw error inputs into a summary response. */
 export function refusalCount(errors: SQL): SQL<number> {
   return sql<number>`(
-    SELECT count(*) FROM json_each(${safeJournal(errors)}) AS journal
+    SELECT count(*) FROM json_each(${safeJsonArray(errors)}) AS journal
     WHERE ${isRefusal}
   )`;
 }
@@ -46,7 +55,7 @@ export function latestRefusalAt(errors: SQL): SQL<number | null> {
       THEN CASE WHEN json_type(journal.value, '$.timestamp') IN ('integer', 'real')
         THEN json_extract(journal.value, '$.timestamp') END
       END)
-    FROM json_each(${safeJournal(errors)}) AS journal
+    FROM json_each(${safeJsonArray(errors)}) AS journal
     WHERE ${isRefusal}
   )`;
 }

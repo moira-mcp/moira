@@ -58,6 +58,8 @@ export interface ExecutionManagementHeader {
   currentNodeId: string | null;
   parentExecutionId: string | null;
   taskIdentity: ExecutionTaskIdentity | null;
+  tags?: string[];
+  tagsChangeId?: string | null;
   revision: number | null;
   stopReason: string | null;
   hasExecutingAttempt: boolean;

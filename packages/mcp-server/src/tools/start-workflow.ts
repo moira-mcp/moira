@@ -12,6 +12,7 @@ import { startRequestSchema } from "./tool-schemas.js";
 import type { z } from "zod";
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
+import { normalizeExecutionTags } from "@mcp-moira/shared/execution-tags";
 import {
   formatError,
   formatErrorWithAgentInstructions,
@@ -262,6 +263,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
     const legacy = rawParams as {
       workflowId: string;
       note?: string;
+      tags?: string[];
       parentExecutionId?: string;
       skipNotificationCheck?: boolean;
       skipTelegramCheck?: boolean;
@@ -270,6 +272,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       action: "prepare",
       workflowId: legacy.workflowId,
       note: legacy.note,
+      tags: legacy.tags,
       parentExecutionId: legacy.parentExecutionId ?? "none",
       skipNotificationCheck: legacy.skipNotificationCheck,
       skipTelegramCheck: legacy.skipTelegramCheck,
@@ -295,6 +298,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       }
       const data = await engine.prepareWorkflowStart(params.workflowId, {
         note: sanitizeNote(params.note) ?? null,
+        ...(params.tags?.length ? { tags: normalizeExecutionTags(params.tags) } : {}),
         parentExecutionId: params.parentExecutionId === "none" ? null : params.parentExecutionId,
         skipNotificationCheck: resolveSkipNotificationCheck(params),
       });

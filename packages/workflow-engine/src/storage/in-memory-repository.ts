@@ -42,6 +42,11 @@ import {
   normalizeExecutionTaskTitle,
   type ExecutionTaskTitleMutationResult,
 } from "@mcp-moira/shared/execution-task-identity";
+import {
+  normalizeExecutionTags,
+  prepareExecutionTagsUpdate,
+  type ExecutionTagsMutationResult,
+} from "@mcp-moira/shared/execution-tags";
 import { executionStopCapability } from "@mcp-moira/shared/execution-management";
 import { encryptValue, decryptValue } from "@mcp-moira/shared/settings-encryption";
 import { humanGateChanged, humanGateWaiting } from "../utils/human-gate.js";
@@ -70,6 +75,27 @@ import { executionActivity } from "@mcp-moira/shared/database/execution-activity
 
 function isLockedExecution(execution: WorkflowExecution): boolean {
   return execution.status === "locked" && execution.stopReason == null;
+}
+
+/** A step may have loaded an older snapshot of these independently edited fields. */
+function currentMetadata(execution: WorkflowExecution) {
+  return {
+    taskIdentity: structuredClone(execution.taskIdentity ?? null),
+    tags: [...(execution.tags ?? [])],
+    tagsChangeId: execution.tagsChangeId ?? null,
+  };
+}
+
+function newExecutionRecord(execution: WorkflowExecution): WorkflowExecution {
+  return {
+    ...structuredClone(execution),
+    tags: normalizeExecutionTags(execution.tags ?? []),
+    tagsChangeId: execution.tagsChangeId ?? null,
+  };
+}
+
+function listEntry(execution: WorkflowExecution): WorkflowExecution {
+  return { ...execution, ...currentMetadata(execution), ...executionActivity(execution) };
 }
 
 export class InMemoryRepository implements IDataRepository {
@@ -385,9 +411,12 @@ export class InMemoryRepository implements IDataRepository {
       execution.revision += 1;
       // The agent's question is not the saver's to write (as in the database's save).
       execution.awaitingUser = awaitingUserAfterMove(current.awaitingUser, execution);
-      execution.taskIdentity = structuredClone(current.taskIdentity ?? null);
+      Object.assign(execution, currentMetadata(current));
     }
-    this.executions.set(execution.executionId, structuredClone(execution));
+    this.executions.set(
+      execution.executionId,
+      current ? structuredClone(execution) : newExecutionRecord(execution),
+    );
 
     this.logger.debug("Execution saved in memory", {
       executionId: execution.executionId.slice(0, 8),
@@ -416,7 +445,7 @@ export class InMemoryRepository implements IDataRepository {
           status: row.status,
           currentNodeId: row.currentNodeId,
           parentExecutionId: row.parentExecutionId ?? null,
-          taskIdentity: structuredClone(row.taskIdentity ?? null),
+          ...currentMetadata(row),
           revision: row.revision,
           stopReason: row.stopReason ?? null,
           hasExecutingAttempt: [...this.executionAttempts.values()].some(
@@ -453,13 +482,13 @@ export class InMemoryRepository implements IDataRepository {
   }
 
   async listExecutions(): Promise<WorkflowExecution[]> {
-    return Array.from(this.executions.values()).map((e) => ({ ...e, ...executionActivity(e) }));
+    return Array.from(this.executions.values(), listEntry);
   }
 
   async listUserExecutions(userId: string): Promise<WorkflowExecution[]> {
     return Array.from(this.executions.values())
       .filter((e) => e.userId === userId)
-      .map((e) => ({ ...e, ...executionActivity(e) }));
+      .map(listEntry);
   }
 
   async listExecutionsByWorkflowVersion(
@@ -476,7 +505,7 @@ export class InMemoryRepository implements IDataRepository {
           !e.stopReason &&
           e.workflowVersion === workflowVersion,
       )
-      .map((e) => ({ ...e, ...executionActivity(e) }));
+      .map(listEntry);
   }
 
   async summarizeExecutionsByWorkflowVersion(
@@ -560,6 +589,11 @@ export class InMemoryRepository implements IDataRepository {
       executions = executions.filter((e) => e.workflowId === workflowId);
     }
 
+    if (filter.tags !== undefined) {
+      const tags = normalizeExecutionTags(filter.tags);
+      executions = executions.filter((e) => tags.every((tag) => e.tags?.includes(tag)));
+    }
+
     if (search) {
       const searchLower = search.toLowerCase();
       executions = executions.filter((e) =>
@@ -585,7 +619,7 @@ export class InMemoryRepository implements IDataRepository {
     executions = executions.slice(effectiveOffset, effectiveOffset + effectiveLimit);
 
     return {
-      executions: executions.map((e) => ({ ...e, ...executionActivity(e) })),
+      executions: executions.map(listEntry),
       lockedExecutionIds: new Set(executions.filter(isLockedExecution).map((e) => e.executionId)),
       total,
     };
@@ -663,6 +697,30 @@ export class InMemoryRepository implements IDataRepository {
       taskIdentityRevision: metadataRevision(taskIdentity),
       changed,
     };
+  }
+
+  async updateExecutionTags(
+    executionId: string,
+    userId: string,
+    expectedRevision: number,
+    expectedTagsRevision: string,
+    tags: string[],
+  ): Promise<ExecutionTagsMutationResult> {
+    const execution = this.executions.get(executionId);
+    if (!execution) throw new ValidationError("Execution must belong to the authenticated user");
+    const { result, tagsChangeId } = prepareExecutionTagsUpdate(
+      execution,
+      userId,
+      expectedRevision,
+      expectedTagsRevision,
+      tags,
+    );
+    if (result.changed) {
+      execution.tags = [...result.tags];
+      execution.tagsChangeId = tagsChangeId;
+      execution.updatedAt = Date.now();
+    }
+    return result;
   }
 
   async setExecutionAwaitingUser(
@@ -1120,6 +1178,7 @@ export class InMemoryRepository implements IDataRepository {
     }
     if (this.executions.has(input.execution.executionId)) return { kind: "stale" };
 
+    const execution = newExecutionRecord(input.execution);
     const fence = attempt.fence + 1;
     Object.assign(attempt, {
       executionId: input.execution.executionId,
@@ -1132,7 +1191,7 @@ export class InMemoryRepository implements IDataRepository {
       leaseExpiresAt: input.now + input.leaseMs,
       updatedAt: input.now,
     });
-    this.executions.set(input.execution.executionId, structuredClone(input.execution));
+    this.executions.set(execution.executionId, execution);
     return { kind: "claimed", attempt: structuredClone(attempt), fence };
   }
 
@@ -1383,7 +1442,7 @@ export class InMemoryRepository implements IDataRepository {
 
     this.executions.set(input.execution.executionId, {
       ...structuredClone(input.execution),
-      taskIdentity: structuredClone(stored.taskIdentity ?? null),
+      ...currentMetadata(stored),
       revision: stored.revision + 1,
       awaitingUser: null,
       updatedAt: Date.now(),
@@ -1430,7 +1489,7 @@ export class InMemoryRepository implements IDataRepository {
     updatedExecution.errors = structuredClone(current.errors);
     updatedExecution.reminders = structuredClone(current.reminders);
     updatedExecution.parentExecutionId = current.parentExecutionId;
-    updatedExecution.taskIdentity = structuredClone(current.taskIdentity ?? null);
+    Object.assign(updatedExecution, currentMetadata(current));
     updatedExecution.awaitingUser = input.answeredByUser
       ? awaitingUserAfterMove(current.awaitingUser, updatedExecution)
       : null;

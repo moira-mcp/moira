@@ -49,6 +49,12 @@ then verifies ordinary continuation where the paused contract is compatible or e
 diagnosis and recovery on the same execution where it changed. Task state, captured originals and
 caller-owned guide/evidence files remain distinct from the current catalog definition.
 
+[Execution tags](integration/execution-tags.test.ts) covers guarded edits in both stores and
+preservation across concurrent writes. [Migration](integration/execution-attempt-persistence-migration.test.ts)
+checks existing runs and attempts. [MCP metadata](mcp-tools/execution-task-identity.test.ts)
+checks tag selection and replay through the SDK. [Execution selection](integration/execution-overview-selection.test.ts)
+checks lock filtering, status combinations and totals across pages.
+
 | Level       | Boundary and suite                                                                                                                                                                                                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Integration | Persisted task name independent of notes, guarded updates, no-op bytes/activity and concurrent writers: [identity](integration/execution-task-identity.test.ts). Bundled flow compatibility uses [catalog identity](integration/catalog-task-identity.test.ts) and complete earlier-definition fixtures. |

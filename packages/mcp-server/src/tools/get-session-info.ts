@@ -15,6 +15,10 @@ import {
   type ExecutionManagementFields,
   type ExecutionManagementHeader,
 } from "@mcp-moira/shared/execution-management";
+import {
+  executionTagsRevision,
+  type ExecutionTagsMutationResult,
+} from "@mcp-moira/shared/execution-tags";
 import { getUserContext } from "../core/request-context.js";
 import {
   getDatabase,
@@ -87,6 +91,7 @@ interface ExecutionItem extends ExecutionManagementFields {
   status: ExecutionStatusResponse | "waiting" | "failed";
   currentNodeId: string | null;
   note?: string | null;
+  tags: string[];
   taskTitle: string;
   taskIdentity: ExecutionTaskIdentity | null;
   stopReason: string | null;
@@ -113,6 +118,7 @@ interface ExecutionContextData extends ExecutionManagementFields {
   currentNodeId: string | null;
   waitingForInputNodeId: string | null;
   note?: string | null;
+  tags: string[];
   taskTitle: string;
   taskIdentity: ExecutionTaskIdentity | null;
   stopReason: string | null;
@@ -125,6 +131,7 @@ interface ExecutionContextData extends ExecutionManagementFields {
     context: string;
     reminders: string;
     taskIdentity: string;
+    tags: string;
   };
   context: {
     variables: Record<string, unknown>;
@@ -150,7 +157,11 @@ type ExecutionContextMetadata = ExecutionManagementFields &
     ExecutionManagementHeader,
     "executionId" | "workflowId" | "currentNodeId" | "parentExecutionId" | "taskIdentity"
   > & {
-    metadataRevisions: Pick<ExecutionContextData["metadataRevisions"], "parent" | "taskIdentity">;
+    tags: string[];
+    metadataRevisions: Pick<
+      ExecutionContextData["metadataRevisions"],
+      "parent" | "taskIdentity" | "tags"
+    >;
   };
 
 interface NoteUpdateResult {
@@ -178,6 +189,7 @@ type SessionInfoData =
   | ExecutionContextData
   | ExecutionContextMetadata
   | NoteUpdateResult
+  | ExecutionTagsMutationResult
   | AwaitUserResult
   | ParentUpdateResult
   | { executionId: string; guidanceVersion: string; changed: boolean }
@@ -302,6 +314,7 @@ export async function getSessionInfo(
           includeStopped: selection.status.includes("completed") ? undefined : false,
           workflowId: params.workflowId,
           search: params.search,
+          tags: params.tags,
           sort: params.sort ?? "updatedAt", // Default: last updated first
           sortOrder: params.sortOrder ?? "desc",
           limit: params.limit ?? 20,
@@ -352,6 +365,7 @@ export async function getSessionInfo(
               ...executionResponseFields(exec.status, management.get(exec.executionId)!),
               currentNodeId: exec.currentNodeId,
               note: exec.note,
+              tags: exec.tags ?? [],
               taskTitle: wfInfo
                 ? resolveExecutionTaskTitle(wfInfo.workflow, exec)
                 : (exec.taskIdentity?.title ?? "Workflow unavailable"),
@@ -448,6 +462,7 @@ export async function getSessionInfo(
         const metadataRevisions = {
           parent: metadataRevision(execution.parentExecutionId ?? null),
           taskIdentity: metadataRevision(execution.taskIdentity ?? null),
+          tags: executionTagsRevision(execution.tags, execution.tagsChangeId),
         };
         if (metadataOnly) {
           const data: ExecutionContextMetadata = {
@@ -456,6 +471,7 @@ export async function getSessionInfo(
             currentNodeId: execution.currentNodeId,
             parentExecutionId: execution.parentExecutionId,
             taskIdentity: execution.taskIdentity,
+            tags: execution.tags ?? [],
             metadataRevisions,
             ...executionManagementFields(execution, userId),
           };
@@ -499,6 +515,7 @@ export async function getSessionInfo(
           currentNodeId: execution.currentNodeId,
           waitingForInputNodeId: execution.waitingForInputNodeId || null,
           note: execution.note,
+          tags: execution.tags ?? [],
           taskTitle: workflowInfo
             ? resolveExecutionTaskTitle(workflowInfo.workflow, execution)
             : (execution.taskIdentity?.title ?? "Workflow unavailable"),
@@ -507,10 +524,9 @@ export async function getSessionInfo(
           parentExecutionId: execution.parentExecutionId,
           awaitingUser: execution.awaitingUser ?? null,
           metadataRevisions: {
-            parent: metadataRevisions.parent,
+            ...metadataRevisions,
             context: metadataRevision(execution.globalContext),
             reminders: metadataRevision(execution.reminders ?? []),
-            taskIdentity: metadataRevisions.taskIdentity,
           },
           context: {
             variables: filteredVariables,
@@ -831,6 +847,30 @@ export async function getSessionInfo(
           success: true,
           data: { executionId, cancelled: true, revision: params.expectedRevision },
         };
+      }
+
+      case "update-tags": {
+        const { tags, expectedRevision, expectedTagsRevision } = params;
+        if (
+          !executionId ||
+          tags === undefined ||
+          expectedRevision === undefined ||
+          !expectedTagsRevision
+        ) {
+          return {
+            success: false,
+            error:
+              "executionId, tags, expectedRevision and expectedTagsRevision are required for update-tags",
+          };
+        }
+        const result = await MCPEngine.getInstance().repository.updateExecutionTags(
+          executionId,
+          userId,
+          expectedRevision,
+          expectedTagsRevision,
+          tags,
+        );
+        return { success: true, data: result };
       }
 
       case "update-task-title": {

@@ -9,6 +9,7 @@
  */
 
 import type { AuditRepository } from "../database/repositories/audit-repository.js";
+import { MAX_TAG_LENGTH, MIN_TAG_LENGTH, validateTag } from "../types/tag-limits.js";
 import type { GlobalSettingsService } from "./global-settings-service.js";
 import {
   NoteRepository,
@@ -56,11 +57,7 @@ export const NOTE_KEY_MAX_LENGTH = 100;
 /** Maximum tags per note */
 export const MAX_TAGS_PER_NOTE = 10;
 
-/** Maximum tag length */
-export const MAX_TAG_LENGTH = 50;
-
-/** Minimum tag length */
-export const MIN_TAG_LENGTH = 1;
+export { MAX_TAG_LENGTH, MIN_TAG_LENGTH, validateTag };
 
 // ===== Validation Functions =====
 
@@ -90,28 +87,6 @@ export function validateNoteKey(key: string): { valid: boolean; error?: string }
       valid: false,
       error: "Key must contain only letters, numbers, underscores, and hyphens",
     };
-  }
-
-  return { valid: true };
-}
-
-/**
- * Validate a single tag
- * Tag must be 1-50 characters
- */
-export function validateTag(tag: string): { valid: boolean; error?: string } {
-  if (!tag || typeof tag !== "string") {
-    return { valid: false, error: "Tag is required" };
-  }
-
-  const trimmed = tag.trim();
-
-  if (trimmed.length < MIN_TAG_LENGTH) {
-    return { valid: false, error: `Tag must be at least ${MIN_TAG_LENGTH} character` };
-  }
-
-  if (trimmed.length > MAX_TAG_LENGTH) {
-    return { valid: false, error: `Tag must be at most ${MAX_TAG_LENGTH} characters` };
   }
 
   return { valid: true };

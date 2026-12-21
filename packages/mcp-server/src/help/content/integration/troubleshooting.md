@@ -29,6 +29,13 @@ the original server. A shorter chat history alone does not require a new run or 
 ### session - executions
 
 Returns one page of your workflow runs. By default, the page shows active runs.
+Each run includes `tags`, an empty array if you haven't assigned any.
+
+For a new run, you can include `tags: ["Atlas", "QA"]` and `note: "auth"` in `prepare`.
+Then call `execution({ action: "execute", startAttemptId })` with just the Start attempt ID
+from the response.
+Supply up to 10 single-line tags without control or formatting characters. Moira trims
+each tag to check its length (1–50 UTF-16 code units) and ignores duplicates.
 
 **Call:** `execution({ action: "executions" })`
 
@@ -43,6 +50,8 @@ Returns one page of your workflow runs. By default, the page shows active runs.
 - The legacy filters `waiting` and `failed` select `running` and `completed` respectively.
 - `workflowId` limits results to one workflow.
 - `search` looks in execution IDs, workflow IDs and notes.
+- `tags` requires every selected tag to match exactly, including case. A run can have
+  additional tags. Omit `tags` or pass `[]` to remove this filter.
 
 Moira applies all filters before counting matches and selecting a page with `limit` and
 `offset`. The `total` field counts matches across all pages. If two runs match and you
@@ -51,12 +60,13 @@ does not prove that it expired.
 
 **Example with filters:**
 
-```json
+```js
 execution({
   action: "executions",
   status: ["running"],
-  search: "auth"
-})
+  tags: ["Atlas", "QA"],
+  search: "auth",
+});
 ```
 
 ### session - current_step
@@ -87,7 +97,8 @@ errors or an interrupted operation.
 
 - `executionId` (required): Execution ID to inspect
 - `metadataOnly: true` (optional) returns a short response with the run IDs, `taskIdentity`,
-  `displayStatus`, stop details and revisions for renaming, changing the parent or stopping.
+  `tags`, `displayStatus`, stop details and revisions for renaming, editing tags,
+  changing the parent or stopping.
   It omits `awaitingUser`, variables, node states and errors. A `waiting-user` status alone
   cannot tell you which decision is pending. For reminder changes, read `revision` and
   `remindersRevision` from `reminders`.
@@ -96,7 +107,8 @@ errors or an interrupted operation.
 
 - `executionId`: Execution UUID
 - `workflowId`: Workflow being executed
-- `status`: `running` (including waits for input), `locked` or `completed`
+- `status`: `running` (including waits for input), `locked` or `completed`. Older runs
+  without an active lock may still report `waiting` or `failed`.
 - `activeLock`: Current approval request, if any
 - `currentNodeId`: Current node ID
 - `waitingForInputNodeId`: Node waiting for input (if any)
@@ -105,6 +117,8 @@ errors or an interrupted operation.
 - `taskTitle`: Canonical task name, independent of the arbitrary note
 - `taskIdentity`: Persisted `{ title, changedAt, changeId }` or `null`
 - `revision`, `metadataRevisions.taskIdentity`: Step and independent task-name revision
+- `tags`, `metadataRevisions.tags`: Saved tags and their independent revision, also
+  available with `metadataOnly: true`
 - `note`: Arbitrary execution note
 - `context.variables`: Context variables
 - `context.nodeStates`: Node execution states
@@ -308,6 +322,27 @@ Moira names it and refuses recovery without changing the run.
 
 On success, follow the returned instruction and use its fresh Step attempt ID for the next
 `step`. For `materialize`, perform the returned delivery to refresh local files.
+
+### A tag update conflicts or the reply is lost
+
+Read `execution({ action: "execution_context", executionId, metadataOnly: true })` again.
+Use the result as `current`. If the intended change is already saved, stop here.
+Otherwise, apply it to the latest tags. For example, if another client added `Mobile`
+while you were replacing `QA` with `Review`, keep `Mobile` and use both fresh revisions.
+
+```js
+execution({
+  action: "update-tags",
+  executionId,
+  tags: ["Atlas", "Review", "Mobile"],
+  expectedRevision: current.revision,
+  expectedTagsRevision: current.metadataRevisions.tags,
+});
+```
+
+Only the owner can use `update-tags`, including on completed and stopped runs.
+It replaces the entire set. Use `tags: []` to clear it. The Step attempt ID stays valid.
+If `update-tags` is missing, [refresh the MCP catalog](/docs/integration/mcp-clients/#static-catalog-refresh).
 
 ### A task-name write is stale
 

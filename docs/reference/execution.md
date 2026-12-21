@@ -277,15 +277,15 @@ revision; a validation error is not a promise of no mutation.
 
 ## Metadata and deliberate stop
 
-Step-generation revision and metadata guards answer different questions. Parent, reminders, context
-and task identity have separate revision tokens. Metadata edits check the step generation they were
+Step-generation revision and metadata guards answer different questions. Parent, reminders, context,
+execution tags and task identity have separate revision tokens. Metadata edits check the step generation they were
 read against but do not consume an otherwise compatible presented step. Preserve null/absence and
 idempotency contracts instead of replacing these guards with an unconditional whole-run save.
 
-For a rename, parent change or stop, `execution({ action: "execution_context", executionId,
+For a rename, tag edit, parent change or stop, `execution({ action: "execution_context", executionId,
 metadataOnly: true })` reads a management header. It returns the execution, workflow, current
-node and parent IDs, explicit `taskIdentity` (possibly null), management status, stop reason
-and capability, `revision` and the `parent` and `taskIdentity` entries of `metadataRevisions`.
+node and parent IDs, explicit `taskIdentity` (possibly null), `tags`, management status, stop reason
+and capability, `revision` and the `parent`, `tags` and `taskIdentity` entries of `metadataRevisions`.
 The database query omits context, history and attempt responses. The ordinary access check
 and audit still apply. Omit the option to inspect the full context, including the resolved
 title and any open user question. The `reminders` action already returns `revision` and
@@ -305,6 +305,24 @@ title and any open user question. The `reminders` action already returns `revisi
 - Runtime variable writes use declared schema and write policy. The gate owns `_lockId` even if a workflow declares an editable variable of that name. A per-path edit validates the
   resulting root value and preserves unrelated fields. Context, adjustment visit and derived activity
   commit together. Arbitrary `variables`/`nodeStates` replacement is not a supported HTTP edit.
+
+### Execution tags
+
+The optional tags in `prepare` belong to the reserved start. A start prepared without tags
+creates a run with an empty list. Creation stores the tags with the run. Replaying a start
+returns its receipt and leaves subsequent tag edits intact.
+
+An owner can replace the whole set with `update-tags`, including on completed or stopped runs.
+The write checks the step revision and the independent tag revision in one transaction.
+On a conflict or lost response, read `execution_context` again and reconcile the intended change
+with the returned tags. Returning to an earlier set after a change creates a fresh revision.
+Resubmitting the same set with current revisions preserves order, timestamps and revisions.
+Cursor writes leave the stored tags alone. See [execution tags](../../packages/shared/src/types/execution-tags.ts).
+
+The execution list matches every selected tag exactly, including case, before counting and
+paging. Tags use a JSON array of up to ten single-line strings, each 1–50 UTF-16 code units
+after trimming. Duplicate entries collapse in first-seen order. Empty arrays clear the set
+on update and remove the filter on read.
 
 ### Execution task title
 
@@ -371,7 +389,7 @@ typical comparison. See [projection](../../packages/workflow-engine/src/utils/ex
 
 ## Overview and live reads
 
-`lastActivityAt` measures work: visit entry/exit, completion and task-identity change. Note/reminder/
+`lastActivityAt` measures work: visit entry/exit, completion and task-identity change. Tag/note/reminder/
 parent edits, journal entries, locks and the agent's question do not advance it. Unknown activity is
 not invented; selection may use creation time as the fallback. `refusalCount` is a separate journal
 projection.

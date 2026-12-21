@@ -14,24 +14,9 @@ import type {
   WorkflowExecution,
   WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
+import { migrationsBefore } from "../helpers/migrations-before.js";
 
 const MIGRATIONS = path.resolve(process.cwd(), "packages/web-backend/drizzle");
-
-function copyBeforeExecutionAttemptMigration(directory: string): string {
-  const target = path.join(directory, "before-execution-attempts");
-  fs.cpSync(MIGRATIONS, target, { recursive: true });
-  const journalPath = path.join(target, "meta/_journal.json");
-  const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as {
-    entries: Array<{ tag: string }>;
-  };
-  const index = journal.entries.findIndex(
-    (entry) => entry.tag === "0024_execution_mutation_attempts",
-  );
-  if (index < 1) throw new Error("Execution attempt migration is absent from the journal");
-  journal.entries = journal.entries.slice(0, index);
-  fs.writeFileSync(journalPath, `${JSON.stringify(journal, null, 2)}\n`);
-  return target;
-}
 
 function seedBaseline(sqlite: Database.Database) {
   const now = Date.now();
@@ -104,7 +89,11 @@ function startGraph(): WorkflowGraph {
   };
 }
 
-function preparedStart(index: number, now = Date.now()): PreparedStartExecutionAttempt {
+function preparedStart(
+  index: number,
+  now = Date.now(),
+  tags?: string[],
+): PreparedStartExecutionAttempt {
   const graph = startGraph();
   return {
     attemptId: `start-attempt-${index}`,
@@ -115,6 +104,7 @@ function preparedStart(index: number, now = Date.now()): PreparedStartExecutionA
     workflowDigest: workflowGraphDigest(graph),
     requestPayload: JSON.stringify({
       note: null,
+      tags,
       parentExecutionId: null,
       skipNotificationCheck: true,
     }),
@@ -131,7 +121,7 @@ describe("execution attempt migration and persistence", () => {
     const sqlite = new Database(filename);
     try {
       migrate(drizzle(sqlite), {
-        migrationsFolder: copyBeforeExecutionAttemptMigration(directory),
+        migrationsFolder: migrationsBefore(directory, "0024_execution_mutation_attempts"),
       });
       seedBaseline(sqlite);
 
@@ -157,6 +147,38 @@ describe("execution attempt migration and persistence", () => {
       fs.rmSync(directory, { recursive: true, force: true });
     }
   }, 60_000);
+
+  test("tag migration leaves an active run untagged and preserves its step and a reserved start", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "moira-tags-migration-"));
+    const sqlite = new Database(":memory:");
+    try {
+      migrate(drizzle(sqlite), {
+        migrationsFolder: migrationsBefore(directory, "0073_execution_tags"),
+      });
+      seedBaseline(sqlite);
+      const attempts = new ExecutionAttemptRepository(sqlite);
+      attempts.createPresented(presented());
+      attempts.prepareStart(preparedStart(7));
+      const readRun = () =>
+        sqlite.prepare<[], Record<string, unknown>>("SELECT * FROM workflowExecution").get();
+      const readAttempts = () =>
+        sqlite.prepare("SELECT * FROM executionMutationAttempt ORDER BY attemptId").all();
+      const previousRun = readRun();
+      const previousAttempts = readAttempts();
+
+      migrate(drizzle(sqlite), { migrationsFolder: MIGRATIONS });
+
+      expect(readRun()).toMatchObject({
+        ...previousRun,
+        tags: "[]",
+        tagsChangeId: null,
+      });
+      expect(readAttempts()).toMatchObject(previousAttempts);
+    } finally {
+      sqlite.close();
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
 
   test("a completed receipt and current presentation survive repository restart", async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "moira-attempt-restart-"));
@@ -575,7 +597,8 @@ describe("execution attempt migration and persistence", () => {
         .prepare("UPDATE workflow SET graph = ? WHERE id = 'attempt-workflow'")
         .run(JSON.stringify(graph));
       let attempts = new ExecutionAttemptRepository(sqlite);
-      const prepared = preparedStart(60);
+      const tags = ["Project", "релиз"];
+      const prepared = preparedStart(60, Date.now(), tags);
       attempts.prepareStart(prepared);
       const claim = attempts.claimStart({
         attemptId: prepared.attemptId,
@@ -588,6 +611,7 @@ describe("execution attempt migration and persistence", () => {
         leaseMs: 30_000,
         execution: {
           executionId: prepared.reservedExecutionId,
+          tags,
           workflowId: prepared.workflowId,
           userId: prepared.userId,
           currentNodeId: "start",
@@ -625,9 +649,9 @@ describe("execution attempt migration and persistence", () => {
       );
       expect(
         sqlite
-          .prepare("SELECT state FROM workflowExecution WHERE executionId = ?")
+          .prepare("SELECT state, tags FROM workflowExecution WHERE executionId = ?")
           .get(prepared.reservedExecutionId),
-      ).toEqual({ state: "running" });
+      ).toEqual({ state: "running", tags: '["Project","релиз"]' });
       expect(
         attempts.cancelWithStartAttempt(prepared.reservedExecutionId, prepared.userId, 1, {
           timestamp: prepared.createdAt + 2,

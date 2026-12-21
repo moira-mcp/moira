@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sanitizeInput } from "@mcp-moira/shared/logging/sanitize-input";
 import { wrapToolSchemaWithAutoparse } from "../utils/flexible-json-parser.js";
 import {
+  EXECUTION_TAGS_HINT,
   getSessionInfoSchema,
   helpSchema,
   listWorkflowsSchema,
@@ -168,7 +169,9 @@ const step = branch(stepSchema, "step", ["processId", "attemptId"], ["input", "t
 const executionBranches = [
   constrained(prepare, {
     description:
-      "Use skipNotificationCheck. If the deprecated skipTelegramCheck is also present the values must match.",
+      "Use skipNotificationCheck. If the deprecated skipTelegramCheck is also present the values must match. " +
+      "The tags array is optional. " +
+      EXECUTION_TAGS_HINT,
     if: { required: ["skipNotificationCheck", "skipTelegramCheck"] },
     then: {
       anyOf: [true, false].map((value) => ({
@@ -186,7 +189,14 @@ const executionBranches = [
     not: { required: ["input", "teleportTo"] },
   }),
   e("user"),
-  e("executions", [], ["status", "workflowId", "search", "sort", "sortOrder", "limit", "offset"]),
+  e(
+    "executions",
+    [],
+    ["status", "workflowId", "search", "tags", "sort", "sortOrder", "limit", "offset"],
+  ).describe(
+    "Match all supplied tags exactly, including case. Omit tags or use [] to remove this filter. " +
+      EXECUTION_TAGS_HINT,
+  ),
   e("execution_context", ["executionId"], ["metadataOnly"]),
   ...["current_step", "diagnose", "materialize"].map((action) => e(action, ["executionId"])),
   e("acknowledge-guidance", ["executionId"], [], {
@@ -196,6 +206,10 @@ const executionBranches = [
   e("cancel-execution", ["executionId", "expectedRevision"]),
   e("stop-execution", ["executionId", "expectedRevision", "reason"]),
   e("update-note", ["executionId", "note"]),
+  e("update-tags", ["executionId", "tags", "expectedRevision", "expectedTagsRevision"]).describe(
+    "Supply executionId and the full tags array ([] clears all). Copy revision and metadataRevisions.tags from execution_context to expectedRevision and expectedTagsRevision respectively. " +
+      EXECUTION_TAGS_HINT,
+  ),
   e("update-task-title", [
     "executionId",
     "taskTitle",

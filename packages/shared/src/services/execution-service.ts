@@ -23,6 +23,7 @@ import { RESOURCE_TYPES } from "../authorization/authorization-policy.js";
 import { metadataRevision } from "../utils/metadata-revision.js";
 import { applyExecutionReminderMutation } from "./execution-reminder-domain.js";
 import type { ExecutionTaskTitleMutationResult } from "../types/execution-task-identity.js";
+import type { ExecutionTagsMutationResult } from "../types/execution-tags.js";
 
 export class ExecutionService {
   private logger = createLogger({ component: Component.Execution });
@@ -365,6 +366,40 @@ export class ExecutionService {
           taskIdentityRevision: result.taskIdentityRevision,
         }),
       });
+    return result;
+  }
+
+  async updateExecutionTags(
+    executionId: string,
+    userId: string,
+    expectedRevision: number,
+    expectedTagsRevision: string,
+    tags: string[],
+  ): Promise<ExecutionTagsMutationResult> {
+    const result = await this.executionRepo.updateExecutionTags(
+      executionId,
+      userId,
+      expectedRevision,
+      expectedTagsRevision,
+      tags,
+    );
+    if (!result.changed) return result;
+    try {
+      await this.auditRepo.log({
+        userId,
+        action: AuditAction.EXECUTION_UPDATE_CONTEXT,
+        resource: "execution",
+        resourceId: executionId,
+        source: getAuditSource(),
+        metadata: JSON.stringify({ action: "update-tags", tagsRevision: result.tagsRevision }),
+      });
+    } catch (error) {
+      // The edit already committed. Retrying with the original revision would now conflict.
+      this.logger.warn("Failed to audit execution tag change", {
+        executionId,
+        error: String(error),
+      });
+    }
     return result;
   }
 

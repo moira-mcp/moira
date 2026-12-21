@@ -76,6 +76,16 @@ describe("MCP tool catalog", () => {
         rationale: "Keep the current graph",
       }),
     ).toBe(true);
+    const execution = ajv.compile(tools.find((tool) => tool.name === "execution")!.inputSchema);
+    expect(
+      execution({
+        action: "update-tags",
+        executionId: "00000000-0000-4000-8000-000000000001",
+        tags: ["project", "release"],
+        expectedRevision: 0,
+        expectedTagsRevision: "a".repeat(64),
+      }),
+    ).toBe(true);
     const terminal = tools.find((tool) => tool.name === "codespace_terminal")!;
     expect(terminal.inputSchema.properties!.stdin_file).toMatchObject({
       properties: { file_id: expect.anything(), download_url: expect.anything() },

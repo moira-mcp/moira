@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AWAITING_USER_LIMITS } from "@mcp-moira/workflow-engine/awaiting-user";
 import { EXECUTION_TASK_TITLE_LIMIT } from "@mcp-moira/shared/execution-task-identity";
+import { isExecutionTag, MAX_EXECUTION_TAGS, MAX_TAG_LENGTH } from "@mcp-moira/shared/tag-limits";
 import { progressAuthoringSchema } from "../schemas/progress-authoring.js";
 
 export const listWorkflowsSchema = z.object({
@@ -244,6 +245,12 @@ export const manageWorkflowHandlerSchema = manageWorkflowSchema.extend({
   changes: z.any().optional().describe("Changes to apply (edit only)"),
 });
 
+export const EXECUTION_TAGS_HINT = `Pass up to ${MAX_EXECUTION_TAGS} single-line tags of 1–${MAX_TAG_LENGTH} UTF-16 code units each after trimming. Exclude Unicode control and formatting characters, including the zero-width joiner (U+200D) used in some emoji sequences. Duplicates are ignored.`;
+const executionTags = z
+  .array(z.string().regex(/\S/).refine(isExecutionTag))
+  .max(MAX_EXECUTION_TAGS)
+  .optional();
+
 export const getSessionInfoHandlerSchema = z.object({
   device_id: z
     .string()
@@ -264,6 +271,7 @@ export const getSessionInfoHandlerSchema = z.object({
       "cancel-execution",
       "stop-execution",
       "update-note",
+      "update-tags",
       "update-task-title",
       "set-parent",
       "add-reminder",
@@ -300,9 +308,17 @@ export const getSessionInfoHandlerSchema = z.object({
   status: z
     .array(z.enum(["running", "waiting", "completed", "failed", "locked"]))
     .optional()
-    .describe("Filter executions by status (array of statuses)"),
+    .describe(
+      "Match any listed status. Running (default) includes locked runs. The legacy aliases waiting and failed mean running and completed respectively.",
+    ),
   workflowId: z.string().optional().describe("Filter by workflow ID"),
-  search: z.string().optional().describe("Search in execution notes"),
+  search: z
+    .string()
+    .optional()
+    .describe(
+      "With executions, search execution IDs, workflow IDs and notes. With reminders, search reminder text. With variables, search names and descriptions.",
+    ),
+  tags: executionTags,
   sort: z.enum(["createdAt", "updatedAt"]).optional().describe("Sort field for executions list"),
   sortOrder: z.enum(["asc", "desc"]).optional().describe("Sort order (ascending or descending)"),
   limit: z.number().min(1).max(100).optional().describe("Maximum executions to return (1-100)"),
@@ -323,6 +339,11 @@ export const getSessionInfoHandlerSchema = z.object({
     .length(64)
     .optional()
     .describe("Task identity revision from execution_context or the Progress API"),
+  expectedTagsRevision: z
+    .string()
+    .length(64)
+    .optional()
+    .describe("Use metadataRevisions.tags from execution_context or tagsRevision from update-tags"),
   parentExecutionId: z
     .string()
     .optional()
@@ -411,7 +432,7 @@ export const getSessionInfoHandlerSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "Return only IDs, task identity, status, stop details and revisions for update-task-title, set-parent or stop-execution. Omit for full context.",
+      "Return only IDs, task identity, tags, displayStatus, stop details and revisions for update-tags, update-task-title, set-parent or stop-execution. Omit for full context.",
     ),
   variables: z
     .array(z.string())
@@ -534,6 +555,7 @@ const startPrepareShape = {
     .string()
     .describe("Workflow ID to prepare (required for prepare; use list() for available workflows)"),
   note: z.string().max(500).optional().describe("Optional prepare execution note (max 500 chars)"),
+  tags: executionTags,
   parentExecutionId: z
     .string()
     .describe('Required for prepare. Use "none" for standalone, or a parent process UUID.'),
@@ -563,6 +585,7 @@ export const startSchema = z
       .describe("Start phase: prepare reserves an attempt; execute consumes that attempt"),
     workflowId: startPrepareShape.workflowId.optional(),
     note: startPrepareShape.note,
+    tags: startPrepareShape.tags,
     parentExecutionId: startPrepareShape.parentExecutionId.optional(),
     skipNotificationCheck: startPrepareShape.skipNotificationCheck,
     skipTelegramCheck: startPrepareShape.skipTelegramCheck,

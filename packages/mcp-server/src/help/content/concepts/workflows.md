@@ -165,7 +165,7 @@ execution({
 ```
 
 The owner can name an active run (`running`, including stored `waiting` executions).
-Completed and stopped runs refuse changes. The title is
+Completed and stopped runs refuse title changes. The title is
 trimmed, nonempty, and limited to 500 JavaScript string code units. Unicode control and formatting
 characters are rejected before trimming. Both the step revision and independent identity revision
 must match. On a conflict, repeat the metadata read and check the current `taskIdentity`
@@ -263,9 +263,15 @@ Each later paused presentation has a different attempt ID.
 
 By default, `execution_context` returns the full context, including variables, node states and
 any open question (`awaitingUser`). Use `metadataOnly: true` when you need revisions to rename
-the task, change its parent or stop the run. For an authorized `stop-execution`, check
+the task, edit tags, change its parent or stop the run. For an authorized `stop-execution`, check
 `stopCapability` and pass the run's `revision` as `expectedRevision` along with `executionId`
 and `reason`. The server checks again when it applies the stop.
+
+Tags belong to an individual run. Both context views include `tags` (an empty array for an
+untagged run) and their independent revision, `metadataRevisions.tags`. Only the owner can
+change tags, even after completion or a stop. Changing tags preserves the current Step attempt
+and the execution revision. With current revisions, submitting the same set in a different
+order returns `changed: false` and preserves the saved order and tag revision.
 
 Each execution maintains a context object containing:
 
