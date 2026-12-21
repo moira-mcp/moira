@@ -20,25 +20,14 @@ import { GraphTemplateProcessor } from "../templates/graph-template-processor.js
 
 export class ReadNoteHandler implements INodeHandler {
   private logger = createLogger({ component: "ReadNoteHandler" });
-  private templateProcessor: GraphTemplateProcessor;
-  private _noteService: NoteService | null = null;
 
-  /**
-   * @param noteService - Optional NoteService for testing. If not provided, will use singleton.
-   */
-  constructor(noteService?: NoteService) {
-    this.templateProcessor = new GraphTemplateProcessor();
-    this._noteService = noteService || null;
-  }
+  constructor(
+    private _noteService?: Pick<NoteService, "list" | "get">,
+    private readonly templateProcessor = new GraphTemplateProcessor(),
+  ) {}
 
-  /**
-   * Get NoteService lazily to support testing with mocks
-   */
-  private get noteService(): NoteService {
-    if (!this._noteService) {
-      this._noteService = getNoteService();
-    }
-    return this._noteService;
+  private get noteService() {
+    return (this._noteService ??= getNoteService());
   }
 
   getNodeType(): string {

@@ -1,13 +1,16 @@
 import { afterAll, expect, test } from "@jest/globals";
 import { appendFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { readWorkflowCatalog } from "../../../packages/shared/src/services/workflow-catalog.js";
+import { detectCycles, GraphValidator } from "@mcp-moira/workflow-engine";
 import { auditCases } from "../../helpers/audit-cases.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { loadCases } from "../../helpers/simulation-cases.js";
 import type { TemplateRisk } from "../../helpers/template-paths.js";
 
-const root = "tests/workflow/cases";
-const catalog = readWorkflowCatalog();
+const catalogs = [
+  { root: "tests/workflow/cases", baseDir: undefined, source: undefined },
+  { root: "tests/workflow/cases/examples", baseDir: "workflows/examples", source: "examples" },
+].map((location) => ({ ...location, entries: readWorkflowCatalog(location.baseDir) }));
 const advisories: { reproduce: string; risks: TemplateRisk[] }[] = [];
 
 // Keep possible paths out of the failure count. The existing CI artifact
@@ -27,11 +30,32 @@ afterAll(() => {
   }
 });
 
-test("every bundled workflow has a corresponding local case suite", () => {
+test.each(catalogs)("$root has one suite per graph in its catalog", ({ root, entries }) => {
   const files = readdirSync(root).filter((name) => name.endsWith(".yaml"));
   expect(files.length).toBeGreaterThan(0);
-  expect(files.sort()).toEqual(catalog.map((entry) => entry.slug + ".yaml").sort());
+  expect(files.sort()).toEqual(entries.map((entry) => entry.slug + ".yaml").sort());
 });
+
+const graphs = catalogs.flatMap(({ entries, ...location }) =>
+  entries.map(({ slug, id }) => ({ slug, id, ...location })),
+);
+
+test.each(graphs.filter(({ source }) => source === "examples"))(
+  "$slug is a valid demonstration graph",
+  async ({ slug, baseDir }) => {
+    const graph = catalogGraph(slug, { baseDir });
+    const validation = await new GraphValidator().validateWorkflow(graph);
+    expect(validation.errors).toEqual([]);
+    expect(validation.valid).toBe(true);
+  },
+);
+
+test.each(["notes-demo-metrics-collector", "notes-demo-metrics-reporter"])(
+  "%s is a linear pipeline without cycles",
+  (slug) => {
+    expect(detectCycles(catalogGraph(slug, { baseDir: "workflows/examples" }))).toEqual([]);
+  },
+);
 
 // These defensive fallbacks handle inconsistent resumed state. A fresh run
 // cannot remove the protected prefix, accept an empty plan or bypass binding
@@ -40,13 +64,14 @@ const recoveryExits: Record<string, string[]> = {
   "product-orchestrator": ["select-position:hold", "route-use:default"],
 };
 
-test.each(catalog.map(({ slug, id }) => ({ slug, id })))(
+test.each(graphs)(
   "$slug executes its examples and smaller inputs",
-  async ({ slug, id }) => {
+  async ({ slug, id, root, baseDir, source }) => {
     const path = root + "/" + slug + ".yaml";
-    const graph = catalogGraph(slug);
+    const graph = catalogGraph(slug, { baseDir });
     const suite = loadCases(path);
     expect(graph.id).toBe(id);
+    expect(suite.catalog).toBe(source);
     expect(suite.workflow).toBe(slug);
     const { results, coverage, risks } = await auditCases(graph, suite.cases);
     if (risks.length) {
@@ -66,6 +91,7 @@ test.each(catalog.map(({ slug, id }) => ({ slug, id })))(
     expect(failures).toEqual([]);
     expect(coverage.unvisitedNodes).toEqual([]);
     const gaps = coverage.uncoveredBranches.map(({ nodeId, branch }) => nodeId + ":" + branch);
-    expect(gaps.filter((exit) => !recoveryExits[slug]?.includes(exit))).toEqual([]);
+    const allowed = source === "examples" ? [] : recoveryExits[slug];
+    expect(gaps.filter((exit) => !allowed?.includes(exit))).toEqual([]);
   },
 );

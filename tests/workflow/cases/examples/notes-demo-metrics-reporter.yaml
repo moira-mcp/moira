@@ -1,0 +1,94 @@
+workflow: notes-demo-metrics-reporter
+catalog: examples
+
+cases:
+  - id: project-report
+    title: Use the latest summary and the dated metrics to report the project's test results
+    fixtures:
+      notes:
+        entries:
+          metrics-river-2025-03-01:
+            tags: [metrics, river, raw-data]
+            value: &snapshot '{"linesOfCode":15000,"sourceFiles":120,"primaryLanguage":"TypeScript","totalTests":1800,"testPassRate":99.5}'
+          latest-metrics-river:
+            tags: [metrics, river, latest-metrics]
+            value: *snapshot
+          latest-metrics-river-west: &neighbor
+            tags: [metrics, river-west, latest-metrics]
+            value: '{"totalTests":12}'
+          metrics-meeting:
+            tags: [agenda]
+            value: Discuss the next collection date.
+          glossary:
+            tags: [metrics, river]
+            value: A source file excludes generated code.
+    steps:
+      - at: ask-project
+        input: { projectName: river }
+      - at: generate-report
+        input:
+          report: &report |-
+            # River metrics
+            The 120 TypeScript files contain 15,000 lines.
+            Of 1,800 tests, 99.5% passed. Investigate the nine failures before release.
+    expect:
+      status: completed
+      at: end-success
+      reaches: [start, load-all-metrics]
+      avoids: [no-data, end-no-data]
+      variables:
+        load-all-metrics: &selected
+          metricsNotes:
+            - key: metrics-river-2025-03-01
+              value: *snapshot
+              tags: [metrics, river, raw-data]
+              version: 1
+              createdAt: 0
+              updatedAt: 0
+            - key: latest-metrics-river
+              value: *snapshot
+              tags: [metrics, river, latest-metrics]
+              version: 1
+              createdAt: 0
+              updatedAt: 0
+        end-success:
+          projectName: river
+          load-all-metrics: *selected
+          report: *report
+
+  - id: missing-project
+    title: A neighboring project cannot supply an absent project's report
+    fixtures:
+      notes:
+        entries:
+          latest-metrics-river-west: *neighbor
+    steps:
+      - at: ask-project
+        input: { projectName: river }
+      - at: no-data
+        input: {}
+    expect:
+      status: completed
+      at: end-no-data
+      avoids: [generate-report]
+      absent: [report]
+      variables:
+        load-all-metrics: { metricsNotes: [] }
+
+  - id: read-unavailable
+    title: A failed read sends the user to the collector and skips the report
+    fixtures:
+      notes: { fail: read-note }
+    steps:
+      - at: ask-project
+        input: { projectName: unknown-project }
+      - at: no-data
+        input: {}
+    expect:
+      status: completed
+      at: end-no-data
+      reaches: [start, load-all-metrics]
+      avoids: [generate-report, end-success]
+      absent: [report]
+      variables:
+        load-all-metrics: { readNoteError: Simulated read-note failure }

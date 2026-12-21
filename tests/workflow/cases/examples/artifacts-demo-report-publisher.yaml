@@ -1,0 +1,29 @@
+workflow: artifacts-demo-report-publisher
+catalog: examples
+cases:
+  - id: security-report
+    title: Publishing a security assessment returns the report link and ID
+    steps:
+      - at: gather-info
+        input:
+          projectName: Demo Store
+          analysisFocus: security
+          keyFindings:
+            - The storefront uses an outdated image library.
+            - The API allows browser requests from every origin.
+          recommendations:
+            - Update the image library.
+            - Restrict cross-origin requests to the storefront.
+      - at: generate-and-publish-report
+        input:
+          artifactUuid: 660e8400-e29b-41d4-a716-446655440001
+          artifactUrl: https://static.example.com/660e8400.html
+      - at: present-result
+        input: {}
+    expect:
+      status: completed
+      at: end-success
+      variables:
+        end-success:
+          artifactUuid: 660e8400-e29b-41d4-a716-446655440001
+          artifactUrl: https://static.example.com/660e8400.html

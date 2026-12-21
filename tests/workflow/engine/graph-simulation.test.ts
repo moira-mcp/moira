@@ -190,6 +190,20 @@ describe("local graph simulation", () => {
     expect((await run.advance({ input: {} })).directive).toBe("{{note:example}}");
   });
 
+  test("a note stays literal and cannot leak into another simulation", async () => {
+    const graph = workflow({ ...ask, directive: "{{note:brief}}" });
+    const value = "{{playbook:@owner/help}}";
+    const local = new GraphSimulation(graph, {
+      fixtures: { notes: { entries: { brief: { value } } }, playbooks: { "@owner/help": "help" } },
+    });
+    expect((await local.start()).directive).toBe(value);
+    const other = new GraphSimulation(graph, { fixtures: { notes: {} } });
+    expect(await other.start()).toMatchObject({
+      status: "stopped",
+      reason: expect.stringContaining('Missing note fixture for "brief"'),
+    });
+  });
+
   test.each(["{{note:{{name}}}}", "{{playbook:@moira/example}}", "{{runUrl}}"])(
     "an indirect external reference in a materialized file stops before presentation (%s)",
     async (reference) => {

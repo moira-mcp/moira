@@ -148,7 +148,7 @@ async function main() {
     throw new Error(`Unknown case "${values.case}". Use --list to see available IDs.`);
   if (values.expand) {
     const { stringify } = await import("yaml");
-    const data = { workflow: suite.workflow, cases: selected };
+    const data = { workflow: suite.workflow, catalog: suite.catalog, cases: selected };
     console.log(
       values.json ? JSON.stringify(data) : stringify(data, { aliasDuplicateObjects: false }),
     );
@@ -161,7 +161,9 @@ async function main() {
     return migrateWorkflowGraph<WorkflowGraph>(JSON.parse(readFileSync(input, "utf8"))).graph;
   }
   const graph: WorkflowGraph =
-    values.graph !== undefined ? readGraph(values.graph) : catalogGraph(suite.workflow);
+    values.graph !== undefined
+      ? readGraph(values.graph)
+      : catalogGraph(suite.workflow, { baseDir: suite.catalog && "workflows/examples" });
   if (values["check-inputs"]) {
     const { auditCases } = await import("./helpers/audit-cases.js");
     const { formatCoverageReport } = await import("./helpers/coverage-calculator.js");

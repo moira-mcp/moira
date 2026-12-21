@@ -88,7 +88,9 @@ edits to older runs and checks the public list's sort options independently.
 refusals, jumps, distinct exits, virtual actions and bounded loops.
 [Catalog simulation](workflow/scenarios/catalog-simulation.test.ts) exercises the
 [external cases](workflow/cases/) for every bundled graph and checks outcomes separately
-from observed nodes and exits. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
+from observed nodes and exits. The same runner checks the separate
+[demonstration catalog](workflow/cases/examples/), including artifact publication and isolated
+note reads, writes, summary updates and failures. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
 cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
 cover possible missing reads through joins, guards, loops and jumps.
 [Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,

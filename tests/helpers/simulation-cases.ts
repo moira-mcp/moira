@@ -76,6 +76,17 @@ const group = z.strictObject({
               .enum(["delivered", "partial", "no_configured_channels", "all_failed"])
               .optional(),
             materializeError: z.boolean().optional(),
+            notes: z
+              .strictObject({
+                entries: z
+                  .record(
+                    name,
+                    z.strictObject({ value: z.string(), tags: z.array(name).optional() }),
+                  )
+                  .optional(),
+                fail: z.enum(["write-note", "upsert-note", "read-note"]).optional(),
+              })
+              .optional(),
           })
           .optional(),
         steps,
@@ -84,7 +95,8 @@ const group = z.strictObject({
     )
     .min(1),
 });
-const suite = z.strictObject({ workflow: name, ...fixtures.shape, ...group.shape });
+const source = { workflow: name, catalog: z.literal("examples").optional() };
+const suite = z.strictObject({ ...source, ...fixtures.shape, ...group.shape });
 type Step = Exclude<z.infer<typeof step>, string | { answer: string }>;
 type Input = z.infer<typeof answer>["input"];
 
@@ -109,7 +121,14 @@ export function parseCases(source: string) {
   return compileCases(parsed.data);
 }
 
-function compileCases({ workflow, answers, sequences, outcomes, cases }: z.infer<typeof suite>) {
+function compileCases({
+  workflow,
+  catalog,
+  answers,
+  sequences,
+  outcomes,
+  cases,
+}: z.infer<typeof suite>) {
   const ids = new Set<string>();
   const responses = new Map(Object.entries(answers));
   const groups = new Map(Object.entries(sequences));
@@ -161,6 +180,7 @@ function compileCases({ workflow, answers, sequences, outcomes, cases }: z.infer
 
   return {
     workflow,
+    catalog,
     cases: cases.map((c) => {
       if (ids.has(c.id)) throw new Error(`Duplicate case id: ${c.id}`);
       ids.add(c.id);
@@ -174,7 +194,7 @@ function compileCases({ workflow, answers, sequences, outcomes, cases }: z.infer
 }
 
 type Location = { group?: string; file: string };
-const grouped = z.strictObject({ workflow: name, layout: z.literal("grouped") });
+const grouped = z.strictObject({ ...source, layout: z.literal("grouped") });
 
 function fromFile<T>(file: string, read: (data: unknown) => T): T {
   try {
@@ -244,7 +264,7 @@ export function loadCases(file: string) {
     }
   }
   if (!examples.length) throw new Error(`No case groups in ${root}`);
-  return { ...compileCases({ workflow: entry.workflow, ...library, cases: examples }), locations };
+  return { ...compileCases({ ...entry, ...library, cases: examples }), locations };
 }
 
 export type SimulationCase = ReturnType<typeof parseCases>["cases"][number];
