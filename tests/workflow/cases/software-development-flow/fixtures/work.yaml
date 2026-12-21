@@ -7,9 +7,9 @@ answers:
   create-plan:
     at: create-plan
     input:
-      progress_plan_outcome: "plan: create-plan completed"
+      progress_plan_outcome: Revision 1 assigns the export to step 1.
       plan_units:
-        - title: Implement the requested change
+        - title: Export selected rows
   activate-reviewed-plan:
     at: activate-reviewed-plan
     input:
@@ -35,27 +35,23 @@ answers:
   validate-cheap:
     at: validate-cheap
     input:
-      progress_tests_outcome: "unit-validation: validate-cheap completed"
+      progress_tests_outcome: Row selection checks passed.
       issues_count: 0
-      observation: The export test returned only selected rows.
   validate-runtime-repository-failure:
     at: validate-runtime
     input:
-      progress_review_outcome: "unit-validation: validate-runtime completed"
+      progress_review_outcome: The browser downloaded an empty sheet for a selected row.
       validation_outcome: repository_failure
-      observation: The browser downloaded an empty sheet after selecting a row.
   validate-runtime-pass:
     at: validate-runtime
     input:
-      progress_review_outcome: "unit-validation: validate-runtime completed"
+      progress_review_outcome: The browser exported the selected row once.
       validation_outcome: pass
-      observation: The selected row appeared once in the downloaded sheet.
   validate-expensive-not-applicable:
     at: validate-expensive
     input:
-      progress_review_outcome: "broad-validation: validate-expensive completed"
+      progress_review_outcome: This export-only change has no separate packaging target.
       validation_outcome: not_applicable
-      observation: This export-only change has no separate packaging target.
   update-unit-documentation-ready:
     at: update-unit-documentation
     input:
@@ -64,9 +60,8 @@ answers:
   validate-feature-wide-pass:
     at: validate-feature-wide
     input:
-      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      progress_finalize_outcome: The settings page exported the selected columns.
       validation_outcome: pass
-      observation: The settings page exported the chosen columns through the new endpoint.
   create-final-report:
     at: create-final-report
     input:
@@ -104,14 +99,13 @@ answers:
       checked_scope: No complete result verified
       next_owner: Task owner
       handoff_summary: The owner stopped work. The export remains unaccepted.
-      result_ref: ./moira-ws/example/stop.md
+      result_ref: ./moira-ws/example/project-health.md
   validate-runtime-external-blocker:
     at: validate-runtime
     input:
-      progress_review_outcome: "unit-validation: validate-runtime completed"
-      blocker_summary: The service the change depends on is unavailable
+      progress_review_outcome: Browser export check blocked.
+      blocker_summary: The browser could not connect to the export fixture service.
       validation_outcome: external_blocker
-      observation: The export fixture service refused the connection before the check could run.
   wait-for-runtime-state-change-end-workflow:
     at: wait-for-runtime-state-change
     input:
@@ -120,10 +114,9 @@ answers:
   validate-expensive-external-blocker:
     at: validate-expensive
     input:
-      progress_review_outcome: "broad-validation: validate-expensive completed"
-      blocker_summary: The service the change depends on is unavailable
+      progress_review_outcome: Packaged client check blocked.
+      blocker_summary: The packaged client could not connect to the export fixture service.
       validation_outcome: external_blocker
-      observation: The export fixture service refused the connection before the check could run.
   wait-for-expensive-state-change-end-workflow:
     at: wait-for-expensive-state-change
     input:
@@ -132,10 +125,9 @@ answers:
   validate-feature-wide-external-blocker:
     at: validate-feature-wide
     input:
-      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
-      blocker_summary: The service the change depends on is unavailable
+      progress_finalize_outcome: Combined export check blocked.
+      blocker_summary: The export fixture service refused the settings page connection.
       validation_outcome: external_blocker
-      observation: The export fixture service refused the connection before the check could run.
   wait-for-feature-state-change-end-workflow:
     at: wait-for-feature-state-change
     input:
@@ -151,9 +143,8 @@ answers:
   validate-runtime-pass-2:
     at: validate-runtime
     input:
-      progress_review_outcome: "unit-validation: validate-runtime completed"
+      progress_review_outcome: The export control was visible at both inspected widths.
       validation_outcome: pass
-      observation: The export control is visible in both widths in captures/export-1/
   create-and-upload-step-report:
     at: create-and-upload-step-report
     input:
@@ -169,9 +160,8 @@ answers:
   validate-cheap-2:
     at: validate-cheap
     input:
-      progress_tests_outcome: "unit-validation: validate-cheap completed"
+      progress_tests_outcome: The export test included a hidden row.
       issues_count: 1
-      observation: The export test included a hidden row.
   wait-for-health-state-change-retry:
     at: wait-for-health-state-change
     input:
@@ -217,9 +207,8 @@ answers:
   validate-feature-wide-repository-failure:
     at: validate-feature-wide
     input:
-      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      progress_finalize_outcome: The combined export check could not find the packaged client.
       validation_outcome: repository_failure
-      observation: The combined export check failed to find the packaged client.
   reconcile-completion-passed-2:
     at: reconcile-completion
     input:
@@ -239,15 +228,13 @@ answers:
   validate-expensive-repository-failure:
     at: validate-expensive
     input:
-      progress_review_outcome: "broad-validation: validate-expensive completed"
+      progress_review_outcome: The packaged client exported only the first page.
       validation_outcome: repository_failure
-      observation: The packaged client exported only the first page.
   validate-expensive-pass:
     at: validate-expensive
     input:
-      progress_review_outcome: "broad-validation: validate-expensive completed"
+      progress_review_outcome: The packaged client exported all filtered pages.
       validation_outcome: pass
-      observation: The packaged client exported the complete filtered dataset.
   prepare-plan-unit-implementation-ready-4:
     at: prepare-plan-unit-implementation
     input:
@@ -270,9 +257,8 @@ answers:
   validate-feature-wide-pass-2:
     at: validate-feature-wide
     input:
-      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      progress_finalize_outcome: The recorded export kept its values and layout.
       validation_outcome: pass
-      observation: The recorded example kept its values and layout.
   create-final-report-3:
     at: create-final-report
     input:
@@ -289,10 +275,10 @@ answers:
   create-plan-2:
     at: create-plan
     input:
-      progress_plan_outcome: "plan: create-plan completed"
+      progress_plan_outcome: Revision 1 assigns the export and the requested guide to separate units.
       plan_units:
-        - title: Implement the requested change
-        - title: Document the change
+        - title: Export selected rows
+        - title: Write an export guide
   prepare-plan-unit-implementation-replan:
     at: prepare-plan-unit-implementation
     input:
@@ -315,13 +301,13 @@ answers:
     at: complete-plan-unit
     input:
       progress_implementation_outcome: "implement: complete-plan-unit completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The export needs server support for selections across pages.
       completion_outcome: replan
   update-unit-documentation-replan:
     at: update-unit-documentation
     input:
       progress_review_outcome: "broad-validation: update-unit-documentation completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The documented selection contract conflicts with the approved export scope.
       documentation_outcome: replan
   activate-reviewed-plan-4:
     at: activate-reviewed-plan
@@ -332,9 +318,8 @@ answers:
   validate-feature-wide-repository-failure-2:
     at: validate-feature-wide
     input:
-      progress_finalize_outcome: "feature-validation: validate-feature-wide completed"
+      progress_finalize_outcome: The endpoint exported every column despite a single selection.
       validation_outcome: repository_failure
-      observation: The endpoint exported every column even when only one was selected.
   activate-reviewed-plan-5:
     at: activate-reviewed-plan
     input:

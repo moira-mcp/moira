@@ -73,9 +73,8 @@ cases:
       - reach-first-runtime-check
       - at: validate-runtime
         input:
-          progress_review_outcome: Pending
+          progress_review_outcome: Database connection failed before the browser could load the export
           validation_outcome: external_blocker
-          observation: Database connection failed before the browser could load the export
           blocker_summary: The staging database is down
       - notify: notify-runtime-blocker
       - at: wait-for-runtime-state-change
@@ -89,10 +88,10 @@ cases:
         includes:
           - ⛔ *Stopped* — you ended the run. The staging database is down
           - nothing after this point was done
-          - |-
-            📝 0/2
-            ○ 1. Add the export endpoint
-            ○ 2. Add the export button
+        progressList: |-
+          📝 0/2
+          ○ 1. Add the export endpoint
+          ○ 2. Add the export button
     expect:
       status: completed
       at: end-aborted
@@ -121,8 +120,7 @@ cases:
         includes:
           - you ended the run. The package registry is unreachable
           - The work done so far stays in the repository; nothing after this point was done.
-        excludes:
-          - 📝
+        progressList: null
     expect:
       status: completed
       at: end-aborted
@@ -145,9 +143,8 @@ cases:
       - complete-both-without-commits
       - at: validate-feature-wide
         input:
-          progress_finalize_outcome: Pending
+          progress_finalize_outcome: Database connection failed during the combined export check
           validation_outcome: external_blocker
-          observation: Database connection failed during the combined export check
           blocker_summary: The staging database is down
       - notify: notify-feature-blocker
       - at: wait-for-feature-state-change
@@ -161,10 +158,10 @@ cases:
         includes:
           - you ended the run. The staging database is down
           - The work done so far stays in the repository; nothing after this point was done.
-          - |-
-            📝 2/2
-            ✓ 1. Add the export endpoint
-            ✓ 2. Add the export button
+        progressList: &completed-plan |-
+          📝 2/2
+          ✓ 1. Add the export endpoint
+          ✓ 2. Add the export button
     expect:
       status: completed
       at: end-aborted
@@ -186,10 +183,7 @@ cases:
         includes:
           - you ended the run. The repository is locked by another process
           - The work done so far stays in the repository; nothing after this point was done.
-          - |-
-            📝 2/2
-            ✓ 1. Add the export endpoint
-            ✓ 2. Add the export button
+        progressList: *completed-plan
     expect:
       status: completed
       at: end-aborted
@@ -319,7 +313,7 @@ cases:
       - require-unit-approval
       - implement-unit
       - complete-unit
-      - check-selected-rows
+      - validate-cheap
       - pass-test-review
       - at: review-architecture
         input:
@@ -359,13 +353,22 @@ cases:
       - accept-and-finish-without-commits
     checks:
       - notify: notify-unit-approval
-        includes: ["📝 0/2: Add the export endpoint"]
+        progressList: |-
+          📝 0/2: Add the export endpoint
+
+          🙋 waiting for you: Unit review · 1/2
       - notify: notify-unit-approval
         visit: 2
-        includes: ["📝 1/3: Add the export job"]
+        progressList: |-
+          📝 1/3: Add the export job
+
+          🙋 waiting for you: Unit review · 2/3
       - notify: notify-unit-approval
         visit: 3
-        includes: ["📝 2/3: Add the export button"]
+        progressList: |-
+          📝 2/3: Add the export button
+
+          🙋 waiting for you: Unit review · 3/3
       - notify: notify-plan-approval
         visit: 2
         includes:
@@ -392,9 +395,17 @@ cases:
     steps:
       - announce-autonomous-plan
       - start-without-commits
-      - announce-http-report
-      - announce-http-report
-      - verify-integrated-export
+      - require-report-only
+      - implement-and-review-unit
+      - answer: publish-unit-report
+        with: { report_url: http://3f1c.static.moira-localhost.localtest.me:8100/ }
+      - notify: notify-report-ready
+      - require-report-only
+      - implement-and-review-unit
+      - answer: publish-unit-report
+        with: { report_url: http://7b82.static.moira-localhost.localtest.me:8100/ }
+      - notify: notify-report-ready
+      - validate-feature-wide-pass
       - pass-final-review
       - at: create-final-report
         input:
@@ -408,6 +419,12 @@ cases:
       - notify: notify-report-ready
         includes:
           - "Report: http://3f1c.static.moira-localhost.localtest.me:8100/"
+      - notify: notify-report-ready
+        visit: 2
+        includes:
+          - "Report: http://7b82.static.moira-localhost.localtest.me:8100/"
+        excludes:
+          - http://3f1c.static.moira-localhost.localtest.me:8100/
       - notify: notify-workflow-complete
         includes:
           - "Final report: http://9af2.static.moira-localhost.localtest.me:8100/"
@@ -451,6 +468,9 @@ cases:
           goal_summary: Users can export only their own projects
       - approve-and-finish-plan
     checks:
+      - at: review-plan
+        variables:
+          goal_summary: Users can export only their own projects
       - notify: notify-plan-approval
         includes:
           - "🎯 Goal: Users can export only their own projects"

@@ -40,9 +40,18 @@ Get explicit user consent **before creating the prototype**, even in autonomous 
 
 ## Lifecycle
 
-The agent checks requirements, authority and the repository baseline. An independent reviewer checks the plan. Each unit in the active `plans/{{plan_revision}}/plan.md` sets its own `visualMode` and `userApproval`. The intake preference guides planning. In autonomous mode every unit has `userApproval: false`.
+The agent checks requirements, authority and the repository baseline. When planning, revising or independently reviewing the plan, ask which decisions can be accepted separately. Check state transitions and dependencies. Splitting a change too finely can force two reviews of an interface the second unit immediately replaces.
 
-For each unit the agent checks real consumers and implements the behavior and tests. During self-review at `complete-plan-unit` the implementer compares the actual result with the original assignment, later decisions and all unit requirements, including shared ones. Finish missing or partial work and update `unit-report.md` with the baseline, current result, risks, limits and evidence references. Leave subsequent checks and independent judgments to their own steps.
+Each revision has an overview and one file per unit. For example, in revision 2, read these files together for the first unit.
+
+- `plans/2/plan.md` gives the goal, shared decisions and requirements, dependency order and links to each unit by title.
+- `plans/2/step-1/plan.md` gives the assignment, inputs, local effects of shared rules, expected evidence, `visualMode` and `userApproval`. Positions start at 1. The intake preference guides planning. In autonomous mode every unit has `userApproval: false`.
+
+An independent reviewer checks the overview and every linked file against the original sources and ordered titles in `plan_units`. Activate only the reviewed set. Keep earlier revisions intact, including the original evidence and approvals for accepted units.
+
+Give each implementer both files and direct access to relevant standards and primary sources. Reuse current material already read and retrieve missing or changed parts. Record the baseline and only consequential design choices and risks in `implementation-preparation.md`. A simple choice may take one line. Implementers choose their approach and test key assumptions early. The lead checks that delegated parts work together.
+
+At `complete-plan-unit` compare the behavior and tests with the original request, later decisions and all unit requirements. Look for partial results and easier claims, including at transitions between components. Finish missing work and update `unit-report.md` with the baseline, current result, risks, limits and evidence references. Leave subsequent checks and independent judgments to their own steps.
 
 Start with focused deterministic checks, then assess test adequacy and get an independent architecture review. Follow with runtime checks and broader validation. Browser, integration, performance and full-suite checks depend on the change and project rules. Update permanent documentation after validation and before independent review of the complete unit. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
 
@@ -50,11 +59,11 @@ When a step edits code, tests, configuration or documentation, use the project's
 
 ### Where to find the evidence
 
-Return the short result of each focused, runtime, broad and whole-change check in the step’s `observation`. State what you checked, how you checked it and what you observed. Include concrete failures, limits and outstanding work. If a check does not apply, explain why. Keep screenshots, traces and extended analysis that need separate inspection and reference them in the answer. A progress message cannot substitute for evidence.
+Keep each finding in one place. In the unit directory, update the **Deterministic**, **Runtime** and **Broad** sections of `unit-report.md` for focused checks, behavior in use and wider checks respectively. Record the combined check in the revision’s `feature-validation.md`. Return the requested outcome and progress summary without copying the evidence into the answer.
 
-Keep short results in the answers alone. When resuming work, preserve any existing `cheap-validation.md`, `runtime-validation.md`, `expensive-validation.md` or `feature-validation.md` records with their original attempts.
+Within each check, start with prerequisites or a prior failure that could invalidate later work. Identify the actual inputs, unit and iteration or combined revision, method, distinguishing result, limits and direct references to the original evidence. Explain exclusions, failures and outstanding work. Before replacing a section, preserve the cause, source, decisive finding and decision with the relevant repair, review or blocker. Keep only the latest applicable result in that section, even for retries within one iteration.
 
-Keep the test assessment in `test-adequacy-review.md` and the independent judgments in `architecture-review.md` and `completeness-review.md` for the applicable iteration. Give reviewers access to the original sources and the actual work. Use the latest applicable check answer, even within one iteration. Verify that it covers the current unit and changes. A previous unit’s result cannot establish readiness.
+Ask which consequential errors could occur and still pass the tests. On success, explain the basis in **Deterministic** without creating a separate file. Only a return for repair or replanning needs a diagnosis and reproduction steps in the iteration’s `test-adequacy-review.md`. Keep the independent judgments in `architecture-review.md` and `completeness-review.md` for the applicable iteration. Give reviewers direct access to the work and its sources.
 
 With `disabled` the unit requires no screenshot set. With `screenshots` the agent captures and inspects relevant states. With `html_report` it embeds those same images in a self-contained unit report. If capture fails before the first image, report the failure or external blocker and the outstanding work. Check disclosure permission before uploading through Moira’s Artifact API. Record the verified unit report URL in `unit-report.md` against its plan revision, unit and iteration. Use only the accepted links in final review and the final HTML report. An unconfirmed required upload keeps the step open.
 
@@ -64,7 +73,7 @@ A reporting tool can render the accepted material. SDF remains responsible for i
 
 Reproduce the problem and identify the earliest decision that failed. Can the open unit still meet its criteria under the agreed design, scope and dependencies?
 
-- **Yes.** Repair the unit without seeking plan approval again. An architecture reviewer might find that confirmation ignores the agreed booking identifier. Implement the missing check and fix the tests as needed.
+- **Yes.** Apply the correction to all affected paths in the unit without seeking plan approval again. An architecture reviewer might find that confirmation ignores the agreed booking identifier. Implement the missing check and fix the tests as needed.
 - **No.** Identify which decision, boundary, dependency or criterion must change and revise the affected plan before changing the design. A failing test might show that the agreed model cannot distinguish two bookings. Resolve any uncertainty about the cause first.
 
 Follow the ordinary route, including its next step. Implementation hands off to `complete-plan-unit`. A failed check goes to diagnosis or repair even when it challenges the design. On a return, use the supplied cause and its source. After a product repair, consult the preceding iteration’s `repair.md`. For a return from documentation, read the cause in `unit-report.md`. Initial implementation needs no repair record.
@@ -109,13 +118,15 @@ mcp__moira__execution({ action: "acknowledge-guidance", executionId, guidanceVer
 
 Read `current_step` again. Confirmation leaves the step unanswered. Use `diagnose` to check an older pause against the active definition. Continue a compatible step with its current instructions. If the step changed incompatibly or disappeared, withhold the old answer. Use `recover` only for a diagnosed blocker on an active run, at an authorized step that preserves the work and required checks. For example, a changed plan review may require a fresh attempt at `review-plan` with the revised goal. If a safe position is unclear, keep the run on hold.
 
-For example, a run paused at `review-test-adequacy` may lack an `observation` from the focused check. If recovery is required there, use the fresh attempt on the same run. Verify the original check record, such as `cheap-validation.md`, against the actual visit and unchanged work. Preserve the record. If it cannot establish the result, hold the review and restore the check at its source. Never invent an answer or recreate summary files to fill a gap.
+For a confirmed older single-file plan, verify scope, policies and approval against the reviewed `plan.md`. Use its inline unit sections until the next revision. If a split plan has missing or mixed files, pause dependent work until the reviewed set is available.
+
+For example, if **Deterministic** is missing at `review-test-adequacy`, consult the original `validate-cheap` attempt or its primary evidence. Restore the finding with its source only if the scope and inspected work match. Otherwise hold the review until the check owner supplies the missing evidence. Preserve earlier records and never resubmit an old `observation` field.
 
 If the old step was `decide-sample`, verify the plan revision and current unit before recovering at `review-unit-completeness`. For `decide-product`, resume at `validate-feature-wide` and proceed through final review. Preserve pending owner questions before recovery and restore any necessary wait once. Never invent missing repair evidence or reuse an old sample decision.
 
 ## Architecture and behavior review
 
-Trace a real scenario through the code to the components that own each decision, including unchanged dependencies. Identify which responsibilities move and how each guarantee survives or why it may change. The independent plan reviewer compares the simplest sufficient design. The independent architecture reviewer checks the actual implementation. Would one rule change force several callers to reconstruct the same decision?
+Trace a real scenario through the code to the components that own each decision, including unchanged dependencies. Identify which responsibilities move and how each guarantee survives or why it may change. The independent plan reviewer compares the simplest sufficient design. The independent architecture reviewer checks the actual implementation. Could a new contributor find and safely change the rule in one place? What must each caller know to use it correctly?
 
 For example, if a booking already contains its date, the first response could save the caller a second request. If independent confirmation is required, reading the same record twice is insufficient. Check whether the tool can perform the confirmation itself.
 
@@ -157,7 +168,9 @@ Check `technical_status` and `local_closure` together. Read `checked_scope`, `re
 | `passed`         | `incomplete`  | The user chose to finish with local work outstanding.                                               |
 | `stopped`        | `aborted`     | The user ended the run early. Consult the diagnosis for unfinished obligations.                     |
 
-Check that the assignment, inspected revision and actual result still match. When product acceptance is required, the caller evaluates the completed part in use and checks how the parts work together. Hold dependent work and delivery, including a pull request, while required evidence, local closure or product acceptance is unresolved.
+Check that the assignment, inspected revision and actual result still match. Use the final review and `final-report.md` to locate the original observations by scenario, revision, conditions and limits. For example, a caller can inspect a recorded booking switch without repeating the same trial. Reuse it only when inputs, environment, path and claim still match and reuse is allowed. Keep required repeats and independent judgments.
+
+When product acceptance is required, the caller evaluates the completed part in use and checks how the parts work together. Hold dependent work and delivery, including a pull request, while required evidence, local closure or product acceptance is unresolved.
 
 At intake the agent records authorized follow-ups as execution reminders. Update or remove the affected reminder when the request changes. Preserve unrelated requests. Before any closing message, check current instructions, actual effects and disclosure permission. Moira returns active reminders at completion. Skip routine context and reminder lookups when the decisions are known. Before each delivery action check the current request, target, acceptance and authority. A reminder, earlier receipt or technical pass grants no permission.
 

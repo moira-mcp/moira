@@ -82,7 +82,18 @@ cases:
       - at: revise-plan-for-teleport
         variables: { previous_plan_revision: 1, plan_revision: 2 }
         directive: ["${rationaleLimit}"]
-    expect: replanned
+    expect:
+      status: completed
+      at: end
+      avoids:
+        - revise-plan-for-replan
+      variables:
+        previous_plan_revision: 1
+        plan_revision: 2
+        current_unit_title: Export selected rows across pages
+        completed_units: 1
+        technical_status: passed
+        local_closure: settled
   - id: producer-completion-can-replan-before-cheap-validation
     title: Producer completion can replan before cheap validation
     steps:
@@ -225,11 +236,24 @@ cases:
       - approve-reviewed-plan
       - activate-reviewed-plan-4
       - implement-and-accept-unit
-      - checkpoint-and-accept-result
+      - checkpoint-plan-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass-2
+      - create-final-report-3
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
       - finalize-feature-pass
-      - reconcile-completion-passed
+      - reconcile-completion-passed-2
       - notify: notify-workflow-complete
-    expect: replanned
+    expect:
+      status: completed
+      at: end
+      variables:
+        completed_units: 2
+        plan_revision: 2
+        result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
+        technical_status: passed
+        local_closure: settled
   - id: material-per-unit-feedback-creates-a-reviewed-plan-revision
     title: Material per-unit feedback creates a reviewed plan revision
     steps:

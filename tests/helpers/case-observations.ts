@@ -13,13 +13,18 @@ const notice = z
     includes: fragments,
     excludes: fragments,
     firstLine: name.optional(),
+    progressList: z.string().startsWith("📝").nullable().optional(),
   })
-  .refine((o) => o.includes || o.excludes || o.firstLine, "Specify expected or forbidden text");
+  .refine(
+    (o) => o.includes || o.excludes || o.firstLine || o.progressList !== undefined,
+    "Specify expected or forbidden text",
+  );
 const request = z
   .strictObject({
     at: name,
     visit,
     directive: fragments,
+    directiveOnce: fragments,
     notDirective: fragments,
     directiveVars: z.array(name).min(1).optional(),
     notDirectiveVars: z.array(name).min(1).optional(),
@@ -115,6 +120,17 @@ export function checkNotices(
     );
     if (!matches.length) return `No notice ${check.notify} at visit ${check.visit ?? 1}`;
     for (const message of matches) {
+      if (check.progressList !== undefined) {
+        const start = message.text.indexOf("📝");
+        const list = start === -1 ? null : message.text.slice(start);
+        const error = difference(
+          `Notice ${check.notify} progress list`,
+          list,
+          check.progressList,
+          id,
+        );
+        if (error) return error;
+      }
       if (check.firstLine) {
         const body = delivered
           ? message.text.slice(message.text.indexOf("\n\n") + 2)
@@ -145,6 +161,10 @@ export function checkTrace(
       );
       if (!matches.length) return `No request ${check.at} at visit ${check.visit ?? 1}`;
       for (const f of matches) {
+        for (const part of check.directiveOnce ?? []) {
+          if (f.directive?.split(interpolate(part, id)).length !== 2)
+            return `Request ${check.at} at visit ${check.visit ?? 1}: expected exactly one "${part}"`;
+        }
         for (const key of [...(check.directiveVars ?? []), ...(check.notDirectiveVars ?? [])]) {
           const value = f.variables[key];
           if (typeof value !== "string" || !value.trim())

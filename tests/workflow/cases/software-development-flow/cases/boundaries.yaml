@@ -57,7 +57,7 @@ cases:
       - review-plan-repair
       - answer: repair-plan-changed
         with: &replacement
-          plan_units: [{ title: Document the change }]
+          plan_units: [{ title: Write an export guide }]
         reject: &prefix
           rule: xPreservePlanPrefix
           because: The completed first position must remain the export.
@@ -80,7 +80,7 @@ cases:
         reject: *prefix
       - answer: revise-plan-after-rejection
         with:
-          plan_units: [{ title: Implement the requested change }, { title: Document the change }]
+          plan_units: [{ title: Export selected rows }, { title: Write an export guide }]
       - approve-reviewed-plan
       - activate-reviewed-plan-3
       - implement-and-accept-unit
@@ -103,7 +103,9 @@ cases:
       - answer: revise-plan-for-teleport
         with: *replacement
         reject: *prefix
-      - revise-plan-for-teleport
+      - answer: revise-plan-for-teleport
+        with:
+          plan_units: [{ title: Export selected rows }]
       - approve-reviewed-plan
       - activate-reviewed-plan
       - accept-and-close-feature

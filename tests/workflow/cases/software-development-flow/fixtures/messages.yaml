@@ -61,12 +61,6 @@ answers:
     input:
       progress_implementation_outcome: Pending
       completion_outcome: ready
-  check-selected-rows:
-    at: validate-cheap
-    input:
-      progress_tests_outcome: Pending
-      issues_count: 0
-      observation: The export test returned the selected rows
   pass-test-review:
     at: review-test-adequacy
     input:
@@ -77,18 +71,6 @@ answers:
     input:
       progress_review_outcome: Pending
       review_outcome: pass
-  inspect-export:
-    at: validate-runtime
-    input:
-      progress_review_outcome: Pending
-      validation_outcome: pass
-      observation: The export opened with all columns. Inspected captures in evidence/export/
-  skip-packaging:
-    at: validate-expensive
-    input:
-      progress_review_outcome: Pending
-      validation_outcome: not_applicable
-      observation: The project has no separate packaging check
   document-unit:
     at: update-unit-documentation
     input:
@@ -118,12 +100,6 @@ answers:
     input:
       progress_review_outcome: Pending
       report_url: https://moira.example/artifacts/unit-report.html
-  verify-integrated-export:
-    at: validate-feature-wide
-    input:
-      progress_finalize_outcome: Pending
-      validation_outcome: pass
-      observation: The button downloaded the spreadsheet from the new endpoint
   pass-final-review:
     at: review-final-semantics
     input:
@@ -199,60 +175,39 @@ answers:
   block-runtime:
     at: validate-runtime
     input:
-      progress_review_outcome: Pending
+      progress_review_outcome: Registry connection refused in export setup
       validation_outcome: external_blocker
       blocker_summary: The package registry is unreachable
-      observation: Registry connection refused in export setup
   retry-runtime:
     at: wait-for-runtime-state-change
     input:
       progress_review_outcome: Pending
       blocker_decision: retry
       retry_summary: The registry is now reachable
-  pass-restored-runtime:
-    at: validate-runtime
-    input:
-      progress_review_outcome: Pending
-      validation_outcome: pass
-      observation: The export check passed with the restored package
   block-broad-checks:
     at: validate-expensive
     input:
-      progress_review_outcome: Pending
+      progress_review_outcome: Registry connection refused in export setup
       validation_outcome: external_blocker
       blocker_summary: The package registry is unreachable
-      observation: Registry connection refused in export setup
   retry-broad-checks:
     at: wait-for-expensive-state-change
     input:
       progress_review_outcome: Pending
       blocker_decision: retry
       retry_summary: The registry is now reachable
-  pass-broad-checks:
-    at: validate-expensive
-    input:
-      progress_review_outcome: Pending
-      validation_outcome: pass
-      observation: The export check passed with the restored package
   block-feature-checks:
     at: validate-feature-wide
     input:
-      progress_finalize_outcome: Pending
+      progress_finalize_outcome: Registry connection refused in export setup
       validation_outcome: external_blocker
       blocker_summary: The package registry is unreachable
-      observation: Registry connection refused in export setup
   retry-feature-checks:
     at: wait-for-feature-state-change
     input:
       progress_finalize_outcome: Pending
       blocker_decision: retry
       retry_summary: The registry is now reachable
-  pass-restored-feature:
-    at: validate-feature-wide
-    input:
-      progress_finalize_outcome: Pending
-      validation_outcome: pass
-      observation: The export check passed with the restored package
   block-finalization:
     at: finalize-feature
     input:
@@ -314,20 +269,15 @@ answers:
       preparation_outcome: ready
       visual_mode: html_report
       approval_required: false
-  publish-http-report:
-    at: create-and-upload-step-report
-    input:
-      progress_review_outcome: Pending
-      report_url: http://3f1c.static.moira-localhost.localtest.me:8100/
 sequences:
   implement-and-review-unit:
     - implement-unit
     - complete-unit
-    - check-selected-rows
+    - validate-cheap
     - pass-test-review
     - pass-architecture-review
-    - inspect-export
-    - skip-packaging
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
     - document-unit
     - confirm-unit-result
   approve-spreadsheet-plan:
@@ -343,7 +293,7 @@ sequences:
     - skip-unit-approval
     - implement-unit
     - complete-unit
-    - check-selected-rows
+    - validate-cheap
     - pass-test-review
     - pass-architecture-review
   checkpoint-both-units:
@@ -355,9 +305,7 @@ sequences:
     - implement-and-review-unit
     - record-checkpoint
   report-and-accept-export:
-    - verify-integrated-export
-    - pass-final-review
-    - publish-final-report
+    - verify-and-report-export
     - notify: notify-final-approval
     - accept-export
   announce-autonomous-plan:
@@ -382,7 +330,7 @@ sequences:
     - confirm-unit-result
     - record-checkpoint
   verify-and-report-export:
-    - verify-integrated-export
+    - validate-feature-wide-pass
     - pass-final-review
     - publish-final-report
   review-and-accept-unit:
@@ -409,8 +357,8 @@ sequences:
     - prepare-standards
     - accept-requirements
   checkpoint-after-runtime-recovery:
-    - pass-restored-runtime
-    - skip-packaging
+    - validate-runtime-pass
+    - validate-expensive-not-applicable
     - document-review-and-checkpoint
   implement-first-unit:
     - start-without-commits
@@ -418,11 +366,11 @@ sequences:
     - implement-unit
     - complete-unit
   finish-both-after-broad-retry:
-    - pass-broad-checks
+    - validate-expensive-pass
     - document-review-and-checkpoint
     - check-unit-architecture
-    - inspect-export
-    - pass-broad-checks
+    - validate-runtime-pass
+    - validate-expensive-pass
     - document-review-and-checkpoint
   prepare-reviewed-plan:
     - pass-health-check
@@ -437,11 +385,11 @@ sequences:
   block-first-broad-check:
     - start-with-commits
     - check-unit-architecture
-    - inspect-export
+    - validate-runtime-pass
     - block-broad-checks
   discover-missing-job:
     - implement-first-unit
-    - check-selected-rows
+    - validate-cheap
     - pass-test-review
     - require-background-job
   approve-and-finish-plan:
@@ -449,15 +397,10 @@ sequences:
     - approve-export-plan
     - complete-both-without-commits
     - accept-and-finish-without-commits
-  announce-http-report:
-    - require-report-only
-    - implement-and-review-unit
-    - publish-http-report
-    - notify: notify-report-ready
   review-before-final-report:
     - approve-spreadsheet-plan
     - complete-both-without-commits
-    - verify-integrated-export
+    - validate-feature-wide-pass
     - pass-final-review
   accept-first-unit:
     - approve-spreadsheet-plan
@@ -479,7 +422,3 @@ sequences:
     - checkpoint-after-runtime-recovery
     - check-unit-architecture
     - checkpoint-after-runtime-recovery
-  report-after-feature-retry:
-    - pass-restored-feature
-    - pass-final-review
-    - publish-final-report

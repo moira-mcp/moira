@@ -274,6 +274,8 @@ function compileCases({
           throw new Error(`case ${c.id}: unknown observations "${check}"`);
         return observations[check];
       });
+      if (!c.delivery && checks?.some((o) => "progressList" in o))
+        throw new Error(`case ${c.id}: progressList requires delivery`);
       const compiled = { ...c, checks, steps: actions, expect };
       // Expand bounded test data, e.g. an answer exactly at a schema's length limit.
       // No expressions or lookup outside the suite.

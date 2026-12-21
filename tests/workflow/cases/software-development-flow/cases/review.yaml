@@ -10,7 +10,33 @@ cases:
       - review-test-adequacy-pass
       - verify-and-accept-unit
       - accept-and-close-feature
+    checks:
+      - final:
+          technical_status: passed
+          local_closure: settled
     expect: verification-repaired
+  - id: keep-second-architecture-review
+    title: A runtime test correction keeps the review of the repaired product from iteration two
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap-2
+      - repair-cheap-validation-changed-2
+      - check-implementation
+      - review-architecture-pass
+      - validate-runtime-repository-failure
+      - repair-runtime-changed
+      - validate-cheap
+      - review-test-adequacy-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: review-unit-completeness
+        variables: { current_iteration: 2, previous_iteration: 2, product_review_iteration: 2 }
+        directive: [plans/1/step-1/iteration-2/architecture-review.md]
+        notDirective: [iteration-1/architecture-review.md]
+    expect: closed
   - id: a-contained-architecture-repair-goes-back-to-the-architecture-gate
     title: A contained architecture repair goes back to the architecture gate
     steps:
@@ -60,35 +86,61 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - validate-feature-wide-repository-failure
+      - at: repair-feature-validation
+        input:
+          progress_finalize_outcome: The check needs to run from the client directory.
+          repair_outcome: gate_local
+        reject:
+          rule: required
+          field: diagnosis
+          because: The next combined check must know the cause and scope of the correction.
       - repair-feature-validation-gate-local
+      - validate-feature-wide-external-blocker
+      - notify: notify-feature-blocker
+      - wait-for-feature-state-change-retry
       - validate-feature-wide-pass
       - review-final-semantics-repair
       - repair-final-semantics-gate-local
       - close-after-second-review
     checks:
       - at: validate-feature-wide
+        visit: all
         directive: [current assignment]
+      - at: validate-feature-wide
         notDirective:
           - &diagnosis Corrected the runner working directory. Repeat the same export check with the packaged client.
+          - &retry The required service is available again.
+          - &repair final-reviews/001/repair.md
       - at: repair-feature-validation
         directive:
-          - &broken The combined export check failed to find the packaged client.
+          - &actual ./moira-ws/example/plans/1/feature-validation.md for the actual validate-feature-wide attempt
       - at: validate-feature-wide
         visit: 2
         directive: [*diagnosis]
-        notDirective: [final-reviews/001/repair.md]
-      - at: review-final-semantics
-        directive:
-          - &combined The settings page exported the chosen columns through the new endpoint.
-        notDirective: [*broken, final-reviews/001/repair.md]
+        notDirective: [*retry, *repair]
+      - at: wait-for-feature-state-change
+        directive: [&combined ./moira-ws/example/plans/1/feature-validation.md]
       - at: validate-feature-wide
         visit: 3
-        directive: [final-reviews/001/repair.md]
-        notDirective: [*diagnosis]
+        directive: [*diagnosis, *retry]
+        notDirective: [*repair]
+      - at: review-final-semantics
+        directive: [*combined]
+        notDirective: [*diagnosis, *repair]
+      - at: validate-feature-wide
+        visit: 4
+        directive: [*repair]
+        notDirective: [*diagnosis, *retry]
       - at: review-final-semantics
         visit: 2
-        directive: [*combined, final-reviews/001/repair.md]
-        notDirective: [*broken]
+        directive: [*combined, *repair]
+        notDirective: [*diagnosis]
+      - final:
+          blocker_source: ""
+          final_repair_file: ""
+          result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
+          technical_status: passed
+          local_closure: settled
     expect: reviewed-again
   - id: expensive-verification-only-repair-reruns-runtime-and-expensive-validation
     title: Expensive verification-only repair reruns runtime and expensive validation
@@ -141,14 +193,13 @@ cases:
       - notify: notify-workflow-complete
     checks:
       - at: validate-feature-wide
-        notDirective: [local finalization]
+        notDirective: [local finalization, ./moira-ws/example/finalization.md]
       - at: validate-feature-wide
         visit: 2
-        directive: [local finalization]
+        directive: [local finalization, ./moira-ws/example/finalization.md]
       - at: review-final-semantics
-        visit: 2
-        directive: [The recorded example kept its values and layout.]
-        notDirective: [*combined]
+        visit: all
+        directive: [*actual, Hold if it is missing or stale]
       - at: reconcile-completion
         directive: [final-reviews/002/review.md]
     expect: reviewed-again
@@ -179,4 +230,14 @@ cases:
       - at: revise-plan-for-replan
         visit: 2
         directive: [final-reviews/001/reassessment.md]
+      - final:
+          previous_plan_revision: 2
+          current_step_index: 3
+          plan_units:
+            - title: Export selected rows
+            - title: Honor column selection
+            - title: Handle the missing export format
+          result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
+          technical_status: passed
+          local_closure: settled
     expect: twice-replanned

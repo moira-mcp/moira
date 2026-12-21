@@ -8,9 +8,30 @@ cases:
       - review-architecture-replan
       - notify: notify-unit-closure
       - approve-current-unit-closure-end-workflow
-      - reconcile-stop-stopped
+      - answer: reconcile-stop-stopped
+        with:
+          result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
       - notify: notify-workflow-stopped
-    expect: stopped
+    expect:
+      status: completed
+      at: end-aborted
+      avoids:
+        - revise-plan-for-replan
+      variables:
+        plan_revision: 1
+        completed_units: 0
+        blocker_source: unit
+        result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
+        technical_status: stopped
+        local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
   - id: a-unit-with-both-a-report-and-an-approval-sends-one-message-with-the-report-link
     title: A unit with both a report and an approval sends one message with the report link
     steps:
@@ -56,7 +77,7 @@ cases:
       - approve-current-unit-closure-approved
       - answer: revise-plan-for-replan
         with:
-          plan_units: [{ title: Document the change }]
+          plan_units: [{ title: Write an export guide }]
         reject:
           rule: xPreservePlanPrefix
           because: The new plan would credit the withdrawn documentation as the completed export.
@@ -75,4 +96,10 @@ cases:
         visit: 3
         variables: { completed_units: 1 }
       - exits: { activate-reviewed-plan: [success, correct, carried] }
+      - final:
+          previous_plan_revision: 1
+          plan_units:
+            - title: Export selected rows
+          technical_status: passed
+          local_closure: settled
     expect: carried

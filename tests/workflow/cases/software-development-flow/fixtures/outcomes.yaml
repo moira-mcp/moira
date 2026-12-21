@@ -70,21 +70,6 @@ outcomes:
       current_iteration: 1
       previous_iteration: 0
       end: *second-review
-  stopped:
-    status: completed
-    at: end-aborted
-    variables:
-      plan_revision: 1
-      technical_status: stopped
-      local_closure: aborted
-      end-aborted:
-        workspace_path: ./moira-ws/example
-        technical_status: stopped
-        local_closure: aborted
-        checked_scope: No complete result verified
-        next_owner: Task owner
-        handoff_summary: The owner stopped work. The export remains unaccepted.
-        result_ref: ./moira-ws/example/stop.md
   incomplete:
     status: completed
     at: end

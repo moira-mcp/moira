@@ -2,13 +2,8 @@ cases:
   - id: notice-missing-capture-task-and-context-goal-summary
     title: Capture the goal separately from the execution note
     steps:
-      - at: capture-task-and-context
-        input:
-          progress_intake_outcome: Pending
-          workspace_path: ./moira-ws/sdf-notifications
-          operating_mode: interactive
-          visual_validation_preference: disabled
-          execution_note: The spreadsheet format still needs a separate review
+      - answer: request-export
+        without: [goal_summary]
         reject:
           rule: required
           field: goal_summary
@@ -22,9 +17,8 @@ cases:
     steps:
       - confirm-export-request
       - pass-health-check
-      - at: create-plan
-        input:
-          progress_plan_outcome: Pending
+      - answer: plan-export
+        without: [plan_units]
         reject:
           rule: required
           field: plan_units
@@ -39,10 +33,8 @@ cases:
       - confirm-export-request
       - pass-health-check
       - plan-export
-      - at: review-plan
-        input:
-          progress_plan_outcome: Pending
-          review_outcome: pass
+      - answer: review-export-plan
+        without: [goal_summary]
         reject:
           rule: required
           field: goal_summary
@@ -51,69 +43,67 @@ cases:
       status: rejected
       at: review-plan
 
-  - id: notice-missing-validate-cheap-observation
-    title: Require evidence when focused checks find no issues
+  - id: notice-missing-validate-cheap-issues-count
+    title: Require the issue count even when progress says the focused checks passed
     steps:
       - approve-spreadsheet-plan
       - implement-first-unit
-      - at: validate-cheap
-        input:
-          progress_tests_outcome: Pending
-          issues_count: 0
+      - answer: validate-cheap
+        without: [issues_count]
         reject:
           rule: required
-          field: observation
-          because: A zero issue count alone does not say what the test verified.
+          field: issues_count
+          because: The count determines whether the unit needs repair before review.
     expect:
       status: rejected
       at: validate-cheap
 
-  - id: notice-missing-validate-runtime-observation
-    title: Require an observation for a passing runtime check
+  - id: notice-missing-validate-runtime-validation-outcome
+    title: Require a runtime decision even when progress describes a successful export
     steps:
       - reach-first-runtime-check
-      - at: validate-runtime
-        input:
-          progress_review_outcome: Pending
-          validation_outcome: pass
+      - answer: validate-runtime-pass
+        without: [validation_outcome]
         reject:
           rule: required
-          field: observation
-          because: The reviewer needs to know what the running application did.
+          field: validation_outcome
+          because: Progress alone cannot authorize the broader checks.
     expect:
       status: rejected
       at: validate-runtime
 
-  - id: notice-missing-validate-expensive-observation
-    title: Require a reason for skipping broad validation
+  - id: notice-missing-validate-expensive-validation-outcome
+    title: Require an explicit decision to skip broad validation and reject legacy evidence
     steps:
       - reach-first-runtime-check
-      - inspect-export
-      - at: validate-expensive
-        input:
-          progress_review_outcome: Pending
-          validation_outcome: not_applicable
+      - validate-runtime-pass
+      - answer: validate-expensive-not-applicable
+        with: { observation: An earlier change had no packaging target. }
+        reject:
+          rule: additionalProperties
+          field: observation
+          because: A skipped check must also reject the obsolete observation field.
+      - answer: validate-expensive-not-applicable
+        without: [validation_outcome]
         reject:
           rule: required
-          field: observation
-          because: The reviewer needs to know why the broader check does not apply.
+          field: validation_outcome
+          because: Explaining the missing packaging target alone cannot skip the check.
     expect:
       status: rejected
       at: validate-expensive
 
-  - id: notice-missing-validate-feature-wide-observation
-    title: Require evidence for a passing feature check
+  - id: notice-missing-validate-feature-wide-validation-outcome
+    title: Require the combined validation decision before final review
     steps:
       - approve-spreadsheet-plan
       - complete-both-without-commits
-      - at: validate-feature-wide
-        input:
-          progress_finalize_outcome: Pending
-          validation_outcome: pass
+      - answer: validate-feature-wide-pass
+        without: [validation_outcome]
         reject:
           rule: required
-          field: observation
-          because: The final reviewer needs the observed result of the combined check.
+          field: validation_outcome
+          because: A progress update alone cannot send the combined change to final review.
     expect:
       status: rejected
       at: validate-feature-wide
@@ -122,14 +112,11 @@ cases:
     title: Require a unit summary before announcing readiness
     steps:
       - reach-first-runtime-check
-      - inspect-export
-      - skip-packaging
+      - validate-runtime-pass
+      - validate-expensive-not-applicable
       - document-unit
-      - at: review-unit-completeness
-        input:
-          progress_checkpoint_outcome: Pending
-          progress_review_outcome: Pending
-          review_outcome: pass
+      - answer: confirm-unit-result
+        without: [unit_result_summary]
         reject:
           rule: required
           field: unit_result_summary
@@ -142,11 +129,8 @@ cases:
     title: Require a link to the final report
     steps:
       - review-before-final-report
-      - at: create-final-report
-        input:
-          progress_finalize_outcome: Pending
-          outcome_summary: Users can export their data from the settings page
-          limitations_summary: Exports larger than 10,000 rows are not paged yet
+      - answer: publish-final-report
+        without: [final_report_url]
         reject:
           rule: required
           field: final_report_url
@@ -159,11 +143,8 @@ cases:
     title: Require an outcome alongside the report link
     steps:
       - review-before-final-report
-      - at: create-final-report
-        input:
-          progress_finalize_outcome: Pending
-          final_report_url: https://5bd31ded.static.moira.example/
-          limitations_summary: Exports larger than 10,000 rows are not paged yet
+      - answer: publish-final-report
+        without: [outcome_summary]
         reject:
           rule: required
           field: outcome_summary
@@ -173,18 +154,19 @@ cases:
       at: create-final-report
 
   - id: notice-missing-validate-runtime-blocker-summary
-    title: Require a blocker summary when runtime validation cannot start
+    title: Require a fresh blocker summary when runtime validation fails again after a retry
     steps:
-      - reach-first-runtime-check
-      - at: validate-runtime
-        input:
-          progress_review_outcome: Pending
-          validation_outcome: external_blocker
-          observation: Database connection failed
+      - approve-spreadsheet-plan
+      - block-first-runtime-check
+      - notify: notify-runtime-blocker
+      - retry-runtime
+      - answer: block-runtime
+        with: { progress_review_outcome: Database connection failed }
+        without: [blocker_summary]
         reject:
           rule: required
           field: blocker_summary
-          because: The owner needs a clear explanation of what prevents the check from running.
+          because: The previous registry outage cannot explain the new database failure.
     expect:
       status: rejected
       at: validate-runtime

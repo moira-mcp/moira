@@ -43,8 +43,8 @@ answers:
   review-architecture-replan:
     at: review-architecture
     input:
-      progress_review_outcome: "unit-validation: review-architecture completed"
-      blocker_summary: The service the change depends on is unavailable
+      progress_review_outcome: Export requires a revised data contract.
+      blocker_summary: The export endpoint cannot express the selected rows.
       review_outcome: replan
   review-architecture-repair:
     at: review-architecture
@@ -86,7 +86,7 @@ answers:
       progress_finalize_outcome: "replan: revise-plan-for-replan completed"
       goal_summary: Users can export their data
       plan_units:
-        - title: Implement the requested change
+        - title: Export selected rows
   repair-cheap-validation-changed:
     at: repair-cheap-validation
     input:
@@ -96,12 +96,12 @@ answers:
   review-test-adequacy-repair:
     at: review-test-adequacy
     input:
-      progress_tests_outcome: "unit-validation: review-test-adequacy completed"
+      progress_tests_outcome: The check misses duplicate rows across pages.
       review_outcome: repair
   repair-test-adequacy-changed:
     at: repair-test-adequacy
     input:
-      progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
+      progress_tests_outcome: The check now counts each selected row across all pages.
       repair_outcome: changed
       mutation_scope: verification_only
   review-plan-repair:
@@ -176,7 +176,7 @@ answers:
       progress_finalize_outcome: "replan: revise-plan-for-teleport completed"
       goal_summary: Users can export their data
       plan_units:
-        - title: Implement the requested change
+        - title: Export selected rows across pages
   revise-requirements:
     at: revise-requirements
     input:
@@ -187,7 +187,7 @@ answers:
     input:
       progress_plan_outcome: "plan: repair-plan completed"
       plan_units:
-        - title: Implement the requested change
+        - title: Export selected rows
       repair_outcome: changed
   revise-plan-after-rejection:
     at: revise-plan-after-rejection
@@ -201,7 +201,7 @@ answers:
       progress_finalize_outcome: "plan-approval: revise-plan-after-rejection completed"
       goal_summary: Users can export their data
       plan_units:
-        - title: Implement the requested change
+        - title: Export selected rows across pages
   repair-unit-completeness-changed-3:
     at: repair-unit-completeness
     input:
@@ -258,50 +258,50 @@ answers:
     at: repair-cheap-validation
     input:
       progress_tests_outcome: "unit-validation: repair-cheap-validation completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The selection contract does not distinguish hidden and excluded rows.
       repair_outcome: replan
   review-test-adequacy-replan:
     at: review-test-adequacy
     input:
-      progress_tests_outcome: "unit-validation: review-test-adequacy completed"
-      blocker_summary: The service the change depends on is unavailable
+      progress_tests_outcome: The expected export after a filter change is undefined.
+      blocker_summary: The plan must specify whether a filter change resets the selection.
       review_outcome: replan
   repair-test-adequacy-replan:
     at: repair-test-adequacy
     input:
       progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The export contract needs stable row identifiers to detect duplicates.
       repair_outcome: replan
   repair-architecture-replan:
     at: repair-architecture
     input:
       progress_review_outcome: "unit-validation: repair-architecture completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: Selection ownership must move to the shared export service.
       repair_outcome: replan
   repair-runtime-replan:
     at: repair-runtime
     input:
       progress_review_outcome: "unit-validation: repair-runtime completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The browser and server need a shared selection format.
       repair_outcome: replan
   repair-expensive-replan:
     at: repair-expensive
     input:
       progress_review_outcome: "broad-validation: repair-expensive completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The packaged client needs a paging contract for exports.
       repair_outcome: replan
   review-unit-completeness-replan:
     at: review-unit-completeness
     input:
       progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
       progress_review_outcome: "completeness: review-unit-completeness completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: The selection contract omits saved filters.
       review_outcome: replan
   repair-unit-completeness-replan:
     at: repair-unit-completeness
     input:
       progress_review_outcome: "completeness: repair-unit-completeness completed"
-      blocker_summary: The service the change depends on is unavailable
+      blocker_summary: Correcting saved filters requires changing the selection contract.
       repair_outcome: replan
   review-final-semantics-replan:
     at: review-final-semantics
@@ -322,8 +322,8 @@ answers:
       progress_finalize_outcome: "replan: revise-plan-for-replan completed"
       goal_summary: Users can export their data
       plan_units:
-        - title: Implement the requested change
-        - title: Document the change
+        - title: Export selected rows
+        - title: Honor column selection
   revise-plan-after-feedback:
     at: revise-plan-after-feedback
     input:
@@ -336,8 +336,8 @@ answers:
       progress_finalize_outcome: Final acceptance withdrawn, local closure pending
       goal_summary: Export with a guide
       plan_units:
-        - title: Implement the requested change
-        - title: Document the change
+        - title: Export selected rows
+        - title: Write an export guide
   review-plan-pass-2:
     at: review-plan
     input:
@@ -386,6 +386,6 @@ answers:
       progress_finalize_outcome: "replan: revise-plan-for-replan completed"
       goal_summary: Users can export their data
       plan_units:
-        - title: Implement the requested change
-        - title: Document the change
+        - title: Export selected rows
+        - title: Honor column selection
         - title: Handle the missing export format

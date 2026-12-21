@@ -15,6 +15,11 @@ cases:
         visit: all
         variables: { completed_units: 0 }
       - exits: { activate-reviewed-plan: [correct, correct, success] }
+      - at: implement-plan-unit
+        directive: [plans/1/plan.md, plans/1/step-1/plan.md]
+      - at: implement-plan-unit
+        visit: 2
+        directive: [plans/1/plan.md, plans/1/step-2/plan.md]
       - final:
           current_step_index: 2
           completed_units: 2
@@ -178,7 +183,7 @@ cases:
       - answer: validate-runtime-pass
         with:
           validation_outcome: not_applicable
-          observation: Only the formatter changed. There is no running application or visual step.
+          progress_review_outcome: Only the formatter changed. There is no running application or visual step.
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
       - review-unit-completeness-pass
@@ -187,7 +192,7 @@ cases:
       - answer: validate-feature-wide-pass
         with:
           validation_outcome: not_applicable
-          observation: The formatter has no other integration or packaging target.
+          progress_finalize_outcome: The formatter has no other integration or packaging target.
       - review-final-semantics-pass
       - create-final-report
       - notify: notify-final-approval

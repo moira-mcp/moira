@@ -194,6 +194,7 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
   The default is the first visit. `last` selects the last occurrence and `all` requires
   at least one match and checks each occurrence.
 - On a request, use `directive` or `notDirective` for specific required or forbidden fragments.
+  Use `directiveOnce` when each listed fragment must appear exactly once.
   Use `directiveVars` or `notDirectiveVars` for complete text held in a named variable.
   `variables` selects fields at that pause and `absent` forbids top-level keys.
 - `final` selects fields from the last state. Objects in checkpoints may have extra keys.
@@ -208,7 +209,9 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
 ### Check user messages and gates
 
 Use `notify` in the ordered steps. To check its text, add a checkpoint with `notify` and
-`includes`, `excludes` or an exact `firstLine`. Local simulation records the authored message.
+`includes`, `excludes` or an exact `firstLine`. With `delivery`, use `progressList` to match everything from
+the first 📝 to the end of the message, or `progressList: null` to require that it is absent.
+Local simulation records the authored message.
 For the full message with its heading and progress, mark a production catalog case with
 `delivery`. The examples catalog rejects this option. Use `notify` there. See
 [Quick Task notifications](../workflow/cases/quick-task/cases/messages.yaml).

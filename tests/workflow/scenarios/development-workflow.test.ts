@@ -165,7 +165,9 @@ describe("software-development-flow", () => {
 
     const completion = presentingNode(workflow, "complete-plan-unit");
     expect(completion.directive).toContain("later decisions and the whole current unit");
-    expect(completion.directive).toContain("Which promised outcomes are missing or partial?");
+    expect(completion.directive).toContain(
+      "Which promised outcomes are missing, partial or replaced by an easier claim?",
+    );
     expect(completion.directive).toContain("Finish them without repeating the later reviews");
     expect(completion.directive).toContain("Keep unit-report.md current");
     expect(completion.directive).toContain("Do not mutate permanent project documentation");
@@ -242,6 +244,9 @@ describe("software-development-flow", () => {
     );
     expect(authority).toContain("A reminder preserves a request and cannot grant authority");
     const createPlan = presentingNode(workflow, "create-plan");
+    expect(createPlan.directive).toContain(
+      "plans/{{plan_revision}}/plan.md and a separate step-N/plan.md",
+    );
     expect(createPlan.directive).toContain("standards/authority.md");
     expect(createPlan.directive).toContain("Reconcile this run’s affected reminders");
     expect(createPlan.completionCondition).toContain("evidence, visualMode and userApproval");
@@ -256,6 +261,7 @@ describe("software-development-flow", () => {
     ]) {
       const directive = presentingNode(workflow, id).directive;
       expect(directive).toContain("first {{completed_units}} closed positions unchanged");
+      expect(directive).toContain("a complete set of step-N/plan.md files in that revision");
       expect(directive).toContain("Add targeted work after the prefix");
       expect(directive).toContain("standards/naming.md");
       expect(directive).toContain("standards/authority.md");
@@ -280,6 +286,10 @@ describe("software-development-flow", () => {
       expect(presentingNode(workflow, id).directive).toContain("standards/review.md");
     }
     const adequacy = presentingNode(workflow, "review-test-adequacy");
+    expect(adequacy.directive).toContain(
+      "On pass keep the distinguishing basis in the existing Deterministic section without a separate file",
+    );
+    expect(adequacy.directive).toContain("Only for repair or replan record the actual finding");
     expect(adequacy.directive).toContain("Judge the current unit's test adequacy locally");
     expect(adequacy.directive).toContain("later completeness review owns independent unit review");
     expect(adequacy.completionCondition).not.toContain("Independent");
@@ -295,6 +305,10 @@ describe("software-development-flow", () => {
       "returned an architecture report and verdict for this round",
     );
     const completeness = presentingNode(workflow, "review-unit-completeness");
+    // The two counters coincide on ordinary runs. The review belongs to the independent verdict.
+    expect(completeness.directive).toContain(
+      "iteration-{{product_review_iteration}}/architecture-review.md",
+    );
     expect(completeness.directive).toContain("Delegate independent assessment of the entire unit");
     expect(completeness.directive).toContain("No review alone grants delivery authority");
     expect(completeness.directive).toContain("standards/evidence.md");
@@ -308,6 +322,15 @@ describe("software-development-flow", () => {
     expect(checkpoint.directive).toContain("leave this node incomplete");
     expect(inputSchemaOf(checkpoint).properties).toEqual({});
 
+    for (const [node, section] of [
+      ["validate-cheap", "Deterministic"],
+      ["validate-runtime", "Runtime"],
+      ["validate-expensive", "Broad"],
+    ]) {
+      expect(presentingNode(workflow, node).directive).toContain(
+        `${section} section of {{workspace_path}}/plans/{{plan_revision}}/step-{{current_step_index}}/unit-report.md for iteration {{current_iteration}}`,
+      );
+    }
     const runtime = presentingNode(workflow, "validate-runtime");
     expect(runtime.directive).toContain("unit's current `visual_mode`");
     expect(runtime.directive).toContain("pass requires one inspected set. Reuse it for HTML");
@@ -492,7 +515,7 @@ describe("software-development-flow", () => {
       ["approve-plan", "plan-approval", "Plan approval"],
       ["revise-plan-after-rejection", "plan-approval", "Revise plan r3"],
       ["activate-reviewed-plan", "plan-approval", "Plan activation"],
-      ["prepare-plan-unit-implementation", "implement", "Prepare · 2/5"],
+      ["prepare-plan-unit-implementation", "implement", "Design · 2/5"],
       ["implement-plan-unit", "implement", "Implement · 2/5"],
       ["complete-plan-unit", "implement", "Complete unit · 2/5"],
       ["validate-cheap", "unit-validation", "2/5 i4 · Checks"],

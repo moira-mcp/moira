@@ -118,7 +118,7 @@ cases:
     steps:
       - announce-autonomous-plan
       - checkpoint-both-units
-      - verify-integrated-export
+      - validate-feature-wide-pass
       - pass-final-review
       - at: create-final-report
         input:
@@ -338,9 +338,7 @@ cases:
       - block-feature-checks
       - notify: notify-feature-blocker
       - retry-feature-checks
-      - report-after-feature-retry
-      - notify: notify-final-approval
-      - accept-export
+      - report-and-accept-export
       - finalize-and-notify
     checks:
       - notify: notify-feature-blocker
@@ -361,7 +359,7 @@ cases:
       - block-feature-checks
       - retry-feature-checks
       - notify: notify-feature-retry
-      - report-after-feature-retry
+      - verify-and-report-export
       - finalize-and-notify
     checks:
       - notify: notify-feature-retry

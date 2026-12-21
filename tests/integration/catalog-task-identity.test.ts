@@ -2706,15 +2706,33 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("assess-project-health", { health_outcome: "pass" });
   }
 
-  async function submitPlan(run: Run, step: Step, revision: number, earlier: boolean) {
-    const plan =
-      revision === 1
-        ? "Plan r1: 1. Implement quoted CSV export with direct native assertions, actual sample behavior and late README; visualMode=disabled, userApproval=false. 2. Verify the consumer contract; visualMode=disabled, userApproval=false. No local commits or release effects.\n"
-        : "Plan r2: closed unit1 retains its exact origin plan1/step1, native encoder/tests/README and evidence beneath that origin. Unit2 verifies the consumer. New unit3 adds the explicitly authorized migration example before any such change; all units visualMode=disabled, userApproval=false. No local commits or release effects.\n";
-    const planPath = record(run.callerRoot, workspace + "plans/" + revision + "/plan.md", plan);
+  async function submitPlan(run: Run, step: Step, revision: number, inline: boolean) {
+    const root = workspace + "plans/" + revision + "/";
+    const ordered = revision === 1 ? units : revisedUnits;
+    const assignments = [
+      "Quote CSV cells. Check punctuation and line breaks with native assertions and document the working sample." +
+        (revision === 1
+          ? ""
+          : " Accepted at plans/1/step-1/. Keep its original report and review."),
+      "Use the encoder from step 1. Verify the sample header and quoted feature against its README.",
+      "Use the verified example from step 2. Check the authorized migration instructions against the sample.",
+    ];
+    const paths: string[] = [];
+    const plan = [
+      revision === 1 ? intake().goal_summary : revisedGoal,
+      "Work in order. No commits or external delivery.",
+      ...ordered.map(({ title }, index) => {
+        const assignment = `${title}\n${assignments[index]} visualMode=disabled, userApproval=false.\n`;
+        if (inline) return assignment;
+        const file = `step-${index + 1}/plan.md`;
+        paths.push(record(run.callerRoot, root + file, assignment));
+        return `[${title}](${file})`;
+      }),
+    ];
+    paths.push(record(run.callerRoot, root + "plan.md", plan.join("\n")));
     await step(revision === 1 ? "create-plan" : "revise-plan-for-teleport", {
-      plan_units: revision === 1 ? units : revisedUnits,
-      ...(revision === 2 && !earlier
+      plan_units: ordered,
+      ...(revision === 2 && !inline
         ? {
             goal_summary: revisedGoal,
             progress_intake_outcome: "The owner added the migration example without release",
@@ -2728,7 +2746,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       progress_plan_outcome:
         "Plan r" + revision + " preserves exact outcomes and completed origins",
     });
-    return planPath;
+    return paths;
   }
 
   async function reviewAndActivate(run: Run, step: Step, revision: number, earlier = false) {
@@ -2742,7 +2760,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       ...(earlier ? {} : { goal_summary: revision === 1 ? intake().goal_summary : revisedGoal }),
     });
     const resume = revision === 1 ? 1 : 2;
-    await step("activate-reviewed-plan", {
+    const preparation = await step("activate-reviewed-plan", {
       current_step_index: resume,
       vcs_commits_authorized: false,
       progress_plan_outcome:
@@ -2756,17 +2774,24 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(
       (await run.repository.getExecution(run.executionId))?.globalContext.variables.completed_units,
     ).toBe(resume - 1);
-    return reviewPath;
+    return { reviewPath, preparation };
   }
 
   async function checkFirstEncoder(
     run: Awaited<ReturnType<typeof capture>>,
     step: Step,
-    earlier = false,
+    version: "16" | "18" | "current",
   ) {
-    const planPath = await submitPlan(run, step, 1, earlier);
-    const reviewPath = await reviewAndActivate(run, step, 1, earlier);
+    const planPaths = await submitPlan(run, step, 1, version !== "current");
+    const { reviewPath, preparation: presented } = await reviewAndActivate(
+      run,
+      step,
+      1,
+      version === "16",
+    );
     const unitRoot = workspace + "plans/1/step-1/";
+    expect(presented).toContain("plans/1/plan.md");
+    expect(presented.includes("plans/1/step-1/plan.md")).toBe(version === "current");
     const preparation = record(
       run.callerRoot,
       unitRoot + "implementation-preparation.md",
@@ -2806,7 +2831,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const reportPath = record(
       run.callerRoot,
       unitRoot + "unit-report.md",
-      "Quoted CSV export implemented against the empty baseline. Native assertions cover plain cells, punctuation, quote doubling, line breaks and empty values; actual sample emits quoted CSV. Permanent README is deferred until validation; consumer verification remains a later unit.\n",
+      "Quoted CSV export implemented against the empty baseline. Consumer verification remains a later unit.\n",
     );
     const docPath = join(run.callerRoot, "csv-project/README.md");
     expect(existsSync(docPath)).toBe(false);
@@ -2820,6 +2845,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     execFileSync(process.execPath, ["--check", productPath], { encoding: "utf8" });
     return {
       unitRoot,
+      reportPath,
       productPath,
       docPath,
       sample,
@@ -2830,7 +2856,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         run.baselinePath,
         run.contextPath,
         run.planningPath,
-        planPath,
+        ...planPaths,
         reviewPath,
         preparation,
         productPath,
@@ -2841,30 +2867,47 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
   }
 
   const encoderCheck = "The encoder passed Node syntax and CSV quoting assertions.";
+  const adequacyBasis =
+    "The assertions distinguish naive joining from escaping quotes, commas and embedded newlines.";
+
+  function addSection(reportPath: string, section: string, finding: string) {
+    const report = readFileSync(reportPath, "utf8");
+    record(dirname(reportPath), basename(reportPath), `${report}\n## ${section}\n${finding}\n`);
+  }
 
   async function completeFirstUnit(
     run: Awaited<ReturnType<typeof capture>>,
     step: Step,
     earlier = false,
   ) {
-    const { unitRoot, productPath, docPath, sample, sources } = await checkFirstEncoder(
+    const { unitRoot, reportPath, productPath, docPath, sample, sources } = await checkFirstEncoder(
       run,
       step,
-      earlier,
+      earlier ? "16" : "current",
     );
     // In the 16.x runs the original records must still be available after recovery.
-    function evidence(check: string, observation: string) {
-      if (!earlier) return { observation };
-      const path = `${unitRoot}iteration-1/${check}-validation.md`;
-      sources.push(record(run.callerRoot, path, observation + "\n"));
-      return {};
+    function evidence(legacyFile: string, section: string, finding: string) {
+      if (earlier) {
+        sources.push(
+          record(run.callerRoot, unitRoot + "iteration-1/" + legacyFile, finding + "\n"),
+        );
+      } else {
+        addSection(reportPath, section, finding);
+      }
     }
-    await step("validate-cheap", { issues_count: 0, ...evidence("cheap", encoderCheck) });
-    const adequacy = record(
-      run.callerRoot,
-      unitRoot + "iteration-1/test-adequacy-review.md",
-      "Assertions distinguish naive comma joining: punctuation, quotes and embedded newlines require actual quoting; empty values remain empty. Tests cover the approved unit rather than proving the later consumer unit.\n",
-    );
+    evidence("cheap-validation.md", "Deterministic", encoderCheck);
+    await step("validate-cheap", { issues_count: 0 });
+    if (earlier) {
+      sources.push(
+        record(run.callerRoot, unitRoot + "iteration-1/test-adequacy-review.md", adequacyBasis),
+      );
+    } else {
+      record(
+        run.callerRoot,
+        unitRoot + "unit-report.md",
+        readFileSync(reportPath, "utf8") + adequacyBasis + "\n",
+      );
+    }
     await step("review-test-adequacy", { review_outcome: "pass" });
     const architecture = record(
       run.callerRoot,
@@ -2875,14 +2918,18 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(execFileSync(process.execPath, [productPath, "sample"], { encoding: "utf8" })).toBe(
       sample,
     );
-    await step("validate-runtime", {
-      validation_outcome: "pass",
-      ...evidence("runtime", `The native encoder quoted the sample feature name:\n${sample}`),
-    });
-    await step("validate-expensive", {
-      validation_outcome: "not_applicable",
-      ...evidence("expensive", "The isolated encoder has no package build or integration suite."),
-    });
+    evidence(
+      "runtime-validation.md",
+      "Runtime",
+      `The native encoder quoted the sample feature name:\n${sample}`,
+    );
+    await step("validate-runtime", { validation_outcome: "pass" });
+    evidence(
+      "expensive-validation.md",
+      "Broad",
+      "The isolated encoder has no package build or integration suite.",
+    );
+    await step("validate-expensive", { validation_outcome: "not_applicable" });
     expect(existsSync(docPath)).toBe(false);
     record(
       run.callerRoot,
@@ -2916,7 +2963,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       visual_mode: "disabled",
       approval_required: false,
     });
-    return snapshot([...sources, adequacy, architecture, docPath, completeness]);
+    return snapshot([...sources, architecture, docPath, completeness]);
   }
 
   function authorizedChange(
@@ -2961,8 +3008,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       progress_plan_outcome:
         "Authorized migration example requires a new plan; completed CSV export stays valid",
     });
-    const planPath = await submitPlan(run, step, 2, earlier);
-    return { named, planPath };
+    const planPaths = await submitPlan(run, step, 2, earlier);
+    return { named, planPaths };
   }
 
   async function finishReplan(
@@ -2971,8 +3018,16 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     completed: Map<string, string>,
   ) {
     const { named } = await beginReplan(run, step, completed, false);
-    await reviewAndActivate(run, step, 2);
+    const { preparation } = await reviewAndActivate(run, step, 2);
     const resumed = (await run.repository.getExecution(run.executionId))!;
+    // A 16.2 workspace keeps its original trailing slash across recovery.
+    const root = resumed.globalContext.variables.workspace_path + "/";
+    expect(preparation).toContain(root + "plans/2/plan.md");
+    expect(preparation).toContain(root + "plans/2/step-2/plan.md");
+    expect(preparation).not.toContain("plans/1/step-2/plan.md");
+    expect(readFileSync(join(run.callerRoot, root, "plans/2/step-2/plan.md"), "utf8")).toContain(
+      units[1].title,
+    );
     expect(resumed.executionId).toBe(run.executionId);
     expect(resumed.currentNodeId).toBe("prepare-plan-unit-implementation");
     expect(resumed.globalContext.variables).toMatchObject({
@@ -2985,9 +3040,9 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     });
     expect((resumed.globalContext.variables.plan_units as unknown[])[0]).toEqual(units[0]);
     expect(resumed.taskIdentity).toEqual(named.taskIdentity);
-    expect(readFileSync(join(run.callerRoot, workspace, "plans/2/plan.md"), "utf8")).toContain(
-      "origin plan1/step1",
-    );
+    expect(
+      readFileSync(join(run.callerRoot, workspace, "plans/2/step-1/plan.md"), "utf8"),
+    ).toContain("Accepted at plans/1/step-1/");
     retained(completed);
   }
 
@@ -3130,7 +3185,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
   }
 
-  test("a paused 18.0.0 review can use its original check record without a fabricated observation", async () => {
+  test("a paused 18.0.0 review restores the original check in the unit report and keeps its inline plan", async () => {
     const run = await capture(earlierGraph("software-development-flow", "18.0.0"));
     const { executionId, repository, notifications } = run;
     const step = ordinaryStep(run);
@@ -3139,7 +3194,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await run.deliverFiles();
     await run.advance();
     await baseline(run, step);
-    const { unitRoot, sources } = await checkFirstEncoder(run, step);
+    const { unitRoot, reportPath, sources } = await checkFirstEncoder(run, step, "18");
     const checkPath = unitRoot + "iteration-1/cheap-validation.md";
     const check = record(run.callerRoot, checkPath, encoderCheck);
     const original = await step("validate-cheap", { issues_count: 0 });
@@ -3171,27 +3226,49 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const recovery = await session({ action: "recover", executionId, nodeId });
     expect(recovery.data).toMatchObject({ executionId, nodeId, appliedVariables: [] });
     const { presentation } = recovery.data as { presentation: string };
-    expect(presentation).toContain("No observation was supplied");
+    expect(attemptId(presentation)).not.toBe(attemptId(original));
+    expect(presentation).toContain("Deterministic section of " + unitRoot + "unit-report.md");
+    expect(presentation).toContain("standards/planning.md");
     expect(presentation).toContain("standards/evidence.md");
     expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const guidance = join(run.callerRoot, workspace, "standards/evidence.md");
-    expect(readFileSync(guidance, "utf8")).toContain(
-      "original material or the earlier check record",
-    );
+    expect(readFileSync(guidance, "utf8")).toContain("original visit or primary evidence");
+    expect(readFileSync(run.planningPath, "utf8")).toContain("original unit section");
+    expect(existsSync(join(run.callerRoot, unitRoot, "plan.md"))).toBe(false);
+    retained(files);
     expect(readFileSync(check, "utf8")).toBe(encoderCheck);
-    record(
-      run.callerRoot,
-      unitRoot + "iteration-1/test-adequacy-review.md",
-      `The check in ${checkPath} applies to the unchanged encoder. The assertions distinguish naive joining from escaping quotes and commas.\n`,
+    const checkVisit = paused.visits?.find(({ nodeId }) => nodeId === "validate-cheap");
+    expect(checkVisit).toBeDefined();
+    const origin = `validate-cheap visit ${checkVisit!.seq}, unchanged encoder: ${checkPath}`;
+    addSection(reportPath, "Deterministic", origin + "\n" + adequacyBasis);
+    files.set(reportPath, readFileSync(reportPath, "utf8"));
+    const submit = await response(run, nodeId, verdict);
+    const resume = () =>
+      run.engine.executor.executeStep(executionId, submit, undefined, {
+        userId: USER_ID,
+        attemptId: attemptId(presentation),
+      });
+    const next = await resume();
+    expect(next).toContain(unitRoot + "unit-report.md");
+    expect(readFileSync(reportPath, "utf8")).toContain(origin);
+    expect(existsSync(join(run.callerRoot, unitRoot, "iteration-1/test-adequacy-review.md"))).toBe(
+      false,
     );
-    await recoveredStep(run, presentation)(nodeId, verdict);
-    expect(await repository.getExecution(executionId)).toMatchObject({
+    const continued = await repository.getExecution(executionId);
+    expect(continued).toMatchObject({
       executionId,
       workflowVersion: "18.0.0",
       currentNodeId: "review-architecture",
       taskIdentity: paused.taskIdentity,
-      globalContext: { variables: { [nodeId]: verdict } },
+      globalContext: {
+        variables: {
+          [nodeId]: verdict,
+          "validate-cheap": paused.globalContext.variables["validate-cheap"],
+        },
+      },
     });
+    expect(await resume()).toBe(next);
+    expect(await repository.getExecution(executionId)).toEqual(continued);
     retained(files);
     expect(notifications).toEqual(sent);
   });
@@ -3208,8 +3285,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const completed = await completeFirstUnit(run, step, true);
     const authorized = authorizedChange(run, completed);
     await run.advance(undefined, "teleport-replan");
-    const { named, planPath } = await beginReplan(run, step, completed, true);
-    const revisedPlan = snapshot([planPath]);
+    const { named, planPaths } = await beginReplan(run, step, completed, true);
+    const revisedPlan = snapshot(planPaths);
     const paused = (await repository.getExecution(executionId))!;
     expect(paused.currentNodeId).toBe("review-plan");
     expect(paused.globalContext.variables).toMatchObject({
@@ -3298,12 +3375,26 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
 
   async function reachCompletion(run: Awaited<ReturnType<typeof capture>>, step: Step) {
     await baseline(run, step);
-    await completeFirstUnit(run, step);
+    const completed = await completeFirstUnit(run, step);
+    const planRoot = workspace + "plans/1/";
+    const unitRoot = planRoot + "step-2/";
+    const report = unitRoot + "unit-report.md";
+    const iteration = unitRoot + "iteration-1/";
+    record(
+      run.callerRoot,
+      unitRoot + "implementation-preparation.md",
+      "Check the existing sample against the documented CSV contract.",
+    );
     await step("prepare-plan-unit-implementation", {
       preparation_outcome: "ready",
       visual_mode: "disabled",
       approval_required: false,
     });
+    const reportPath = record(
+      run.callerRoot,
+      report,
+      "Consumer verification uses the native sample from unit 1.\n",
+    );
     await step("implement-plan-unit");
     const sample = execFileSync(
       process.execPath,
@@ -3311,40 +3402,80 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       { encoding: "utf8" },
     );
     expect(sample).toBe('version,feature\nv1.0,"CSV, export"');
-    await step("complete-plan-unit", { completion_outcome: "ready" });
+    const focused = await step("complete-plan-unit", { completion_outcome: "ready" });
+    expect(focused).toContain(unitRoot + "plan.md");
+    expect(focused).toContain(report);
     const cheap = "The CSV consumer sample has the expected header and one quoted field.";
-    const adequacy = await step("validate-cheap", { issues_count: 0, observation: cheap });
-    expect(adequacy).toContain(cheap);
-    expect(adequacy).not.toContain(encoderCheck);
+    addSection(reportPath, "Deterministic", cheap);
+    const adequacy = await step("validate-cheap", { issues_count: 0 });
+    expect(adequacy).toContain("Deterministic section of " + report);
+    expect(adequacy).not.toContain(planRoot + "step-1/unit-report.md");
+    record(
+      run.callerRoot,
+      report,
+      readFileSync(reportPath, "utf8") + "The exact row assertion detects a split feature cell.\n",
+    );
     await step("review-test-adequacy", { review_outcome: "pass" });
+    record(
+      run.callerRoot,
+      iteration + "architecture-review.md",
+      "The native sample uses the encoder without reimplementing quoting.",
+    );
     await step("review-architecture", { review_outcome: "pass" });
     const runtime = `Running the sample produced the two CSV rows:\n${sample}`;
     const broad = "There is no separate application or integration suite for this consumer.";
-    await step("validate-runtime", { validation_outcome: "pass", observation: runtime });
-    await step("validate-expensive", { validation_outcome: "not_applicable", observation: broad });
+    addSection(reportPath, "Runtime", runtime);
+    await step("validate-runtime", { validation_outcome: "pass" });
+    addSection(reportPath, "Broad", broad);
+    await step("validate-expensive", { validation_outcome: "not_applicable" });
     const review = await step("update-unit-documentation", { documentation_outcome: "ready" });
-    for (const observation of [cheap, runtime, broad]) expect(review).toContain(observation);
+    expect(review).toContain("Deterministic, Runtime and Broad sections in " + report);
+    expect(review).toContain(iteration + "architecture-review.md");
+    const evidence = readFileSync(reportPath, "utf8");
+    for (const finding of [cheap, runtime, broad]) expect(evidence).toContain(finding);
+    expect(evidence).not.toContain(encoderCheck);
+    record(
+      run.callerRoot,
+      iteration + "completeness-review.md",
+      "The quoted feature matches the approved sample. See " + report,
+    );
     await step("review-unit-completeness", {
       review_outcome: "pass",
       unit_result_summary: "The consumer receives the quoted feature name",
     });
     expect(readFileSync(join(run.callerRoot, "csv-project/README.md"), "utf8")).toContain(sample);
-    const feature = "The documented CSV example matches the complete output from the encoder.";
+    const feature = planRoot + "feature-validation.md";
+    record(
+      run.callerRoot,
+      feature,
+      "The documented CSV example matches the complete output from the encoder. See " + report,
+    );
     const final = await step("validate-feature-wide", {
       validation_outcome: "pass",
-      observation: feature,
     });
     expect(final).toContain(feature);
+    const { variables } = (await run.repository.getExecution(run.executionId))!.globalContext;
+    for (const id of [
+      "validate-cheap",
+      "validate-runtime",
+      "validate-expensive",
+      "validate-feature-wide",
+    ]) {
+      expect(variables[id]).not.toHaveProperty("observation");
+    }
+    retained(completed);
     record(
       run.callerRoot,
       finalReview,
       "Review fixture for csv-project/export.mjs and export.test.mjs. Native assertions cover quoting and the local sample preserves the feature name. The encoder is independent of its consumer. No gaps or release authority.\n",
     );
-    await step("review-final-semantics", {
+    const reporting = await step("review-final-semantics", {
       review_outcome: "pass",
       gaps_count: 0,
       review_file: finalReview,
     });
+    expect(reporting).toContain(feature);
+    expect(reporting).toContain(finalReview);
     return step("create-final-report", {
       final_report_url: "https://moira.example/reports/csv-v1",
       outcome_summary: "CSV quoting and the consumer sample passed",
