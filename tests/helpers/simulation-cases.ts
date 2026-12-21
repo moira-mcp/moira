@@ -259,6 +259,10 @@ function compileCases({
     catalog,
     cases: cases.map((c) => {
       if (ids.has(c.id)) throw new Error(`Duplicate case id: ${c.id}`);
+      if (catalog === "examples" && c.delivery)
+        throw new Error(
+          `case ${c.id}: delivery requires the production catalog. Use notify for examples.`,
+        );
       ids.add(c.id);
       const actions: Step[] = [];
       for (const item of c.steps) expand(item, [`case ${c.id}`], actions);

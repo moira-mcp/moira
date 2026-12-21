@@ -209,14 +209,17 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
 
 Use `notify` in the ordered steps. To check its text, add a checkpoint with `notify` and
 `includes`, `excludes` or an exact `firstLine`. Local simulation records the authored message.
-For the full message with its heading and progress, mark the case with `delivery`. See
+For the full message with its heading and progress, mark a production catalog case with
+`delivery`. The examples catalog rejects this option. Use `notify` there. See
 [Quick Task notifications](../workflow/cases/quick-task/cases/messages.yaml).
 
 ```bash
 npm run test:workflow -- --file tests/workflow/scenarios/notification-harness.test.ts
 ```
 
-This adapter replays accepted replies from the same YAML through an isolated persisted run.
+This adapter reads the production graphs and their matching YAML suites in
+`tests/workflow/cases/`. It ignores standalone copies, standard input and graphs passed to
+`simulate` via `--graph` or `--compare`. It replays accepted replies in an isolated persisted run.
 Only the simulator checks rejected replies. The adapter captures messages in memory. It checks
 delivery-specific text after the heading is composed, including the first body line. The CLI
 reports that this part requires the adapter. No message is sent to a real recipient.

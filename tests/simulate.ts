@@ -157,7 +157,7 @@ async function main() {
   const { catalogGraph } = await import("./helpers/catalog-graphs.js");
   if (selected.some((item) => item.delivery)) {
     console.error(
-      "Local traces include simulated notices. Run npm run test:workflow -- --file tests/workflow/scenarios/notification-harness.test.ts for persisted gates and delivered text.",
+      "Simulation skips delivery checks. Run npm run test:workflow -- --file tests/workflow/scenarios/notification-harness.test.ts for persisted gates and delivered text. It reads only the production catalog and its case files, ignoring separate copies, stdin and graph overrides.",
     );
   }
   const { migrateWorkflowGraph } = await import("@mcp-moira/workflow-engine/migration");
