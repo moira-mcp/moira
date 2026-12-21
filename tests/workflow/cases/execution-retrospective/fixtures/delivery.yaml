@@ -3,3 +3,35 @@ answers:
     at: present-retrospective
     input:
       report_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239/retrospective.md
+
+outcomes:
+  sufficient:
+    status: completed
+    at: end
+    variables:
+      end:
+        subject_execution_id: fd7577a1-0780-400a-a828-5d4ec886108f
+        report_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239/retrospective.md
+        evidence_state: sufficient
+        evidence_limits: The revised decision is supported by the recorded read.
+        recovery_owner: No recovery needed for this question.
+  partial:
+    status: completed
+    at: end
+    variables:
+      end:
+        subject_execution_id: fd7577a1-0780-400a-a828-5d4ec886108f
+        report_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239/retrospective.md
+        evidence_state: partial
+        evidence_limits: Only the second attempt was recorded.
+        recovery_owner: The run owner could supply the earlier decision.
+  unavailable:
+    status: completed
+    at: end
+    variables:
+      end:
+        subject_execution_id: fd7577a1-0780-400a-a828-5d4ec886108f
+        report_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239/retrospective.md
+        evidence_state: unavailable
+        evidence_limits: Only the run identity could be verified.
+        recovery_owner: The archive owner could provide the decision log.

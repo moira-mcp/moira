@@ -1,0 +1,288 @@
+cases:
+  - id: notice-repair-evidence-owner
+    title: Interactive identifies the evidence as the correction target
+    delivery:
+      title: &ledgerTitle
+        at: initialize-workspace
+        text: Reconcile the September ledger
+      note: The bank statement may arrive as two separate files
+      gates:
+        - approve-plan
+        - ask-final-review-limit
+      questions:
+        - notify-plan-approval
+        - notify-final-review-limit
+    steps:
+      - parse-after-owner-approval
+      - exhaust-reviews-of-missing-date
+      - notify: notify-final-review-limit
+      - authorize-evidence-correction
+      - verify-refund-date-and-announce-completion
+    checks:
+      - notify: notify-final-review-limit
+        includes:
+          - the evidence once more
+        excludes:
+          - the result once more
+      - announce-all-entries-matched
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+
+  - id: notice-repair-evidence-agent
+    title: Autonomous identifies the evidence as the correction target
+    delivery: &delegatedDecisions
+      title: *ledgerTitle
+      note: The bank statement may arrive as two separate files
+      gates: []
+      questions: []
+    steps:
+      - parse-with-delegated-authority
+      - exhaust-reviews-of-missing-date
+      - authorize-evidence-correction
+      - notify: notify-final-limit-decided
+      - verify-refund-date-and-announce-completion
+    checks:
+      - notify: notify-final-limit-decided
+        includes:
+          - the evidence once more
+        excludes:
+          - the result once more
+      - announce-all-entries-matched
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+
+  - id: notice-retry-decision
+    title: "Autonomous: the decision to retry is worded in its one message"
+    delivery: *delegatedDecisions
+    steps:
+      - exhaust-autonomous-retries-with-disputed-entries
+      - at: ask-retry-decision
+        input:
+          decision: retry
+          decision_file: steps/1/decisions/001.md
+          decision_summary: The missing statement page has now arrived.
+          progress_step_review_outcome: Retrying the step
+      - notify: notify-retry-decided
+      - at: repair-step
+        input:
+          repair_outcome: changed
+          progress_execution_outcome: Rechecked the disputed entries against the amended statement
+          evidence_file: steps/1/plans/001/attempts/5/evidence.md
+          progress_step_review_outcome: Updated entries ready for review.
+      - at: review-step
+        input:
+          verdict_file: steps/1/plans/001/attempts/5/verdict.md
+          review_outcome: pass
+          progress_step_review_outcome: The entries match the corrected bank statement
+      - reconcile-entries
+      - at: review-step
+        input:
+          verdict_file: steps/2/plans/001/attempts/1/verdict.md
+          review_outcome: pass
+          progress_step_review_outcome: The entries match the corrected bank statement
+      - sign-off-and-announce-completion
+    checks:
+      - notify: notify-retry-decided
+        includes:
+          - "step 1 “Parse the ledger”: correcting the result once. The missing statement page has now
+            arrived."
+      - announce-all-entries-matched
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+
+  - id: notice-replan-decision
+    title: "Autonomous: the decision to replan is worded in its one message"
+    delivery: *delegatedDecisions
+    steps:
+      - exhaust-autonomous-retries-with-disputed-entries
+      - at: ask-retry-decision
+        input:
+          decision: replan
+          decision_file: steps/1/decisions/001.md
+          decision_summary: Entries must be matched by date first.
+          progress_step_review_outcome: Replanning
+      - notify: notify-retry-decided
+      - at: replan-from-decision
+        input:
+          current_plan_file: plans/002/plan.md
+          plan_steps:
+            - title: Parse the ledger
+            - title: Match entries by date
+          progress_plan_outcome: Replaced plan
+          progress_execution_outcome: Pending
+          progress_step_review_outcome: Pending
+          progress_final_review_outcome: Pending
+      - review-ledger-plan
+      - notify: notify-work-started
+      - parse-under-revised-plan
+      - at: review-step
+        input:
+          verdict_file: steps/1/plans/002/attempts/1/verdict.md
+          review_outcome: pass
+          progress_step_review_outcome: The entries match the corrected bank statement
+      - reconcile-under-revised-plan
+      - at: review-step
+        input:
+          verdict_file: steps/2/plans/002/attempts/1/verdict.md
+          review_outcome: pass
+          progress_step_review_outcome: The entries match the corrected bank statement
+      - sign-off-and-announce-completion
+    checks:
+      - notify: notify-retry-decided
+        includes:
+          - "step 1 “Parse the ledger”: changing the plan. Entries must be matched by date first."
+      - announce-all-entries-matched
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+
+  - id: notice-repair-at-plan-limit
+    title: "Autonomous: the decision to repair at the plan review bound is worded in its one message"
+    delivery: *delegatedDecisions
+    steps:
+      - prepare-plan-under-delegated-authority
+      - summarize-missing-refunds
+      - revise-refund-plan
+      - summarize-missing-refunds
+      - answer: revise-refund-plan
+        with: { current_plan_file: plans/003/plan.md }
+      - summarize-missing-refunds
+      - answer: revise-refund-plan
+        with: { current_plan_file: plans/004/plan.md }
+      - summarize-missing-refunds
+      - answer: revise-refund-plan
+        with: { current_plan_file: plans/005/plan.md }
+      - summarize-missing-refunds
+      - at: ask-plan-review-limit
+        input:
+          decision: repair
+          decision_summary: The refunds export is now available.
+          progress_plan_outcome: One more plan repair
+      - notify: notify-plan-limit-decided
+      - at: fix-plan
+        input:
+          repair_outcome: changed
+          current_plan_file: plans/006/plan.md
+          plan_steps:
+            - title: Parse the ledger
+            - title: Reconcile the entries
+          progress_plan_outcome: Revised refund handling ready for review.
+          progress_execution_outcome: Pending
+          progress_step_review_outcome: Pending
+          progress_final_review_outcome: Pending
+      - at: review-plan
+        input:
+          review_outcome: pass
+          goal_summary: Entries match the bank statement by date, including refunds
+          progress_plan_outcome: The revised plan accounts for the refunds
+      - notify: notify-work-started
+      - at: execute-step
+        input:
+          evidence_file: steps/1/plans/006/attempts/1/evidence.md
+          progress_execution_outcome: Step done with evidence
+      - at: review-step
+        input:
+          verdict_file: steps/1/plans/006/attempts/1/verdict.md
+          review_outcome: pass
+          progress_step_review_outcome: Step reviewed clean
+      - at: execute-step
+        input:
+          evidence_file: steps/2/plans/006/attempts/1/evidence.md
+          progress_execution_outcome: Step done with evidence
+      - at: review-step
+        input:
+          verdict_file: steps/2/plans/006/attempts/1/verdict.md
+          review_outcome: pass
+          progress_step_review_outcome: Step reviewed clean
+      - sign-off-and-announce-completion
+    checks:
+      - notify: notify-plan-limit-decided
+        includes:
+          - fixing the plan once more. The refunds export is now available.
+      - announce-all-entries-matched
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete
+
+  - id: notice-repair-at-final-limit
+    title: "Autonomous: the decision to repair at the final review bound is worded in its one message"
+    delivery: *delegatedDecisions
+    steps:
+      - parse-with-delegated-authority
+      - accept-parsing-and-reconcile
+      - at: final-review
+        input:
+          review_file: final/reviews/001-review.md
+          review_outcome: repair
+          repair_owner: deliverable
+          failure_summary: One refund is booked twice
+          progress_final_review_outcome: One refund is booked twice
+      - correct-final-report
+      - at: final-review
+        input:
+          review_file: final/reviews/002-review.md
+          review_outcome: repair
+          repair_owner: deliverable
+          failure_summary: One refund is booked twice
+          progress_final_review_outcome: One refund is booked twice
+      - correct-final-report
+      - at: final-review
+        input:
+          review_file: final/reviews/003-review.md
+          review_outcome: repair
+          repair_owner: deliverable
+          failure_summary: One refund is booked twice
+          progress_final_review_outcome: One refund is booked twice
+      - correct-final-report
+      - at: final-review
+        input:
+          review_file: final/reviews/004-review.md
+          review_outcome: repair
+          repair_owner: deliverable
+          failure_summary: One refund is booked twice
+          progress_final_review_outcome: One refund is booked twice
+      - correct-final-report
+      - at: final-review
+        input:
+          review_file: final/reviews/005-review.md
+          review_outcome: repair
+          repair_owner: deliverable
+          failure_summary: One refund is booked twice
+          progress_final_review_outcome: One refund is booked twice
+      - at: ask-final-review-limit
+        input:
+          decision: repair
+          decision_summary: The duplicate refund can be removed.
+          progress_final_review_outcome: One more result repair
+      - notify: notify-final-limit-decided
+      - correct-final-report
+      - at: final-review
+        input:
+          review_file: final/reviews/006-review.md
+          review_outcome: pass
+          progress_final_review_outcome: Each refund appears exactly once
+      - deliver-reconciled-ledger
+      - notify: notify-completion
+    checks:
+      - notify: notify-final-limit-decided
+        includes:
+          - fixing the result once more. The duplicate refund can be removed.
+      - announce-all-entries-matched
+    expect:
+      status: completed
+      at: end
+      variables:
+        delivery_status: complete

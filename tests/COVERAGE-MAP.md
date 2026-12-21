@@ -97,9 +97,11 @@ cover possible missing reads through joins, guards, loops and jumps.
 search, rejection, open questions and revision comparisons.
 See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
-[Product coordination](workflow/scenarios/product-orchestrator.test.ts) checks prototype consent,
-acceptance of finished parts, repair of a broken interaction, missing evidence, changed
-assignments and delivery holds on the bundled graph.
+[Product coordination cases](workflow/cases/product-orchestrator/cases/) cover prototype consent,
+acceptance, repair, missing evidence, changed assignments and delivery holds.
+[Compatibility](workflow/scenarios/product-orchestrator.test.ts) exercises recovery of an old pause.
+[Notification delivery](workflow/scenarios/notification-harness.test.ts) reuses the cases marked
+with `delivery` to check stored gates, named runs and actual messages on an in-memory channel.
 
 | Level              | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

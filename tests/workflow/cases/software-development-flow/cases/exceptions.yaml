@@ -6,17 +6,15 @@ cases:
       - assess-project-health-external-blocker
       - notify: notify-health-blocker
       - wait-for-health-state-change-end-workflow
+      - answer: reconcile-stop-stopped
+        with: { technical_status: passed }
+        reject:
+          rule: const
+          field: technical_status
+          because: Stopped work has no successful technical result.
       - reconcile-stop-stopped
       - notify: notify-workflow-stopped
-    expect:
-      status: completed
-      at: end-aborted
-      avoids:
-        - create-plan
-        - review-final-semantics
-      variables:
-        technical_status: stopped
-        local_closure: aborted
+    expect: stopped
   - id: runtime-external-blocker-can-end-the-workflow
     title: Runtime external blocker can end the workflow
     steps:
@@ -27,14 +25,7 @@ cases:
       - wait-for-runtime-state-change-end-workflow
       - reconcile-stop-stopped
       - notify: notify-workflow-stopped
-    expect:
-      status: completed
-      at: end-aborted
-      avoids:
-        - validate-expensive
-      variables:
-        technical_status: stopped
-        local_closure: aborted
+    expect: stopped
   - id: expensive-external-blocker-can-end-the-workflow
     title: Expensive external blocker can end the workflow
     steps:
@@ -46,14 +37,7 @@ cases:
       - wait-for-expensive-state-change-end-workflow
       - reconcile-stop-stopped
       - notify: notify-workflow-stopped
-    expect:
-      status: completed
-      at: end-aborted
-      avoids:
-        - review-plan-unit-with-user
-      variables:
-        technical_status: stopped
-        local_closure: aborted
+    expect: stopped
   - id: feature-wide-external-blocker-can-end-the-workflow
     title: Feature-wide external blocker can end the workflow
     steps:
@@ -65,14 +49,7 @@ cases:
       - wait-for-feature-state-change-end-workflow
       - reconcile-stop-stopped
       - notify: notify-workflow-stopped
-    expect:
-      status: completed
-      at: end-aborted
-      avoids:
-        - review-final-semantics
-      variables:
-        technical_status: stopped
-        local_closure: aborted
+    expect: stopped
   - id: html-report-reuses-visual-evidence-and-notifies-without-unit-approval
     title: Html report reuses visual evidence and notifies without unit approval
     steps:
@@ -89,15 +66,12 @@ cases:
       - create-and-upload-step-report
       - notify: notify-report-ready
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - notify-unit-approval
-        - review-plan-unit-with-user
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: create-and-upload-step-report
+        directive:
+          - The export control is visible in both widths in captures/export-1/
+          - plans/1/step-1/iteration-1/completeness-review.md
+    expect: closed
   - id: plan-reviewer-can-reject-an-invalid-criterion-before-implementation
     title: Plan reviewer can reject an invalid criterion before implementation
     steps:
@@ -110,12 +84,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: cheap-verification-only-repair-restarts-verification-without-a-new-product-iteration
     title: Cheap verification-only repair restarts verification without a new product iteration
     steps:
@@ -129,12 +98,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: external-baseline-blocker-retries-only-after-a-decision
     title: External baseline blocker retries only after a decision
     steps:
@@ -148,12 +112,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: feature-wide-external-blocker-retries-or-aborts-without-repository-repair
     title: Feature-wide external blocker retries or aborts without repository repair
     steps:
@@ -164,12 +123,7 @@ cases:
       - notify: notify-feature-blocker
       - wait-for-feature-state-change-retry
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: authorized-finalization-repairs-repository-failure-before-retry
     title: Authorized finalization repairs repository failure before retry
     steps:
@@ -182,12 +136,9 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - final: { current_iteration: 1, previous_iteration: 0 }
+    expect: closed
   - id: authorized-finalization-external-blocker-can-finish-without-finalization
     title: Authorized finalization external blocker can finish without finalization
     steps:
@@ -198,14 +149,15 @@ cases:
       - finalize-feature-external-blocker
       - notify: notify-finalization-blocker
       - resolve-finalization-blocker
+      - answer: reconcile-partial-passed
+        with: { local_closure: settled }
+        reject:
+          rule: const
+          field: local_closure
+          because: Finishing without required finalization leaves local closure incomplete.
       - reconcile-partial-passed
       - notify: notify-workflow-finished-without-finalization
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: incomplete
+    expect: incomplete
   - id: authorized-finalization-external-blocker-can-end-the-workflow
     title: Authorized finalization external blocker can end the workflow
     steps:
@@ -218,14 +170,7 @@ cases:
       - resolve-finalization-blocker-end-workflow
       - reconcile-stop-stopped
       - notify: notify-workflow-stopped
-    expect:
-      status: completed
-      at: end-aborted
-      avoids:
-        - end
-      variables:
-        technical_status: stopped
-        local_closure: aborted
+    expect: stopped
   - id: authorized-finalization-external-blocker-retries-after-changed-state
     title: Authorized finalization external blocker retries after changed state
     steps:
@@ -239,12 +184,7 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: requirements-rejection-and-plan-repair-remain-durable
     title: Requirements rejection and plan repair remain durable
     steps:
@@ -265,12 +205,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: delegated-completeness-review-sends-an-incomplete-unit-back-through-the-cheap-gate
     title: Delegated completeness review sends an incomplete unit back through the cheap gate
     steps:
@@ -283,12 +218,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: product-repaired
   - id: runtime-repository-failure-repairs-and-runtime-external-blocker-retries
     title: Runtime repository failure repairs and runtime external blocker retries
     steps:
@@ -303,12 +233,10 @@ cases:
       - wait-for-runtime-state-change-retry
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: repair-runtime
+        directive: [The browser downloaded an empty sheet after selecting a row.]
+    expect: product-repaired
   - id: expensive-repository-failure-repairs-and-external-blocker-retries
     title: Expensive repository failure repairs and external blocker retries
     steps:
@@ -325,12 +253,20 @@ cases:
       - wait-for-expensive-state-change-retry
       - accept-after-broad-checks
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: repair-expensive
+        directive:
+          - &first-page The packaged client exported only the first page.
+      - at: review-unit-completeness
+        directive:
+          - The export test returned only selected rows.
+          - The selected row appeared once in the downloaded sheet.
+          - The packaged client exported the complete filtered dataset.
+          - plans/1/step-1/iteration-2/completeness-review.md
+        notDirective:
+          - *first-page
+          - The export fixture service refused the connection before the check could run.
+    expect: product-repaired
   - id: autonomous-retries-announce-each-changed-state-before-resuming-the-blocked-work
     title: Autonomous retries announce each changed state before resuming the blocked work
     steps:
@@ -371,18 +307,7 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - notify-health-blocker
-        - notify-runtime-blocker
-        - notify-expensive-blocker
-        - notify-feature-blocker
-        - notify-finalization-blocker
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: closed
   - id: per-unit-rejection-can-repair-within-the-approved-plan
     title: Per-unit rejection can repair within the approved plan
     steps:
@@ -397,12 +322,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: product-repaired
   - id: cheap-test-and-architecture-repairs-invalidate-all-later-evidence
     title: Cheap test and architecture repairs invalidate all later evidence
     steps:
@@ -422,12 +342,22 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: repair-cheap-validation
+        directive: [The export test included a hidden row.]
+      - at: complete-plan-unit
+        variables: { current_iteration: 1 }
+      - at: complete-plan-unit
+        visit: 2
+        variables: { current_iteration: 2 }
+      - at: complete-plan-unit
+        visit: 3
+        variables: { current_iteration: 3 }
+      - at: complete-plan-unit
+        visit: 4
+        variables: { current_iteration: 4 }
+      - final: { current_iteration: 4, previous_iteration: 3 }
+    expect: closed
   - id: test-reviewer-can-reject-an-undecidable-criterion
     title: Test reviewer can reject an undecidable criterion
     steps:
@@ -440,12 +370,7 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: replanned
   - id: final-user-rejection-returns-to-reviewed-planning
     title: Final user rejection returns to reviewed planning
     steps:
@@ -471,9 +396,37 @@ cases:
       - report-and-accept-feature-accepted
       - reconcile-completion-passed-2
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: review-plan
+        variables:
+          plan_revision: 1
+          plan_units: [{ title: Implement the requested change }]
+          completed_units: 0
+          goal_summary: Users can export their data
+      - at: revise-plan-after-feedback
+        directive: [final-user-feedback.md#guide]
+      - at: review-plan
+        visit: 2
+        variables:
+          plan_revision: 2
+          plan_units: [{ title: Implement the requested change }, { title: Document the change }]
+          completed_units: 1
+          goal_summary: Export with a guide
+          progress_intake_outcome: The user also requires a guide
+          progress_plan_outcome: Export retained, guide added
+          progress_implementation_outcome: Export implemented, guide pending
+          progress_tests_outcome: Export checks remain valid, guide examples unchecked
+          progress_review_outcome: Guide and combined result await independent review
+          progress_checkpoint_outcome: The export commit remains in place
+          progress_finalize_outcome: Final acceptance withdrawn, local closure pending
+      - at: create-final-report
+        visit: all
+        directive: [The settings page exported the chosen columns through the new endpoint.]
+      - at: create-final-report
+        directive: [final-reviews/001/review.md]
+      - at: create-final-report
+        visit: 2
+        directive: [final-reviews/002/review.md]
+      - at: reconcile-completion
+        directive: [final-reviews/002/review.md]
+    expect: revised-result

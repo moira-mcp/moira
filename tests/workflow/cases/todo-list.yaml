@@ -1,180 +1,539 @@
 workflow: todo-list
+strings:
+  evidenceLimit: { text: x, repeat: 500 }
 answers:
-  materialize-workflow-guide:
-    at: materialize-workflow-guide
-    input: {}
-  obtain-tasks-1-ordered-tasks-ready:
+  plan-release-notes:
     at: obtain-tasks
     input:
+      execution_note: The draft stays unpublished until the release is approved
       tasks:
-        - action: Create the requested file and inspect its contents
-          expected_result: The file exists with exactly the requested contents
-      progress_checklist_outcome: 1 ordered tasks ready
-      execution_note: Work the checklist
-  execute-task-task-checked-invalid:
+        - action: Collect the merged changes
+          expected_result: A list of every merged change
+        - action: Group them by area
+          expected_result: Changes grouped under each area
+        - action: Write the summary
+          expected_result: A one-paragraph summary
+      progress_checklist_outcome: Three ordered tasks
+  verify-release-note-task:
     at: execute-task
     input:
-      evidence: ""
-      progress_execution_outcome: Task checked
-    reject:
-      rule: minLength
-      field: evidence
-      because: evidence validation before advancement
-  execute-task-task-checked-invalid-2:
-    at: execute-task
-    input:
-      evidence: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-      progress_execution_outcome: Task checked
-    reject:
-      rule: maxLength
-      field: evidence
-      because: evidence validation before advancement
-  execute-task:
-    at: execute-task
-    input:
-      evidence: File contents matched the expected value
-      progress_execution_outcome: File contents matched the expected value
-  obtain-tasks-3-ordered-tasks-ready:
+      evidence: Verified
+      progress_execution_outcome: Task done and verified
+  read-guides: { at: materialize-workflow-guide, input: {} }
+  plan-release:
     at: obtain-tasks
     input:
-      tasks:
-        - action: Create the requested file and inspect its contents
-          expected_result: The file exists with exactly the requested contents
-        - action: Run the relevant test command
-          expected_result: The command exits successfully and all relevant tests pass
-        - action: Check the generated documentation
-          expected_result: The published example matches the requested file
-      progress_checklist_outcome: 3 ordered tasks ready
+      tasks: &release
+        - &file
+          action: &create Create the requested file and inspect its contents
+          expected_result: &contents The file exists with exactly the requested contents
+        - &tests
+          action: &run Run the relevant test command
+          expected_result: &pass The command exits successfully and all relevant tests pass
+        - &docs
+          action: &check Check the generated documentation
+          expected_result: &published The published example matches the requested file
+      progress_checklist_outcome: Three ordered tasks ready
       execution_note: Work the checklist
-  execute-task-verified-task-1:
+  plan-file:
+    at: obtain-tasks
+    input:
+      tasks: &fileOnly [*file]
+      progress_checklist_outcome: Inspect one file
+  plan-tests:
+    at: obtain-tasks
+    input:
+      tasks: &fileAndTests [*file, *tests]
+      progress_checklist_outcome: Check the file and run the tests
+  verify-file:
     at: execute-task
     input:
-      evidence: Verified task 1
-      progress_execution_outcome: Verified task 1
-  teleport-revise-tasks-file-verified-invalid:
-    at: teleport-revise-tasks
-    input:
-      tasks:
-        - action: Create the requested file and inspect its contents
-          expected_result: Any file exists
-        - action: Run the relevant test command
-          expected_result: The command exits successfully and all relevant tests pass
-        - action: Check the generated documentation
-          expected_result: The published example matches the requested file
-      resume_from_task: 2
-      progress_checklist_outcome: Check documentation before running tests
-      progress_execution_outcome: File verified
-    reject:
-      rule: xPreservePlanPrefix
-      because: protect the completed action and its expected result
-  teleport-revise-tasks-file-verified-invalid-2:
-    at: teleport-revise-tasks
-    input:
-      tasks:
-        - action: Run the relevant test command
-          expected_result: The command exits successfully and all relevant tests pass
-        - action: Check the generated documentation
-          expected_result: The published example matches the requested file
-      resume_from_task: 2
-      progress_checklist_outcome: Check documentation before running tests
-      progress_execution_outcome: File verified
-    reject:
-      rule: xPreservePlanPrefix
-      because: protect the completed action and its expected result
-  teleport-revise-tasks-file-verified:
-    at: teleport-revise-tasks
-    input:
-      tasks:
-        - action: Create the requested file and inspect its contents
-          expected_result: The file exists with exactly the requested contents
-        - action: Check the generated documentation
-          expected_result: The published example matches the requested file
-        - action: Run the relevant test command
-          expected_result: The command exits successfully and all relevant tests pass
-      resume_from_task: 2
-      progress_checklist_outcome: Check documentation before running tests
-      progress_execution_outcome: File verified
-  execute-task-verified-task-2:
+      evidence: The file matches the original configuration
+      progress_execution_outcome: The file matches the original configuration
+  verify-tests:
     at: execute-task
     input:
-      evidence: Verified task 2
-      progress_execution_outcome: Verified task 2
-  execute-task-verified-task-3:
+      evidence: The relevant suite passed with exit code zero
+      progress_execution_outcome: All relevant tests passed
+  verify-docs:
     at: execute-task
     input:
-      evidence: Verified task 3
-      progress_execution_outcome: Verified task 3
-  teleport-revise-tasks-unconfirmed-checklist-invalid:
+      evidence: The generated example matches the file
+      progress_execution_outcome: Documentation verified
+  keep-list:
     at: teleport-revise-tasks
     input:
-      tasks:
-        - action: Create the requested file and inspect its contents
-          expected_result: The file exists with exactly the requested contents
-        - action: Run the relevant test command
-          expected_result: The command exits successfully and all relevant tests pass
-        - action: Check the generated documentation
-          expected_result: The published example matches the requested file
-      resume_from_task: 1
-      progress_checklist_outcome: Unconfirmed checklist
-      progress_execution_outcome: Pending
-    reject:
-      rule: xPreservePlanPrefix
-      because: recover an early jump without bypassing checklist intake
-  teleport-revise-tasks:
+      tasks: *release
+      progress_checklist_outcome: All three tasks still apply
+      progress_execution_outcome: The file matches the original configuration
+  drop-tail:
     at: teleport-revise-tasks
-    input: {}
-  execute-task-file-verified:
-    at: execute-task
     input:
-      evidence: File verified
+      tasks: *fileOnly
+      progress_checklist_outcome: Only the file remains in scope
       progress_execution_outcome: File verified
+  cancel: { at: teleport-revise-tasks, input: {} }
+
+sequences:
+  announce-list-and-collect-changes:
+    - read-guides
+    - plan-release-notes
+    - notify: notify-checklist-ready
+    - verify-release-note-task
+  revise-after-file:
+    - read-guides
+    - plan-release
+    - notify: notify-checklist-ready
+    - verify-file
+    - at: execute-task
+      teleportTo: teleport-revise-tasks
+  finish-list:
+    - verify-tests
+    - verify-docs
+    - notify: notify-finished
+
+outcomes:
+  completed-release:
+    status: completed
+    at: end
+    variables: { total_tasks: 3, current_task: 4, tasks: *release }
+
 cases:
-  - id: evidence-validation-before-advancement
-    title: evidence validation before advancement
+  - id: intake-needs-an-outcome
+    title: A note cannot replace the checklist or the expected result of a task
     steps:
-      - materialize-workflow-guide
-      - obtain-tasks-1-ordered-tasks-ready
+      - read-guides
+      - answer: plan-file
+        without: [tasks]
+        reject: { rule: required, field: tasks, because: The checklist needs at least one task. }
+      - answer: plan-file
+        without: [tasks.0.expected_result]
+        reject:
+          {
+            rule: required,
+            field: expected_result,
+            because: Each action needs an observable result.,
+          }
+      - plan-file
       - notify: notify-checklist-ready
-      - execute-task-task-checked-invalid
-      - execute-task-task-checked-invalid-2
-      - execute-task
+    expect: { status: waiting, at: execute-task }
+
+  - id: name-after-announcement
+    title: Naming the task after the first message changes only the finish heading
+    delivery:
+      title: { at: execute-task, text: Review the release checklist }
+      note: Keep the release unpublished until Friday
+      private: [Keep the release unpublished until Friday]
+      gates: []
+    steps:
+      - read-guides
+      - plan-file
+      - notify: notify-checklist-ready
+      - verify-file
+      - notify: notify-finished
+    expect: { status: completed, at: end, variables: { total_tasks: 1 } }
+
+  - id: supplied-checklist
+    title: Keep the supplied checklist intact and present each expected result in order
+    steps:
+      - read-guides
+      - plan-tests
+      - notify: notify-checklist-ready
+      - verify-file
+      - verify-tests
+      - notify: notify-finished
+    checks:
+      - at: execute-task
+        variables:
+          current_task: 1
+          current_task_action: *create
+          current_task_expected_result: *contents
+      - at: execute-task
+        visit: 2
+        variables:
+          current_task: 2
+          current_task_action: *run
+          current_task_expected_result: *pass
+    expect:
+      status: completed
+      at: end
+      absent: [evidence]
+      variables: { total_tasks: 2, current_task: 3, tasks: *fileAndTests }
+
+  - id: evidence-validation-before-advancement
+    title: Evidence must have 1 to 500 characters and cannot add a separate task status
+    steps:
+      - read-guides
+      - plan-file
+      - notify: notify-checklist-ready
+      - answer: verify-file
+        with: { evidence: "" }
+        reject: { rule: minLength, field: evidence, because: An empty statement proves nothing. }
+      - answer: verify-file
+        with:
+          evidence: ${evidenceLimit}x
+        reject:
+          { rule: maxLength, field: evidence, because: 501 characters exceed the evidence bound. }
+      - answer: verify-file
+        with: { status: completed }
+        reject:
+          { rule: additionalProperties, field: status, because: Only the engine closes tasks. }
+      - answer: verify-file
+        with:
+          evidence: &maximum ${evidenceLimit}
+          progress_execution_outcome: *maximum
+      - notify: notify-finished
+    checks:
+      - at: execute-task
+        variables: { current_task: 1 }
+      - changes: { current_task: [1, 2] }
+    expect:
+      status: completed
+      at: end
+      absent: [status, evidence]
+      variables: { current_task: 2, progress_execution_outcome: *maximum }
+
+  - id: protect-the-completed-action-and-its-expected-result
+    title: Reorder pending work without weakening or deleting the completed file check
+    steps:
+      - revise-after-file
+      - answer: keep-list
+        with:
+          tasks:
+            - { action: *create, expected_result: Any file exists }
+            - *tests
+            - *docs
+        reject:
+          {
+            rule: xPreservePlanPrefix,
+            because: Checking only existence weakens the accepted result.,
+          }
+      - answer: keep-list
+        with: { tasks: [*tests, *docs] }
+        reject: { rule: xPreservePlanPrefix, because: The completed file check cannot disappear. }
+      - answer: keep-list
+        with:
+          tasks: &docsFirst [*file, *docs, *tests]
+          resume_from_task: 2
+          progress_checklist_outcome: Check documentation before running tests
+      - verify-docs
+      - verify-tests
+      - notify: notify-finished
+    checks:
+      - at: execute-task
+        variables: { current_task_action: *create, current_task_expected_result: *contents }
+      - at: execute-task
+        visit: 3
+        variables: { current_task_action: *check, current_task_expected_result: *published }
+      - at: execute-task
+        visit: 4
+        variables: { current_task_action: *run, current_task_expected_result: *pass }
+    expect:
+      status: completed
+      at: end
+      variables: { total_tasks: 3, current_task: 4, tasks: *docsFirst }
+
+  - id: recover-an-early-jump-without-bypassing-checklist-intake
+    title: A cancelled revision before intake returns to the guides and the original intake
+    steps:
+      - read-guides
+      - at: obtain-tasks
+        teleportTo: teleport-revise-tasks
+      - answer: keep-list
+        with:
+          resume_from_task: 1
+          progress_checklist_outcome: Unconfirmed checklist
+          progress_execution_outcome: Pending
+        reject: { rule: xPreservePlanPrefix, because: There is no accepted checklist to revise. }
+      - cancel
+      - read-guides
+      - plan-file
+      - notify: notify-checklist-ready
+      - verify-file
       - notify: notify-finished
     expect:
       status: completed
       at: end
-      variables:
-        current_task: 2
-  - id: protect-the-completed-action-and-its-expected-result
-    title: protect the completed action and its expected result
+      variables: { total_tasks: 1, current_task: 2, tasks: *fileOnly }
+
+  - id: first-task-replaced
+    title: Replace all work before the first completion but keep at least one task
     steps:
-      - materialize-workflow-guide
-      - obtain-tasks-3-ordered-tasks-ready
+      - read-guides
+      - plan-tests
       - notify: notify-checklist-ready
-      - execute-task-verified-task-1
       - at: execute-task
         teleportTo: teleport-revise-tasks
-      - teleport-revise-tasks-file-verified-invalid
-      - teleport-revise-tasks-file-verified-invalid-2
-      - teleport-revise-tasks-file-verified
-      - execute-task-verified-task-2
-      - execute-task-verified-task-3
+      - answer: keep-list
+        with: { tasks: [], resume_from_task: 1, progress_execution_outcome: Pending }
+        reject:
+          { rule: minItems, field: tasks, because: An empty replacement cannot cancel the run. }
+      - answer: keep-list
+        with:
+          tasks: &docsOnly [*docs]
+          resume_from_task: 1
+          progress_checklist_outcome: Only documentation needs checking
+          progress_execution_outcome: Pending
+      - verify-docs
       - notify: notify-finished
+    checks:
+      - at: execute-task
+        visit: 2
+        variables: { current_task: 1, current_task_action: *check }
     expect:
       status: completed
-      variables: { total_tasks: 3, current_task: 4 }
-  - id: recover-an-early-jump-without-bypassing-checklist-intake
-    title: recover an early jump without bypassing checklist intake
+      at: end
+      variables: { total_tasks: 1, current_task: 2, tasks: *docsOnly }
+
+  - id: remove-pending-work
+    title: Removing every unfinished task completes the list without another execution
     steps:
-      - materialize-workflow-guide
-      - at: obtain-tasks
-        teleportTo: teleport-revise-tasks
-      - teleport-revise-tasks-unconfirmed-checklist-invalid
-      - teleport-revise-tasks
-      - materialize-workflow-guide
-      - obtain-tasks-1-ordered-tasks-ready
-      - notify: notify-checklist-ready
-      - execute-task-file-verified
+      - revise-after-file
+      - answer: drop-tail
+        with: { resume_from_task: 2 }
       - notify: notify-finished
+    checks:
+      - at: execute-task
+        variables: { current_task_action: *create }
     expect:
       status: completed
-      variables: { total_tasks: 1, current_task: 2 }
+      at: end
+      variables: { total_tasks: 1, current_task: 2, tasks: *fileOnly }
+
+  - id: configuration-changed
+    title: Replace obsolete evidence before testing the changed configuration
+    steps:
+      - read-guides
+      - plan-tests
+      - notify: notify-checklist-ready
+      - verify-file
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - answer: keep-list
+        with:
+          tasks: &corrected
+            - *file
+            - action: Update the file to match the revised configuration
+              expected_result: The service starts with the corrected configuration
+            - action: Re-run the affected suite
+              expected_result: The suite passes against the corrected configuration
+          progress_checklist_outcome: &change The file needs the new configuration before the suite can run
+          progress_execution_outcome: Pending
+      - answer: verify-file
+        with:
+          evidence: The service starts with the updated file
+          progress_execution_outcome: The service starts with the updated file
+      - verify-tests
+      - notify: notify-finished
+    checks:
+      - at: execute-task
+        directive:
+          - |-
+            Action: Create the requested file and inspect its contents
+            Expected result: The file exists with exactly the requested contents
+      - at: execute-task
+        visit: 3
+        directive:
+          - |-
+            Action: Update the file to match the revised configuration
+            Expected result: The service starts with the corrected configuration
+          - *change
+          - No applicable earlier result supplied
+        notDirective: [The file matches the original configuration]
+      - at: execute-task
+        visit: 4
+        directive:
+          - |-
+            Action: Re-run the affected suite
+            Expected result: The suite passes against the corrected configuration
+          - The service starts with the updated file
+    expect:
+      status: completed
+      at: end
+      variables:
+        total_tasks: 3
+        current_task: 4
+        tasks: *corrected
+        progress_checklist_outcome: *change
+
+  - id: abandon-partial-revision
+    title: Incomplete replacements leave the task and both progress summaries intact on cancellation
+    steps:
+      - revise-after-file
+      - at: teleport-revise-tasks
+        input: { resume_from_task: 4 }
+        reject: { rule: maxProperties, because: A position alone cannot finish the checklist. }
+      - answer: drop-tail
+        without: [progress_execution_outcome]
+        reject:
+          { rule: maxProperties, because: A revision must state the remaining execution result. }
+      - answer: drop-tail
+        without: [progress_checklist_outcome]
+        reject: { rule: maxProperties, because: A revision must describe the checklist change. }
+      - answer: drop-tail
+        without: [tasks]
+        reject: { rule: maxProperties, because: Progress summaries cannot replace a task array. }
+      - cancel
+      - finish-list
+    checks:
+      - at: execute-task
+        visit: all
+        variables: { progress_checklist_outcome: Three ordered tasks ready }
+      - at: execute-task
+        variables: { current_task_action: *create, progress_execution_outcome: Pending }
+      - at: execute-task
+        visit: 3
+        variables:
+          current_task_action: *run
+          progress_execution_outcome: The file matches the original configuration
+      - at: execute-task
+        visit: 4
+        variables:
+          { current_task_action: *check, progress_execution_outcome: All relevant tests passed }
+    expect: completed-release
+
+  - id: legacy-replay
+    title: An older caller cannot replay a verified task
+    steps:
+      - revise-after-file
+      - answer: keep-list
+        with: { resume_from_task: 1 }
+      - finish-list
+    checks: &legacyOrder
+      - at: execute-task
+        variables: { current_task_action: *create }
+      - at: execute-task
+        visit: 3
+        variables: { current_task_action: *run }
+      - at: execute-task
+        visit: 4
+        variables: { current_task_action: *check }
+    expect: completed-release
+
+  - id: legacy-skip
+    title: An older caller cannot skip the tests
+    steps:
+      - revise-after-file
+      - answer: keep-list
+        with: { resume_from_task: 3 }
+      - finish-list
+    checks: *legacyOrder
+    expect: completed-release
+
+  - id: legacy-finish
+    title: An older caller cannot finish before the two remaining checks
+    steps:
+      - revise-after-file
+      - answer: keep-list
+        with: { resume_from_task: 4 }
+      - finish-list
+    checks: *legacyOrder
+    expect: completed-release
+
+  - id: legacy-resume
+    title: An older caller can still submit the actual next position
+    steps:
+      - revise-after-file
+      - answer: keep-list
+        with: { resume_from_task: 2 }
+      - finish-list
+    checks: *legacyOrder
+    expect: completed-release
+
+  - id: notice-checklist-complete
+    title: The checklist is announced when ready and again, all done, at the finish
+    delivery: &releaseNotes
+      title:
+        at: obtain-tasks
+        text: Tidy the release_notes *draft*
+      note: The draft stays unpublished until the release is approved
+      gates: []
+      questions: []
+    steps:
+      - announce-list-and-collect-changes
+      - verify-release-note-task
+      - verify-release-note-task
+      - notify: notify-finished
+    checks:
+      - notify: notify-checklist-ready
+        includes:
+          - |-
+            📝 0/3
+            ▶ 1. Collect the merged changes
+            ○ 2. Group them by area
+            ○ 3. Write the summary
+          - Checklist ready
+      - notify: notify-finished
+        includes:
+          - All tasks done
+          - |-
+            📝 3/3
+            ✓ 1. Collect the merged changes
+            ✓ 2. Group them by area
+            ✓ 3. Write the summary
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-split-remaining
+    title: "Finishes once after revision: Split the changes by release instead of grouping and summarizing"
+    delivery: *releaseNotes
+    steps:
+      - announce-list-and-collect-changes
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - at: teleport-revise-tasks
+        input:
+          tasks:
+            - action: Collect the merged changes
+              expected_result: A list of every merged change
+            - action: Split the changes by release
+              expected_result: One list per release
+          progress_checklist_outcome: Split the changes by release instead of grouping and summarizing
+          progress_execution_outcome: First task done
+      - verify-release-note-task
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 2/2
+            ✓ 1. Collect the merged changes
+            ✓ 2. Split the changes by release
+        excludes:
+          - Group them by area
+          - Write the summary
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-remove-remaining
+    title: "Finishes once after revision: Only the collected changes remain in scope after independent review"
+    delivery: *releaseNotes
+    steps:
+      - announce-list-and-collect-changes
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - at: teleport-revise-tasks
+        input:
+          tasks:
+            - action: Collect the merged changes
+              expected_result: A list of every merged change
+          progress_checklist_outcome: Only the collected changes remain in scope after independent review
+          progress_execution_outcome: First task done
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            📝 1/1
+            ✓ 1. Collect the merged changes
+        excludes:
+          - Group them by area
+          - Write the summary
+    expect:
+      status: completed
+      at: end
+      variables: {}

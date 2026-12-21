@@ -45,3 +45,11 @@ outcomes:
       accepted_parts: 1
       product_status: blocked
       release_state: held
+      end:
+        requirements_ref: requirements/001.md
+        decision_ref: decision-2
+        reason: The current selection has not been verified.
+        next_owner: booking owner
+        technical_status: blocked
+        product_status: blocked
+        release_state: held

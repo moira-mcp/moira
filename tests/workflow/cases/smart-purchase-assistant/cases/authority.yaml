@@ -37,6 +37,18 @@ cases:
           notification_status: not_requested
       - at: publish-artifact
         input:
+          publication_status: not_requested
+          failure_reason: Not attempted.
+          notification_authorized: false
+          notification_status: not_requested
+        reject:
+          {
+            rule: enum,
+            field: publication_status,
+            because: An authorized upload needs a real disposition.,
+          }
+      - at: publish-artifact
+        input:
           publication_status: failed
           failure_reason: Artifact quota is unavailable.
           notification_authorized: false
@@ -119,4 +131,28 @@ cases:
       variables:
         publication_status: succeeded
         notification_status: failed
+        public_url: https://purchase.static.moira-mcp.com/
+
+  - id: disclose-without-notification
+    title: Withdrawing the notification still allows the buyer to receive the published link
+    steps:
+      - intake-actionable-3
+      - research-and-prepare-report
+      - semantic-review-pass-2
+      - publish-artifact-succeeded-2
+      - answer: finalize-result-2
+        with: { disclose_url: true }
+    checks:
+      - final:
+          end-success:
+            publication_status: succeeded
+            notification_status: declined
+            public_url: https://purchase.static.moira-mcp.com/
+    expect:
+      status: completed
+      at: end-success
+      avoids: [send-notification]
+      variables:
+        publication_status: succeeded
+        notification_status: declined
         public_url: https://purchase.static.moira-mcp.com/

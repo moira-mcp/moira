@@ -74,6 +74,9 @@ cases:
     title: Completion blocked
     steps:
       - synthesize-initial-analysis
+      - answer: package-completion-replan
+        with: { recommendation_summary: A stale recommendation. }
+        reject: { rule: not, because: Replanning retires earlier conclusions. }
       - package-completion-blocked
       - finalize-blocked-blocked
     expect:
@@ -186,6 +189,9 @@ cases:
       - publish-artifact-succeeded
       - send-notification-failed
       - finalize-result-complete-2
+    checks:
+      - at: finalize-result
+        directive: [Only the first channel accepted the message., disclose_url]
     expect:
       status: completed
       at: end-withheld

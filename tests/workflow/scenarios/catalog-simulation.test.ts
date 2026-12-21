@@ -1,7 +1,8 @@
 import { afterAll, expect, test } from "@jest/globals";
 import { appendFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { readWorkflowCatalog } from "../../../packages/shared/src/services/workflow-catalog.js";
-import { detectCycles, GraphValidator } from "@mcp-moira/workflow-engine";
+import { detectCycles, GraphValidator, type StructuredCondition } from "@mcp-moira/workflow-engine";
+import { incomingEdges } from "@mcp-moira/workflow-engine/authoring";
 import { auditCases } from "../../helpers/audit-cases.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { loadCases } from "../../helpers/simulation-cases.js";
@@ -40,15 +41,77 @@ const graphs = catalogs.flatMap(({ entries, ...location }) =>
   entries.map(({ slug, id }) => ({ slug, id, ...location })),
 );
 
-test.each(graphs.filter(({ source }) => source === "examples"))(
-  "$slug is a valid demonstration graph",
-  async ({ slug, baseDir }) => {
-    const graph = catalogGraph(slug, { baseDir });
-    const validation = await new GraphValidator().validateWorkflow(graph);
-    expect(validation.errors).toEqual([]);
-    expect(validation.valid).toBe(true);
-  },
+const messageContracts = new Set([
+  "quick-task",
+  "robust-task",
+  "todo-list",
+  "software-development-flow",
+  "workflow-management-flow",
+]);
+test.each(graphs)("$slug validates against the engine contract", async ({ slug, baseDir }) => {
+  const graph = catalogGraph(slug, { baseDir });
+  const validation = await new GraphValidator().validateUnified(graph);
+  expect(
+    validation.issues.filter(
+      (issue) =>
+        issue.severity === "error" ||
+        (messageContracts.has(slug) && issue.message.startsWith("Notification ")),
+    ),
+  ).toEqual([]);
+  expect(validation.valid).toBe(true);
+});
+
+test.each([
+  "deep-corpus-research",
+  "startup-idea-validation",
+  "content-creation",
+  "marketing-campaign",
+  "workflow-presentation-generator",
+  "architecture-design-flow",
+  "test-generation",
+  "verified-research",
+])("%s does not send through a dedicated Telegram node", (slug) =>
+  expect(catalogGraph(slug).nodes.map((n) => n.type)).not.toContain("telegram-notification"),
 );
+
+function reads(when: StructuredCondition): string[] {
+  const direct = [when.left, when.right, when.value].flatMap((value) =>
+    value && typeof value === "object" ? [value.contextPath] : [],
+  );
+  return [
+    ...direct,
+    ...(when.conditions ?? []).flatMap(reads),
+    ...(when.condition ? reads(when.condition) : []),
+  ];
+}
+
+// A decision based exclusively on the preceding directive's own answer belongs
+// on that directive. Shared decisions and checks of stored state are independent.
+test.each([
+  "architecture-design-flow",
+  "marketing-campaign",
+  "workflow-presentation-generator",
+  "data-analysis",
+  "telegram-setup",
+  "workflow-management-flow",
+])("%s keeps a local choice on the directive that receives the answer", (slug) => {
+  const graph = catalogGraph(slug);
+  const redundant = graph.nodes.filter((node) => {
+    if (node.type !== "condition" || node.expressions?.length) return false;
+    const sources = new Set(incomingEdges(graph, node.id).map((edge) => edge.source));
+    const source = graph.nodes.find((n) => sources.has(n.id));
+    if (sources.size !== 1 || source?.type !== "agent-directive") return false;
+    const paths = node.cases.flatMap((c) => reads(c.when));
+    return paths.length > 0 && paths.every((path) => path.startsWith(source.id + "."));
+  });
+  expect(redundant.map((n) => n.id)).toEqual([]);
+});
+
+test("purchase advice does not persist notes", () => {
+  expect(catalogGraph("smart-purchase-assistant").nodes.map((n) => n.type)).not.toContain(
+    "write-note",
+  );
+});
 
 test.each(["notes-demo-metrics-collector", "notes-demo-metrics-reporter"])(
   "%s is a linear pipeline without cycles",

@@ -150,7 +150,14 @@ export async function checkMinimalInputs(
       if (!("input" in step)) throw new Error(`Expected an answer at ${change.at}`);
       steps[change.step - 1] = changeAnswer(step, change);
     }
-    const trial = await runCase(graph, { ...example, steps }, false, executionId);
+    // The original trace must satisfy every checkpoint. An omission probe changes
+    // the input deliberately, so do not demand the original intermediate text or values.
+    const trial = await runCase(
+      graph,
+      { ...example, steps, checks: undefined },
+      false,
+      executionId,
+    );
     const branch = changedExit(run, trial);
     if (trial.status !== "stopped" && branch && changes.length > 1) {
       // Keep exercising later answers even if an earlier omission changed

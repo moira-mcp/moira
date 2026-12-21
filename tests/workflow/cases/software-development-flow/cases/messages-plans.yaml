@@ -1,0 +1,426 @@
+cases:
+  - id: notice-approve-each-unit
+    title: Request approval for both units and include the report only with the second request
+    delivery:
+      title: &task-title
+        at: capture-task-and-context
+        text: Add the export button
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - review-plan-unit-with-user
+        - review-plan-unit-with-user
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-unit-approval
+        - notify-unit-approval-report
+        - notify-final-approval
+    steps:
+      - accept-first-unit
+      - prepare-unit-report
+      - notify: notify-unit-approval-report
+      - accept-unit
+      - accept-and-finish-without-commits
+    checks:
+      - notify: notify-plan-approval
+        includes:
+          - "🎯 Goal: Users can download their data as a spreadsheet"
+          - Approve it and the work goes ahead on this plan, or reject it with feedback
+          - ○ 2. Add the export button
+      - notify: notify-unit-approval
+        includes:
+          - 👤 *Unit 1 “Add the export endpoint” is ready for your review* — The endpoint returns the data as
+            a spreadsheet
+        excludes:
+          - "Report:"
+      - notify: notify-unit-approval-report
+        includes:
+          - Unit 2 “Add the export button” is ready for your review
+          - "Report: https://moira.example/artifacts/unit-report.html"
+      - notify: notify-final-approval
+        includes:
+          - Users can export their data from the settings page
+          - "Limitations: Exports larger than 10,000 rows"
+          - "Final report: https://5bd31ded.static.moira.example/"
+          - 📝 2/2
+        excludes:
+          - ✓ 1. Add the export endpoint
+      - notify: notify-workflow-complete
+        includes:
+          - The export changes remain uncommitted in the working tree for maintainer review.
+          - "Final report: https://5bd31ded.static.moira.example/"
+          - |-
+            📝 2/2
+            ✓ 1. Add the export endpoint
+            ✓ 2. Add the export button
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-automated-delivery
+    title: Show the autonomous plan, unit report and final local commit without asking for approval
+    delivery: &autonomous
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates: []
+      questions: []
+    steps:
+      - announce-autonomous-plan
+      - start-with-commits
+      - skip-unit-approval
+      - implement-and-review-unit
+      - record-checkpoint
+      - prepare-unit-report
+      - notify: notify-report-ready
+      - record-checkpoint
+      - verify-and-report-export
+      - finalize-repository
+      - at: reconcile-completion
+        input:
+          progress_finalize_outcome: Pending
+          technical_status: passed
+          checked_scope: Spreadsheet export from settings
+          result_ref: ./moira-ws/sdf-notifications/final-reviews/001/review.md#export-build-2
+          local_closure: settled
+          next_owner: Maintainer
+          handoff_summary: The export changes were committed locally and await maintainer review.
+      - notify: notify-workflow-complete
+    checks:
+      - notify: notify-implementation-started
+        includes:
+          - ▶️ *Plan review passed. Checking where to start.*
+          - "🎯 Goal: Users can download their data as a spreadsheet"
+          - ○ 2. Add the export button
+      - notify: notify-report-ready
+        includes:
+          - |-
+            🖼 *Unit 2 “Add the export button” passed review* — The endpoint returns the data as a spreadsheet
+
+            Report: https://moira.example/artifacts/unit-report.html
+      - notify: notify-workflow-complete
+        includes:
+          - The export changes were committed locally and await maintainer review.
+          - |-
+            📝 2/2
+            ✓ 1. Add the export endpoint
+            ✓ 2. Add the export button
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-revised-report
+    title: Use the corrected report and explain that a clean tree required no commit
+    delivery: *autonomous
+    steps:
+      - announce-autonomous-plan
+      - checkpoint-both-units
+      - verify-integrated-export
+      - pass-final-review
+      - at: create-final-report
+        input:
+          progress_finalize_outcome: Pending
+          final_report_url: https://5bd31ded.static.moira.example/
+          outcome_summary: Users can export their data from the settings page
+          limitations_summary: Publish the export update now
+      - finalize-repository
+      - at: reconcile-completion
+        input:
+          progress_finalize_outcome: Pending
+          technical_status: passed
+          checked_scope: Spreadsheet export from settings
+          result_ref: ./moira-ws/sdf-notifications/final-reviews/001/review.md#export-build-2
+          local_closure: settled
+          next_owner: Maintainer
+          handoff_summary: The working tree was already clean, so no commit was needed and release is no longer authorized.
+          corrected_report_url: https://7ae19dc3.static.moira.example/
+      - notify: notify-workflow-complete
+    checks:
+      - notify: notify-workflow-complete
+        includes:
+          - The working tree was already clean, so no commit was needed and release is no longer authorized.
+          - "Final report: https://7ae19dc3.static.moira.example/"
+        excludes:
+          - https://5bd31ded.static.moira.example/
+          - Publish the export update now
+          - The work is committed locally.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-health-question
+    title: Offer retry or stop when the registry blocks planning
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - wait-for-health-state-change
+        - approve-plan
+        - report-and-accept-feature
+      questions:
+        - notify-health-blocker
+        - notify-plan-approval
+        - notify-final-approval
+    steps:
+      - ask-about-registry-outage
+      - retry-health-check
+      - prepare-reviewed-plan
+      - notify: notify-plan-approval
+      - approve-export-plan
+      - checkpoint-both-units
+      - report-and-accept-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-health-blocker
+        includes:
+          - 🚧 *Blocked before planning* — The package registry is unreachable
+          - "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays."
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-health-retry
+    title: Announce restored registry access before autonomous planning resumes
+    delivery: *autonomous
+    steps:
+      - request-autonomous-export
+      - prepare-standards
+      - block-health-check
+      - retry-health-check
+      - notify: notify-health-retry
+      - prepare-reviewed-plan
+      - notify: notify-implementation-started
+      - checkpoint-both-units
+      - verify-and-report-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-health-retry
+        includes:
+          - The registry is now reachable
+        excludes:
+          - waiting for you
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-runtime-question
+    title: Name the blocked unit and ask whether to retry runtime validation
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - wait-for-runtime-state-change
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-runtime-blocker
+        - notify-final-approval
+    steps:
+      - approve-spreadsheet-plan
+      - block-first-runtime-check
+      - notify: notify-runtime-blocker
+      - retry-runtime
+      - finish-both-after-runtime-retry
+      - report-and-accept-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-runtime-blocker
+        includes:
+          - 🚧 *Unit 1 “Add the export endpoint” is blocked* — The package registry is unreachable
+          - "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays."
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-runtime-retry
+    title: Announce registry recovery before retrying runtime validation autonomously
+    delivery: *autonomous
+    steps:
+      - announce-autonomous-plan
+      - block-first-runtime-check
+      - retry-runtime
+      - notify: notify-runtime-retry
+      - finish-both-after-runtime-retry
+      - verify-and-report-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-runtime-retry
+        includes:
+          - The registry is now reachable
+        excludes:
+          - waiting for you
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-expensive-question
+    title: Offer retry or stop when the registry blocks broad checks on the first unit
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - wait-for-expensive-state-change
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-expensive-blocker
+        - notify-final-approval
+    steps:
+      - approve-spreadsheet-plan
+      - block-first-broad-check
+      - notify: notify-expensive-blocker
+      - retry-broad-checks
+      - finish-both-after-broad-retry
+      - report-and-accept-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-expensive-blocker
+        includes:
+          - 🚧 *Unit 1 “Add the export endpoint” is blocked* — The package registry is unreachable
+          - "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays."
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-expensive-retry
+    title: Explain the autonomous retry of broad checks after registry recovery
+    delivery: *autonomous
+    steps:
+      - announce-autonomous-plan
+      - block-first-broad-check
+      - retry-broad-checks
+      - notify: notify-expensive-retry
+      - finish-both-after-broad-retry
+      - verify-and-report-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-expensive-retry
+        includes:
+          - The registry is now reachable
+        excludes:
+          - waiting for you
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-feature-question
+    title: Ask how to proceed when the combined export check is blocked
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - wait-for-feature-state-change
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-feature-blocker
+        - notify-final-approval
+    steps:
+      - approve-spreadsheet-plan
+      - checkpoint-both-units
+      - block-feature-checks
+      - notify: notify-feature-blocker
+      - retry-feature-checks
+      - report-after-feature-retry
+      - notify: notify-final-approval
+      - accept-export
+      - finalize-and-notify
+    checks:
+      - notify: notify-feature-blocker
+        includes:
+          - 🚧 *The final checks are blocked* — The package registry is unreachable
+          - "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays."
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-feature-retry
+    title: Announce the autonomous retry of the combined export check
+    delivery: *autonomous
+    steps:
+      - announce-autonomous-plan
+      - checkpoint-both-units
+      - block-feature-checks
+      - retry-feature-checks
+      - notify: notify-feature-retry
+      - report-after-feature-retry
+      - finalize-and-notify
+    checks:
+      - notify: notify-feature-retry
+        includes:
+          - The registry is now reachable
+        excludes:
+          - waiting for you
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-closure-question
+    title: Offer retry, stop or a finish without the final commit when the repository is locked
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - report-and-accept-feature
+        - resolve-finalization-blocker
+      questions:
+        - notify-plan-approval
+        - notify-final-approval
+        - notify-finalization-blocker
+    steps:
+      - ask-about-locked-repository
+      - retry-finalization
+      - finalize-and-notify
+    checks:
+      - notify: notify-finalization-blocker
+        includes:
+          - 🚧 *Finishing is blocked* — The repository is locked by another process
+          - "Choose: fix it and let the agent try again, finish without the final local commit (the verified
+            work stays), or end the whole run."
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-closure-retry
+    title: Explain that the repository lock cleared before retrying finalization autonomously
+    delivery: *autonomous
+    steps:
+      - announce-autonomous-plan
+      - checkpoint-both-units
+      - verify-and-report-export
+      - block-finalization
+      - retry-finalization
+      - notify: notify-finalization-retry
+      - finalize-and-notify
+    checks:
+      - notify: notify-finalization-retry
+        includes:
+          - The other process released the repository lock
+        excludes:
+          - waiting for you
+    expect:
+      status: completed
+      at: end
+      variables: {}

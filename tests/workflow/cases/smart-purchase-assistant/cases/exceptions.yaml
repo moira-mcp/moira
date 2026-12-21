@@ -57,15 +57,23 @@ cases:
       - semantic-review-pass-2
       - publish-artifact-succeeded-2
       - finalize-result-2
+    checks:
+      - final:
+          end-withheld:
+            result_class: complete
+            publication_status: succeeded
+            notification_status: declined
+            artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
     expect:
       status: completed
       at: end-withheld
-      avoids:
-        - end-success
+      avoids: [end-success]
+      absent: [end-withheld.public_url]
       variables:
         publication_status: succeeded
         public_url: https://purchase.static.moira-mcp.com/
         result_class: complete
+        notification_status: declined
   - id: withdrawn-url-disclosure-after-publication-with-notification-outcome-sent
     title: Partial notification delivery still withholds a link when disclosure was withdrawn
     fixtures:
@@ -77,11 +85,20 @@ cases:
       - publish-artifact-succeeded
       - notify: send-notification
       - finalize-notified-sent-2
+    checks:
+      - at: finalize-notified
+        directive: [observed status partial]
+      - final:
+          end-withheld:
+            result_class: complete
+            publication_status: succeeded
+            notification_status: sent
+            artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
     expect:
       status: completed
       at: end-withheld
-      avoids:
-        - end-success
+      avoids: [end-success]
+      absent: [end-withheld.public_url]
       variables:
         publication_status: succeeded
         public_url: https://purchase.static.moira-mcp.com/
@@ -98,11 +115,18 @@ cases:
       - publish-artifact-succeeded
       - notify: send-notification
       - finalize-notification-unsent-not-sent
+    checks:
+      - final:
+          end-withheld:
+            result_class: complete
+            publication_status: succeeded
+            notification_status: not_sent
+            artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
     expect:
       status: completed
       at: end-withheld
-      avoids:
-        - end-success
+      avoids: [end-success]
+      absent: [end-withheld.public_url]
       variables:
         publication_status: succeeded
         public_url: https://purchase.static.moira-mcp.com/
@@ -119,11 +143,18 @@ cases:
       - publish-artifact-succeeded
       - notify: send-notification
       - finalize-notification-error-failed
+    checks:
+      - final:
+          end-withheld:
+            result_class: complete
+            publication_status: succeeded
+            notification_status: failed
+            artifact_path: ./moira-ws/smart-purchase-assistant-${executionId}/final-report.md
     expect:
       status: completed
       at: end-withheld
-      avoids:
-        - end-success
+      avoids: [end-success]
+      absent: [end-withheld.public_url]
       variables:
         publication_status: succeeded
         public_url: https://purchase.static.moira-mcp.com/
@@ -161,6 +192,9 @@ cases:
       - intake-actionable
       - materialize-workspace
       - frame-contract-ready
+      - answer: research-evidence-blocked
+        with: { evidence_status: sufficient }
+        reject: { rule: not, because: Blocked research cannot claim sufficient evidence. }
       - research-evidence-blocked
       - finalize-blocked-blocked
     expect:
@@ -176,6 +210,9 @@ cases:
       - materialize-workspace
       - frame-contract-ready
       - research-evidence-ready
+      - answer: produce-report-ready
+        with: { production_outcome: blocked, outcome_reason: HTML generation unavailable. }
+        reject: { rule: not, because: A blocked report cannot retain old recommendations. }
       - produce-report-blocked
       - finalize-blocked-blocked
     expect:

@@ -17,3 +17,77 @@ cases:
       - analyze-reviewed-data
       - review-result-inline
     expect: autonomous-report
+
+  - id: filesystem-clean
+    title: Materialize the workspace before both file reviews
+    steps:
+      - capture-context-autonomous-2
+      - materialize-workspace
+      - collect-and-prepare-sources
+      - review-data-file-2
+      - analyze-and-synthesize-2
+      - review-result-file
+    expect: filesystem-report
+
+  - id: inline-framing-result
+    title: Inline analysis asks both questions with both notices
+    delivery: { gates: [approve-problem, approve-final] }
+    steps:
+      - capture-context-interactive
+      - frame-problem-4
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - analyze-reviewed-data
+      - review-result-inline-2
+      - notify: notify-approve-final
+      - approve-final-accepted
+    expect: interactive-report
+
+  - id: inline-quiet-framing-quiet-result
+    title: Inline analysis asks both questions with no notices
+    delivery: { gates: [approve-problem, approve-final] }
+    steps:
+      - capture-context-interactive
+      - frame-problem
+      - approve-problem-accepted
+      - analyze-reviewed-data
+      - review-result-inline
+      - approve-final-accepted
+    expect: interactive-report
+
+  - id: file-quiet-framing-result
+    title: File analysis asks both questions with only the result notice
+    delivery: { gates: [approve-problem, approve-final] }
+    steps:
+      - answer: capture-context-autonomous-2
+        with: { operating_mode: interactive }
+      - materialize-workspace
+      - frame-problem
+      - approve-problem-accepted
+      - acquire-sources
+      - prepare-data
+      - review-data-file-2
+      - analyze-and-synthesize-2
+      - answer: review-result-file
+        with: { question_notice: true }
+      - notify: notify-approve-final
+      - approve-final-accepted
+    expect: interactive-file-report
+
+  - id: file-framing-quiet-result
+    title: File analysis asks both questions with only the framing notice
+    delivery: { gates: [approve-problem, approve-final] }
+    steps:
+      - answer: capture-context-autonomous-2
+        with: { operating_mode: interactive }
+      - materialize-workspace
+      - frame-problem-4
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - acquire-sources
+      - prepare-data
+      - review-data-file-2
+      - analyze-and-synthesize-2
+      - review-result-file
+      - approve-final-accepted
+    expect: interactive-file-report

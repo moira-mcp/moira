@@ -54,6 +54,7 @@ cases:
   - id: evidence-feedback
     title: Review revised sources again in private after reminder permission is withdrawn
     fixtures: { notification: delivered }
+    delivery: { gates: [interactive-acceptance, interactive-acceptance] }
     steps:
       - approval-required
       - prepare-copy
@@ -78,6 +79,8 @@ cases:
       - check-copy
       - accept
       - finalize-copy
+    checks:
+      - final: { end: { content_summary: The revised email cites verified terms only. } }
     expect:
       status: completed
       at: end
@@ -125,3 +128,32 @@ cases:
       - accept
       - finalize-copy
     expect: revised-brief
+
+  - id: evidence-feedback-with-renewed-permission
+    title: Renewed permission sends a second reminder for the revised evidence
+    fixtures: { notification: delivered }
+    delivery: { gates: [interactive-acceptance, interactive-acceptance] }
+    steps:
+      - approval-required
+      - prepare-copy
+      - send-reminder
+      - at: interactive-acceptance
+        input:
+          {
+            user_decision: rework,
+            rework_owner: evidence,
+            revision_request: Separate customer assertions.,
+          }
+      - build-evidence-ready
+      - create-content-ready
+      - answer: finish-copy
+        with: { content_summary: The revised email cites verified terms only. }
+      - send-reminder
+      - accept
+      - finalize-copy
+    checks:
+      - final: { end: { content_summary: The revised email cites verified terms only. } }
+    expect:
+      status: completed
+      at: end
+      variables: { question_notice: true }

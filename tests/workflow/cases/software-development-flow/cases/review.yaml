@@ -10,11 +10,7 @@ cases:
       - review-test-adequacy-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: a-contained-architecture-repair-goes-back-to-the-architecture-gate
     title: A contained architecture repair goes back to the architecture gate
     steps:
@@ -26,12 +22,9 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - final: { current_iteration: 1, previous_iteration: 0, product_review_iteration: 1 }
+    expect: closed
   - id: a-contained-completeness-repair-goes-back-to-the-same-reviewer
     title: A contained completeness repair goes back to the same reviewer
     steps:
@@ -44,12 +37,7 @@ cases:
       - notify: notify-unit-approval
       - review-plan-unit-with-user-accepted
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: a-contained-test-repair-goes-back-to-the-gate-that-raised-it
     title: A contained test repair goes back to the gate that raised it
     steps:
@@ -64,12 +52,7 @@ cases:
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: contained-feature-wide-and-final-semantic-repairs-return-to-their-own-gates
     title: Contained feature-wide and final-semantic repairs return to their own gates
     steps:
@@ -82,12 +65,31 @@ cases:
       - review-final-semantics-repair
       - repair-final-semantics-gate-local
       - close-after-second-review
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: validate-feature-wide
+        directive: [current assignment]
+        notDirective:
+          - &diagnosis Corrected the runner working directory. Repeat the same export check with the packaged client.
+      - at: repair-feature-validation
+        directive:
+          - &broken The combined export check failed to find the packaged client.
+      - at: validate-feature-wide
+        visit: 2
+        directive: [*diagnosis]
+        notDirective: [final-reviews/001/repair.md]
+      - at: review-final-semantics
+        directive:
+          - &combined The settings page exported the chosen columns through the new endpoint.
+        notDirective: [*broken, final-reviews/001/repair.md]
+      - at: validate-feature-wide
+        visit: 3
+        directive: [final-reviews/001/repair.md]
+        notDirective: [*diagnosis]
+      - at: review-final-semantics
+        visit: 2
+        directive: [*combined, final-reviews/001/repair.md]
+        notDirective: [*broken]
+    expect: reviewed-again
   - id: expensive-verification-only-repair-reruns-runtime-and-expensive-validation
     title: Expensive verification-only repair reruns runtime and expensive validation
     steps:
@@ -101,12 +103,7 @@ cases:
       - validate-runtime-pass
       - accept-after-broad-checks
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: completeness-verification-repair-reruns-the-validation-chain
     title: Completeness verification repair reruns the validation chain
     steps:
@@ -119,12 +116,7 @@ cases:
       - review-test-adequacy-pass
       - verify-and-accept-unit
       - accept-and-close-feature
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    expect: verification-repaired
   - id: a-formatting-hook-sends-the-recorded-edition-back-through-validation-and-independent-review
     title: A formatting hook sends the recorded edition back through validation and independent review
     steps:
@@ -147,12 +139,19 @@ cases:
       - finalize-feature-pass
       - reconcile-completion-passed-2
       - notify: notify-workflow-complete
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: validate-feature-wide
+        notDirective: [local finalization]
+      - at: validate-feature-wide
+        visit: 2
+        directive: [local finalization]
+      - at: review-final-semantics
+        visit: 2
+        directive: [The recorded example kept its values and layout.]
+        notDirective: [*combined]
+      - at: reconcile-completion
+        directive: [final-reviews/002/review.md]
+    expect: reviewed-again
   - id: feature-wide-and-final-semantic-defects-repair-through-stale-gates
     title: Feature-wide and final semantic defects repair through stale gates
     steps:
@@ -173,9 +172,11 @@ cases:
       - activate-reviewed-plan-5
       - implement-and-accept-unit
       - close-after-second-review
-    expect:
-      status: completed
-      at: end
-      variables:
-        technical_status: passed
-        local_closure: settled
+    checks:
+      - at: revise-plan-for-replan
+        directive:
+          - The endpoint drops column selection. Revise the API contract and repeat the settings export.
+      - at: revise-plan-for-replan
+        visit: 2
+        directive: [final-reviews/001/reassessment.md]
+    expect: twice-replanned

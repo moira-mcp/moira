@@ -1,0 +1,88 @@
+cases:
+  - id: approved-with-limits
+    title: Ask the owner twice but notify only about the limited review result
+    delivery:
+      title: &title { at: intake, text: Check quota options }
+      gates: [clarify-question, interactive-acceptance]
+    fixtures: { notification: delivered }
+    steps:
+      - intake-clarify
+      - clarify-question-ready
+      - materialize-workspace
+      - set-scope-initial-workspace
+      - frame-research-ready
+      - review-source-policy-pass
+      - research-evidence-limited
+      - synthesize-answer-ready
+      - package-completion-ready
+      - validate-package-pass
+      - semantic-review-pass
+      - interactive-acceptance-accept
+      - finalize-limited-limited
+      - notify: notify-result-ready
+    checks:
+      - notify: notify-result-ready
+        includes: [Check quota options, passed independent review with limits]
+        excludes: &private
+          - "Which jurisdiction controls applicability?"
+          - "Which API rate-limiting approach fits a multi-region service?"
+          - A regional token bucket can enforce per-region quotas.
+          - Regional quotas do not guarantee a precise global limit.
+          - "Vendor documentation, RFCs and public engineering posts, fetched read-only without credentials."
+      - final: { end-limited: { notification_status: delivered } }
+    expect: { status: completed, at: end-limited, variables: { review_status: accepted } }
+
+  - id: interactive-exhausted-notice
+    title: The owner decides whether to continue after three failed repairs
+    delivery:
+      title: *title
+      gates: [ask-review-limit]
+    fixtures: { notification: delivered }
+    steps:
+      - open-interactive-research
+      - prepare-and-validate-answer
+      - semantic-review-repair-2
+      - repeat: 3
+        steps:
+          [
+            repair-answer-changed,
+            package-completion-ready,
+            validate-package-pass,
+            semantic-review-repair-2,
+          ]
+      - ask-review-limit-finish
+      - finalize-review-exhausted-limited
+      - notify: notify-result-ready
+    checks:
+      - notify: notify-result-ready
+        includes: [Check quota options, Independent review did not accept the answer]
+        excludes: *private
+      - final: { end-limited: { notification_status: delivered } }
+    expect: { status: completed, at: end-limited, variables: { review_status: exhausted } }
+
+  - id: autonomous-exhausted-notice
+    title: Autonomous exhaustion sends the disposition without asking the owner
+    delivery:
+      title: *title
+      gates: []
+    fixtures: { notification: delivered }
+    steps:
+      - open-autonomous-research
+      - prepare-and-validate-answer
+      - semantic-review-repair-2
+      - repeat: 3
+        steps:
+          [
+            repair-answer-changed,
+            package-completion-ready,
+            validate-package-pass,
+            semantic-review-repair-2,
+          ]
+      - finalize-review-exhausted-limited
+      - notify: notify-result-ready
+    checks:
+      - notify: notify-result-ready
+        includes: [Check quota options, Independent review did not accept the answer]
+        excludes: *private
+      - final: { end-limited: { notification_status: delivered } }
+    expect: { status: completed, at: end-limited, variables: { review_status: exhausted } }

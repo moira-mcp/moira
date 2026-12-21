@@ -42,8 +42,12 @@ cases:
     title: Commission stops when its prerequisite is unavailable
     steps:
       - answer: commission-autonomous-8
-        with: { operating_mode: interactive }
+        with:
+          { operating_mode: interactive, progress_result_outcome: Only one capture was requested. }
       - limit
+    checks:
+      - at: limit
+        directive: [Only one capture was requested.]
     expect:
       status: completed
       at: end-limited
@@ -59,8 +63,12 @@ cases:
     steps:
       - commission-interactive
       - guide
-      - narrative-story-2
+      - answer: narrative-story-2
+        with: { progress_result_outcome: Only one capture was requested. }
       - limit
+    checks:
+      - at: limit
+        notDirective: [Only one capture was requested.]
     expect:
       status: completed
       at: end-limited

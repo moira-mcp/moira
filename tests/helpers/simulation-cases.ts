@@ -10,6 +10,7 @@ import {
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { calculateCoverage } from "./coverage-calculator.js";
+import { checkTrace, difference, observation } from "./case-observations.js";
 
 // When the input identifies its own schema, preserve that schema's precise
 // field errors instead of collapsing them into an invalid union.
@@ -29,7 +30,14 @@ const answer = z.strictObject({ at: name, input: z.json(), reject });
 const step = z.union([
   name,
   answer,
-  z.strictObject({ answer: name, with: fields, reject }),
+  z
+    .strictObject({
+      answer: name,
+      with: fields.optional(),
+      without: z.array(name).min(1).optional(),
+      reject,
+    })
+    .refine((v) => v.with || v.without, "Specify with or without for a named answer"),
   z.strictObject({ at: name, teleportTo: name }),
   z.strictObject({ notify: name }),
 ]);
@@ -55,11 +63,19 @@ const outcome = z.discriminatedUnion("status", [
     absent: z.array(name).optional(),
   }),
   z.strictObject({ status: z.literal("waiting"), at: name, variables: fields.optional() }),
+  z.strictObject({ status: z.literal("rejected"), at: name, variables: fields.optional() }),
 ]);
 const fixtures = z.strictObject({
+  strings: z
+    .record(
+      z.string().regex(/^(?!(?:index|executionId)$)[a-zA-Z][\w-]*$/u),
+      z.strictObject({ text: z.string().length(1), repeat: z.number().int().min(1).max(10000) }),
+    )
+    .default({}),
   answers: z.record(name, answer).default({}),
   sequences: z.record(name, steps).default({}),
   outcomes: z.record(name, outcome).default({}),
+  observations: z.record(name, z.array(observation).min(1)).default({}),
 });
 const group = z.strictObject({
   cases: z
@@ -68,6 +84,19 @@ const group = z.strictObject({
         id: name,
         title: name,
         given: fields.optional(),
+        checks: z
+          .array(z.union([name, observation]))
+          .min(1)
+          .optional(),
+        delivery: z
+          .strictObject({
+            gates: z.array(name).optional(),
+            questions: z.array(name).optional(),
+            private: z.array(name).optional(),
+            title: z.strictObject({ at: name, text: name }).optional(),
+            note: name.optional(),
+          })
+          .optional(),
         fixtures: z
           .strictObject({
             playbooks: z.record(name, z.string()).optional(),
@@ -123,6 +152,18 @@ function document(source: string) {
   return parse(source, { maxAliasCount: 100 });
 }
 
+// Only walk own properties. A literal key takes priority over a dotted path.
+function resolveField(data: object, field: string) {
+  const parts = Object.hasOwn(data, field) ? [field] : field.split(".");
+  const key = parts.pop()!;
+  let parent: unknown = data;
+  for (const part of parts) {
+    if (!parent || typeof parent !== "object" || !Object.hasOwn(parent, part)) return;
+    parent = Reflect.get(parent, part);
+  }
+  if (parent && typeof parent === "object") return { parent, key };
+}
+
 export function parseCases(source: string) {
   const parsed = suite.safeParse(document(source));
   if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
@@ -135,6 +176,8 @@ function compileCases({
   answers,
   sequences,
   outcomes,
+  observations,
+  strings,
   cases,
 }: z.infer<typeof suite>) {
   const ids = new Set<string>();
@@ -171,8 +214,26 @@ function compileCases({
       const base = responses.get(item.answer) ?? fail(`Unknown answer "${item.answer}"`);
       const input = fields.safeParse(base.input);
       if (!input.success) fail(`Cannot override a non-object answer "${item.answer}"`);
+      const changed = structuredClone(input.data!);
+      for (const [field, value] of Object.entries(item.with ?? {})) {
+        const target = resolveField(changed, field);
+        if (!target || (field.includes(".") && !Object.hasOwn(target.parent, target.key)))
+          throw new Error(`Unknown override field "${field}" in ${item.answer}`);
+        Object.defineProperty(target.parent, target.key, {
+          value: structuredClone(value),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+      for (const field of item.without ?? []) {
+        const target = resolveField(changed, field);
+        if (!target || Array.isArray(target.parent) || !Object.hasOwn(target.parent, target.key))
+          throw new Error(`${path.join(" → ")}: missing object field "${field}" in ${item.answer}`);
+        Reflect.deleteProperty(target.parent, target.key);
+      }
       expand(
-        { at: base.at, input: { ...input.data, ...item.with }, reject: item.reject ?? base.reject },
+        { at: base.at, input: changed, reject: item.reject ?? base.reject },
         path,
         output,
         index,
@@ -196,7 +257,27 @@ function compileCases({
       for (const item of c.steps) expand(item, [`case ${c.id}`], actions);
       const expect = typeof c.expect === "string" ? expectations.get(c.expect) : c.expect;
       if (!expect) throw new Error(`case ${c.id}: unknown outcome "${c.expect}"`);
-      return { ...c, steps: actions, expect };
+      const checks = c.checks?.flatMap((check) => {
+        if (typeof check !== "string") return [check];
+        if (!Object.hasOwn(observations, check))
+          throw new Error(`case ${c.id}: unknown observations "${check}"`);
+        return observations[check];
+      });
+      const compiled = { ...c, checks, steps: actions, expect };
+      // Expand bounded test data, e.g. an answer exactly at a schema's length limit.
+      // No expressions or lookup outside the suite.
+      for (const [key, { text, repeat }] of Object.entries(strings)) {
+        const token = "${" + key + "}";
+        const value = text.repeat(repeat);
+        compiled.steps = compiled.steps.map((s) =>
+          "input" in s ? { ...s, input: substitute(s.input, token, value) } : s,
+        );
+        compiled.checks = compiled.checks?.map((c) =>
+          observation.parse(substitute(c, token, value)),
+        );
+        compiled.expect = outcome.parse(substitute(compiled.expect, token, value));
+      }
+      return compiled;
     }),
   };
 }
@@ -247,7 +328,7 @@ export function loadCases(file: string) {
   const library = fixtures.parse({});
   for (const path of yamlFiles(join(root, "fixtures"))) {
     const fragment = fromFile(path, (data) => fixtures.parse(data));
-    for (const key of ["answers", "sequences", "outcomes"] as const) {
+    for (const key of ["answers", "sequences", "outcomes", "observations", "strings"] as const) {
       for (const id of Object.keys(fragment[key])) {
         if (Object.hasOwn(library[key], id))
           throw new Error(`${path}: duplicate ${key} entry "${id}"`);
@@ -292,7 +373,7 @@ export async function runCase(
   const visits: SimulationFrame["visits"] = [];
   let cursor = 0;
   function record(frame: SimulationFrame, expectedRejection?: string) {
-    if (trace) frames.push({ ...frame, expectedRejection });
+    if (trace || example.checks) frames.push({ ...frame, expectedRejection });
     visits.push(...frame.visits);
     return frame;
   }
@@ -334,6 +415,7 @@ export async function runCase(
       return mismatch(`Expected ${describe(next)}, reached ${actual}`);
     }
     const before = actual;
+    const variablesBefore = frame.variables;
     const rejection = "reject" in next ? next.reject : undefined;
     frame = record(
       await simulation.advance(
@@ -349,6 +431,8 @@ export async function runCase(
         `${before}: expected rejection and retry, got ${frame.status}. ${rejection.because}`,
       );
     }
+    if (rejection && !isDeepStrictEqual(frame.variables, variablesBefore))
+      return mismatch(`${before}: rejected answer changed variables`);
     if (
       rejection &&
       (rejection.rule !== frame.rejection?.rule ||
@@ -371,44 +455,21 @@ export async function runCase(
   }
   if (expect.status === "completed") {
     const seen = new Set(visits.map((v) => v.nodeId));
-    for (const key of expect.absent ?? [])
-      if (Object.hasOwn(frame.variables, key)) return finish(`Unexpected output field: ${key}`);
+    for (const key of expect.absent ?? []) {
+      const target = resolveField(frame.variables, key);
+      if (target && Object.hasOwn(target.parent, target.key))
+        return finish(`Unexpected output field: ${key}`);
+    }
     for (const required of expect.reaches ?? [])
       if (!seen.has(required)) return finish(`Missing required visit: ${required}`);
     for (const forbidden of expect.avoids ?? [])
       if (seen.has(forbidden)) return finish(`Unexpected visit: ${forbidden}`);
   }
-  // Compare both JSON snapshots in the same realm. In a test VM, the simulator's
-  // structured clone and a YAML array can otherwise have different prototypes.
   for (const [key, value] of Object.entries(expect.variables ?? {})) {
-    const expected = structuredClone(substitute(value, "${executionId}", id));
-    const error = outcomeError(key, expected, frame.variables[key]);
+    const error = difference("Outcome " + key, frame.variables[key], value, id, true);
     if (error) return finish(error);
   }
-  return finish();
-}
-
-// Point at the first differing field without printing entire documents.
-function outcomeError(path: string, expected: unknown, actual: unknown): string | undefined {
-  if (isDeepStrictEqual(expected, actual)) return;
-  if (
-    expected &&
-    actual &&
-    typeof expected === "object" &&
-    typeof actual === "object" &&
-    Array.isArray(expected) === Array.isArray(actual)
-  ) {
-    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-      const child = path + (Array.isArray(expected) ? `[${key}]` : "." + key);
-      const error = outcomeError(
-        child,
-        Object.hasOwn(expected, key) ? Reflect.get(expected, key) : undefined,
-        Object.hasOwn(actual, key) ? Reflect.get(actual, key) : undefined,
-      );
-      if (error) return error;
-    }
-  }
-  return `Outcome ${path}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`;
+  return finish(checkTrace(example.checks ?? [], frames, id, Boolean(example.delivery)));
 }
 
 function describe(step?: Step) {

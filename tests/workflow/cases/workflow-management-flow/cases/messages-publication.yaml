@@ -1,0 +1,382 @@
+cases:
+  - id: notice-current-choices
+    title: Show only the revised plan and delivery choices after a jump before project sync
+    delivery:
+      title: &task-title
+        at: get-action-type
+        text: Build the release checklist
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - ask-upload
+        - user-final-review
+        - ask-upload
+      questions:
+        - notify-final-review
+        - notify-upload-question
+        - notify-final-review
+        - notify-upload-question
+      private: &private-request
+        - Collect and check each release item. Keep the original sign-off decisions in the release brief.
+    steps:
+      - approve-project-edit-and-both-writes
+      - confirm-server-save
+      - at: sync-local-file
+        teleportTo: teleport-revise-process
+      - at: teleport-revise-process
+        input:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+          progress_design_outcome: Pending
+          progress_requirements_outcome: Pending
+          progress_review_outcome: Pending
+          revision_base: current
+          light_repair_pending: ""
+          additional_edit_scope: none
+          planned_changes:
+            - title: Collect the release items
+      - notify: notify-edit-started
+      - apply-checklist-edit
+      - accept-light-review-and-ask-delivery
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.3.0
+          delivery_ref: ./moira-ws/release-checklist/revised.md
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: false
+          repository_result: not_requested
+          decision_summary: The person keeps the revised version local
+      - notify: notify-finished
+    checks:
+      - message-edit-started
+      - notify: notify-edit-started
+        visit: 2
+        includes:
+          - |-
+            📝 0/1
+            ○ 1. Collect the release items
+        excludes:
+          - Check each item
+      - notify: notify-final-review
+        visit: 2
+        excludes:
+          - Check each item
+      - notify: notify-upload-question
+        visit: 2
+        excludes:
+          - Check each item
+      - notify: notify-finished
+        excludes:
+          - Check each item
+        includes:
+          - |-
+            “Release checklist” version 1.3.0, no server save requested for this revision.
+
+            No project update requested.
+          - |-
+            📝 1/1
+            ✓ 1. Collect the release items
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-audit-authorized
+    title: Explain why the agent chose a full audit before planning the edit
+    delivery: &autonomous
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates: []
+      questions: []
+      private: *private-request
+    steps:
+      - start-auto-standard-edit
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: yes
+          decision_summary: The flow was imported from an unknown source
+      - notify: notify-audit-chosen
+      - audit-without-additions
+      - finish-auto-edit-locally
+    checks:
+      - notify: notify-audit-chosen
+        includes:
+          - 🔁 *Decision* — auditing the whole workflow before planning the change. The flow was imported from
+            an unknown source
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-audit-refused
+    title: Explain why the agent limited the audit to the requested edit
+    delivery: *autonomous
+    steps:
+      - start-auto-standard-edit
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: no
+          decision_summary: The flow was imported from an unknown source
+      - notify: notify-audit-skipped
+      - finish-auto-edit-locally
+    checks:
+      - notify: notify-audit-skipped
+        includes:
+          - 🔁 *Decision* — planning only the requested change, without a full audit. The flow was imported
+            from an unknown source
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-upload-authorized
+    title: Announce the authorized upload and confirm creation in the server catalog
+    delivery: *autonomous
+    steps:
+      - review-auto-standard-build
+      - report-checklist
+      - authorize-publication
+      - announce-and-save
+    checks:
+      - notify: notify-upload-saving
+        includes:
+          - 🔁 *Decision* — saving the workflow on the server. The task asked for the new workflow to be
+            published
+      - notify: notify-finished
+        includes:
+          - |-
+            “Release checklist” version 1.2.0, a new workflow was saved on the server.
+
+            No project update requested.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-withheld
+    title: Report withdrawn server consent and a successful project update
+    delivery: *autonomous
+    steps:
+      - announce-save-before-sync
+      - at: save-workflow-to-target
+        input:
+          progress_delivery_outcome: Pending
+          upload_success: withheld
+          upload_confirmed: false
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            “Release checklist” version 1.2.0, server permission was withdrawn before the save.
+
+            Project copy updated.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-retry-withheld
+    title: Distinguish a failed save from its withdrawn retry and confirm the project update
+    delivery: *autonomous
+    steps:
+      - announce-retry-after-outage
+      - at: save-workflow-to-target
+        input:
+          progress_delivery_outcome: Pending
+          upload_success: retry_withheld
+          upload_confirmed: false
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - >-
+            “Release checklist” version 1.2.0, the earlier save failed and the next attempt was withdrawn
+            before it started.
+
+
+            Project copy updated.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-copy-new
+    title: Confirm that saving an edit as a copy left the original unchanged
+    delivery: *autonomous
+    steps:
+      - report-auto-server-edit
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: true
+          upload_method: copy_new
+          upload_success: pending
+          sync_authorized: false
+          repository_result: not_requested
+          decision_summary: The owner authorized this operation
+      - announce-and-save
+    checks:
+      - notify: notify-upload-saving
+        includes:
+          - saving a separate copy
+      - notify: notify-finished
+        includes:
+          - version 1.2.0, a separate copy was saved. The original is unchanged.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-copy-after-change
+    title: Report the separate copy when a failed update changes to a copy on retry
+    delivery: *autonomous
+    steps:
+      - fail-owner-authorized-save
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: copy_new
+          upload_method: copy_new
+          decision_summary: The owner authorized this operation
+      - announce-and-retry-save
+    checks:
+      - notify: notify-upload-saving
+        includes:
+          - saving the workflow on the server
+      - notify: notify-finished
+        includes:
+          - version 1.2.0, a separate copy was saved. The original is unchanged.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-admin-override
+    title: Announce and confirm replacement of another owner's workflow
+    delivery: *autonomous
+    steps:
+      - report-auto-server-edit
+      - at: ask-upload
+        input:
+          progress_delivery_outcome: Pending
+          workflow_name: Release checklist
+          workflow_version: 1.2.0
+          delivery_ref: ./moira-ws/release-checklist/delivery.md
+          upload_confirmed: true
+          upload_method: admin_override
+          upload_success: pending
+          sync_authorized: false
+          repository_result: not_requested
+          decision_summary: The owner authorized this operation
+      - announce-and-save
+    checks:
+      - notify: notify-upload-saving
+        includes:
+          - replacing the other owner's workflow
+      - notify: notify-finished
+        includes:
+          - version 1.2.0, the other owner's workflow was replaced.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-override-after-change
+    title: Report the replacement when a failed update changes to an administrator override
+    delivery: *autonomous
+    steps:
+      - fail-owner-authorized-save
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: admin_override
+          upload_method: admin_override
+          decision_summary: The owner authorized this operation
+      - announce-and-retry-save
+    checks:
+      - notify: notify-upload-saving
+        includes:
+          - saving the workflow on the server
+      - notify: notify-finished
+        includes:
+          - version 1.2.0, the other owner's workflow was replaced.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-owner-recovery
+    title: After an interactive retry, report the recovered permission denial and successful project update
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - ask-upload
+        - handle-upload-error
+        - handle-upload-error
+      questions:
+        - notify-final-review
+        - notify-upload-question
+        - notify-upload-error
+        - notify-upload-error
+      private: *private-request
+    steps:
+      - approve-project-edit-and-both-writes
+      - server-unavailable
+      - notify: notify-upload-error
+      - allow-one-retry
+      - lose-save-reply
+      - confirm-save-denied
+      - notify: notify-upload-error
+      - skip-save-keep-project
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            server save failed. Permission to save this workflow was denied.
+
+            Project copy updated.
+        excludes:
+          - The server was unavailable.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-agent-recovery
+    title: After an autonomous retry, report the recovered permission denial and successful project update
+    delivery: *autonomous
+    steps:
+      - announce-retry-after-outage
+      - lose-save-reply
+      - confirm-save-denied
+      - skip-save-keep-project
+      - notify: notify-upload-skipped
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            server save failed. Permission to save this workflow was denied.
+
+            Project copy updated.
+        excludes:
+          - The server was unavailable.
+    expect:
+      status: completed
+      at: end
+      variables: {}

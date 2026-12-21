@@ -11,6 +11,11 @@ cases:
       - final-review
       - present-autonomous-result
       - notify: notify-finished
+    checks:
+      - at: present-autonomous-result
+        directive:
+          - ./moira-ws/quick-task-${executionId}/answer-1.md
+          - ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
     expect:
       status: completed
       at: end

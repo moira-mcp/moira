@@ -1,0 +1,645 @@
+answers:
+  request-simple-create:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: create
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: interactive
+      workspace_path: ./moira-ws/workflow-management-flow-create-simple-interactive
+      execution_note: Keep publication authorization separate from the task
+  prepare-workspace:
+    at: materialize-workspace-bootstrap
+    input: {}
+  plan-simple-checklist:
+    at: gather-workflow-requirements
+    input:
+      progress_requirements_outcome: Pending
+      complexity_tier: simple
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+  build-simple-checklist:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: Pending
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-simple-interactive/workflow.json
+  pass-light-review:
+    at: review-workflow-minimum
+    input:
+      progress_review_outcome: Pending
+      progress_build_outcome: Pending
+      progress_delivery_outcome: Pending
+      light_repair_pending: ""
+      light_review_outcome: pass
+  approve-before-delivery:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Pending
+      work_approved: yes
+      delivery_predecided: false
+  decline-both-writes:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Pending
+      workflow_name: Release checklist
+      workflow_version: 1.2.0
+      delivery_ref: ./moira-ws/release-checklist/delivery.md
+      upload_confirmed: false
+      upload_method: none
+      upload_success: declined
+      sync_authorized: false
+      repository_result: not_requested
+      decision_summary: No upload was authorized for this run
+  request-auto-simple-create:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: create
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: autonomous
+      workspace_path: ./moira-ws/workflow-management-flow-create-simple-autonomous
+      execution_note: Keep publication authorization separate from the task
+  build-auto-simple-checklist:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: Pending
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-simple-autonomous/workflow.json
+  report-checklist:
+    at: report-final-result
+    input:
+      progress_delivery_outcome: Pending
+  request-standard-create:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: create
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: interactive
+      workspace_path: ./moira-ws/workflow-management-flow-create-standard-interactive
+      execution_note: Keep publication authorization separate from the task
+  plan-standard-checklist:
+    at: gather-workflow-requirements
+    input:
+      progress_requirements_outcome: Pending
+      complexity_tier: standard
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+  design-checklist:
+    at: design-workflow-structure
+    input:
+      progress_design_outcome: Pending
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+  pass-design-review:
+    at: review-workflow-design
+    input:
+      design_review_outcome: pass
+  accept-design:
+    at: approve-structure
+    input:
+      structure_approved: yes
+  build-standard-checklist:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: Pending
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-standard-interactive/workflow.json
+  pass-quality-review:
+    at: review-workflow-quality
+    input:
+      progress_review_outcome: Pending
+      progress_build_outcome: Pending
+      progress_delivery_outcome: Pending
+      quality_review_outcome: pass
+  request-auto-standard-create:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: create
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: autonomous
+      workspace_path: ./moira-ws/workflow-management-flow-create-standard-autonomous
+      execution_note: Keep publication authorization separate from the task
+  build-auto-standard-checklist:
+    at: create-workflow-json
+    input:
+      progress_build_outcome: Pending
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-create-standard-autonomous/workflow.json
+  request-simple-edit:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: edit
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: interactive
+      workspace_path: ./moira-ws/workflow-management-flow-edit-simple-interactive
+      execution_note: Keep publication authorization separate from the task
+      workflow_identity: release-checklist
+      offline_mode: false
+  load-simple-source:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: Pending
+      escalation_reason: ""
+      local_workflow_path: ""
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-simple-interactive/workflow.json
+  plan-simple-edit:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Pending
+      recorded_tier: simple
+      complexity_tier: simple
+      audit_predecided: false
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+  apply-checklist-edit:
+    at: apply-workflow-changes
+    input:
+      progress_build_outcome: Pending
+  request-standard-edit:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: edit
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: interactive
+      workspace_path: ./moira-ws/workflow-management-flow-edit-standard-interactive
+      execution_note: Keep publication authorization separate from the task
+      workflow_identity: release-checklist
+      offline_mode: false
+  load-standard-source:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: Pending
+      escalation_reason: ""
+      local_workflow_path: ""
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-standard-interactive/workflow.json
+  plan-standard-edit:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Pending
+      recorded_tier: standard
+      complexity_tier: standard
+      audit_predecided: false
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+  decline-full-audit:
+    at: ask-full-antipattern-audit
+    input:
+      full_antipattern_audit: no
+      decision_summary: The change is narrow and the flow was audited last week
+  draft-checklist-edit:
+    at: create-edit-plan
+    input:
+      progress_design_outcome: Pending
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+  accept-checklist-plan:
+    at: present-edit-plan
+    input:
+      plan_approval: yes
+  request-auto-standard-edit:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: edit
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: autonomous
+      workspace_path: ./moira-ws/workflow-management-flow-edit-standard-autonomous
+      execution_note: Keep publication authorization separate from the task
+      workflow_identity: release-checklist
+      offline_mode: false
+  load-auto-standard-source:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: Pending
+      escalation_reason: ""
+      local_workflow_path: ""
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-standard-autonomous/workflow.json
+  request-auto-simple-edit:
+    at: get-action-type
+    input:
+      progress_source_outcome: Pending
+      action_type: edit
+      request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+      operating_mode: autonomous
+      workspace_path: ./moira-ws/workflow-management-flow-edit-simple-autonomous
+      execution_note: Keep publication authorization separate from the task
+      workflow_identity: release-checklist
+      offline_mode: false
+  load-auto-simple-source:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: Pending
+      escalation_reason: ""
+      local_workflow_path: ""
+      workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-simple-autonomous/workflow.json
+  audit-without-additions:
+    at: audit-complete-workflow
+    input:
+      additional_edit_scope: none
+  load-project-source:
+    at: prepare-edit-workflow
+    input:
+      progress_source_outcome: Pending
+      escalation_reason: ""
+      local_workflow_path: workflows/release-checklist.json
+      workflow_artifact_path: ./moira-ws/release-checklist/workflow.json
+  standard-edit-audit-settled:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Pending
+      recorded_tier: standard
+      complexity_tier: standard
+      audit_predecided: true
+  approve-with-delivery-settled:
+    at: user-final-review
+    input:
+      progress_delivery_outcome: Pending
+      work_approved: yes
+      delivery_predecided: true
+  confirm-project-update:
+    at: sync-local-file
+    input:
+      progress_delivery_outcome: Pending
+      repository_result: synced
+  simple-edit-audit-settled:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Pending
+      recorded_tier: simple
+      complexity_tier: simple
+      planned_changes:
+        - title: Collect the release items
+        - title: Check each item
+      audit_predecided: true
+  raise-to-standard-with-audit-settled:
+    at: review-workflow-minimum
+    input:
+      progress_review_outcome: Pending
+      progress_build_outcome: Pending
+      progress_delivery_outcome: Pending
+      light_repair_pending: ""
+      light_review_outcome: escalate
+      complexity_tier: standard
+      audit_predecided: true
+      escalation_reason: A new approval route needs review
+  request-full-audit:
+    at: ask-full-antipattern-audit
+    input:
+      full_antipattern_audit: yes
+      decision_summary: The person requested a full audit
+  authorize-both-writes:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Pending
+      workflow_name: Release checklist
+      workflow_version: 1.2.0
+      delivery_ref: ./moira-ws/release-checklist/delivery.md
+      upload_confirmed: true
+      upload_method: standard
+      upload_success: pending
+      sync_authorized: true
+      repository_result: authorized
+      decision_summary: The task asked for the new workflow to be published
+  confirm-server-save:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: Pending
+      upload_success: yes
+  authorize-publication:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Pending
+      workflow_name: Release checklist
+      workflow_version: 1.2.0
+      delivery_ref: ./moira-ws/release-checklist/delivery.md
+      upload_confirmed: true
+      upload_method: standard
+      upload_success: pending
+      sync_authorized: false
+      repository_result: not_requested
+      decision_summary: The task asked for the new workflow to be published
+  server-unavailable:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: Pending
+      upload_success: no
+      upload_error: HTTP 503 from /api/workflows/5727de67
+      failure_summary: The server was unavailable.
+  allow-one-retry:
+    at: handle-upload-error
+    input:
+      progress_delivery_outcome: Pending
+      error_action: retry
+      decision_summary: A single retry was authorized
+  authorize-owner-save:
+    at: ask-upload
+    input:
+      progress_delivery_outcome: Pending
+      workflow_name: Release checklist
+      workflow_version: 1.2.0
+      delivery_ref: ./moira-ws/release-checklist/delivery.md
+      upload_confirmed: true
+      upload_method: standard
+      upload_success: pending
+      sync_authorized: false
+      repository_result: not_requested
+      decision_summary: The owner authorized this operation
+  lose-save-reply:
+    at: save-workflow-to-target
+    input:
+      progress_delivery_outcome: Pending
+      upload_success: unknown
+  confirm-save-denied:
+    at: reconcile-upload
+    input:
+      progress_delivery_outcome: Pending
+      upload_success: no
+      upload_error: HTTP 403 from /api/workflows/5727de67
+      failure_summary: Permission to save this workflow was denied.
+  skip-save-keep-project:
+    at: handle-upload-error
+    input:
+      progress_delivery_outcome: Pending
+      error_action: skip
+      decision_summary: Keep the approved project copy
+  confirm-earlier-save:
+    at: reconcile-upload
+    input:
+      progress_delivery_outcome: Pending
+      upload_success: yes
+  withhold-project-update:
+    at: sync-local-file
+    input:
+      progress_delivery_outcome: Pending
+      repository_result: withheld
+  save-still-unconfirmed:
+    at: reconcile-upload
+    input:
+      progress_delivery_outcome: Pending
+      upload_success: unknown
+  skip-unavailable-server:
+    at: handle-upload-error
+    input:
+      progress_delivery_outcome: Pending
+      error_action: skip
+      decision_summary: The server stays unavailable
+sequences:
+  finish-interactive-edit-locally:
+    - draft-checklist-edit
+    - pass-design-review
+    - notify: notify-edit-plan-approval
+    - accept-checklist-plan
+    - apply-checklist-edit
+    - pass-quality-review
+    - notify: notify-final-review
+    - approve-before-delivery
+    - notify: notify-upload-question
+    - decline-both-writes
+    - notify: notify-finished
+  report-auto-project-edit:
+    - request-auto-simple-edit
+    - prepare-workspace
+    - load-project-source
+    - plan-simple-edit
+    - notify: notify-edit-started
+    - apply-checklist-edit
+    - pass-light-review
+    - report-checklist
+  ask-about-new-checklist-delivery:
+    - request-simple-create
+    - prepare-workspace
+    - plan-simple-checklist
+    - notify: notify-create-started
+    - build-simple-checklist
+    - pass-light-review
+    - notify: notify-final-review
+    - approve-before-delivery
+    - notify: notify-upload-question
+  report-auto-server-edit:
+    - request-auto-simple-edit
+    - prepare-workspace
+    - load-auto-simple-source
+    - plan-simple-edit
+    - notify: notify-edit-started
+    - apply-checklist-edit
+    - pass-light-review
+    - report-checklist
+  fail-new-checklist-save:
+    - request-auto-simple-create
+    - prepare-workspace
+    - plan-simple-checklist
+    - notify: notify-create-started
+    - build-auto-simple-checklist
+    - pass-light-review
+    - report-checklist
+    - authorize-publication
+    - notify: notify-upload-saving
+    - server-unavailable
+  accept-light-review-and-ask-delivery:
+    - pass-light-review
+    - notify: notify-final-review
+    - approve-before-delivery
+    - notify: notify-upload-question
+  finish-autonomously-without-saving:
+    - report-checklist
+    - decline-both-writes
+    - notify: notify-upload-not-saving
+    - notify: notify-finished
+  ask-for-design-approval:
+    - request-standard-create
+    - prepare-workspace
+    - plan-standard-checklist
+    - design-checklist
+    - pass-design-review
+    - notify: notify-structure-approval
+  announce-save-before-sync:
+    - report-auto-project-edit
+    - authorize-both-writes
+    - notify: notify-upload-saving
+  open-simple-edit:
+    - request-simple-edit
+    - prepare-workspace
+    - load-simple-source
+  ask-about-full-audit:
+    - request-standard-edit
+    - prepare-workspace
+    - load-standard-source
+    - plan-standard-edit
+    - notify: notify-audit-question
+  approve-edit-with-settled-choices:
+    - request-standard-edit
+    - prepare-workspace
+    - load-project-source
+    - standard-edit-audit-settled
+    - decline-full-audit
+    - draft-checklist-edit
+    - pass-design-review
+    - notify: notify-edit-plan-approval
+    - accept-checklist-plan
+    - apply-checklist-edit
+    - pass-quality-review
+    - notify: notify-final-review
+    - approve-with-delivery-settled
+  finish-auto-edit-locally:
+    - draft-checklist-edit
+    - pass-design-review
+    - notify: notify-edit-started
+    - apply-checklist-edit
+    - pass-quality-review
+    - finish-autonomously-without-saving
+  ask-about-simple-edit-delivery:
+    - plan-simple-edit
+    - notify: notify-edit-started
+    - apply-checklist-edit
+    - accept-light-review-and-ask-delivery
+  fail-retry-and-skip:
+    - notify: notify-upload-retrying
+    - server-unavailable
+    - skip-unavailable-server
+    - notify: notify-upload-skipped
+    - notify: notify-finished
+  accept-design-and-finish-locally:
+    - accept-design
+    - build-standard-checklist
+    - pass-quality-review
+    - notify: notify-final-review
+    - approve-before-delivery
+    - notify: notify-upload-question
+    - decline-both-writes
+    - notify: notify-finished
+  review-auto-standard-build:
+    - request-auto-standard-create
+    - prepare-workspace
+    - plan-standard-checklist
+    - design-checklist
+    - pass-design-review
+    - notify: notify-create-started
+    - build-auto-standard-checklist
+    - pass-quality-review
+  announce-simple-build:
+    - prepare-workspace
+    - plan-simple-checklist
+    - notify: notify-create-started
+  start-auto-standard-edit:
+    - request-auto-standard-edit
+    - prepare-workspace
+    - load-auto-standard-source
+    - plan-standard-edit
+  escalate-audit-and-finish-locally:
+    - notify: notify-edit-started
+    - apply-checklist-edit
+    - raise-to-standard-with-audit-settled
+    - request-full-audit
+    - audit-without-additions
+    - finish-interactive-edit-locally
+  finish-simple-rebuild-locally:
+    - notify: notify-create-started
+    - build-simple-checklist
+    - accept-light-review-and-ask-delivery
+    - decline-both-writes
+    - notify: notify-finished
+  approve-project-edit-and-both-writes:
+    - request-simple-edit
+    - prepare-workspace
+    - load-project-source
+    - ask-about-simple-edit-delivery
+    - authorize-both-writes
+  announce-and-save:
+    - notify: notify-upload-saving
+    - confirm-server-save
+    - notify: notify-finished
+  recover-confirmed-save:
+    - announce-save-before-sync
+    - lose-save-reply
+    - confirm-earlier-save
+  finish-auto-simple-build-locally:
+    - announce-simple-build
+    - build-auto-simple-checklist
+    - pass-light-review
+    - finish-autonomously-without-saving
+  ask-for-simple-edit-review:
+    - notify: notify-edit-started
+    - apply-checklist-edit
+    - pass-light-review
+    - notify: notify-final-review
+  announce-retry-after-outage:
+    - announce-save-before-sync
+    - server-unavailable
+    - allow-one-retry
+    - notify: notify-upload-retrying
+  fail-owner-authorized-save:
+    - report-auto-server-edit
+    - authorize-owner-save
+    - notify: notify-upload-saving
+    - server-unavailable
+  open-standard-edit:
+    - request-standard-edit
+    - prepare-workspace
+    - load-standard-source
+  build-before-light-review:
+    - request-simple-create
+    - announce-simple-build
+    - build-simple-checklist
+  announce-and-retry-save:
+    - notify: notify-upload-retrying
+    - confirm-server-save
+    - notify: notify-finished
+  recover-unconfirmed-save:
+    - announce-save-before-sync
+    - lose-save-reply
+    - save-still-unconfirmed
+observations:
+  message-create-started:
+    - notify: notify-create-started
+      includes:
+        - |-
+          📝 0/2
+          ○ 1. Collect the release items
+          ○ 2. Check each item
+  message-local-completion:
+    - notify: notify-finished
+      includes:
+        - |-
+          🏁 *Workflow ready* — “Release checklist” version 1.2.0, no server save requested for this revision.
+
+          No project update requested.
+        - |-
+          📝 2/2
+          ✓ 1. Collect the release items
+          ✓ 2. Check each item
+  message-upload-not-saving:
+    - notify: notify-upload-not-saving
+      includes:
+        - 🔁 *Decision* — keeping this revision off the server. No upload was authorized for this run
+  message-edit-started:
+    - notify: notify-edit-started
+      includes:
+        - |-
+          📝 0/2
+          ○ 1. Collect the release items
+          ○ 2. Check each item
+  message-edit-plan-approval:
+    - notify: notify-edit-plan-approval
+      includes:
+        - |-
+          📝 0/2
+          ○ 1. Collect the release items
+          ○ 2. Check each item
+  message-upload-skipped:
+    - notify: notify-upload-skipped
+      includes:
+        - 🔁 *Decision* — skipping the server save. The server stays unavailable
+  message-failed-save:
+    - notify: notify-finished
+      includes:
+        - |-
+          server save failed. The server was unavailable.
+
+          No project update requested.

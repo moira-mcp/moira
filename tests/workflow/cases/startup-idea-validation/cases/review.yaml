@@ -5,6 +5,9 @@ cases:
       - synthesize-initial-analysis
       - package-completion-ready
       - validate-package-package-repair
+      - answer: repair-package-reassess
+        with: { changed_knowledge: Already repaired. }
+        reject: { rule: not, because: Reassessment cannot also claim a repair. }
       - repair-package-changed
       - review-package
       - finalize-result-complete
@@ -34,13 +37,22 @@ cases:
       - intake-actionable
       - materialize-workspace
       - prepare-validated-package
+      - at: semantic-review
+        input: { review_outcome: repair }
+        reject: { rule: required, field: repair_owner, because: Assign a repair owner. }
       - semantic-review-repair-2
+      - answer: repair-evidence-blocked
+        with: { changed_knowledge: The source confirmed the diagnosis. }
+        reject: { rule: not, because: A blocked repair cannot claim new knowledge. }
       - repair-evidence-changed
       - research-evidence-ready
       - analyze-feasibility
       - synthesize-package
       - review-package
       - finalize-result-complete
+    checks:
+      - at: repair-evidence
+        directive: [semantic-review.md, repair-account.md]
     expect:
       status: completed
       at: end
@@ -52,6 +64,10 @@ cases:
       - intake-actionable
       - materialize-workspace
       - frame-idea-replan
+      - answer: reassess-contract-eligible
+        with: { outcome_reason: The source is missing. }
+        reject:
+          { rule: not, because: A contract eligible for review cannot include a failure reason. }
       - reassess-contract-eligible
       - review-corrected-contract-repair
       - reassess-contract-eligible

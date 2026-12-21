@@ -1,0 +1,247 @@
+cases:
+  - id: notice-sync-failure
+    title: Confirm the server save even when the project update fails
+    delivery: &autonomous
+      title: &task-title
+        at: get-action-type
+        text: Build the release checklist
+      note: Keep publication authorization separate from the task
+      gates: []
+      questions: []
+      private: &private-request
+        - Collect and check each release item. Keep the original sign-off decisions in the release brief.
+    steps:
+      - recover-confirmed-save
+      - at: sync-local-file
+        input:
+          progress_delivery_outcome: Pending
+          repository_result: failed
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            “Release checklist” version 1.2.0, the existing workflow was updated on the server.
+
+            Project update failed.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-sync-unknown
+    title: Confirm the server save and mark the project update unconfirmed
+    delivery: *autonomous
+    steps:
+      - recover-confirmed-save
+      - at: sync-local-file
+        input:
+          progress_delivery_outcome: Pending
+          repository_result: unknown
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            “Release checklist” version 1.2.0, the existing workflow was updated on the server.
+
+            Project update unconfirmed.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-sync-withheld
+    title: Confirm the server save and explain that the project update was withheld
+    delivery: *autonomous
+    steps:
+      - recover-confirmed-save
+      - withhold-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - |-
+            “Release checklist” version 1.2.0, the existing workflow was updated on the server.
+
+            Project update withheld.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-server-unknown
+    title: Report the updated project copy and require verification of the unconfirmed server save
+    delivery: *autonomous
+    steps:
+      - recover-unconfirmed-save
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - >-
+            “Release checklist” version 1.2.0, server save unconfirmed. Verify the original request before any
+            further save.
+
+
+            Project copy updated.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-both-withheld
+    title: Require verification of the server save and report the withheld project update
+    delivery: *autonomous
+    steps:
+      - recover-unconfirmed-save
+      - withhold-project-update
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes:
+          - >-
+            “Release checklist” version 1.2.0, server save unconfirmed. Verify the original request before any
+            further save.
+
+
+            Project update withheld.
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-cancel-upload
+    title: Offer recovery choices and confirm cancellation leaves the workflow in the workspace
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates:
+        - user-final-review
+        - ask-upload
+        - handle-upload-error
+      questions:
+        - notify-final-review
+        - notify-upload-question
+        - notify-upload-error
+      private: *private-request
+    steps:
+      - ask-about-new-checklist-delivery
+      - authorize-publication
+      - server-unavailable
+      - notify: notify-upload-error
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: cancel
+          repository_result: cancelled
+          decision_summary: The person cancelled because the server is down.
+      - notify: notify-cancelled
+    checks:
+      - notify: notify-upload-error
+        includes:
+          - >-
+            ⚠️ *Saving the workflow failed* — The server was unavailable.
+
+
+            Choose: try again, skip the server save, or cancel. When the workflow belongs to someone else, you
+            can instead save a separate copy, or replace the original if you have administrator rights.
+      - notify: notify-cancelled
+        includes:
+          - ⏹ *Cancelled* — “Release checklist” version 1.2.0 remains in the workspace. The server save
+            failed. The server was unavailable. The person cancelled because the server is down. No further
+            project update will run.
+          - |-
+            📝 2/2
+            ✓ 1. Collect the release items
+            ✓ 2. Check each item
+    expect:
+      status: completed
+      at: end-cancelled
+      variables: {}
+
+  - id: notice-retry-upload
+    title: Announce an autonomous retry and explain why a second failure ends further attempts
+    delivery: *autonomous
+    steps:
+      - fail-new-checklist-save
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: retry
+          decision_summary: The task authorized this method
+      - fail-retry-and-skip
+    checks:
+      - notify: notify-upload-retrying
+        includes:
+          - 🔁 *Decision* — trying the upload again. The task authorized this method
+      - message-upload-skipped
+      - message-failed-save
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-copy-upload
+    title: Announce a retry as a separate copy and explain why the agent skips the failed save
+    delivery: *autonomous
+    steps:
+      - fail-new-checklist-save
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: copy_new
+          upload_method: copy_new
+          decision_summary: The task authorized this method
+      - fail-retry-and-skip
+    checks:
+      - notify: notify-upload-retrying
+        includes:
+          - 🔁 *Decision* — saving it as a separate copy. The task authorized this method
+      - message-upload-skipped
+      - message-failed-save
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-override-upload
+    title: Announce a retry with administrator rights and explain why the agent skips the failed save
+    delivery: *autonomous
+    steps:
+      - fail-new-checklist-save
+      - at: handle-upload-error
+        input:
+          progress_delivery_outcome: Pending
+          error_action: admin_override
+          upload_method: admin_override
+          decision_summary: The task authorized this method
+      - fail-retry-and-skip
+    checks:
+      - notify: notify-upload-retrying
+        includes:
+          - 🔁 *Decision* — replacing the original workflow. The task authorized this method
+      - message-upload-skipped
+      - message-failed-save
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-optional-note
+    title: Keep the checklist title when the creation request omits the optional note
+    delivery: *autonomous
+    steps:
+      - at: get-action-type
+        input:
+          progress_source_outcome: Pending
+          action_type: create
+          request_basis: Collect and check each release item. Keep the original sign-off decisions in the release brief.
+          operating_mode: autonomous
+          workspace_path: ./moira-ws/workflow-management-flow-create-simple-autonomous
+      - finish-auto-simple-build-locally
+    expect:
+      status: completed
+      at: end
+      variables: {}

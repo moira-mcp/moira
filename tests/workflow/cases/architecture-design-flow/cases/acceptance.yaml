@@ -8,6 +8,9 @@ cases:
       - ask-owner
       - accept
       - report
+    checks:
+      - at: clarify-intake
+        directive: ["Should I wait for your acceptance before handing over the package?"]
     expect: accepted
 
   - id: interactive-abort
@@ -26,7 +29,30 @@ cases:
 
   - id: recheck-the-evidence-and-correct-the-limitation
     title: The owner sees the corrected limitation after a second review
-    steps: [ask-owner, rework, revise-limits]
+    steps:
+      - ask-owner
+      - answer: rework
+        without: [revision_request]
+        reject:
+          { rule: required, field: revision_request, because: Identify the unsupported claim. }
+      - rework
+      - revise-limits
+    checks:
+      - at: complete-architecture-package
+        visit: 2
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: validate-architecture-package
+        visit: 2
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: architecture-review
+        visit: 2
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: interactive-acceptance
+        visit: 2
+        variables: { revision_request: No active revision request. }
     expect: accepted-limits
 
   - id: recheck-the-evidence-and-correct-the-limitation-2
@@ -38,6 +64,26 @@ cases:
       - answer: fix-package
         with: { repair_owner: completion }
       - revise-limits
+    checks:
+      - at: complete-architecture-package
+        visit: 2
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: validate-architecture-package
+        visit: 2
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: validate-architecture-package
+        visit: 3
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: architecture-review
+        visit: 2
+        directive: [repair-account.md#owner-evidence-links]
+        variables: { revision_request: repair-account.md#owner-evidence-links }
+      - at: interactive-acceptance
+        visit: 2
+        variables: { revision_request: No active revision request. }
     expect: accepted-limits
 
   - id: revisit-source

@@ -1,0 +1,87 @@
+cases:
+  - id: require-audience-evidence
+    title: Explain a single passage and supply audience evidence for both approvals
+    delivery: { gates: [] }
+    steps:
+      - commission-interactive
+      - guide
+      - answer: narrative-story
+        without: [onePartReason]
+        reject: { rule: required, field: onePartReason, because: Justify using one passage. }
+      - answer: narrative-story
+        with: { onePartReason: " " }
+        reject:
+          { rule: pattern, field: onePartReason, because: A blank reason gives no justification. }
+      - narrative-story
+      - study-part-grounded
+      - compose-part-ready
+      - author-part-written
+      - check-part-accepted
+      - integrate-parts-integrated
+      - stage-preview-ready-2
+      - answer: read-draft-pass
+        without: [audienceEvidence]
+        reject:
+          {
+            rule: required,
+            field: audienceEvidence,
+            because: The draft needs evidence from the audience.,
+          }
+      - read-draft-pass
+      - approve-draft-approve
+      - authorize-sound
+      - produce-ready
+      - answer: watch-pass
+        with: { audienceEvidence: " " }
+        reject:
+          {
+            rule: pattern,
+            field: audienceEvidence,
+            because: Blank evidence cannot support acceptance.,
+          }
+      - watch-pass
+      - approve-film-approve
+      - commit-policy-4
+      - handoff-complete
+    expect:
+      status: completed
+      at: end
+      avoids: [commit, deliver]
+      variables: { progress_result_outcome: Accepted local copy }
+
+  - id: repair-before-advancing
+    title: Further study and a local repair keep the same passage until acceptance
+    steps:
+      - commission-autonomous-4
+      - guide
+      - answer: narrative-story-3
+        with: { work_parts: [] }
+        reject:
+          { rule: minItems, field: work_parts, because: A ready story needs at least one passage. }
+      - narrative-story-3
+      - study-part-deepen
+      - study-part-grounded
+      - compose-part-ready
+      - author-part-written
+      - check-part-repair
+      - compose-part-ready
+      - author-part-written
+      - check-part-accepted
+      - study-part-grounded
+      - finish-reviewed-draft
+      - produce-and-watch
+      - commit-policy-4
+      - handoff-complete
+    checks:
+      - at: compose-part
+        variables: { part_title: Cause }
+      - at: compose-part
+        visit: 2
+        variables: { part_title: Cause }
+      - at: compose-part
+        visit: 3
+        variables: { part_title: Effect }
+    expect:
+      status: completed
+      at: end
+      variables: { part_number: 3, part_title: Effect }

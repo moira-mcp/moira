@@ -1,0 +1,252 @@
+cases:
+  - id: source-not-ready
+    title: Resume source selection after revising the process before the file is known
+    steps:
+      - edit-checklist
+      - materialize-workspace-bootstrap
+      - at: prepare-edit-workflow
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - prepare-checklist
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: prepare-edit-workflow
+        visit: all
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+    expect: checklist-kept
+
+  - id: requirements-not-ready
+    title: Return to missing edit requirements before asking for an audit
+    steps:
+      - open-checklist
+      - at: gather-edit-requirements
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - choose-audit-scope
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: gather-edit-requirements
+        visit: all
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+    expect: checklist-kept
+
+  - id: predecided-audit
+    title: A settled audit refusal survives a jump without another question
+    steps:
+      - open-checklist
+      - answer: edit-standard
+        with: { audit_predecided: true }
+      - at: ask-full-antipattern-audit
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - decline-audit
+      - approve-apply-and-review-edit
+      - keep-checklist
+    expect: checklist-kept
+
+  - id: consented-audit
+    title: Return directly to an authorized audit after a jump
+    steps:
+      - open-audit
+      - at: audit-complete-workflow
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - keep-checklist
+    expect: checklist-kept
+
+  - id: same-requirements
+    title: Rebuild the existing plan after a jump with unchanged audit requirements
+    steps:
+      - open-checklist
+      - choose-audit-scope
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan
+      - at: apply-workflow-changes
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - approve-apply-and-review-edit
+      - keep-checklist
+    expect: checklist-kept
+
+  - id: stale-audit
+    title: Repeat a stale audit before writing its replacement plan
+    steps:
+      - open-audit
+      - answer: audit-complete-workflow
+        with: { additional_edit_scope: Check the release date }
+      - create-edit-plan
+      - review-workflow-design-replan
+      - answer: reassess-current
+        with: { revision_base: audit, audit_predecided: true }
+      - authorize-audit
+      - answer: audit-complete-workflow
+        with: { additional_edit_scope: Check the new release window }
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: create-edit-plan
+        directive: [Check the release date]
+      - at: create-edit-plan
+        visit: 2
+        directive: [Check the new release window]
+        notDirective: [Check the release date]
+      - final: { additional_edit_scope: Check the new release window }
+    expect: checklist-kept
+
+  - id: reverse-audit-refusal
+    title: A revised audit choice adds the authorized scope to the replacement plan
+    steps:
+      - open-checklist
+      - choose-audit-scope
+      - review-before-jump
+      - answer: teleport-revise-process-none
+        with: { revision_base: audit, audit_predecided: true }
+      - authorize-audit
+      - answer: audit-complete-workflow
+        with: { additional_edit_scope: Verify the release window }
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: create-edit-plan
+        variables:
+          ask-full-antipattern-audit: { full_antipattern_audit: no }
+        notDirective: [Verify the release window]
+      - at: create-edit-plan
+        visit: 2
+        variables:
+          ask-full-antipattern-audit: { full_antipattern_audit: yes }
+        directive: [Verify the release window]
+    expect: checklist-kept
+
+  - id: withdraw-audit
+    title: A withdrawn audit removes its previous scope from the replacement plan
+    steps:
+      - open-audit
+      - answer: audit-complete-workflow
+        with: { additional_edit_scope: Verify the release window }
+      - review-before-jump
+      - answer: teleport-revise-process-none
+        with: { revision_base: audit, audit_predecided: true }
+      - decline-audit
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: create-edit-plan
+        variables:
+          ask-full-antipattern-audit: { full_antipattern_audit: yes }
+        directive: [Verify the release window]
+      - at: create-edit-plan
+        visit: 2
+        variables:
+          ask-full-antipattern-audit: { full_antipattern_audit: no }
+        notDirective: [Verify the release window]
+    expect: checklist-kept
+
+  - id: late-audit
+    title: A final request for a full audit reopens the level decision on the same source
+    steps:
+      - open-checklist
+      - edit-simple
+      - check-minimal-edit
+      - notify: notify-final-review
+      - answer: request-defect-repair
+        with:
+          final_feedback: Please audit the whole workflow before revising the release checklist.
+      - at: revise-edit-requirements
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with: { revision_base: audit, audit_predecided: true }
+      - answer: edit-simple
+        with: { complexity_tier: standard, audit_predecided: true }
+      - answer: authorize-audit
+        with:
+          decision_summary: Please audit the whole workflow before revising the release checklist.
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: teleport-revise-process
+        variables:
+          user-final-review:
+            final_feedback: Please audit the whole workflow before revising the release checklist.
+          complexity_tier: simple
+      - at: ask-full-antipattern-audit
+        variables: { complexity_tier: standard, audit_predecided: true }
+      - at: audit-complete-workflow
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          - The selected full audit covers the whole workflow.
+      - final: { local_workflow_path: workflows/checklist.json }
+    expect: standard-edit
+
+  - id: correct-source
+    title: Synchronize only the newly confirmed source and discard the archived escalation
+    steps:
+      - edit-replaced-source
+      - materialize-workspace-bootstrap
+      - prepare-archived-checklist
+      - edit-simple
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - answer: review-workflow-minimum-escalate
+        with: { escalation_reason: The archived checklist requires a second approval loop }
+      - notify: notify-audit-question
+      - decline-audit
+      - approve-apply-and-review-edit
+      - at: ask-upload
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with: { revision_base: source }
+      - prepare-current-checklist
+      - edit-simple
+      - check-minimal-edit
+      - notify: notify-final-review
+      - user-final-review
+      - notify: notify-upload-question
+      - sync-only
+      - sync-local-file-synced
+      - notify: notify-finished
+    checks:
+      - at: prepare-edit-workflow
+        visit: all
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+      - at: gather-edit-requirements
+        visit: all
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+      - at: user-final-review
+        variables:
+          complexity_tier: standard
+          escalation_reason: The archived checklist requires a second approval loop
+        directive: [The archived checklist requires a second approval loop]
+      - at: teleport-revise-process
+        variables: { local_workflow_path: workflows/archived-checklist.json }
+      - at: user-final-review
+        visit: 2
+        variables: { complexity_tier: simple, escalation_reason: "" }
+        notDirective: [The archived checklist requires a second approval loop]
+      - at: ask-upload
+        visit: 2
+        variables: { local_workflow_path: workflows/current-checklist.json }
+      - at: sync-local-file
+        variables: { local_workflow_path: workflows/current-checklist.json }
+        directive:
+          - workflows/current-checklist.json
+          - ./moira-ws/workflow-management-flow-correct-source-edit/workflow.json
+        notDirective: [workflows/archived-checklist.json]
+      - final:
+          end:
+            local_workflow_path: workflows/current-checklist.json
+            workflow_artifact_path: ./moira-ws/workflow-management-flow-correct-source-edit/workflow.json
+            complexity_tier: simple
+            repository_result: synced
+    expect:
+      status: completed
+      at: end
+      variables: { upload_success: declined, repository_result: synced }

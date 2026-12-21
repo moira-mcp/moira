@@ -12,6 +12,7 @@ cases:
       - sign-off-again
       - deliver
       - notify: notify-completion
+    checks: [reconciliation-delivered]
     expect:
       status: completed
       variables:
@@ -27,6 +28,7 @@ cases:
       - reconcile-all-days
       - final-needs-dates
       - report-missing-dates
+    checks: [dates-unverified]
     expect: no-room-for-another-day
 
   - id: full-month-repair
@@ -36,6 +38,7 @@ cases:
       - report-lacks-receipt
       - reassess-report
       - report-missing-dates
+    checks: [dates-unverified]
     expect: no-room-for-another-day
 
   - id: full-month-jump
@@ -46,4 +49,18 @@ cases:
         teleportTo: teleport-replan
       - new-statement
       - report-missing-dates
+    checks: [dates-unverified]
     expect: no-room-for-another-day
+
+  - id: full-month-approved
+    title: All thirty days pass review without a further correction
+    steps: [reconcile-all-days, deliver-reviewed-list]
+    checks: [reconciliation-delivered]
+    expect:
+      status: completed
+      variables:
+        current_step: 31
+        step_index: 30
+        evidence_file: steps/30/plans/001/attempts/1/evidence.md
+        final_review_round: 1
+        delivery_status: complete

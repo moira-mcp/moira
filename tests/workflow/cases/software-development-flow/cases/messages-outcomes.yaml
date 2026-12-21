@@ -1,0 +1,479 @@
+cases:
+  - id: notice-skip-final-commit
+    title: Explain which changes still need a commit when the owner skips finalization
+    delivery: &blocked-finalization
+      title: &task-title
+        at: capture-task-and-context
+        text: Add the export button
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - report-and-accept-feature
+        - resolve-finalization-blocker
+      questions:
+        - notify-plan-approval
+        - notify-final-approval
+        - notify-finalization-blocker
+    steps:
+      - ask-about-locked-repository
+      - at: resolve-finalization-blocker
+        input:
+          progress_finalize_outcome: Pending
+          blocker_decision: finish_without_finalization
+      - at: reconcile-partial
+        input:
+          progress_finalize_outcome: Pending
+          technical_status: passed
+          checked_scope: Spreadsheet export from settings
+          result_ref: ./moira-ws/sdf-notifications/final-reviews/001/review.md#export-build-2
+          local_closure: incomplete
+          next_owner: Maintainer
+          handoff_summary: The maintainer will decide when to commit the remaining export changes.
+      - notify: notify-workflow-finished-without-finalization
+    checks:
+      - notify: notify-final-approval
+        includes:
+          - Choose whether to accept the result and continue to local closure or request a revised plan with
+            feedback.
+      - notify: notify-finalization-blocker
+        includes:
+          - |-
+            🚧 *Finishing is blocked* — The repository is locked by another process
+
+            Choose: fix it and let the agent try again, finish without the final local commit
+      - notify: notify-workflow-finished-without-finalization
+        includes:
+          - ⚠️ *Finished without the final local commit* — The repository is locked by another process
+          - The maintainer will decide when to commit the remaining export changes.
+          - |-
+            📝 2/2
+            ✓ 1. Add the export endpoint
+            ✓ 2. Add the export button
+        excludes:
+          - committing the remaining changes is left to you
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-stop-at-blocker
+    title: Show both units as unfinished when a database outage stops runtime validation
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - wait-for-runtime-state-change
+      questions:
+        - notify-plan-approval
+        - notify-runtime-blocker
+    steps:
+      - reach-first-runtime-check
+      - at: validate-runtime
+        input:
+          progress_review_outcome: Pending
+          validation_outcome: external_blocker
+          observation: Database connection failed before the browser could load the export
+          blocker_summary: The staging database is down
+      - notify: notify-runtime-blocker
+      - at: wait-for-runtime-state-change
+        input:
+          progress_review_outcome: Pending
+          blocker_decision: end_workflow
+      - record-stop
+      - notify: notify-workflow-stopped
+    checks:
+      - notify: notify-workflow-stopped
+        includes:
+          - ⛔ *Stopped* — you ended the run. The staging database is down
+          - nothing after this point was done
+          - |-
+            📝 0/2
+            ○ 1. Add the export endpoint
+            ○ 2. Add the export button
+    expect:
+      status: completed
+      at: end-aborted
+      variables: {}
+
+  - id: notice-stop-before-plan
+    title: Omit the plan when a registry outage stops work before planning
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - wait-for-health-state-change
+      questions:
+        - notify-health-blocker
+    steps:
+      - ask-about-registry-outage
+      - at: wait-for-health-state-change
+        input:
+          progress_intake_outcome: Pending
+          blocker_decision: end_workflow
+      - record-stop
+      - notify: notify-workflow-stopped
+    checks:
+      - notify: notify-workflow-stopped
+        includes:
+          - you ended the run. The package registry is unreachable
+          - The work done so far stays in the repository; nothing after this point was done.
+        excludes:
+          - 📝
+    expect:
+      status: completed
+      at: end-aborted
+      variables: {}
+
+  - id: notice-stop-after-units
+    title: Show two completed units when the owner stops the combined check
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - wait-for-feature-state-change
+      questions:
+        - notify-plan-approval
+        - notify-feature-blocker
+    steps:
+      - approve-spreadsheet-plan
+      - complete-both-without-commits
+      - at: validate-feature-wide
+        input:
+          progress_finalize_outcome: Pending
+          validation_outcome: external_blocker
+          observation: Database connection failed during the combined export check
+          blocker_summary: The staging database is down
+      - notify: notify-feature-blocker
+      - at: wait-for-feature-state-change
+        input:
+          progress_finalize_outcome: Pending
+          blocker_decision: end_workflow
+      - record-stop
+      - notify: notify-workflow-stopped
+    checks:
+      - notify: notify-workflow-stopped
+        includes:
+          - you ended the run. The staging database is down
+          - The work done so far stays in the repository; nothing after this point was done.
+          - |-
+            📝 2/2
+            ✓ 1. Add the export endpoint
+            ✓ 2. Add the export button
+    expect:
+      status: completed
+      at: end-aborted
+      variables: {}
+
+  - id: notice-stop-at-closure
+    title: Show completed units and the repository lock when the owner stops finalization
+    delivery: *blocked-finalization
+    steps:
+      - ask-about-locked-repository
+      - at: resolve-finalization-blocker
+        input:
+          progress_finalize_outcome: Pending
+          blocker_decision: end_workflow
+      - record-stop
+      - notify: notify-workflow-stopped
+    checks:
+      - notify: notify-workflow-stopped
+        includes:
+          - you ended the run. The repository is locked by another process
+          - The work done so far stays in the repository; nothing after this point was done.
+          - |-
+            📝 2/2
+            ✓ 1. Add the export endpoint
+            ✓ 2. Add the export button
+    expect:
+      status: completed
+      at: end-aborted
+      variables: {}
+
+  - id: notice-interactive-goal
+    title: Ask for approval of the new background export goal after closing the first unit
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - approve-current-unit-closure
+        - approve-plan
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-unit-closure
+        - notify-plan-approval
+        - notify-final-approval
+    steps:
+      - approve-spreadsheet-plan
+      - discover-missing-job
+      - notify: notify-unit-closure
+      - approve-unit-closure
+      - plan-background-export
+      - review-background-plan
+      - approve-and-finish-plan
+    checks:
+      - at: revise-plan-for-replan
+        variables: { previous_plan_revision: 1, plan_revision: 2 }
+      - notify: notify-plan-approval
+        includes:
+          - "🎯 Goal: Users can download their data as a spreadsheet"
+        excludes:
+          - replaces the previous plan
+      - notify: notify-unit-closure
+        includes:
+          - >-
+            🔀 *Unit 1 “Add the export endpoint” needs a plan change* — The export needs a background job the
+            plan lacks
+
+
+            Choose: approve closing this unit and revising the plan, or end the whole run
+      - notify: notify-plan-approval
+        visit: 2
+        includes:
+          - replaces the previous plan
+          - 1. Queue an export job
+          - "🎯 Goal: Users can queue large exports and keep working"
+        excludes:
+          - Users can download their data as a spreadsheet
+          - Run exports in the background
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-automated-goal
+    title: Announce the revised background export goal without waiting for approval
+    delivery: &autonomous
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates: []
+      questions: []
+    steps:
+      - announce-autonomous-plan
+      - discover-missing-job
+      - approve-unit-closure
+      - notify: notify-unit-closure-agent
+      - plan-background-export
+      - review-background-plan
+      - finish-autonomous-plan
+    checks:
+      - at: revise-plan-for-replan
+        variables: { previous_plan_revision: 1, plan_revision: 2 }
+      - notify: notify-implementation-started
+        includes:
+          - "🎯 Goal: Users can download their data as a spreadsheet"
+        excludes:
+          - replaces the previous plan
+      - notify: notify-unit-closure-agent
+        includes:
+          - Unit 1 “Add the export endpoint”
+          - Large exports need a background job before this unit can continue
+        excludes:
+          - waiting for you
+      - notify: notify-implementation-started
+        visit: 2
+        includes:
+          - replaces the previous plan
+          - 1. Queue an export job
+          - "🎯 Goal: Users can queue large exports and keep working"
+        excludes:
+          - Users can download their data as a spreadsheet
+          - Run exports in the background
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-revise-units
+    title: Keep the endpoint complete when a revised plan adds a background job
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - approve-plan
+        - review-plan-unit-with-user
+        - approve-current-unit-closure
+        - approve-plan
+        - review-plan-unit-with-user
+        - review-plan-unit-with-user
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-unit-approval
+        - notify-unit-closure
+        - notify-plan-approval
+        - notify-unit-approval
+        - notify-unit-approval
+        - notify-final-approval
+    steps:
+      - accept-first-unit
+      - require-unit-approval
+      - implement-unit
+      - complete-unit
+      - check-selected-rows
+      - pass-test-review
+      - at: review-architecture
+        input:
+          progress_review_outcome: Pending
+          review_outcome: replan
+          blocker_summary: Large exports need a background job
+      - notify: notify-unit-closure
+      - at: approve-current-unit-closure
+        input:
+          progress_plan_outcome: Pending
+          closure_decision: approved
+          closure_summary: Close this unit to add the missing background job
+      - at: revise-plan-for-replan
+        input:
+          progress_intake_outcome: Pending
+          progress_plan_outcome: Pending
+          progress_implementation_outcome: Pending
+          progress_tests_outcome: Pending
+          progress_review_outcome: Pending
+          progress_checkpoint_outcome: Pending
+          progress_finalize_outcome: Pending
+          plan_units:
+            - title: Add the export endpoint
+            - title: Add the export job
+            - title: Add the export button
+          goal_summary: Users can download their data as a spreadsheet
+      - review-export-plan
+      - notify: notify-plan-approval
+      - approve-export-plan
+      - at: activate-reviewed-plan
+        input:
+          progress_plan_outcome: Pending
+          current_step_index: 2
+          vcs_commits_authorized: false
+      - review-and-accept-unit
+      - review-and-accept-unit
+      - accept-and-finish-without-commits
+    checks:
+      - notify: notify-unit-approval
+        includes: ["📝 0/2: Add the export endpoint"]
+      - notify: notify-unit-approval
+        visit: 2
+        includes: ["📝 1/3: Add the export job"]
+      - notify: notify-unit-approval
+        visit: 3
+        includes: ["📝 2/3: Add the export button"]
+      - notify: notify-plan-approval
+        visit: 2
+        includes:
+          - |-
+            📝 1/3
+            ✓ 1. Add the export endpoint
+            ▶ 2. Add the export job
+            ○ 3. Add the export button
+      - notify: notify-workflow-complete
+        includes:
+          - |-
+            📝 3/3
+            ✓ 1. Add the export endpoint
+            ✓ 2. Add the export job
+            ✓ 3. Add the export button
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-http-report
+    title: Include the local HTTP links in the unit and final report notices
+    delivery: *autonomous
+    steps:
+      - announce-autonomous-plan
+      - start-without-commits
+      - announce-http-report
+      - announce-http-report
+      - verify-integrated-export
+      - pass-final-review
+      - at: create-final-report
+        input:
+          progress_finalize_outcome: Pending
+          final_report_url: http://9af2.static.moira-localhost.localtest.me:8100/
+          outcome_summary: Users can export their data from the settings page
+          limitations_summary: None
+      - hand-off-uncommitted-changes
+      - notify: notify-workflow-complete
+    checks:
+      - notify: notify-report-ready
+        includes:
+          - "Report: http://3f1c.static.moira-localhost.localtest.me:8100/"
+      - notify: notify-workflow-complete
+        includes:
+          - "Final report: http://9af2.static.moira-localhost.localtest.me:8100/"
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-revise-goal
+    title: Use the revised project access goal when asking for plan approval
+    delivery:
+      title: *task-title
+      note: The spreadsheet format still needs a separate review
+      gates:
+        - confirm-requirements
+        - confirm-requirements
+        - approve-plan
+        - report-and-accept-feature
+      questions:
+        - notify-plan-approval
+        - notify-final-approval
+    steps:
+      - request-export
+      - prepare-standards
+      - at: confirm-requirements
+        input:
+          progress_intake_outcome: Pending
+          requirements_approval: no
+          user_feedback: requirements-feedback.md#visit-1
+      - at: revise-requirements
+        input:
+          progress_intake_outcome: Pending
+          goal_summary: Users can export only their own projects
+      - accept-requirements
+      - pass-health-check
+      - plan-export
+      - at: review-plan
+        input:
+          progress_plan_outcome: Pending
+          review_outcome: pass
+          goal_summary: Users can export only their own projects
+      - approve-and-finish-plan
+    checks:
+      - notify: notify-plan-approval
+        includes:
+          - "🎯 Goal: Users can export only their own projects"
+    expect:
+      status: completed
+      at: end
+      variables: {}
+
+  - id: notice-optional-note
+    title: Keep the export task title when intake omits the optional note
+    delivery: *autonomous
+    steps:
+      - at: capture-task-and-context
+        input:
+          progress_intake_outcome: Pending
+          workspace_path: ./moira-ws/sdf-notifications
+          operating_mode: autonomous
+          visual_validation_preference: disabled
+          goal_summary: Users can download their data as a spreadsheet
+      - prepare-standards
+      - prepare-reviewed-plan
+      - finish-autonomous-plan
+    expect:
+      status: completed
+      at: end
+      variables: {}

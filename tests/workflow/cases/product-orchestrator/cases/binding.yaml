@@ -12,6 +12,7 @@ cases:
       - answer: selector-ready
         with: { for_part: 2 }
       - hold
+    checks: [no-acceptance]
     expect:
       status: completed
       at: end
@@ -26,6 +27,7 @@ cases:
       - answer: selector-ready
         with: { for_assignment: obsolete-brief }
       - hold
+    checks: [no-acceptance]
     expect:
       status: completed
       at: end
@@ -40,6 +42,7 @@ cases:
       - answer: selector-ready
         with: { observed_id: picker }
       - hold
+    checks: [no-acceptance]
     expect:
       status: completed
       at: end
@@ -53,6 +56,7 @@ cases:
       - answer: accept-selector
         with: { reviewed_assignment: other }
       - hold
+    checks: [no-acceptance]
     expect:
       status: completed
       at: end
@@ -66,6 +70,7 @@ cases:
       - answer: accept-selector
         with: { reviewed_ref: selector-v1 }
       - hold
+    checks: [no-acceptance]
     expect:
       status: completed
       at: end
@@ -79,6 +84,7 @@ cases:
       - answer: verify-branch
         with: { state: delivery_withdrawn, verified_ref: selector-v1 }
       - hold
+    checks: [no-acceptance]
     expect: invalid-verification
 
   - id: wrong-limitation
@@ -88,6 +94,7 @@ cases:
       - answer: verify-branch
         with: { state: hold, verified_ref: selector-v1 }
       - hold
+    checks: [no-acceptance]
     expect: invalid-verification
 
   - id: obsolete-verification
@@ -97,6 +104,7 @@ cases:
       - answer: verify-branch
         with: { verified_requirements: requirements/000.md }
       - hold
+    checks: [no-acceptance]
     expect: invalid-verification
 
   - id: recycled-review
@@ -113,6 +121,7 @@ cases:
             decision_ref: whole-after-observation,
           }
       - hold
+    checks: [no-acceptance]
     expect: invalid-verification
 
   - id: unavailable-specialist
@@ -122,6 +131,7 @@ cases:
       - at: choose-work
         input: { route: stop, cause: The required specialist is unavailable. }
       - hold
+    checks: [no-acceptance]
     expect: blocked
 
   - id: missing-output
@@ -132,6 +142,10 @@ cases:
       - at: collect-result
         input: { stage: stop, cause: The child returned no verifiable output. }
       - hold
+    checks:
+      - at: hold-work
+        directive: [The child returned no verifiable output.]
+      - no-acceptance
     expect: blocked
 
   - id: no-verification-source
@@ -146,6 +160,12 @@ cases:
           reason: The accepted artifact is no longer accessible.
           next_owner: booking owner
       - hold
+    checks:
+      - at: hold-work
+        directive: [The accepted artifact is no longer accessible.]
+        notDirective: [The confirmation names the branch selected in this booking.]
+      - final:
+          end: { technical_status: blocked, product_status: blocked, release_state: held }
     expect: blocked
 
   - id: new-evidence-without-closure
@@ -157,6 +177,7 @@ cases:
         with: { local_closure: incomplete }
       - new-evidence
       - hold
+    checks: [no-acceptance]
     expect: blocked
 
   - id: owner-limits-pilot
@@ -171,6 +192,16 @@ cases:
       - answer: verify-branch
         with: { state: hold, reason: The pilot lacks evidence from readers. }
       - finish
+    checks:
+      - changes: { product_status: [limited], release_state: [] }
+      - final:
+          end:
+            decision_ref: decision-2
+            technical_status: passed
+            product_status: limited
+            release_state: held
+            reason: The pilot lacks evidence from readers.
+            next_owner: booking owner
     expect: limited
 
   - id: late-limitation
@@ -180,6 +211,16 @@ cases:
       - answer: verify-branch
         with: { state: hold, reason: The readers were told which branch to choose. }
       - finish
+    checks:
+      - changes: { product_status: [limited], release_state: [] }
+      - final:
+          end:
+            decision_ref: decision-2
+            technical_status: passed
+            product_status: limited
+            release_state: held
+            reason: The readers were told which branch to choose.
+            next_owner: booking owner
     expect: limited
 
   - id: premature-sample

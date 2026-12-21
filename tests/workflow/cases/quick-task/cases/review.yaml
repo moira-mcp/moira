@@ -26,11 +26,35 @@ cases:
       - notify: notify-result-ready
       - present-to-user-accept-2
       - notify: notify-finished
+    checks:
+      - at: final-review
+        visit: all
+        directive:
+          - &approvedPlan ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+      - at: final-review
+        absent: [present-to-user]
+      - at: final-review
+        visit: 2
+        absent: [present-to-user]
+      - at: final-review
+        visit: 3
+        variables:
+          present-to-user:
+            decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+      - final:
+          final-review:
+            review_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/review.md
+            issues_count: 0
+          present-to-user:
+            decision: accept
+            decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/decision.md
     expect:
       status: completed
       at: end
       variables:
-        current_plan_file: ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+        operating_mode: interactive
+        result_ref: ./moira-ws/quick-task-${executionId}/answer-3.md
+        current_plan_file: *approvedPlan
         plan_steps:
           - title: Unit 1
           - title: Unit 2
@@ -69,6 +93,121 @@ cases:
       - notify: notify-result-ready
       - present-to-user-accept-3
       - notify: notify-finished
+    checks:
+      - at: get-task
+        directive:
+          - ./moira-ws/quick-task-${executionId}
+      - at: plan-review
+        visit: all
+        directive: &taskFiles
+          - ./moira-ws/quick-task-${executionId}/task.md
+          - ./moira-ws/quick-task-${executionId}/execution.md
+      - at: plan-review
+        directive:
+          - &monthly ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+        absent: [present-to-user]
+        variables:
+          progress_scope_outcome: &oldScope Report monthly totals interactively for the supplied period only
+      - at: present-plan
+        directive:
+          - ./moira-ws/quick-task-${executionId}/plans/001/review.md
+      - at: execute-step
+        visit: all
+        notDirective: [Monthly totals reconciled]
+      - at: execute-step
+        directive: [*monthly, zero-based position 0]
+        variables: { current_step: 0, current_plan_file: *monthly }
+      - at: final-review
+        visit: all
+        directive: *taskFiles
+      - at: final-review
+        directive: [*monthly]
+        absent: [present-to-user]
+        notDirective: &noPredecessor
+          - &firstReview ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+          - &secondReview ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+          - &thirdReview ./moira-ws/quick-task-${executionId}/result-reviews/003/review.md
+          - &fourthReview ./moira-ws/quick-task-${executionId}/result-reviews/004/review.md
+      - at: present-to-user
+        directive:
+          - *firstReview
+          - &firstReport ./moira-ws/quick-task-${executionId}/answer-1.md
+      - at: rework
+        directive:
+          - *firstReview
+          - *firstReport
+          - &firstDecision ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+      - at: final-review
+        visit: 2
+        directive: [*monthly, *firstReview]
+        notDirective: [*secondReview, *thirdReview, *fourthReview]
+        variables:
+          present-to-user: { decision_file: *firstDecision }
+      - at: present-to-user
+        visit: 2
+        directive:
+          - *secondReview
+          - &secondReport ./moira-ws/quick-task-${executionId}/answer-2.md
+      - at: rework
+        visit: 2
+        directive:
+          - *secondReport
+          - *secondReview
+          - &secondDecision ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+      - at: revise-plan
+        directive: [*monthly, *secondReview]
+        variables:
+          present-to-user: &changeRequest { decision: rework, decision_file: *secondDecision }
+          current_plan_file: *monthly
+          progress_scope_outcome: *oldScope
+          current_step: 1
+          plan_steps: [{ title: Report the monthly totals }]
+      - at: plan-review
+        visit: 2
+        directive:
+          - &weeklyDraft ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+        variables: &revisedScope
+          progress_scope_outcome: &newScope Report weekly totals interactively for the supplied period only
+          present-to-user: *changeRequest
+      - at: repair-plan
+        directive:
+          - *weeklyDraft
+          - ./moira-ws/quick-task-${executionId}/plans/002/review.md
+        variables: *revisedScope
+      - at: plan-review
+        visit: 3
+        directive:
+          - &weekly ./moira-ws/quick-task-${executionId}/plans/003/plan.md
+        variables: *revisedScope
+      - at: present-plan
+        visit: 2
+        directive:
+          - ./moira-ws/quick-task-${executionId}/plans/003/review.md
+      - at: execute-step
+        visit: 2
+        directive: [*weekly, Recheck remaining work against the revised plan]
+        variables: { current_step: 1, current_plan_file: *weekly }
+      # The new plan keeps the owner's decision but starts a new review history.
+      - at: final-review
+        visit: 3
+        directive: [*weekly]
+        notDirective: *noPredecessor
+        variables: { present-to-user: *changeRequest }
+      - at: fix-issues
+        directive:
+          - ./moira-ws/quick-task-${executionId}/answer-3.md
+          - *thirdReview
+        variables: { present-to-user: *changeRequest }
+      - at: final-review
+        visit: 4
+        directive: [*weekly, *thirdReview]
+        notDirective: [*firstReview, *secondReview, *fourthReview]
+        variables: { present-to-user: *changeRequest }
+      - at: present-to-user
+        visit: 3
+        directive:
+          - ./moira-ws/quick-task-${executionId}/answer-4.md
+          - *fourthReview
     expect:
       status: completed
       at: end
@@ -81,5 +220,5 @@ cases:
           - title: Verify weekly totals including partial weeks
         current_step: 2
         total_steps: 2
-        progress_scope_outcome: Report weekly totals interactively for the supplied period only
+        progress_scope_outcome: *newScope
         operating_mode: interactive

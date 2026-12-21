@@ -11,6 +11,12 @@ cases:
       - revise-scope
       - confirm-revised-inventory
       - deliver-analysis-only
+    checks:
+      - at: discover-corpus
+        directive: [Audit billing tests in src and tests. Preserve unrelated local edits.]
+      - at: discover-corpus
+        visit: 2
+        variables: { batch_total: 0, batch_cursor: 0, outcome: pending }
     expect:
       status: completed
       at: end-report

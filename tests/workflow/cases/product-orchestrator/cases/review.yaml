@@ -14,6 +14,14 @@ cases:
   - id: observe-existing-selection
     title: Missing evidence calls for another review of the same result
     steps: [review-selector, request-evidence, observe, accept-selector, confirm-result]
+    checks:
+      - at: review-product
+        notDirective: [A new reader used the existing selector without prompts.]
+      - at: return-work
+        directive: [No unaided attempt was observed.]
+      - at: review-product
+        visit: 2
+        directive: [A new reader used the existing selector without prompts.]
     expect: eligible
 
   - id: branch-reset-at-confirmation
@@ -26,6 +34,16 @@ cases:
       - lost-branch
       - repair-handoff
       - deliver
+    checks:
+      - at: choose-work
+        notDirective: [Fix only the handoff to confirmation., The picker shows the branch.]
+      - at: return-work
+        directive: [The confirmation lost the selected branch., picker-review]
+        notDirective: [The picker shows the branch.]
+      - at: choose-work
+        visit: 2
+        directive: [Fix only the handoff to confirmation.]
+        notDirective: [The picker shows the branch.]
     expect: eligible
 
   - id: protect-accepted-work
@@ -58,6 +76,16 @@ cases:
       - answer: verify-branch
         with: { verified_requirements: requirements/002.md }
       - finish
+    checks:
+      - at: frame-product
+        visit: all
+        notDirective: [Selection works. The confirmation screen still needs the chosen branch.]
+      - at: frame-product
+        notDirective: [The branch register now lists weekend closures.]
+      - at: frame-product
+        visit: 2
+        directive: [The branch register now lists weekend closures.]
+      - final: { end: { product_status: accepted } }
     expect:
       status: completed
       at: end
@@ -92,6 +120,27 @@ cases:
         with: { reviewed_requirements: requirements/003.md, review_ref: new-review }
       - verify-branch
       - hold
+    checks:
+      - at: frame-product
+        visit: all
+        notDirective: [The confirmation names the branch selected in this booking.]
+      - at: frame-product
+        notDirective:
+          - &revision The owner added a second pickup location.
+          - &cause The second location requires a separate collection window.
+      - at: frame-product
+        visit: 2
+        directive: [*revision]
+        notDirective: [*cause]
+      - at: frame-product
+        visit: 3
+        directive: [*cause]
+        notDirective: [*revision]
+      - final:
+          end:
+            requirements_ref: requirements/003.md
+            product_status: blocked
+            release_state: held
     expect:
       status: completed
       at: end
@@ -132,3 +181,66 @@ cases:
         accepted_parts: 1
         requirements_ref: requirements/002.md
         release_state: held
+
+  - id: decline-preview
+    title: Declining the preview keeps the accepted research and leaves implementation open
+    delivery: { gates: [ask-owner] }
+    steps:
+      - start-program
+      - answer: confirmation
+        with:
+          program_parts:
+            - &research { title: Available branches, kind: other }
+            - { title: Picker preview, kind: other }
+            - &confirmation { title: Branch confirmation, kind: development }
+      - announce
+      - answer: request-advice
+        with: { route: child }
+      - study-branches
+      - advance
+      - answer: offer-picker
+        with: { question_summary: "Show a disposable picker before development?" }
+      - ask
+      - answer: commission-picker
+        with: { response: Skip the preview and keep development. }
+      - answer: confirmation
+        with:
+          requirements_ref: requirements/002.md
+          program_parts: &revised [*research, *confirmation]
+          progress_program_outcome: Proceed directly to implementation.
+      - announce
+      - assign-engineer
+      - at: collect-result
+        input: { stage: stop, cause: The developer cannot access the booking service. }
+      - answer: block
+        with: { reason: The developer cannot access the booking service. }
+      - finish
+    checks:
+      - notify: notify-program
+        includes: [▶ 1. Available branches]
+      - notify: notify-next
+        includes: [Available branches, "1/3: Picker preview"]
+      - notify: notify-choice
+        includes: ["Show a disposable picker before development?"]
+      - notify: notify-program
+        visit: 2
+        includes:
+          - Proceed directly to implementation.
+          - ✓ 1. Available branches
+          - ▶ 2. Branch confirmation
+        excludes: [Picker preview]
+      - notify: notify-finished
+        includes:
+          - The developer cannot access the booking service.
+          - ○ 2. Branch confirmation
+          - Выпуск удержан
+      - final: { end: { requirements_ref: requirements/002.md, release_state: held } }
+    expect:
+      status: completed
+      at: end
+      variables:
+        program_parts: *revised
+        accepted_parts: 1
+        part_number: 2
+        part_title: Branch confirmation
+        part_kind: development

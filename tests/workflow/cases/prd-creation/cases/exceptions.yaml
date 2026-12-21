@@ -9,31 +9,71 @@ cases:
       status: completed
       at: end-blocked
       variables:
-        document_status: blocked
+        end-blocked:
+          document_status: blocked
+          blocked_reason: Obtain the signed brief before authoring a PRD.
+          return_owner: Product owner
   - id: an-unconfirmed-withdrawal-goes-from-review-to-its-owner-without-delivery
     title: An unconfirmed withdrawal goes from review to its owner without delivery
     steps:
       - materialize-workspace
       - author-draft
+      - at: review
+        input: { review_outcome: replan }
+        reject: { rule: required, field: source_issue, because: Explain the source dispute. }
+      - answer: review-pass
+        with: { source_issue: The owner did not withdraw REQ-3. }
+        reject: { rule: not, because: Unresolved issues preclude approval. }
       - review-replan
       - resolve-source-blocked-2
     expect:
       status: completed
       at: end-blocked
       variables:
-        document_status: blocked
+        end-blocked:
+          document_status: blocked
+          blocked_reason: Confirm whether the owner withdrew the retry receipt requirement.
+          return_owner: Receipt owner
   - id: a-changed-source-after-review-blocks-handoff-even-after-an-earlier-resolution
     title: A changed source after review blocks handoff even after an earlier resolution
     steps:
       - materialize-workspace
       - author-source-gap
+      - at: resolve-source
+        input: { source_outcome: resolved }
+        reject:
+          { rule: required, field: changed_knowledge, because: A retry requires new evidence. }
+      - at: resolve-source
+        input: { source_outcome: blocked, blocked_reason: No signed brief. }
+        reject: { rule: required, field: return_owner, because: Someone must own the decision. }
       - resolve-source-resolved-2
       - author-draft
       - review-pass
+      - at: present
+        input: { present_outcome: stale }
+        reject:
+          { rule: required, field: source_issue, because: Describe what changed since review. }
+      - answer: present-stale
+        with: { result_summary: Use the old edition. }
+        reject: { rule: not, because: A stale edition cannot supply a result. }
       - present-stale
       - resolve-source-blocked-2
+    checks:
+      - at: resolve-source
+        directive: [The signed brief is missing.]
+        variables:
+          author: { author_outcome: source_gap, source_issue: The signed brief is missing. }
+      - at: resolve-source
+        visit: 2
+        directive: [The owner reopened REQ-3 after review of D3.]
+        variables:
+          present:
+            { present_outcome: stale, source_issue: The owner reopened REQ-3 after review of D3. }
     expect:
       status: completed
       at: end-blocked
       variables:
-        document_status: blocked
+        end-blocked:
+          document_status: blocked
+          blocked_reason: Confirm whether the owner withdrew the retry receipt requirement.
+          return_owner: Receipt owner

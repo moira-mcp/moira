@@ -1,0 +1,262 @@
+cases:
+  - id: simple-create
+    title: Review a new simple checklist without a separate design
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: gather-workflow-requirements
+        directive: [Create a release checklist that checks each item before sign-off.]
+    expect: simple-create
+
+  - id: simple-edit
+    title: Review a simple edit without asking for an audit or a plan
+    steps:
+      - open-checklist
+      - edit-simple
+      - check-minimal-edit
+      - finish-without-upload
+    checks:
+      - at: prepare-edit-workflow
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+      - at: gather-edit-requirements
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+    expect: simple-edit
+
+  - id: simple-autonomous
+    title: Use only the simple review guides before reporting the artifact
+    steps:
+      - autonomous-create-checklist
+      - materialize-workspace-bootstrap
+      - create-simple
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - report-final-result
+      - keep-local-artifact
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    checks:
+      - at: review-workflow-minimum
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/review.md
+          - waiting.md
+        notDirective: [state.md, handoffs.md, evidence.md]
+      - at: report-final-result
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/reporting.md
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow.json
+    expect: simple-create
+
+  - id: complex-create
+    title: Obtain structure approval before building a complex workflow
+    steps:
+      - create-checklist
+      - materialize-workspace-bootstrap
+      - create-complex
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex, action_type: create }
+
+  - id: complex-edit
+    title: Require audit of affected paths without presuming a full audit request
+    steps:
+      - open-checklist
+      - edit-complex
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: audit-complete-workflow
+        directive:
+          - For a bounded edit trace the affected paths
+          - Honor a requested full audit.
+        notDirective: [The selected full audit covers the whole workflow.]
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex, action_type: edit }
+
+  - id: autonomous-complex-edit
+    title: Mandatory audit takes precedence over autonomous audit selection
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-checklist
+      - edit-complex
+      - audit-complete-workflow-none
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-quality-pass
+      - report-final-result
+      - keep-local-artifact
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex, action_type: edit }
+
+  - id: escalate-after-declined-audit
+    title: Raising an autonomous edit to complex overrides the earlier decision to skip the audit
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-checklist
+      - edit-standard
+      - decline-audit
+      - notify: notify-audit-skipped
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-quality-escalate
+      - audit-complete-workflow-none
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-quality-pass
+      - report-final-result
+      - keep-local-artifact
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    checks:
+      - at: audit-complete-workflow
+        variables:
+          ask-full-antipattern-audit: { full_antipattern_audit: no }
+          complexity_tier: complex
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex, action_type: edit }
+
+  - id: raise-create
+    title: Escalation at light review designs the workflow from the same requirements
+    steps:
+      - start-simple-create
+      - answer: review-workflow-minimum-escalate
+        with:
+          escalation_reason: The check must be redone until it passes, which is a review-and-redo loop
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables:
+        complexity_tier: standard
+        escalation_reason: The check must be redone until it passes, which is a review-and-redo loop
+
+  - id: raise-autonomous-edit
+    title: An autonomous edit raised to standard decides the audit without a user prompt
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-checklist
+      - edit-simple
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-minimum-escalate
+      - edit-without-full-audit
+      - keep-local-artifact
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    checks:
+      - at: prepare-edit-workflow
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+      - at: gather-edit-requirements
+        directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+    expect: standard-edit
+
+  - id: lower-at-final-review
+    title: A request to simplify at final review removes the design stage from the next edit
+    steps:
+      - open-checklist
+      - choose-audit-scope
+      - create-edit-plan
+      - apply-reviewed-plan
+      - answer: request-defect-repair
+        with:
+          final_feedback: Drop the extra checks
+          lowering_request: Please keep this simple, just the steps in order
+          complexity_tier: simple
+          escalation_reason: ""
+      - revise-edit-requirements-none
+      - check-minimal-edit
+      - finish-without-upload
+    expect: simple-edit
+
+  - id: revise-simple-create
+    title: Rebuild a rejected simple result without introducing a design step
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-pass
+      - notify: notify-final-review
+      - answer: clarify-completion
+        with: { final_feedback: Add a step that tells the teammate who to ask }
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    expect: simple-create
+
+  - id: replan-design
+    title: Reassess an unprovable criterion before creating the artifact
+    steps:
+      - create-checklist
+      - design-new-process
+      - review-workflow-design-replan
+      - reassess-current
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: standard, upload_success: declined }
+
+  - id: standard-create
+    title: Accept a newly built checklist without publication
+    steps:
+      - review-new-checklist
+      - keep-checklist
+    checks:
+      - at: gather-workflow-requirements
+        directive: [Create a release checklist that checks each item before sign-off.]
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: standard, upload_success: declined }
+
+  - id: standard-autonomous
+    title: Report the new standard workflow without a structure or result approval
+    steps:
+      - autonomous-create-checklist
+      - design-new-process
+      - review-workflow-design-pass
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - report-final-result
+      - keep-local-artifact
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    checks:
+      - at: gather-workflow-requirements
+        directive: [Create a release checklist that checks each item before sign-off.]
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: standard, upload_success: declined }

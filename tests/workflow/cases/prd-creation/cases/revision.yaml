@@ -8,17 +8,80 @@ cases:
       - repair-changed
       - review-pass
       - present-current
+    checks:
+      - at: materialize-workspace
+        directive: ["./moira-ws/prd-creation-${executionId}", quality.md, readiness.md, handoff.md]
+      - at: review
+        visit: all
+        directive: ["./moira-ws/prd-creation-${executionId}/prd.md"]
+      - at: review
+        variables:
+          readiness: ready
+          handoff:
+            {
+              eligible_ids: [REQ-1],
+              held_ids: [],
+              question_ids: [],
+              gap_ids: [],
+              limitation_ids: [],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }
+      - at: review
+        visit: 2
+        variables:
+          readiness: not-ready
+          handoff:
+            {
+              eligible_ids: [],
+              held_ids: [REQ-1],
+              question_ids: [Q-retention],
+              gap_ids: [G-provider-terms],
+              limitation_ids: [L-retry-window],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }
     expect:
       status: completed
       at: end
       variables:
-        readiness: not-ready
+        end:
+          document_status: accepted
+          prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+          readiness: not-ready
+          result_summary: Hold REQ-1 until the provider confirms key retention.
+          handoff:
+            {
+              eligible_ids: [],
+              held_ids: [REQ-1],
+              question_ids: [Q-retention],
+              gap_ids: [G-provider-terms],
+              limitation_ids: [L-retry-window],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }
   - id: a-reassessed-repair-returns-to-authorship-and-exposes-only-the-new-limited-scope
     title: A reassessed repair returns to authorship and exposes only the new limited scope
     steps:
       - materialize-workspace
       - author-draft
       - review-repair
+      - at: repair
+        input: { repair_outcome: reassess }
+        reject: { rule: required, field: source_issue, because: Explain the conflict. }
+      - answer: repair-reassess
+        with:
+          handoff:
+            {
+              eligible_ids: [],
+              held_ids: [REQ-1],
+              question_ids: [Q-retention],
+              gap_ids: [G-provider-terms],
+              limitation_ids: [L-retry-window],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }
+        reject: { rule: not, because: Resolve the source before replacing the handoff. }
       - repair-reassess
       - resolve-source-resolved
       - author-draft-2
@@ -28,4 +91,18 @@ cases:
       status: completed
       at: end
       variables:
-        readiness: ready-with-limitations
+        end:
+          document_status: accepted
+          prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+          readiness: ready-with-limitations
+          result_summary: Only historical analysis REQ-2 is independent of key retention.
+          handoff:
+            {
+              eligible_ids: [REQ-2],
+              held_ids: [REQ-1],
+              question_ids: [Q-retention],
+              gap_ids: [G-provider-terms],
+              limitation_ids: [L-retry-window],
+              withdrawal_ids: [D3],
+              return_owner: Checkout lead,
+            }

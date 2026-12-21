@@ -5,7 +5,7 @@ answers:
     input:
       workspace_path: ./moira-ws/test-planning-checkout_20260820
       plan_contract:
-        risks:
+        risks: &risks
           - id: R-1
             statement: A retry can create a duplicate charge
             impact: "High: customer is charged twice"
@@ -34,7 +34,8 @@ answers:
   present:
     at: present
     input:
-      result_summary: "Accepted plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md; no
+      result_summary:
+        &accepted "Accepted plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md; no
         remaining limitations."
   report-mismatch:
     at: review
@@ -44,11 +45,7 @@ answers:
     at: repair
     input:
       plan_contract:
-        risks:
-          - id: R-1
-            statement: A retry can create a duplicate charge
-            impact: "High: customer is charged twice"
-            likelihood: Medium under a timeout and retry
+        risks: *risks
         cases:
           - id: TC-1
             title: Retry preserves a single charge and order
@@ -69,7 +66,7 @@ answers:
   deliver-repair:
     at: present
     input:
-      result_summary: "Accepted repaired plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md."
+      result_summary: &repaired "Accepted repaired plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md."
 cases:
   - id: clean-reviewed-plan
     title: A zero-finding review lets the checkout plan go straight to delivery
@@ -82,13 +79,19 @@ cases:
       avoids:
         - repair
       variables:
-        workspace_path: ./moira-ws/test-planning-checkout_20260820
         issues_count: 0
+        end:
+          workspace_path: ./moira-ws/test-planning-checkout_20260820
+          result_summary: *accepted
       absent: [contract_path, plan_path]
   - id: projection-mismatch-repaired
-    title: The Markdown plan disagrees with the contract and must pass review again
+    title: Two discrepancies require another repair while one remains
     steps:
       - plan
+      - answer: report-mismatch
+        with: { issues_count: 2 }
+      - answer: repair
+        with: { plan_contract.cases.0.title: Retry preserves a single charge }
       - report-mismatch
       - repair
       - accept-plan
@@ -97,4 +100,89 @@ cases:
       status: completed
       variables:
         issues_count: 0
-        result_summary: "Accepted repaired plan: ./moira-ws/test-planning-checkout_20260820/test-plan.md."
+        end:
+          workspace_path: ./moira-ws/test-planning-checkout_20260820
+          result_summary: *repaired
+
+  - id: incomplete-contract
+    title: Every risk needs a likelihood and every case must be complete and traceable
+    steps:
+      - answer: plan
+        without: [plan_contract.risks.0.likelihood]
+        reject: { rule: required, field: likelihood, because: The likelihood field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.id]
+        reject: { rule: required, field: id, because: The id field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.title]
+        reject: { rule: required, field: title, because: The title field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.category]
+        reject: { rule: required, field: category, because: The category field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.priority]
+        reject: { rule: required, field: priority, because: The priority field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.priority_rationale]
+        reject:
+          {
+            rule: required,
+            field: priority_rationale,
+            because: The priority_rationale field is required.,
+          }
+      - answer: plan
+        without: [plan_contract.cases.0.preconditions]
+        reject:
+          { rule: required, field: preconditions, because: The preconditions field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.steps]
+        reject: { rule: required, field: steps, because: The steps field is required. }
+      - answer: plan
+        without: [plan_contract.cases.0.expected_result]
+        reject:
+          {
+            rule: required,
+            field: expected_result,
+            because: The expected_result field is required.,
+          }
+      - answer: plan
+        without: [plan_contract.cases.0.acceptance_criterion_ids]
+        reject:
+          {
+            rule: required,
+            field: acceptance_criterion_ids,
+            because: The acceptance_criterion_ids field is required.,
+          }
+      - answer: plan
+        without: [plan_contract.cases.0.risk_ids]
+        reject: { rule: required, field: risk_ids, because: The risk_ids field is required. }
+      - answer: plan
+        with:
+          plan_contract.cases.0.acceptance_criterion_ids: []
+          plan_contract.cases.0.risk_ids: []
+        reject:
+          {
+            rule: minItems,
+            field: plan_contract/cases/0/acceptance_criterion_ids,
+            because: A case must cover a risk or acceptance criterion.,
+          }
+      - plan
+    expect: { status: waiting, at: review }
+
+  - id: unsafe-workspace
+    title: Reject parent traversal and nested test-plan directories before review
+    steps:
+      - answer: plan
+        with: { workspace_path: ./moira-ws/test-planning-../../tmp }
+        reject: { rule: pattern, field: workspace_path, because: Use one safe directory name. }
+      - answer: plan
+        with: { workspace_path: ./moira-ws/test-planning-. }
+        reject: { rule: pattern, field: workspace_path, because: Use one safe directory name. }
+      - answer: plan
+        with: { workspace_path: ./moira-ws/test-planning-a//b }
+        reject: { rule: pattern, field: workspace_path, because: Use one safe directory name. }
+      - answer: plan
+        with: { workspace_path: ./moira-ws/test-planning-a/other }
+        reject: { rule: pattern, field: workspace_path, because: Use one safe directory name. }
+      - plan
+    expect: { status: waiting, at: review }

@@ -4,24 +4,22 @@ cases:
     fixtures:
       materializeError: true
     steps:
+      - answer: prepare-workspace-blocker-workspace-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
       - prepare-workspace-blocker-workspace-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: workspace-blocked
+    expect: workspace-blocked
   - id: intake-blocked-after-workspace-verification
     title: Intake blocked after workspace verification
     steps:
       - materialize-workspace
       - inspect-inputs-ready
       - capture-design-contract-autonomous
+      - answer: prepare-intake-blocker-intake-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
       - prepare-intake-blocker-intake-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: intake-blocked
+    expect: intake-blocked
   - id: missing-policy-prevents-a-safe-repair
     title: Missing policy prevents a safe repair
     steps:
@@ -29,45 +27,38 @@ cases:
       - create-design-package-reviewable
       - review-design-completed
       - repair-design-blocked
+      - answer: prepare-repair-blocker-repair-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
       - prepare-repair-blocker-repair-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: repair-blocked
+    expect: repair-blocked
   - id: owner-cancels-at-presentation
     title: Owner cancels at presentation
     steps:
       - review-interactive-package
       - present-for-approval-abort
+      - answer: prepare-abort-aborted
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
       - prepare-abort-aborted
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: aborted
+    expect: aborted
   - id: delivery-succeeded-but-the-files-are-unavailable
     title: Delivery succeeded but the files are unavailable
     steps:
       - materialize-workspace
       - inspect-inputs-unavailable
+      - answer: prepare-workspace-blocker-workspace-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
       - prepare-workspace-blocker-workspace-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: workspace-blocked
+    expect: workspace-blocked
   - id: cannot-ask-for-the-missing-decision
     title: Cannot ask for the missing decision
     steps:
       - materialize-workspace
       - inspect-inputs-blocked
       - prepare-intake-blocker-intake-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: intake-blocked
+    expect: intake-blocked
   - id: owner-cancels-at-clarification
     title: Owner cancels at clarification
     steps:
@@ -75,11 +66,7 @@ cases:
       - inspect-inputs-clarify
       - clarify-inputs-abort
       - prepare-abort-aborted
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: aborted
+    expect: aborted
   - id: owner-cancels-during-intake
     title: Owner cancels during intake
     steps:
@@ -87,11 +74,7 @@ cases:
       - inspect-inputs-ready
       - capture-design-contract-autonomous-3
       - prepare-abort-aborted
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: aborted
+    expect: aborted
   - id: a-stale-review-blocks-a-first-delivery-without-any-prior-outcome
     title: A stale review blocks a first delivery without any prior outcome
     steps:
@@ -100,11 +83,7 @@ cases:
       - review-design-completed-2
       - prepare-accepted-stale
       - prepare-review-blocker-review-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: review-blocked
+    expect: review-blocked
   - id: a-lost-reviewer-cannot-be-replaced-by-the-previous-clean-result
     title: A lost reviewer cannot be replaced by the previous clean result
     steps:
@@ -113,11 +92,7 @@ cases:
       - apply-user-feedback-changed
       - review-design-blocked
       - prepare-review-blocker-review-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: review-blocked
+    expect: review-blocked
   - id: stale-evidence-overrides-an-inherited-limited-handoff
     title: Stale evidence overrides an inherited limited handoff
     given:
@@ -134,11 +109,7 @@ cases:
       - review-design-completed-2
       - prepare-limited-stale
       - prepare-review-blocker-review-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: review-blocked
+    expect: review-blocked
   - id: a-contained-repair-limits-the-package-and-needs-a-clean-review
     title: A contained repair limits the package and needs a clean review
     steps:
@@ -148,11 +119,7 @@ cases:
       - repair-design-changed
       - review-design-completed-2
       - prepare-limited-reviewed-limited
-    expect:
-      status: completed
-      at: end
-      variables:
-        outcome: reviewed-limited
+    expect: autonomous-limited
   - id: blocked-synthesis-after-feedback-withholds-the-previously-reviewed-package
     title: Blocked synthesis after feedback withholds the previously reviewed package
     steps:
@@ -161,8 +128,30 @@ cases:
       - apply-user-feedback-changed-2
       - create-design-package-blocked
       - prepare-design-blocker-design-blocked
-    expect:
-      status: completed
-      at: end-without-package
-      variables:
-        outcome: design-blocked
+    checks:
+      - at: prepare-design-blocker
+        directive: [The pickup policy is unavailable.]
+    expect: design-blocked
+
+  - id: blocked-synthesis
+    title: A missing pickup policy blocks design before its first review
+    steps:
+      - start-autonomous-design
+      - create-design-package-blocked
+      - answer: prepare-design-blocker-design-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
+      - prepare-design-blocker-design-blocked
+    expect: design-blocked
+
+  - id: missing-reviewer
+    title: A missing reviewer cannot authorize a handoff
+    steps:
+      - start-autonomous-design
+      - create-design-package-reviewable
+      - review-design-blocked
+      - answer: prepare-review-blocker-review-blocked
+        with: { outcome: accepted }
+        reject: { rule: const, field: outcome, because: Report the actual decision. }
+      - prepare-review-blocker-review-blocked
+    expect: review-blocked

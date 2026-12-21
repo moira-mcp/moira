@@ -8,6 +8,12 @@ cases:
       - repair-data-inline-2
       - produce-limited-result
       - review-result-inline
+    checks:
+      - at: produce-limited-result
+        directive:
+          - "The aggregate has documented provenance, preparation choices, missing-data handling, sampling limits, lawful-use constraints, and reproducible readiness evidence for the stated decision. The sample misses failed checkouts."
+          - Explain why readiness failed
+        notDirective: [Exclude any previous preparation.]
     expect: limited-readiness
   - id: final-feedback-withdraws-access-to-previously-reviewed-evidence
     title: Final feedback withdraws access to previously reviewed evidence
@@ -27,6 +33,20 @@ cases:
       - produce-limited-result-2
       - review-result-inline
       - approve-final-accepted
+    checks:
+      - at: acquire-sources
+        visit: 2
+        directive:
+          - The owner withdrew access to the aggregate. Retire the previous preparation.
+          - Access withdrawn
+        variables: { readiness_record: "", readiness_issues: -1 }
+      - at: review-result-inline
+        visit: 2
+        directive: [The current evidence cannot support a launch recommendation.]
+        notDirective:
+          [
+            "The aggregate has documented provenance, preparation choices, missing-data handling, sampling limits, lawful-use constraints, and reproducible readiness evidence for the stated decision.",
+          ]
     expect: withdrawn-access
   - id: a-delivery-failure-still-leaves-both-decisions-to-the-user
     title: A delivery failure still leaves both decisions to the user
@@ -42,3 +62,25 @@ cases:
       - notify: notify-approve-final
       - approve-final-accepted
     expect: interactive-report
+
+  - id: no-authorized-source
+    title: No authorized evidence yields a reviewed limitation without preparation
+    steps:
+      - answer: capture-context-autonomous
+        with:
+          source_contract.0.authorization: not_authorized
+          source_contract.0.availability: unknown
+      - frame-problem
+      - answer: acquire-sources-2
+        with: { source_evidence.0.actual_availability: available }
+        reject: { rule: const, because: Uninspected data has unknown availability. }
+      - acquire-sources-2
+      - produce-limited-result-2
+      - review-result-inline
+    checks:
+      - at: produce-limited-result
+        directive:
+          - The current contract provides no usable source. No aggregate was inspected. Earlier samples must not inform this launch decision.
+          - Exclude any previous preparation.
+        notDirective: [Explain why readiness failed]
+    expect: no-data-report

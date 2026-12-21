@@ -7,6 +7,7 @@ cases:
       - use-receipts-revise-plan
       - approve-and-match-receipts
       - deliver-reviewed-list
+    checks: [reconciliation-delivered]
     expect: matched-by-receipt
 
   - id: owner-revision-blocked
@@ -15,6 +16,7 @@ cases:
       - request-new-source
       - no-register-revise-plan
       - report-gap
+    checks: [missing-records, register-missing]
     expect: original-plan-open
 
   - id: review-changes-source
@@ -26,6 +28,7 @@ cases:
       - use-receipts-after-plan-review
       - approve-and-match-receipts
       - deliver-reviewed-list
+    checks: [reconciliation-delivered]
     expect: matched-by-receipt
 
   - id: review-source-blocked
@@ -36,6 +39,7 @@ cases:
       - plan-needs-register
       - no-register-after-plan-review
       - report-gap
+    checks: [missing-records, register-missing]
     expect: original-plan-open
 
   - id: planning-assumption
@@ -48,6 +52,7 @@ cases:
       - use-receipts-after-plan-reassess
       - approve-and-match-receipts
       - deliver-reviewed-list
+    checks: [reconciliation-delivered]
     expect: matched-by-receipt
 
   - id: planning-assumption-blocked
@@ -59,6 +64,7 @@ cases:
       - reassess-plan
       - no-register-after-plan-reassess
       - report-gap
+    checks: [missing-records, register-missing]
     expect: original-plan-open
 
   - id: plan-blocked
@@ -72,6 +78,7 @@ cases:
           failure_summary: The bank withdrew the only statement for this account.
           progress_plan_outcome: The plan has no usable source.
       - report-gap
+    checks: [missing-records]
     expect: original-plan-open
 
   - id: plan-repair-blocked
@@ -91,4 +98,19 @@ cases:
           because: A blocked repair cannot publish a replacement plan.
       - blocked-plan-repair
       - report-gap
+    checks: [missing-records, { final: { plan_review_round: 1 } }]
     expect: original-plan-open
+
+  - id: plan-repair
+    title: A correction inside the review budget gets a second review before any work starts
+    steps: [prepare-date-check, accept-dates, deliver-reviewed-list]
+    checks:
+      - reconciliation-delivered
+      - at: review-plan
+        variables: { plan_review_round: 1, current_plan_file: plans/001/plan.md }
+      - at: review-plan
+        visit: 2
+        variables: { plan_review_round: 2, current_plan_file: plans/002/plan.md }
+    expect:
+      status: completed
+      variables: { plan_review_round: 2, current_plan_file: plans/002/plan.md, current_step: 3 }

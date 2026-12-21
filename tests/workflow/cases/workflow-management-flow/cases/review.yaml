@@ -2,17 +2,17 @@ cases:
   - id: a-simple-repair-that-shows-the-flow-needs-more-raises-the-level-from-the-repair
     title: A simple repair that shows the flow needs more raises the level from the repair
     steps:
-      - get-action-type-create-2
+      - create-checklist
       - materialize-workspace-bootstrap
-      - gather-workflow-requirements-2
+      - create-simple
       - notify: notify-create-started
-      - create-workflow-json-2
+      - create-workflow-json
       - review-workflow-minimum-repair
       - fix-light-review-findings-changed
       - review-workflow-minimum-repair
       - fix-light-review-findings-escalate
       - approve-structure
-      - create-workflow-json-2
+      - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
     expect:
@@ -27,16 +27,23 @@ cases:
   - id: a-standard-workflow-the-quality-review-finds-needs-the-complex-level-is-designed-again
     title: A standard workflow the quality review finds needs the complex level is designed again
     steps:
-      - get-action-type-create-3
+      - create-checklist
       - materialize-workspace-bootstrap
-      - gather-workflow-requirements
+      - create-standard
       - approve-structure
-      - create-workflow-json-3
+      - create-workflow-json
       - review-workflow-quality-escalate
       - approve-structure
-      - create-workflow-json-3
+      - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: review-workflow-design
+        directive: [state.md, handoffs.md]
+        notDirective: [evidence.md]
+      - at: review-workflow-design
+        visit: 2
+        directive: [state.md, handoffs.md, evidence.md]
     expect:
       status: completed
       at: end
@@ -50,18 +57,15 @@ cases:
   - id: a-simple-edit-the-light-review-finds-needs-more-is-raised-into-the-edit-plan
     title: A simple edit the light review finds needs more is raised into the edit plan
     steps:
-      - get-action-type-edit-8
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-8
-      - gather-edit-requirements-4
+      - open-checklist
+      - edit-simple
       - notify: notify-edit-started
       - apply-workflow-changes
       - review-workflow-minimum-escalate
       - notify: notify-audit-question
-      - ask-full-antipattern-audit
+      - decline-audit
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
     expect:
       status: completed
       at: end
@@ -76,7 +80,7 @@ cases:
   - id: create-refinement-quality-repair-and-final-feedback
     title: Create refinement quality repair and final feedback
     steps:
-      - get-action-type-create-7
+      - create-checklist
       - design-new-process
       - review-workflow-design-pass
       - notify: notify-structure-approval
@@ -85,15 +89,15 @@ cases:
       - review-workflow-design-pass
       - notify: notify-structure-approval
       - accept-proposed-structure
-      - create-workflow-json-7
+      - create-workflow-json
       - review-workflow-quality-repair
       - fix-quality-issues-changed
       - review-workflow-quality-pass
       - notify: notify-final-review
-      - user-final-review-4
+      - clarify-completion
       - revise-create-requirements
       - approve-structure
-      - create-workflow-json-7
+      - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
     expect:
@@ -106,14 +110,14 @@ cases:
   - id: repairable-create-design-returns-with-changed-knowledge
     title: Repairable create design returns with changed knowledge
     steps:
-      - get-action-type-create-8
+      - create-checklist
       - design-new-process
       - review-workflow-design-repair
       - fix-create-design-changed
       - review-workflow-design-pass
       - notify: notify-structure-approval
       - accept-proposed-structure
-      - create-workflow-json-8
+      - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
     expect:
@@ -125,3 +129,79 @@ cases:
         action_type: create
         repository_result: not_requested
         upload_success: declined
+
+  - id: fresh-dispute
+    title: Each light review sees only the latest rebuttal before withdrawing its finding
+    steps:
+      - start-simple-create
+      - answer: review-workflow-minimum-repair
+        with:
+          progress_review_outcome: Declining marks the release ready despite the owner's rule.
+      - answer: fix-light-review-findings-changed
+        with: &challenge
+          repair_outcome: not_reproduced
+          not_reproduced_reason: I declined with a reason and the release stayed unready.
+      - answer: review-workflow-minimum-repair
+        with:
+          progress_review_outcome: A trace shows a decline with a blank reason marking the release ready.
+      - answer: fix-light-review-findings-changed
+        with:
+          repair_outcome: not_reproduced
+          not_reproduced_reason: The trace came from the previous build. The current decline route skips the ready step.
+      - answer: review-workflow-minimum-pass
+        with:
+          progress_review_outcome: Withdrawn. On this build I declined with a blank reason and the release stayed unready.
+      - finish-without-upload
+    checks:
+      - at: review-workflow-minimum
+        notDirective:
+          - &dispute I declined with a reason and the release stayed unready.
+          - &trace The trace came from the previous build. The current decline route skips the ready step.
+      - at: fix-light-review-findings
+        variables:
+          progress_review_outcome: Declining marks the release ready despite the owner's rule.
+      - at: review-workflow-minimum
+        visit: 2
+        directive: [*dispute]
+        notDirective: [*trace]
+      - at: fix-light-review-findings
+        visit: 2
+        variables:
+          progress_review_outcome: A trace shows a decline with a blank reason marking the release ready.
+      - at: review-workflow-minimum
+        visit: 3
+        directive: [*trace]
+        notDirective: [*dispute]
+      - exits: { review-workflow-minimum: [success, success, pass] }
+      - final:
+          light_repair_pending: ""
+          progress_review_outcome: Withdrawn. On this build I declined with a blank reason and the release stayed unready.
+    expect: simple-create
+
+  - id: dispute-before-jump
+    title: A rebuilt workflow does not inherit the previous version's disputed finding
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-repair
+      - answer: fix-light-review-findings-changed
+        with: *challenge
+      - at: review-workflow-minimum
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-minimum
+        variables: { light_repair_pending: "" }
+        notDirective: [*dispute]
+      - at: teleport-revise-process
+        variables:
+          light_repair_pending: yes
+          fix-light-review-findings: { not_reproduced_reason: *dispute }
+      - at: review-workflow-minimum
+        visit: 3
+        variables: { light_repair_pending: "" }
+        notDirective: [*dispute]
+    expect: simple-create

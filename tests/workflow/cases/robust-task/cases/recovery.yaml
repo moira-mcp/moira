@@ -29,6 +29,7 @@ cases:
       - change-date-source
       - approve-and-check-dates
       - deliver-reviewed-list
+    checks: [reconciliation-delivered]
     expect:
       status: completed
       variables:
@@ -49,6 +50,7 @@ cases:
       - new-statement
       - no-register-after-reality
       - report-gap
+    checks: [missing-records, register-missing]
     expect: original-plan-open
 
   - id: binding-stop
@@ -63,11 +65,22 @@ cases:
       - at: deliver-incomplete
         teleportTo: teleport-replan
       - new-statement
-      - answer: disclose-gap
-        with: { delivery_status: complete }
-        reject:
-          rule: const
-          field: delivery_status
-          because: A jump cannot turn a mandatory incomplete delivery into success.
       - report-gap
+    checks:
+      - missing-records
+      - at: teleport-replan
+        variables: { delivery_status: incomplete }
     expect: original-plan-open
+
+  - id: change-before-first-match
+    title: A new statement before work starts permits a completely different matching rule
+    steps:
+      - start-approved-work
+      - at: execute-step
+        teleportTo: teleport-replan
+      - new-statement
+      - use-receipts-after-reality
+      - approve-and-match-receipts
+      - deliver-reviewed-list
+    checks: [reconciliation-delivered]
+    expect: matched-by-receipt

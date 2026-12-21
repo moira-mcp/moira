@@ -1,0 +1,50 @@
+cases:
+  - id: correction-request
+    title: Review and repair require a cause and an owner
+    steps:
+      - start-interactive
+      - at: frame-strategy
+        input: { strategy_outcome: replan }
+        reject:
+          {
+            rule: required,
+            field: revision_request,
+            because: Explain why the strategy needs a new plan.,
+          }
+      - strategy
+      - at: build-evidence
+        input: { evidence_status: ready }
+        reject: { rule: required, field: revision_request, because: Clear any resolved request. }
+      - evidence
+      - draft
+      - complete
+      - validate
+      - at: semantic-review
+        input: { review_outcome: repair }
+        reject:
+          { rule: required, field: repair_owner, because: Identify who should repair the campaign. }
+      - review
+      - answer: request-rework
+        without: [revision_request]
+        reject: { rule: required, field: revision_request, because: Describe the evidence gap. }
+      - accept
+      - report
+    expect: accepted-revision
+
+  - id: inactive-cause
+    title: A neutral marker cannot start a campaign revision
+    steps:
+      - start-campaign
+      - at: frame-strategy
+        teleportTo: revise-process
+      - at: revise-process
+        input: { revision_request: No active revision request. }
+        reject: { rule: not, because: A jump needs a specific change. }
+      - at: revise-process
+        input: { revision_request: Exclude unsupported channel claims. }
+    expect:
+      {
+        status: waiting,
+        at: reassess-contract,
+        variables: { revision_request: Exclude unsupported channel claims. },
+      }

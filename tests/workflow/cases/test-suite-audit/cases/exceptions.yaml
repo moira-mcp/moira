@@ -9,6 +9,12 @@ cases:
       - revise-decision
       - present-recommendations-analysis-only
       - approve-local-report
+    checks:
+      - at: present-recommendations
+        notDirective: [The owner withdrew approval for edits and requested analysis only.]
+      - at: present-recommendations
+        visit: 2
+        directive: [The owner withdrew approval for edits and requested analysis only.]
     expect:
       status: completed
       at: end-report

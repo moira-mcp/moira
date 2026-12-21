@@ -1,0 +1,190 @@
+cases:
+  - id: notice-missing-capture-task-and-context-goal-summary
+    title: Capture the goal separately from the execution note
+    steps:
+      - at: capture-task-and-context
+        input:
+          progress_intake_outcome: Pending
+          workspace_path: ./moira-ws/sdf-notifications
+          operating_mode: interactive
+          visual_validation_preference: disabled
+          execution_note: The spreadsheet format still needs a separate review
+        reject:
+          rule: required
+          field: goal_summary
+          because: The plan notice needs a goal that can be shared with the owner.
+    expect:
+      status: rejected
+      at: capture-task-and-context
+
+  - id: notice-missing-create-plan-plan-units
+    title: Require the implementation units before plan review
+    steps:
+      - confirm-export-request
+      - pass-health-check
+      - at: create-plan
+        input:
+          progress_plan_outcome: Pending
+        reject:
+          rule: required
+          field: plan_units
+          because: The progress list needs the proposed units and their order.
+    expect:
+      status: rejected
+      at: create-plan
+
+  - id: notice-missing-review-plan-goal-summary
+    title: Require a current goal when plan review passes
+    steps:
+      - confirm-export-request
+      - pass-health-check
+      - plan-export
+      - at: review-plan
+        input:
+          progress_plan_outcome: Pending
+          review_outcome: pass
+        reject:
+          rule: required
+          field: goal_summary
+          because: The approval request must show the goal the reviewer accepted.
+    expect:
+      status: rejected
+      at: review-plan
+
+  - id: notice-missing-validate-cheap-observation
+    title: Require evidence when focused checks find no issues
+    steps:
+      - approve-spreadsheet-plan
+      - implement-first-unit
+      - at: validate-cheap
+        input:
+          progress_tests_outcome: Pending
+          issues_count: 0
+        reject:
+          rule: required
+          field: observation
+          because: A zero issue count alone does not say what the test verified.
+    expect:
+      status: rejected
+      at: validate-cheap
+
+  - id: notice-missing-validate-runtime-observation
+    title: Require an observation for a passing runtime check
+    steps:
+      - reach-first-runtime-check
+      - at: validate-runtime
+        input:
+          progress_review_outcome: Pending
+          validation_outcome: pass
+        reject:
+          rule: required
+          field: observation
+          because: The reviewer needs to know what the running application did.
+    expect:
+      status: rejected
+      at: validate-runtime
+
+  - id: notice-missing-validate-expensive-observation
+    title: Require a reason for skipping broad validation
+    steps:
+      - reach-first-runtime-check
+      - inspect-export
+      - at: validate-expensive
+        input:
+          progress_review_outcome: Pending
+          validation_outcome: not_applicable
+        reject:
+          rule: required
+          field: observation
+          because: The reviewer needs to know why the broader check does not apply.
+    expect:
+      status: rejected
+      at: validate-expensive
+
+  - id: notice-missing-validate-feature-wide-observation
+    title: Require evidence for a passing feature check
+    steps:
+      - approve-spreadsheet-plan
+      - complete-both-without-commits
+      - at: validate-feature-wide
+        input:
+          progress_finalize_outcome: Pending
+          validation_outcome: pass
+        reject:
+          rule: required
+          field: observation
+          because: The final reviewer needs the observed result of the combined check.
+    expect:
+      status: rejected
+      at: validate-feature-wide
+
+  - id: notice-missing-review-unit-completeness-unit-result-summary
+    title: Require a unit summary before announcing readiness
+    steps:
+      - reach-first-runtime-check
+      - inspect-export
+      - skip-packaging
+      - document-unit
+      - at: review-unit-completeness
+        input:
+          progress_checkpoint_outcome: Pending
+          progress_review_outcome: Pending
+          review_outcome: pass
+        reject:
+          rule: required
+          field: unit_result_summary
+          because: The approval request must describe what the unit delivers.
+    expect:
+      status: rejected
+      at: review-unit-completeness
+
+  - id: notice-missing-create-final-report-final-report-url
+    title: Require a link to the final report
+    steps:
+      - review-before-final-report
+      - at: create-final-report
+        input:
+          progress_finalize_outcome: Pending
+          outcome_summary: Users can export their data from the settings page
+          limitations_summary: Exports larger than 10,000 rows are not paged yet
+        reject:
+          rule: required
+          field: final_report_url
+          because: The owner needs a report they can open before accepting the result.
+    expect:
+      status: rejected
+      at: create-final-report
+
+  - id: notice-missing-create-final-report-outcome-summary
+    title: Require an outcome alongside the report link
+    steps:
+      - review-before-final-report
+      - at: create-final-report
+        input:
+          progress_finalize_outcome: Pending
+          final_report_url: https://5bd31ded.static.moira.example/
+          limitations_summary: Exports larger than 10,000 rows are not paged yet
+        reject:
+          rule: required
+          field: outcome_summary
+          because: The final notice must say what changed for the user.
+    expect:
+      status: rejected
+      at: create-final-report
+
+  - id: notice-missing-validate-runtime-blocker-summary
+    title: Require a blocker summary when runtime validation cannot start
+    steps:
+      - reach-first-runtime-check
+      - at: validate-runtime
+        input:
+          progress_review_outcome: Pending
+          validation_outcome: external_blocker
+          observation: Database connection failed
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The owner needs a clear explanation of what prevents the check from running.
+    expect:
+      status: rejected
+      at: validate-runtime

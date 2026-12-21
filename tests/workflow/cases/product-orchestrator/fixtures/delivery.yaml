@@ -80,3 +80,8 @@ outcomes:
       technical_status: passed
       product_status: accepted
       release_state: eligible_for_caller_check
+
+observations:
+  no-acceptance:
+    - changes: { product_status: [blocked], release_state: [] }
+    - final: { accepted_parts: 0, end: { product_status: blocked, release_state: held } }

@@ -62,3 +62,19 @@ answers:
     input:
       source_outcome: resolved
       changed_knowledge: Signed brief D3 is available.
+  author-held:
+    at: author
+    input:
+      author_outcome: draft
+      prd_path: ./moira-ws/prd-creation-${executionId}/prd.md
+      readiness: not-ready
+      handoff:
+        {
+          eligible_ids: [],
+          held_ids: [REQ-1],
+          question_ids: [Q-retention],
+          gap_ids: [G-provider-terms],
+          limitation_ids: [L-retry-window],
+          withdrawal_ids: [D3],
+          return_owner: Checkout lead,
+        }

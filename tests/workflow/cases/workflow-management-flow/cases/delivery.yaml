@@ -2,17 +2,17 @@ cases:
   - id: a-simple-edit-raised-to-complex-runs-the-mandatory-audit-before-the-edit-plan
     title: A simple edit raised to complex runs the mandatory audit before the edit plan
     steps:
-      - get-action-type-edit-10
+      - edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-10
-      - gather-edit-requirements-4
+      - prepare-checklist
+      - edit-simple
       - notify: notify-edit-started
       - apply-workflow-changes
       - review-workflow-minimum-repair
       - fix-light-review-findings-escalate-2
       - audit-complete-workflow-none
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
+      - keep-local-artifact
       - notify: notify-finished
     expect:
       status: completed
@@ -27,15 +27,15 @@ cases:
   - id: a-person-who-asks-for-a-simpler-process-at-structure-approval-gets-the-simple-build
     title: A person who asks for a simpler process at structure approval gets the simple build
     steps:
-      - get-action-type-create-5
+      - create-checklist
       - materialize-workspace-bootstrap
-      - gather-workflow-requirements-3
+      - create-complex
       - design-workflow-structure
       - review-workflow-design-pass
       - notify: notify-structure-approval
       - approve-structure-2
       - notify: notify-create-started
-      - create-workflow-json-5
+      - create-workflow-json
       - review-workflow-minimum-pass
       - finish-without-upload
     expect:
@@ -53,9 +53,9 @@ cases:
   - id: a-person-who-asks-for-a-simpler-process-at-plan-approval-gets-the-simple-change
     title: A person who asks for a simpler process at plan approval gets the simple change
     steps:
-      - get-action-type-edit-12
+      - edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-12
+      - prepare-checklist
       - choose-audit-scope
       - create-edit-plan
       - review-workflow-design-pass
@@ -77,12 +77,12 @@ cases:
   - id: edit-local-source-with-optional-complete-audit-and-plan-loops
     title: Edit local source with optional complete audit and plan loops
     steps:
-      - get-action-type-edit-14
+      - edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-14
-      - gather-edit-requirements-3
+      - prepare-checklist
+      - edit-unrated
       - notify: notify-audit-question
-      - ask-full-antipattern-audit-3
+      - authorize-audit
       - audit-complete-workflow
       - create-edit-plan
       - review-workflow-design-repair
@@ -92,7 +92,7 @@ cases:
       - present-edit-plan-2
       - revise-edit-plan-none
       - apply-reviewed-plan
-      - user-final-review-5
+      - request-defect-repair
       - revise-edit-requirements-none
       - create-edit-plan
       - review-workflow-design-pass
@@ -104,7 +104,7 @@ cases:
       - apply-reviewed-plan
       - user-final-review
       - notify: notify-upload-question
-      - ask-upload-authorized
+      - sync-only
       - sync-local-file-synced
       - notify: notify-finished
     expect:
@@ -116,11 +116,11 @@ cases:
   - id: autonomous-edit-selects-the-audit-scope-itself-and-skips-both-approval-gates
     title: Autonomous edit selects the audit scope itself and skips both approval gates
     steps:
-      - get-action-type-edit-17
+      - autonomous-edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-17
-      - gather-edit-requirements-3
-      - ask-full-antipattern-audit-3
+      - prepare-checklist
+      - edit-unrated
+      - authorize-audit
       - notify: notify-audit-chosen
       - audit-complete-workflow-2
       - create-edit-plan
@@ -129,7 +129,7 @@ cases:
       - apply-workflow-changes
       - review-workflow-quality-pass
       - report-final-result
-      - ask-upload-authorized
+      - sync-only
       - notify: notify-upload-not-saving
       - sync-local-file-synced
       - notify: notify-finished
@@ -148,14 +148,14 @@ cases:
   - id: autonomous-edit-skips-the-audit-and-saves-the-upload-announcing-each-decision-after-it
     title: Autonomous edit skips the audit and saves the upload, announcing each decision after it
     steps:
-      - get-action-type-edit-18
+      - autonomous-edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-18
-      - gather-edit-requirements-3
+      - prepare-checklist
+      - edit-unrated
       - edit-without-full-audit
-      - ask-upload-not-requested-2
+      - upload-only
       - notify: notify-upload-saving
-      - save-workflow-to-target-5
+      - upload-success
       - notify: notify-finished
     expect:
       status: completed

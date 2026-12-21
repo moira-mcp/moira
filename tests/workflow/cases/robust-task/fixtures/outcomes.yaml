@@ -13,6 +13,7 @@ outcomes:
     status: completed
     variables:
       current_plan_file: plans/002/plan.md
+      plan_steps: [{ title: Match entries by register receipt number }]
       current_step_title: Match entries by register receipt number
       evidence_file: steps/1/plans/002/attempts/1/evidence.md
       current_step: 2
@@ -22,14 +23,93 @@ outcomes:
     status: completed
     variables:
       current_plan_file: plans/001/plan.md
+      plan_steps: [{ title: Match September entries }]
       current_step: 2
       evidence_file: steps/1/plans/001/attempts/1/evidence.md
       delivery_status: incomplete
 
-  no-room-for-another-day:
+  register-checked:
     status: completed
     variables:
-      current_step: 31
-      total_steps: 30
-      final_review_round: 1
-      delivery_status: incomplete
+      operating_mode: interactive
+      current_plan_file: plans/003/plan.md
+      plan_review_round: 1
+      current_step: 3
+      current_step_title: Check dates against the posting register
+      evidence_file: steps/2/plans/003/attempts/1/evidence.md
+      delivery_status: complete
+
+observations:
+  reconciliation-delivered:
+    - final:
+        workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
+        delivery_file: final/delivery.md
+        summary: All September entries match the statement.
+        result_summary: Every September transaction has a verified match.
+        delivery_status: complete
+  missing-records:
+    - &bindingStop
+      at: deliver-incomplete
+      visit: all
+      variables: { delivery_status: incomplete }
+    - final:
+        workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
+        delivery_file: final/delivery.md
+        summary: September cannot be reconciled without the missing bank records.
+        result_summary: The reconciliation remains open until the bank records are recovered.
+        delivery_status: incomplete
+  dates-unverified:
+    - *bindingStop
+    - final:
+        workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
+        delivery_file: final/delivery.md
+        summary: September entries matched but the posting dates still need verification.
+        result_summary: The entries match but the posting dates are still open.
+        delivery_status: incomplete
+  register-missing:
+    - final:
+        progress_plan_outcome: No independent record of receipts and dates exists.
+  budget-at-decision:
+    - at: review-plan
+      variables:
+        operating_mode: interactive
+        plan_review_round: 1
+        step_retry: 0
+        evidence_retry: 0
+        current_plan_file: plans/001/plan.md
+        plan_steps: [{ title: Match September entries }]
+        progress_plan_outcome: Match September entries against the statement.
+    - at: review-plan
+      visit: 2
+      variables:
+        operating_mode: interactive
+        plan_review_round: 2
+        step_retry: 0
+        evidence_retry: 0
+        current_plan_file: plans/002/plan.md
+        plan_steps: [{ title: Match September entries }, { title: Check posting dates }]
+        progress_plan_outcome: Check posting dates after accepting the matches.
+        progress_execution_outcome: Pending
+        progress_step_review_outcome: Pending
+        progress_final_review_outcome: Pending
+    - at: ask-retry-decision
+      directive: [steps/2/plans/002/attempts/4/verdict.md]
+      variables: { current_step: 2, total_steps: 2, plan_review_round: 2 }
+  fresh-register-budget:
+    - at: replan-from-decision
+      directive: [steps/2/decisions/001.md, plans/002/plan.md]
+    - at: review-plan
+      visit: 3
+      variables:
+        operating_mode: interactive
+        plan_review_round: 1
+        step_retry: 0
+        evidence_retry: 0
+        current_plan_file: plans/003/plan.md
+        plan_steps:
+          - title: Match September entries
+          - title: Check dates against the posting register
+        progress_plan_outcome: Use the register for the unresolved date comparison.
+        progress_execution_outcome: September entries matched.
+        progress_step_review_outcome: The matching list passed review.
+        progress_final_review_outcome: Pending

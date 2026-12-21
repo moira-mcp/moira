@@ -2,14 +2,12 @@ cases:
   - id: a-predecided-server-refusal-still-permits-the-authorized-project-update
     title: A predecided server refusal still permits the authorized project update
     steps:
-      - get-action-type-edit-5
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-6
+      - open-checklist
       - choose-audit-scope
       - create-edit-plan
       - apply-reviewed-plan
-      - user-final-review-2
-      - ask-upload-authorized
+      - approve-with-settled-delivery
+      - sync-only
       - sync-local-file-synced
       - notify: notify-finished
     expect:
@@ -22,16 +20,25 @@ cases:
         action_type: edit
         repository_result: synced
         upload_success: declined
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: false
+          upload_method: none
+          upload_success: declined
+          sync_authorized: true
+          repository_result: synced
   - id: cancel-after-a-refusal-with-project-authorization-true
     title: Cancel after a refusal with project authorization true
     steps:
-      - get-action-type-edit-5
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-6
-      - choose-audit-scope
-      - approve-apply-and-review-edit
-      - ask-upload-authorized-2
-      - save-workflow-to-target
+      - review-checklist
+      - upload-and-sync
+      - upload-denied
       - notify: notify-upload-error
       - handle-upload-error-cancel
       - notify: notify-cancelled
@@ -45,18 +52,31 @@ cases:
         action_type: edit
         repository_result: cancelled
         upload_success: no
+        end-cancelled:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: no
+          sync_authorized: true
+          repository_result: cancelled
   - id: after-losing-the-reply-reconciliation-returns-unknown-without-a-second-save
     title: After losing the reply, reconciliation returns unknown without a second save
     steps:
-      - get-action-type-edit-6
+      - autonomous-edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-6
-      - gather-edit-requirements-3
+      - prepare-checklist
+      - edit-unrated
       - edit-without-full-audit
-      - ask-upload-authorized-2
+      - upload-and-sync
       - notify: notify-upload-saving
-      - save-workflow-to-target-2
-      - reconcile-upload
+      - lost-upload-reply
+      - reply-still-unknown
       - sync-local-file-synced
       - notify: notify-finished
     expect:
@@ -69,18 +89,42 @@ cases:
         action_type: edit
         repository_result: synced
         upload_success: unknown
+        end:
+          action_type: edit
+          workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
+          workflow_name: Release checklist
+          workflow_version: 1.0.0
+          complexity_tier: standard
+          delivery_ref: delivery/decision.md
+          local_workflow_path: workflows/checklist.json
+          upload_confirmed: true
+          upload_method: standard
+          upload_success: unknown
+          sync_authorized: true
+          repository_result: synced
   - id: server-permission-withdrawn-before-the-first-save
     title: Server permission withdrawn before the first save
     steps:
-      - get-action-type-edit-5
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-6
-      - choose-audit-scope
-      - approve-apply-and-review-edit
-      - ask-upload-authorized-2
-      - save-workflow-to-target-3
+      - review-checklist
+      - upload-and-sync
+      - upload-withheld
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - exits: { save-workflow-to-target: [withheld] }
+      - at: sync-local-file
+        variables:
+          upload_confirmed: false
+          upload_success: withheld
+          sync_authorized: true
+          repository_result: authorized
+        directive: [server outcome (withheld)]
+      - final:
+          end:
+            upload_confirmed: false
+            upload_success: withheld
+            sync_authorized: true
+            repository_result: synced
     expect:
       status: completed
       at: end
@@ -94,20 +138,32 @@ cases:
   - id: interactive-recovery-sees-the-fresh-refusal-after-a-lost-reply
     title: Interactive recovery sees the fresh refusal after a lost reply
     steps:
-      - get-action-type-edit-5
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-6
-      - choose-audit-scope
-      - approve-apply-and-review-edit
-      - ask-upload-not-requested-2
-      - save-workflow-to-target-4
+      - review-checklist
+      - upload-only
+      - upload-maintenance
       - notify: notify-upload-error
       - handle-upload-error-retry
-      - save-workflow-to-target-2
-      - reconcile-upload-2
+      - lost-upload-reply
+      - conflicting-revision
       - notify: notify-upload-error
       - handle-upload-error-skip
       - notify: notify-finished
+    checks: &fresh-refusal
+      - at: handle-upload-error
+        variables:
+          upload_success: no
+          upload_error: HTTP 503 during maintenance
+          failure_summary: The service is temporarily unavailable
+        directive: [HTTP 503 during maintenance]
+      - at: handle-upload-error
+        visit: 2
+        variables:
+          upload_success: no
+          upload_error: HTTP 409 for a newer revision
+          failure_summary: Someone saved a newer revision
+        directive: [HTTP 409 for a newer revision]
+      - final:
+          end: { upload_success: no, repository_result: not_requested }
     expect:
       status: completed
       at: end
@@ -120,21 +176,22 @@ cases:
   - id: autonomous-recovery-sees-the-fresh-refusal-after-a-lost-reply
     title: Autonomous recovery sees the fresh refusal after a lost reply
     steps:
-      - get-action-type-edit-6
+      - autonomous-edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-6
-      - gather-edit-requirements-3
+      - prepare-checklist
+      - edit-unrated
       - edit-without-full-audit
-      - ask-upload-not-requested-2
+      - upload-only
       - notify: notify-upload-saving
-      - save-workflow-to-target-4
+      - upload-maintenance
       - handle-upload-error-retry
       - notify: notify-upload-retrying
-      - save-workflow-to-target-2
-      - reconcile-upload-2
+      - lost-upload-reply
+      - conflicting-revision
       - handle-upload-error-skip
       - notify: notify-upload-skipped
       - notify: notify-finished
+    checks: *fresh-refusal
     expect:
       status: completed
       at: end
@@ -149,18 +206,15 @@ cases:
   - id: a-standard-edit-raised-from-simple-honors-a-reversal-of-the-initial-audit-refusal
     title: A standard edit raised from simple honors a reversal of the initial audit refusal
     steps:
-      - get-action-type-edit-9
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-9
-      - gather-edit-requirements-5
+      - open-checklist
+      - edit-simple-settled
       - notify: notify-edit-started
       - apply-workflow-changes
       - review-workflow-minimum-escalate-2
-      - ask-full-antipattern-audit-2
+      - reverse-audit-refusal
       - audit-complete-workflow-none
       - approve-apply-and-review-edit
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - keep-checklist
     expect:
       status: completed
       avoids:
@@ -173,14 +227,14 @@ cases:
   - id: a-rejected-structure-lowered-to-simple-returns-to-requirements-before-building
     title: A rejected structure lowered to simple returns to requirements before building
     steps:
-      - get-action-type-create-6
+      - create-checklist
       - design-new-process
       - review-workflow-design-pass
       - notify: notify-structure-approval
       - approve-structure-3
       - revise-create-requirements
       - notify: notify-create-started
-      - create-workflow-json-6
+      - create-workflow-json
       - review-workflow-minimum-pass
       - finish-without-upload
     expect:
@@ -195,9 +249,7 @@ cases:
   - id: a-rejected-plan-lowered-to-simple-returns-to-requirements-before-applying-the-edit
     title: A rejected plan lowered to simple returns to requirements before applying the edit
     steps:
-      - get-action-type-edit-13
-      - materialize-workspace-bootstrap
-      - prepare-edit-workflow-13
+      - open-checklist
       - choose-audit-scope
       - create-edit-plan
       - review-workflow-design-pass
@@ -220,19 +272,19 @@ cases:
   - id: autonomous-upload-failure-is-decided-without-asking-a-retry-then-a-skip
     title: "Autonomous upload failure is decided without asking: a retry, then a skip"
     steps:
-      - get-action-type-create-11
+      - autonomous-create-checklist
       - design-new-process
       - review-workflow-design-pass
       - notify: notify-create-started
-      - create-workflow-json-11
+      - create-workflow-json
       - review-workflow-quality-pass
       - report-final-result
-      - ask-upload-not-requested-2
+      - upload-only
       - notify: notify-upload-saving
-      - save-workflow-to-target-6
+      - upload-unavailable
       - handle-upload-error-retry
       - notify: notify-upload-retrying
-      - save-workflow-to-target-6
+      - upload-unavailable
       - handle-upload-error-skip
       - notify: notify-upload-skipped
       - notify: notify-finished
@@ -248,14 +300,15 @@ cases:
   - id: without-a-synchronization-target-reconsider-both-decisions-before-either-write
     title: Without a synchronization target, reconsider both decisions before either write
     steps:
-      - get-action-type-edit-19
+      - edit-checklist
       - materialize-workspace-bootstrap
-      - prepare-edit-workflow-19
+      - prepare-server-only
       - choose-audit-scope
       - approve-apply-and-review-edit
-      - ask-upload-authorized-2
-      - ask-upload-not-requested
-      - notify: notify-finished
+      - upload-and-sync
+      - keep-checklist
+    checks:
+      - exits: { ask-upload: [no-target, success] }
     expect:
       status: completed
       at: end

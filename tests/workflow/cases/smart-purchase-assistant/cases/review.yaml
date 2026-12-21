@@ -7,6 +7,9 @@ cases:
       - intake-actionable
       - research-and-prepare-report
       - semantic-review-repair
+      - at: repair-report
+        input: { repair_outcome: changed, changed_knowledge: HTML changed. }
+        reject: { rule: required, because: Refresh the report summaries after repairing the HTML. }
       - repair-report-changed
       - semantic-review-pass
       - finalize-result
@@ -92,3 +95,28 @@ cases:
       status: completed
       variables:
         result_class: complete
+
+  - id: corrected-price-criterion
+    title: The independent reviewer receives the invalid price criterion and its correction
+    steps:
+      - intake-actionable
+      - research-and-prepare-report
+      - semantic-review-reassess
+      - at: reassess-contract
+        input: { reassessment_outcome: aborted, outcome_reason: The agent stopped. }
+        reject:
+          {
+            rule: enum,
+            field: reassessment_outcome,
+            because: An autonomous agent cannot claim user cancellation.,
+          }
+      - finish-after-contract-review
+    checks:
+      - at: review-corrected-contract
+        directive:
+          - The price criterion accepts outdated offers.
+          - The corrected evidence method now distinguishes current and stale prices.
+    expect:
+      status: completed
+      at: end-success
+      variables: { result_class: complete }

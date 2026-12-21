@@ -1,5 +1,5 @@
 answers:
-  get-action-type-create:
+  create-checklist:
     at: get-action-type
     input:
       progress_source_outcome: "source: get-action-type result accepted"
@@ -7,11 +7,11 @@ answers:
       action_type: create
       request_basis: Create a release checklist that checks each item before sign-off.
       operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-create-requirements-missing-create
+      workspace_path: ./moira-ws/workflow-management-flow-checklist-create
   materialize-workspace-bootstrap:
     at: materialize-workspace-bootstrap
     input: {}
-  get-action-type-edit:
+  edit-replaced-source:
     at: get-action-type
     input:
       progress_source_outcome: "source: get-action-type result accepted"
@@ -22,40 +22,7 @@ answers:
       offline_mode: false
       operating_mode: interactive
       workspace_path: ./moira-ws/workflow-management-flow-correct-source-edit
-  get-action-type-edit-2:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: audit-undecided
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-audit-undecided-edit
-  get-action-type-edit-3:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: autonomous-undecided
-      offline_mode: false
-      operating_mode: autonomous
-      workspace_path: ./moira-ws/workflow-management-flow-autonomous-undecided-edit
-  get-action-type-edit-4:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: audit-mandatory
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-audit-mandatory-edit
-  get-action-type-edit-5:
+  edit-checklist:
     at: get-action-type
     input:
       progress_source_outcome: "source: get-action-type result accepted"
@@ -66,7 +33,7 @@ answers:
       offline_mode: false
       operating_mode: interactive
       workspace_path: ./moira-ws/workflow-management-flow-checklist-edit
-  get-action-type-edit-6:
+  autonomous-edit-checklist:
     at: get-action-type
     input:
       progress_source_outcome: "source: get-action-type result accepted"
@@ -77,220 +44,7 @@ answers:
       offline_mode: false
       operating_mode: autonomous
       workspace_path: ./moira-ws/workflow-management-flow-checklist-edit
-  get-action-type-create-2:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-repair-escalation-create
-  get-action-type-create-3:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-standard-escalation-create
-  get-action-type-create-4:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-process-revision-create
-  get-action-type-edit-7:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: simple-edit-revision
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-edit-revision-edit
-  get-action-type-edit-8:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: simple-edit-escalation
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-edit-escalation-edit
-  get-action-type-edit-9:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: simple-edit-predecided
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-edit-predecided-edit
-  get-action-type-edit-10:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: simple-edit-raised-complex
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-edit-raised-complex-edit
-  get-action-type-edit-11:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: simple-edit-process-revision
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-simple-edit-process-revision-edit
-  get-action-type-create-5:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-lowered-at-approval-create
-  get-action-type-create-6:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-rejected-structure-create
-  get-action-type-edit-12:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: lowered-at-plan
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-lowered-at-plan-edit
-  get-action-type-edit-13:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: rejected-plan
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-rejected-plan-edit
-  get-action-type-create-7:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-create-rework-create
-  get-action-type-edit-14:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: edit-audit
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-edit-audit-edit
-  get-action-type-create-8:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-create-design-repair-create
-  get-action-type-create-9:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-create-proof-token-reassess-create
-  get-action-type-edit-15:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: edit-metatest-reassess
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-edit-metatest-reassess-edit
-  get-action-type-edit-16:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: edit-scanner-replan
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-edit-scanner-replan-edit
-  get-action-type-create-10:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: create
-      request_basis: Create a release checklist that checks each item before sign-off.
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-create-guard-reassess-create
-  get-action-type-edit-17:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: autonomous-edit
-      offline_mode: false
-      operating_mode: autonomous
-      workspace_path: ./moira-ws/workflow-management-flow-autonomous-edit-edit
-  get-action-type-edit-18:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: autonomous-edit-save
-      offline_mode: false
-      operating_mode: autonomous
-      workspace_path: ./moira-ws/workflow-management-flow-autonomous-edit-save-edit
-  get-action-type-create-11:
+  autonomous-create-checklist:
     at: get-action-type
     input:
       progress_source_outcome: "source: get-action-type result accepted"
@@ -298,15 +52,4 @@ answers:
       action_type: create
       request_basis: Create a release checklist that checks each item before sign-off.
       operating_mode: autonomous
-      workspace_path: ./moira-ws/workflow-management-flow-autonomous-upload-error-create
-  get-action-type-edit-19:
-    at: get-action-type
-    input:
-      progress_source_outcome: "source: get-action-type result accepted"
-      execution_note: Build the release checklist
-      action_type: edit
-      request_basis: Check each release item before sign-off. Preserve the existing refusal path.
-      workflow_identity: missing-target
-      offline_mode: false
-      operating_mode: interactive
-      workspace_path: ./moira-ws/workflow-management-flow-missing-target-edit
+      workspace_path: ./moira-ws/workflow-management-flow-checklist-create

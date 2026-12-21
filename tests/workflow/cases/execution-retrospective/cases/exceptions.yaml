@@ -9,11 +9,9 @@ cases:
       - synthesize-retrospective
       - review-final-report
       - present-retrospective
-    expect:
-      status: completed
-      at: end
-      variables:
-        evidence_state: sufficient
+    checks:
+      - exits: { acquire-and-reconstruct-evidence: [success] }
+    expect: sufficient
   - id: a-source-is-withdrawn-while-reviewing-the-analysis
     title: A source is withdrawn while reviewing the analysis
     steps:
@@ -24,10 +22,57 @@ cases:
       - write-no-data-report
       - review-final-report-3
       - present-retrospective
-    expect:
-      status: completed
-      at: end
-      avoids:
-        - synthesize-retrospective
-      variables:
-        evidence_state: unavailable
+    checks:
+      - at: review-analysis
+        directive: [source-manifest.md, evidence.md, review-rules.md, analysis.md]
+      - at: repair-analysis
+        directive: [review.md]
+        variables: { issues_count: 1 }
+      - at: acquire-and-reconstruct-evidence
+        visit: 2
+        directive: [The analysis reviewer confirmed withdrawal of the only source.]
+      - at: write-no-data-report
+        directive: [source-manifest.md, evidence.md]
+      - at: review-final-report
+        variables: { evidence_state: unavailable }
+        notDirective: [The analysis reviewer confirmed withdrawal of the only source.]
+    expect: unavailable
+
+  - id: inconsistent-review
+    title: Require a question, final evidence limits and a report in the selected workspace
+    steps:
+      - answer: resolve-subject-and-workspace-ready
+        with: { review_question: " " }
+        reject: { rule: pattern, field: review_question, because: Identify a review question. }
+      - resolve-subject-and-workspace-ready
+      - materialize-retrospective-bootstrap
+      - acquire-and-reconstruct-evidence-3
+      - evaluate-and-diagnose
+      - answer: review-analysis
+        with: { review_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+        reject: { rule: additionalProperties, because: A checksum cannot replace analysis review. }
+      - answer: review-analysis
+        with: { evidence_limits: Only the second attempt was recorded., recovery_owner: Run owner. }
+        reject:
+          { rule: additionalProperties, because: Final evidence limits belong to report review. }
+      - review-analysis
+      - synthesize-retrospective
+      - answer: review-final-report-4
+        with: { review_sha256: "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc" }
+        reject:
+          { rule: additionalProperties, because: Submit the review findings without a checksum. }
+      - at: review-final-report
+        input: { issues_count: 0 }
+        reject: { rule: required, because: Approval needs evidence limits and the recovery owner. }
+      - answer: review-final-report-4
+        with: { issues_count: 1 }
+        reject: { rule: not, because: Open findings preclude a final handoff. }
+      - review-final-report-4
+      - answer: present-retrospective
+        with:
+          {
+            report_path: ./moira-ws/execution-retrospective-fd7577a1-20260818-2239-other/retrospective.md,
+          }
+        reject: { rule: xContextPathSuffixes, because: The report belongs in this workspace. }
+      - present-retrospective
+    expect: partial

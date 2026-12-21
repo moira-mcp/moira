@@ -240,3 +240,14 @@ outcomes:
       operating_mode: autonomous
       readiness_issues: 0
       end: *inline-report
+  no-data-report:
+    status: completed
+    avoids: [prepare-data, analyze-and-synthesize]
+    variables:
+      operating_mode: autonomous
+      end: *withdrawn-report
+  interactive-file-report:
+    status: completed
+    variables:
+      operating_mode: interactive
+      end: *file-report

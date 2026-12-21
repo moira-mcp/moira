@@ -6,6 +6,10 @@ cases:
       - materialize-workspace
       - discover-corpus
       - review-taxonomy
+      - at: confirm-scope-taxonomy
+        input: { decision: correct, correction_target: scope }
+        reject:
+          { rule: required, field: feedback, because: The scope owner needs the requested change. }
       - confirm-scope-taxonomy-correct
       - apply-user-correction
       - confirm-revised-inventory
@@ -54,14 +58,15 @@ cases:
     steps:
       - resolve-scope
       - materialize-workspace
-      - discover-corpus-2
+      - discover-corpus-3
       - review-taxonomy
       - confirm-scope-taxonomy-correct-2
-      - apply-user-correction-2
+      - answer: apply-user-correction-2
+        with: { batch_total: 2 }
       - review-taxonomy
       - confirm-scope-taxonomy-accept
-      - map-batch
-      - review-mapping
+      - repeat: 2
+        steps: [map-batch, review-mapping]
       - deliver-analysis-only
     expect:
       status: completed
@@ -105,6 +110,12 @@ cases:
       - repair-final-report-3
       - review-final-report
       - delivery-decision-3
+      - answer: upload-report-3
+        with: { report_url: https://invented.example/report }
+        reject: { rule: const, field: report_url, because: A failed upload cannot yield a link. }
+      - answer: upload-report
+        with: { report_url: https://invented.example/report }
+        reject: { rule: const, field: report_url, because: A declined upload cannot yield a link. }
       - upload-report-2
     expect:
       status: completed
