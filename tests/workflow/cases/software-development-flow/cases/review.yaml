@@ -12,7 +12,10 @@ cases:
       - accept-and-close-feature
     expect:
       status: completed
+      at: end
       variables:
+        current_iteration: 1
+        product_review_iteration: 1
         technical_status: passed
         local_closure: settled
   - id: a-contained-architecture-repair-goes-back-to-the-architecture-gate
@@ -77,7 +80,18 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - validate-feature-wide-repository-failure
+      - at: repair-feature-validation
+        input:
+          progress_finalize_outcome: The check needs to run from the client directory.
+          repair_outcome: gate_local
+        reject:
+          rule: required
+          field: diagnosis
+          because: The next combined check must know the cause and scope of the correction.
       - repair-feature-validation-gate-local
+      - validate-feature-wide-external-blocker
+      - notify: notify-feature-blocker
+      - wait-for-feature-state-change-retry
       - validate-feature-wide-pass
       - review-final-semantics-repair
       - repair-final-semantics-gate-local
@@ -86,6 +100,10 @@ cases:
       status: completed
       at: end
       variables:
+        plan_revision: 1
+        blocker_source: ""
+        final_repair_file: ""
+        result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
         technical_status: passed
         local_closure: settled
   - id: expensive-verification-only-repair-reruns-runtime-and-expensive-validation
@@ -177,5 +195,14 @@ cases:
       status: completed
       at: end
       variables:
+        previous_plan_revision: 2
+        plan_revision: 3
+        current_step_index: 3
+        completed_units: 3
+        plan_units:
+          - title: Export selected rows
+          - title: Honor column selection
+          - title: Handle the missing export format
+        result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
         technical_status: passed
         local_closure: settled

@@ -8,7 +8,9 @@ cases:
       - review-architecture-replan
       - notify: notify-unit-closure
       - approve-current-unit-closure-end-workflow
-      - reconcile-stop-stopped
+      - answer: reconcile-stop-stopped
+        with:
+          result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
       - notify: notify-workflow-stopped
     expect:
       status: completed
@@ -16,6 +18,9 @@ cases:
       avoids:
         - revise-plan-for-replan
       variables:
+        completed_units: 0
+        blocker_source: unit
+        result_ref: ./moira-ws/example/plans/1/step-1/iteration-1/closure-feedback.md
         technical_status: stopped
         local_closure: aborted
   - id: a-unit-with-both-a-report-and-an-approval-sends-one-message-with-the-report-link
@@ -80,5 +85,12 @@ cases:
       status: completed
       at: end
       variables:
+        previous_plan_revision: 1
+        plan_revision: 2
+        current_step_index: 1
+        total_steps: 1
+        completed_units: 1
+        plan_units:
+          - title: Export selected rows
         technical_status: passed
         local_closure: settled

@@ -1,4 +1,46 @@
 cases:
+  - id: retry-legacy-validation-answers
+    title: A stale validation reply must be corrected at each check before review
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - answer: validate-cheap
+        with: { observation: The previous test passed. }
+        reject: &obsolete-answer
+          rule: additionalProperties
+          field: observation
+          because: A copied observation from an earlier run cannot enter the current answer.
+      - validate-cheap
+      - review-test-adequacy-pass
+      - review-architecture-pass
+      - answer: validate-runtime-pass
+        with: { observation: The previous screen showed the export button. }
+        reject: *obsolete-answer
+      - validate-runtime-pass
+      - answer: validate-expensive-pass
+        with: { observation: The previous build passed. }
+        reject: *obsolete-answer
+      - accept-after-broad-checks
+      - answer: validate-feature-wide-pass
+        with: { observation: The previous export passed. }
+        reject: *obsolete-answer
+      - accept-and-close-feature
+    expect:
+      status: completed
+      at: end
+      variables:
+        current_iteration: 1
+        technical_status: passed
+        local_closure: settled
+        end:
+          workspace_path: ./moira-ws/example
+          technical_status: passed
+          local_closure: settled
+          checked_scope: Export and documentation
+          next_owner: Caller
+          handoff_summary: Export verified locally. Delivery needs separate approval.
+          result_ref: ./moira-ws/example/final-reviews/001/review.md#export-build-1
   - id: external-baseline-blocker-can-end-the-workflow-truthfully
     title: External baseline blocker can end the workflow truthfully
     steps:
@@ -15,6 +57,8 @@ cases:
         - create-plan
         - review-final-semantics
       variables:
+        blocker_source: health
+        result_ref: ./moira-ws/example/project-health.md
         technical_status: stopped
         local_closure: aborted
   - id: runtime-external-blocker-can-end-the-workflow
@@ -22,10 +66,20 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
+      - at: validate-runtime
+        input:
+          validation_outcome: external_blocker
+          progress_review_outcome: Browser export check blocked.
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The owner needs the reason for the interruption before deciding whether to stop.
       - validate-runtime-external-blocker
       - notify: notify-runtime-blocker
       - wait-for-runtime-state-change-end-workflow
-      - reconcile-stop-stopped
+      - answer: reconcile-stop-stopped
+        with:
+          result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#runtime
       - notify: notify-workflow-stopped
     expect:
       status: completed
@@ -33,6 +87,8 @@ cases:
       avoids:
         - validate-expensive
       variables:
+        blocker_source: runtime
+        result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#runtime
         technical_status: stopped
         local_closure: aborted
   - id: expensive-external-blocker-can-end-the-workflow
@@ -44,7 +100,9 @@ cases:
       - validate-expensive-external-blocker
       - notify: notify-expensive-blocker
       - wait-for-expensive-state-change-end-workflow
-      - reconcile-stop-stopped
+      - answer: reconcile-stop-stopped
+        with:
+          result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
       - notify: notify-workflow-stopped
     expect:
       status: completed
@@ -52,6 +110,8 @@ cases:
       avoids:
         - review-plan-unit-with-user
       variables:
+        blocker_source: expensive
+        result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
         technical_status: stopped
         local_closure: aborted
   - id: feature-wide-external-blocker-can-end-the-workflow
@@ -63,7 +123,9 @@ cases:
       - validate-feature-wide-external-blocker
       - notify: notify-feature-blocker
       - wait-for-feature-state-change-end-workflow
-      - reconcile-stop-stopped
+      - answer: reconcile-stop-stopped
+        with:
+          result_ref: ./moira-ws/example/plans/1/feature-validation.md
       - notify: notify-workflow-stopped
     expect:
       status: completed
@@ -71,8 +133,17 @@ cases:
       avoids:
         - review-final-semantics
       variables:
+        blocker_source: feature
         technical_status: stopped
         local_closure: aborted
+        end-aborted:
+          workspace_path: ./moira-ws/example
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No complete result verified
+          next_owner: Task owner
+          handoff_summary: The owner stopped work. The export remains unaccepted.
+          result_ref: ./moira-ws/example/plans/1/feature-validation.md
   - id: html-report-reuses-visual-evidence-and-notifies-without-unit-approval
     title: Html report reuses visual evidence and notifies without unit approval
     steps:
@@ -216,7 +287,9 @@ cases:
       - finalize-feature-external-blocker
       - notify: notify-finalization-blocker
       - resolve-finalization-blocker-end-workflow
-      - reconcile-stop-stopped
+      - answer: reconcile-stop-stopped
+        with:
+          result_ref: ./moira-ws/example/finalization.md
       - notify: notify-workflow-stopped
     expect:
       status: completed
@@ -224,6 +297,8 @@ cases:
       avoids:
         - end
       variables:
+        blocker_source: finalization
+        result_ref: ./moira-ws/example/finalization.md
         technical_status: stopped
         local_closure: aborted
   - id: authorized-finalization-external-blocker-retries-after-changed-state
@@ -269,6 +344,10 @@ cases:
       status: completed
       at: end
       variables:
+        previous_plan_revision: 1
+        plan_revision: 2
+        current_unit_title: Export selected rows across pages
+        completed_units: 1
         technical_status: passed
         local_closure: settled
   - id: delegated-completeness-review-sends-an-incomplete-unit-back-through-the-cheap-gate
@@ -300,6 +379,14 @@ cases:
       - review-architecture-pass
       - validate-runtime-external-blocker
       - notify: notify-runtime-blocker
+      - at: wait-for-runtime-state-change
+        input:
+          blocker_decision: retry
+          progress_review_outcome: Browser export check blocked.
+        reject:
+          rule: required
+          field: retry_summary
+          because: Retrying requires the changed condition that makes the check possible.
       - wait-for-runtime-state-change-retry
       - verify-and-accept-unit
       - accept-and-close-feature
@@ -307,6 +394,9 @@ cases:
       status: completed
       at: end
       variables:
+        current_iteration: 2
+        product_review_iteration: 2
+        blocker_source: ""
         technical_status: passed
         local_closure: settled
   - id: expensive-repository-failure-repairs-and-external-blocker-retries
@@ -426,6 +516,8 @@ cases:
       status: completed
       at: end
       variables:
+        current_iteration: 4
+        product_review_iteration: 4
         technical_status: passed
         local_closure: settled
   - id: test-reviewer-can-reject-an-undecidable-criterion
@@ -435,6 +527,14 @@ cases:
       - start-approved-unit
       - complete-plan-unit-ready
       - validate-cheap
+      - at: review-test-adequacy
+        input:
+          review_outcome: replan
+          progress_tests_outcome: The expected export after a filter change is undefined.
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The owner must know which decision prevents a meaningful test.
       - review-test-adequacy-replan
       - authorize-replan
       - activate-reviewed-plan
@@ -462,6 +562,7 @@ cases:
       - review-plan-pass-2
       - notify: notify-plan-approval
       - approve-plan
+      - activate-reviewed-plan
       - activate-reviewed-plan-3
       - implement-and-accept-unit
       - validate-feature-wide-pass
@@ -475,5 +576,14 @@ cases:
       status: completed
       at: end
       variables:
+        previous_plan_revision: 1
+        plan_revision: 2
+        completed_units: 2
+        current_step_index: 2
+        current_unit_title: Write an export guide
+        plan_units:
+          - title: Export selected rows
+          - title: Write an export guide
+        result_ref: ./moira-ws/example/final-reviews/002/review.md#export-build-2
         technical_status: passed
         local_closure: settled

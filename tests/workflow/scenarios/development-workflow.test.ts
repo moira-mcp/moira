@@ -99,42 +99,16 @@ const stoppedHandoff = {
   result_ref: "./moira-ws/example/stop.md",
 };
 
-const cheapPass = { issues_count: 0, observation: "The export test returned only selected rows." };
-const cheapFailure = { issues_count: 1, observation: "The export test included a hidden row." };
-const runtimePass = {
-  validation_outcome: "pass",
-  observation: "The selected row appeared once in the downloaded sheet.",
-};
-const visualPass = {
-  validation_outcome: "pass",
-  observation: "The export control is visible in both widths in captures/export-1/",
-};
-const runtimeFailure = {
-  validation_outcome: "repository_failure",
-  observation: "The browser downloaded an empty sheet after selecting a row.",
-};
-const broadPass = {
-  validation_outcome: "pass",
-  observation: "The packaged client exported the complete filtered dataset.",
-};
-const broadFailure = {
-  validation_outcome: "repository_failure",
-  observation: "The packaged client exported only the first page.",
-};
-const combinedPass = {
-  validation_outcome: "pass",
-  observation: "The settings page exported the chosen columns through the new endpoint.",
-};
-const blockedCheck = {
-  validation_outcome: "external_blocker",
-  observation: "The export fixture service refused the connection before the check could run.",
-};
+const cheapPass = { issues_count: 0 };
+const cheapFailure = { issues_count: 1 };
+const passedCheck = { validation_outcome: "pass" };
+const failedCheck = { validation_outcome: "repository_failure" };
+const blockedCheck = { validation_outcome: "external_blocker" };
+const inapplicableCheck = { validation_outcome: "not_applicable" };
+const unitReport = "./moira-ws/example/plans/1/step-1/unit-report.md";
+const featureCheck = "./moira-ws/example/plans/1/feature-validation.md";
 const combinedDiagnosis =
   "The endpoint drops column selection. Revise the API contract and repeat the settings export.";
-const runnerFailure = {
-  validation_outcome: "repository_failure",
-  observation: "The combined export check failed to find the packaged client.",
-};
 const runnerDiagnosis =
   "Corrected the runner working directory. Repeat the same export check with the packaged client.";
 
@@ -176,13 +150,10 @@ function ordinaryInputs(): Record<string, MockInput> {
     "approve-current-unit-closure": { closure_decision: "approved" },
     "revise-plan-for-replan": {},
     "revise-plan-for-teleport": {},
-    "validate-runtime": runtimePass,
+    "validate-runtime": passedCheck,
     "repair-runtime": { repair_outcome: "changed", mutation_scope: "product" },
     "wait-for-runtime-state-change": { blocker_decision: "retry" },
-    "validate-expensive": {
-      validation_outcome: "not_applicable",
-      observation: "This export-only change has no separate packaging target.",
-    },
+    "validate-expensive": inapplicableCheck,
     "repair-expensive": { repair_outcome: "changed", mutation_scope: "product" },
     "wait-for-expensive-state-change": { blocker_decision: "retry" },
     "review-plan-unit-with-user": { acceptance_decision: "accepted" },
@@ -190,7 +161,7 @@ function ordinaryInputs(): Record<string, MockInput> {
     "checkpoint-plan-unit": {},
     "repair-user-feedback": { resolution: "in_plan" },
     "update-unit-documentation": { documentation_outcome: "ready" },
-    "validate-feature-wide": combinedPass,
+    "validate-feature-wide": passedCheck,
     "wait-for-feature-state-change": { blocker_decision: "retry" },
     "review-final-semantics": {
       review_outcome: "pass",
@@ -523,9 +494,9 @@ const scenarios: TestScenario[] = [
     autonomousInputs({
       "activate-reviewed-plan": { ...activatedPlan, vcs_commits_authorized: true },
       "assess-project-health": [{ health_outcome: "external_blocker" }, { health_outcome: "pass" }],
-      "validate-runtime": [blockedCheck, runtimePass],
-      "validate-expensive": [blockedCheck, broadPass],
-      "validate-feature-wide": [blockedCheck, combinedPass],
+      "validate-runtime": [blockedCheck, passedCheck],
+      "validate-expensive": [blockedCheck, passedCheck],
+      "validate-feature-wide": [blockedCheck, passedCheck],
       "finalize-feature": [
         { finalization_outcome: "external_blocker" },
         { finalization_outcome: "pass" },
@@ -583,14 +554,8 @@ const scenarios: TestScenario[] = [
   flow(
     "ordinary code task without VCS side effects",
     {
-      "validate-runtime": {
-        validation_outcome: "not_applicable",
-        observation: "Only the formatter changed. There is no running application or visual step.",
-      },
-      "validate-feature-wide": {
-        validation_outcome: "not_applicable",
-        observation: "The formatter has no other integration or packaging target.",
-      },
+      "validate-runtime": inapplicableCheck,
+      "validate-feature-wide": inapplicableCheck,
     },
     [
       "prepare-plan-unit-implementation",
@@ -606,9 +571,8 @@ const scenarios: TestScenario[] = [
   flow(
     "html report reuses visual evidence and notifies without unit approval",
     {
-      "validate-runtime": visualPass,
       "create-and-upload-step-report": ({ directive }) => {
-        expect(directive).toContain(visualPass.observation);
+        expect(directive).toContain(`Runtime section of ${unitReport}`);
         expect(directive).toContain("plans/1/step-1/iteration-1/completeness-review.md");
         return { report_url: "https://report.example/unit.html" };
       },
@@ -644,7 +608,6 @@ const scenarios: TestScenario[] = [
   flow(
     "a unit with both a report and an approval sends one message with the report link",
     {
-      "validate-runtime": visualPass,
       "prepare-plan-unit-implementation": {
         preparation_outcome: "ready",
         visual_mode: "html_report",
@@ -662,7 +625,6 @@ const scenarios: TestScenario[] = [
   flow(
     "screenshot validation runs without an HTML report or unit approval",
     {
-      "validate-runtime": visualPass,
       "prepare-plan-unit-implementation": {
         preparation_outcome: "ready",
         visual_mode: "screenshots",
@@ -761,7 +723,7 @@ const scenarios: TestScenario[] = [
       },
       "validate-cheap": [cheapFailure, cheapPass, cheapPass, cheapPass],
       "repair-cheap-validation": ({ directive }) => {
-        expect(directive).toContain(cheapFailure.observation);
+        expect(directive).toContain(`Deterministic section of ${unitReport}`);
         return { repair_outcome: "changed", mutation_scope: "product" };
       },
       "review-test-adequacy": [
@@ -769,7 +731,10 @@ const scenarios: TestScenario[] = [
         { review_outcome: "pass" },
         { review_outcome: "pass" },
       ],
-      "repair-test-adequacy": { repair_outcome: "changed", mutation_scope: "product" },
+      "repair-test-adequacy": ({ directive }) => {
+        expect(directive).toContain("plans/1/step-1/iteration-2/test-adequacy-review.md");
+        return { repair_outcome: "changed", mutation_scope: "product" };
+      },
       "review-architecture": [{ review_outcome: "repair" }, { review_outcome: "pass" }],
       "repair-architecture": { repair_outcome: "changed", mutation_scope: "product" },
     },
@@ -837,9 +802,9 @@ const scenarios: TestScenario[] = [
   flow(
     "runtime repository failure repairs and runtime external blocker retries",
     {
-      "validate-runtime": [runtimeFailure, blockedCheck, runtimePass],
+      "validate-runtime": [failedCheck, blockedCheck, passedCheck],
       "repair-runtime": ({ directive }) => {
-        expect(directive).toContain(runtimeFailure.observation);
+        expect(directive).toContain(`Runtime section of ${unitReport}`);
         return { repair_outcome: "changed", mutation_scope: "product" };
       },
     },
@@ -857,17 +822,20 @@ const scenarios: TestScenario[] = [
   flow(
     "expensive repository failure repairs and external blocker retries",
     {
-      "validate-expensive": [broadFailure, blockedCheck, broadPass],
+      "validate-expensive": [failedCheck, blockedCheck, passedCheck],
       "repair-expensive": ({ directive }) => {
-        expect(directive).toContain(broadFailure.observation);
+        expect(directive).toContain(`Broad section of ${unitReport}`);
         return { repair_outcome: "changed", mutation_scope: "product" };
       },
+      "wait-for-expensive-state-change": ({ directive }) => {
+        expect(directive).toContain(`Broad section of ${unitReport}`);
+        return { blocker_decision: "retry" };
+      },
       "review-unit-completeness": ({ directive }) => {
-        expect(directive).toContain(cheapPass.observation);
-        expect(directive).toContain(runtimePass.observation);
-        expect(directive).toContain(broadPass.observation);
-        expect(directive).not.toContain(broadFailure.observation);
-        expect(directive).not.toContain(blockedCheck.observation);
+        expect(directive).toContain(
+          `current Deterministic, Runtime and Broad sections in ${unitReport}`,
+        );
+        expect(directive).not.toContain("test-adequacy-review.md");
         expect(directive).toContain("plans/1/step-1/iteration-2/completeness-review.md");
         return { review_outcome: "pass" };
       },
@@ -891,6 +859,13 @@ const scenarios: TestScenario[] = [
         { acceptance_decision: "accepted" },
       ],
       "repair-user-feedback": { resolution: "in_plan" },
+      "validate-feature-wide": ({ directive, variables }) => {
+        expect(variables.revision_basis).toBe("unit rejection");
+        expect(directive).not.toContain("unit rejection");
+        expect(directive).not.toContain("Last local correction to verify");
+        expect(directive).toContain(featureCheck);
+        return passedCheck;
+      },
     },
     ["repair-user-feedback", "complete-plan-unit", "end"],
   ),
@@ -911,6 +886,11 @@ const scenarios: TestScenario[] = [
     "multiple approved units advance without a report-only turn",
     {
       "create-plan": { plan_units: TWO_UNITS },
+      "implement-plan-unit": ({ directive, visitCount }) => {
+        expect(directive).toContain("plans/1/plan.md");
+        expect(directive).toContain(`plans/1/step-${visitCount + 1}/plan.md`);
+        return {};
+      },
     },
     ["prepare-plan-unit-implementation", "update-unit-documentation", "end"],
   ),
@@ -952,14 +932,7 @@ const scenarios: TestScenario[] = [
         ...activatedPlan,
         current_step_index,
       })),
-      "validate-feature-wide": [
-        {
-          validation_outcome: "repository_failure",
-          observation: "The endpoint exported every column even when only one was selected.",
-        },
-        combinedPass,
-        combinedPass,
-      ],
+      "validate-feature-wide": [failedCheck, passedCheck, passedCheck],
       "review-final-semantics": [
         {
           review_outcome: "repair",
@@ -984,7 +957,7 @@ const scenarios: TestScenario[] = [
   flow(
     "feature-wide external blocker retries or aborts without repository repair",
     {
-      "validate-feature-wide": [blockedCheck, combinedPass],
+      "validate-feature-wide": [blockedCheck, passedCheck],
     },
     ["wait-for-feature-state-change", "review-final-semantics", "end"],
   ),
@@ -1048,9 +1021,14 @@ const scenarios: TestScenario[] = [
       ],
       "revise-plan-after-feedback": ({ directive }) => {
         expect(directive).toContain("final-user-feedback.md#guide");
+        expect(directive).toContain("plans/1/plan.md and all its unit assignments");
+        expect(directive).toContain("plans/2/plan.md and a complete set of step-N/plan.md");
         return { plan_units: TWO_UNITS, goal_summary: "Export with a guide", ...revisedProgress };
       },
-      "review-plan": ({ variables, visitCount }) => {
+      "review-plan": ({ variables, directive, visitCount }) => {
+        expect(directive).toContain(
+          `plans/${visitCount + 1}/plan.md and all its listed unit plans`,
+        );
         expect(variables).toMatchObject(
           [
             { plan_revision: 1, plan_units: ONE_UNIT, completed_units: 0, goal_summary: goal },
@@ -1075,7 +1053,9 @@ const scenarios: TestScenario[] = [
         review_file: `./moira-ws/example/final-reviews/${edition}/review.md`,
       })),
       "create-final-report": ({ directive, visitCount }) => {
-        expect(directive).toContain(combinedPass.observation);
+        expect(directive?.match(/plans\/\d+\/feature-validation\.md/g)).toEqual([
+          `plans/${visitCount + 1}/feature-validation.md`,
+        ]);
         expect(directive).toContain(
           ["final-reviews/001/review.md", "final-reviews/002/review.md"][visitCount],
         );
@@ -1112,15 +1092,12 @@ const scenarios: TestScenario[] = [
       "repair-finalization-repository": { repair_outcome: "format_only" },
       "validate-feature-wide": ({ directive, visitCount }) => {
         expect(directive?.includes("local finalization")).toBe(visitCount === 1);
-        return visitCount === 0
-          ? combinedPass
-          : { ...combinedPass, observation: "The recorded example kept its values and layout." };
+        expect(directive?.includes("./moira-ws/example/finalization.md")).toBe(visitCount === 1);
+        return passedCheck;
       },
       "review-final-semantics": ({ directive, visitCount }) => {
-        if (visitCount === 1) {
-          expect(directive).toContain("The recorded example kept its values and layout.");
-          expect(directive).not.toContain(combinedPass.observation);
-        }
+        expect(directive).toContain(`${featureCheck} for the actual validate-feature-wide attempt`);
+        expect(directive).toContain("Hold if it is missing or stale");
         return {
           review_outcome: "pass",
           gaps_count: 0,
@@ -1142,17 +1119,21 @@ const scenarios: TestScenario[] = [
     "contained feature-wide and final-semantic repairs return to their own gates",
     {
       "validate-feature-wide": ({ directive, visitCount }) => {
-        expect(directive).toContain(
-          ["current assignment", runnerDiagnosis, "final-reviews/001/repair.md"][visitCount],
+        expect(directive).toContain("current assignment");
+        expect(directive?.includes(runnerDiagnosis)).toBe(visitCount === 1 || visitCount === 2);
+        expect(directive?.includes("The required service is available again.")).toBe(
+          visitCount === 2,
         );
-        expect(directive).not.toContain(
-          [runnerDiagnosis, "final-reviews/001/repair.md", runnerDiagnosis][visitCount],
-        );
-        return [runnerFailure, combinedPass, combinedPass][visitCount];
+        expect(directive?.includes("final-reviews/001/repair.md")).toBe(visitCount === 3);
+        return [failedCheck, blockedCheck, passedCheck, passedCheck][visitCount];
+      },
+      "wait-for-feature-state-change": ({ directive }) => {
+        expect(directive).toContain(featureCheck);
+        return { blocker_decision: "retry" };
       },
       "review-final-semantics": ({ directive, visitCount }) => {
-        expect(directive).toContain(combinedPass.observation);
-        expect(directive).not.toContain(runnerFailure.observation);
+        expect(directive).toContain(featureCheck);
+        expect(directive).not.toContain(runnerDiagnosis);
         expect(directive?.includes("final-reviews/001/repair.md")).toBe(visitCount === 1);
         return [
           {
@@ -1169,7 +1150,7 @@ const scenarios: TestScenario[] = [
       },
       "reconcile-completion": revisedHandoff,
       "repair-feature-validation": ({ directive }) => {
-        expect(directive).toContain(runnerFailure.observation);
+        expect(directive).toContain(`${featureCheck} for the actual validate-feature-wide attempt`);
         return { repair_outcome: "gate_local", diagnosis: runnerDiagnosis };
       },
       "repair-final-semantics": {
@@ -1179,6 +1160,7 @@ const scenarios: TestScenario[] = [
     },
     [
       "repair-feature-validation",
+      "wait-for-feature-state-change",
       "validate-feature-wide",
       "repair-final-semantics",
       "review-final-semantics",
@@ -1227,6 +1209,11 @@ const scenarios: TestScenario[] = [
     "test reviewer can reject an undecidable criterion",
     {
       "review-test-adequacy": [{ review_outcome: "replan" }, { review_outcome: "pass" }],
+      "approve-current-unit-closure": ({ directive }) => {
+        expect(directive).toContain("iteration-1/");
+        expect(directive).toContain("test-adequacy-review.md for a non-pass test decision");
+        return { closure_decision: "approved" };
+      },
       "approve-plan": [approvedPlan, approvedPlan],
     },
     ["review-test-adequacy", "approve-current-unit-closure", "end"],
@@ -1252,7 +1239,7 @@ const scenarios: TestScenario[] = [
   flow(
     "runtime verification-only repair reruns downstream gates without architecture",
     {
-      "validate-runtime": [runtimeFailure, runtimePass, runtimePass],
+      "validate-runtime": [failedCheck, passedCheck, passedCheck],
       "repair-runtime": { repair_outcome: "changed", mutation_scope: "verification_only" },
     },
     ["repair-runtime", "validate-cheap", "validate-expensive", "end"],
@@ -1260,7 +1247,7 @@ const scenarios: TestScenario[] = [
   flow(
     "runtime repair can require replanning",
     {
-      "validate-runtime": [runtimeFailure, runtimePass],
+      "validate-runtime": [failedCheck, passedCheck],
       "repair-runtime": { repair_outcome: "replan" },
       "approve-plan": [approvedPlan, approvedPlan],
     },
@@ -1269,7 +1256,7 @@ const scenarios: TestScenario[] = [
   flow(
     "expensive verification-only repair reruns runtime and expensive validation",
     {
-      "validate-expensive": [broadFailure, broadPass, broadPass],
+      "validate-expensive": [failedCheck, passedCheck, passedCheck],
       "repair-expensive": { repair_outcome: "changed", mutation_scope: "verification_only" },
     },
     ["repair-expensive", "validate-cheap", "validate-runtime", "end"],
@@ -1277,7 +1264,7 @@ const scenarios: TestScenario[] = [
   flow(
     "expensive repair can require replanning",
     {
-      "validate-expensive": [broadFailure, broadPass],
+      "validate-expensive": [failedCheck, passedCheck],
       "repair-expensive": { repair_outcome: "replan" },
       "approve-plan": [approvedPlan, approvedPlan],
     },
@@ -1597,7 +1584,9 @@ describe("software-development-flow", () => {
 
     const completion = presentingNode(workflow, "complete-plan-unit");
     expect(completion.directive).toContain("later decisions and the whole current unit");
-    expect(completion.directive).toContain("Which promised outcomes are missing or partial?");
+    expect(completion.directive).toContain(
+      "Which promised outcomes are missing, partial or replaced by an easier claim?",
+    );
     expect(completion.directive).toContain("Finish them without repeating the later reviews");
     expect(completion.directive).toContain("Keep unit-report.md current");
     expect(completion.directive).toContain("Do not mutate permanent project documentation");
@@ -1674,6 +1663,9 @@ describe("software-development-flow", () => {
     );
     expect(authority).toContain("A reminder preserves a request and cannot grant authority");
     const createPlan = presentingNode(workflow, "create-plan");
+    expect(createPlan.directive).toContain(
+      "plans/{{plan_revision}}/plan.md and a separate step-N/plan.md",
+    );
     expect(createPlan.directive).toContain("standards/authority.md");
     expect(createPlan.directive).toContain("Reconcile this run’s affected reminders");
     expect(createPlan.completionCondition).toContain("evidence, visualMode and userApproval");
@@ -1688,6 +1680,7 @@ describe("software-development-flow", () => {
     ]) {
       const directive = presentingNode(workflow, id).directive;
       expect(directive).toContain("first {{completed_units}} closed positions unchanged");
+      expect(directive).toContain("a complete set of step-N/plan.md files in that revision");
       expect(directive).toContain("Add targeted work after the prefix");
       expect(directive).toContain("standards/naming.md");
       expect(directive).toContain("standards/authority.md");
@@ -1713,6 +1706,10 @@ describe("software-development-flow", () => {
       expect(presentingNode(workflow, id).directive).toContain("standards/review.md");
     }
     const adequacy = presentingNode(workflow, "review-test-adequacy");
+    expect(adequacy.directive).toContain(
+      "On pass keep the distinguishing basis in the existing Deterministic section without a separate file",
+    );
+    expect(adequacy.directive).toContain("Only for repair or replan record the actual finding");
     expect(adequacy.directive).toContain("Judge the current unit's test adequacy locally");
     expect(adequacy.directive).toContain("later completeness review owns independent unit review");
     expect(adequacy.completionCondition).not.toContain("Independent");
@@ -1728,6 +1725,10 @@ describe("software-development-flow", () => {
       "returned an architecture report and verdict for this round",
     );
     const completeness = presentingNode(workflow, "review-unit-completeness");
+    // The two counters coincide on ordinary runs. The review belongs to the independent verdict.
+    expect(completeness.directive).toContain(
+      "iteration-{{product_review_iteration}}/architecture-review.md",
+    );
     expect(completeness.directive).toContain("Delegate independent assessment of the entire unit");
     expect(completeness.directive).toContain("No review alone grants delivery authority");
     expect(completeness.directive).toContain("standards/evidence.md");
@@ -1767,6 +1768,15 @@ describe("software-development-flow", () => {
     expect(checkpoint.directive).toContain("leave this node incomplete");
     expect(inputSchemaOf(checkpoint).properties).toEqual({});
 
+    for (const [node, section] of [
+      ["validate-cheap", "Deterministic"],
+      ["validate-runtime", "Runtime"],
+      ["validate-expensive", "Broad"],
+    ]) {
+      expect(presentingNode(workflow, node).directive).toContain(
+        `${section} section of {{workspace_path}}/plans/{{plan_revision}}/step-{{current_step_index}}/unit-report.md for iteration {{current_iteration}}`,
+      );
+    }
     const runtime = presentingNode(workflow, "validate-runtime");
     expect(runtime.directive).toContain("unit's current `visual_mode`");
     expect(runtime.directive).toContain("pass requires one inspected set. Reuse it for HTML");
@@ -1951,7 +1961,7 @@ describe("software-development-flow", () => {
       ["approve-plan", "plan-approval", "Plan approval"],
       ["revise-plan-after-rejection", "plan-approval", "Revise plan r3"],
       ["activate-reviewed-plan", "plan-approval", "Plan activation"],
-      ["prepare-plan-unit-implementation", "implement", "Prepare · 2/5"],
+      ["prepare-plan-unit-implementation", "implement", "Design · 2/5"],
       ["implement-plan-unit", "implement", "Implement · 2/5"],
       ["complete-plan-unit", "implement", "Complete unit · 2/5"],
       ["validate-cheap", "unit-validation", "2/5 i4 · Checks"],
@@ -2151,8 +2161,15 @@ describe("software-development-flow", () => {
         name: "runtime verification repair keeps current architecture evidence",
         mockInputs: {
           ...ordinaryInputs(),
-          "validate-runtime": [runtimeFailure, runtimePass, runtimePass],
+          "validate-cheap": [cheapFailure, cheapPass, cheapPass],
+          "validate-runtime": [failedCheck, passedCheck],
           "repair-runtime": { repair_outcome: "changed", mutation_scope: "verification_only" },
+          "review-unit-completeness": ({ directive, variables }) => {
+            expect(variables.product_review_iteration).toBe(2);
+            expect(directive).toContain("plans/1/step-1/iteration-2/architecture-review.md");
+            expect(directive).not.toContain("iteration-1/architecture-review.md");
+            return { review_outcome: "pass" };
+          },
         },
         expect: { status: "completed", maxSteps: 220 },
       },
@@ -2175,7 +2192,7 @@ describe("software-development-flow", () => {
         name: "runtime product repair invalidates architecture evidence",
         mockInputs: {
           ...ordinaryInputs(),
-          "validate-runtime": [runtimeFailure, runtimePass],
+          "validate-runtime": [failedCheck, passedCheck],
           "repair-runtime": { repair_outcome: "changed", mutation_scope: "product" },
         },
         expect: { status: "completed", maxSteps: 220 },
