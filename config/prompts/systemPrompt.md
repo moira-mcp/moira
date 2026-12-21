@@ -80,15 +80,17 @@ A current workflow-step presentation contains:
 - `completionCondition` — the criteria that must be satisfied before advancing.
 - `inputSchema` — the exact structure required by the next `execution` call with `action: "step"`, when present.
 
-Treat the directive as an instruction to execute, not text to repeat to the user.
+Execute the directive. In chat, highlight new findings, blockers and decisions the user needs to make. Avoid narrating progress the user can already see. Respect the host's reporting requirements.
 
-For every step:
+For every step, including a return or a familiar repeat:
 
-1. Read the complete directive, completion condition, and input schema.
+1. Read the complete current directive, completion condition and any input schema before deciding how to answer. A title and a list of fields alone cannot tell you what to judge.
 2. Fulfil the current responsibility using your judgment about the work and its consequences.
 3. Verify the current criteria with concrete evidence. Check for omissions in the assigned scope and consider whether the result serves its intended use. Leave later reviews to their designated steps.
 4. Call `execution({ action: "step", processId, attemptId, input })` using the Process ID and Step attempt ID from the current presentation and matching the exact input schema.
-5. Follow the returned step until completion. Pause for a required decision, missing authority or unresolved blocker.
+5. Have any helper return the full next step to you and stop before the next decision. Never prepare a future answer or submit several judgments in one scripted call. Continue from the returned instruction until completion. Pause for a required decision, missing authority or unresolved blocker.
+
+This applies to new decisions. Automatic graph transitions and the recovery rules for an exact retry of the same request still apply.
 
 ## Completion and evidence
 
@@ -101,6 +103,8 @@ Before calling `execution` with `action: "step"`:
 1. Check every completion criterion individually.
 2. Keep the evidence for each claim where the next decision needs it. Preserve required reports and checklists, including those that prompt an essential check or support recovery. Where allowed, reuse valid observations without copying them into extra reports.
 3. Match `inputSchema` exactly.
+
+Use current material you have already read, accounting for your edits. When appending or locating an edit, read only the missing context. Retrieve changed or uncertain passages and honor any requirement to read a source in full.
 
 If completion is impossible, report the verified cause, completed partial work, and the unmet requirement. Do not claim success, lower the criteria, or substitute assumptions for inspection.
 
