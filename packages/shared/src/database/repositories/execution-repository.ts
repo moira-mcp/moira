@@ -66,7 +66,10 @@ import { hasAllExecutionTags, refusalCount } from "../execution-summary-sql.js";
 
 type ExecutionRow = typeof workflowExecution.$inferSelect;
 
-const EXECUTION_LIST_CONFIG: ListQueryConfig<"createdAt" | "updatedAt"> = {
+type ExecutionSummarySort = "createdAt" | "updatedAt";
+type ExecutionSort = ExecutionSummarySort | "completedAt";
+
+const EXECUTION_SUMMARY_CONFIG: ListQueryConfig<ExecutionSummarySort> = {
   table: workflowExecution,
   sortableColumns: {
     createdAt: workflowExecution.createdAt,
@@ -76,6 +79,15 @@ const EXECUTION_LIST_CONFIG: ListQueryConfig<"createdAt" | "updatedAt"> = {
   tieBreaker: workflowExecution.executionId,
   defaultLimit: 20,
   maxLimit: 100,
+};
+
+// Only internal reads can order by completion. The HTTP list forwards its sort key to listSummaries.
+const EXECUTION_LIST_CONFIG: ListQueryConfig<ExecutionSort> = {
+  ...EXECUTION_SUMMARY_CONFIG,
+  sortableColumns: {
+    ...EXECUTION_SUMMARY_CONFIG.sortableColumns,
+    completedAt: workflowExecution.completedAt,
+  },
 };
 
 // Drizzle strips column qualifiers in a single-table projection. Keep the outer
@@ -96,7 +108,7 @@ export interface ExecutionFilter {
   workflowId?: string;
   tags?: string[];
   search?: string; // Search in the execution ID, workflow ID and note.
-  sort?: "createdAt" | "updatedAt";
+  sort?: ExecutionSort;
   sortOrder?: "asc" | "desc";
   limit?: number;
   offset?: number;
@@ -134,7 +146,7 @@ export class ExecutionRepository {
     // Convert timestamps to Date objects for Drizzle
     const createdAt = execution.createdAt ? new Date(execution.createdAt) : null;
     const updatedAt = execution.updatedAt ? new Date(execution.updatedAt) : null;
-    const completedAt = execution.completedAt ? new Date(execution.completedAt) : null;
+    const completedAt = execution.completedAt == null ? null : new Date(execution.completedAt);
 
     const existing = await this.db
       .select()
@@ -810,11 +822,11 @@ export class ExecutionRepository {
    * statuses remain included. A running+locked request does not need this flag.
    */
   async listSummaries(
-    filter: ExecutionFilter & { actorId?: string },
+    filter: ExecutionFilter & { actorId?: string; sort?: ExecutionSummarySort },
   ): Promise<{ executions: ExecutionSummary[]; total: number }> {
     const { rows, total } = await executeListQuery(
       this.db,
-      EXECUTION_LIST_CONFIG,
+      EXECUTION_SUMMARY_CONFIG,
       filter,
       this.listConditions(filter),
       { executionId: workflowExecution.executionId },

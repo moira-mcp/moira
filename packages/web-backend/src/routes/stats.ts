@@ -53,12 +53,12 @@ router.get(
         sortOrder: "desc",
         limit: ACTIVE_LIMIT,
       }),
-      // Finished runs only: the ones still going are listed as in progress
+      // A later metadata edit must not displace a more recent finish.
       repository.listExecutionsWithFilters({
         userId,
         status: ["completed"],
         includeStopped: true,
-        sort: "updatedAt",
+        sort: "completedAt",
         sortOrder: "desc",
         limit: RECENT_LIMIT,
       }),

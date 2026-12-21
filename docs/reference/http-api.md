@@ -248,6 +248,14 @@ same normalized title returns `changed:false`. Actual change advances task ident
 consuming step generation. Detail exposes revisions for parent, context, reminders, tags and task identity
 separately; use the token for the field being changed.
 
+### Home page summary
+
+`GET /api/stats/summary` returns the signed-in user's `activeRuns`, `recentRuns` and `topFlows`.
+The [summary route](../../packages/web-backend/src/routes/stats.ts) selects up to five active
+runs by last update and up to five finished runs, including deliberate stops, by completion time.
+The newest come first. Unknown completion times come last, with ties ordered by ascending
+execution ID. Editing tags on a finished run leaves its completion time and position unchanged.
+
 ### Live execution reads
 
 `GET /api/executions/overview` accepts `status=active|waiting-user|waiting-agent|locked|completed|stopped|all`,

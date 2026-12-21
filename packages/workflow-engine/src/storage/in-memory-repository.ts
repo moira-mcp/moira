@@ -606,10 +606,12 @@ export class InMemoryRepository implements IDataRepository {
     // Get total count before pagination
     const total = executions.length;
 
-    // Sort
+    // SQLite orders NULL below any timestamp, with execution ID ascending for ties.
     executions.sort((a, b) => {
-      const difference = sortOrder === "asc" ? a[sort] - b[sort] : b[sort] - a[sort];
-      if (difference || a.executionId === b.executionId) return difference;
+      const left = a[sort] ?? -Infinity;
+      const right = b[sort] ?? -Infinity;
+      if (left !== right) return sortOrder === "asc" ? left - right : right - left;
+      if (a.executionId === b.executionId) return 0;
       return a.executionId < b.executionId ? -1 : 1;
     });
 

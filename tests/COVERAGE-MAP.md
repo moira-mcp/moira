@@ -62,6 +62,8 @@ step. [Inspector lifetime](unit/web-frontend/execution-inspector-lifetime.test.t
 drafts, missing definitions and changes of access. [List results](unit/web-frontend/list-retained-regions.test.tsx)
 checks refresh during an older read, paging across filter changes and removal of operator
 data after a role change.
+[Home summary](api/dashboard-summary.test.ts) distinguishes recent finishes from recent
+edits to older runs and checks the public list's sort options independently.
 
 | Level       | Boundary and suite                                                                                                                                                                                                                                                                                       |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

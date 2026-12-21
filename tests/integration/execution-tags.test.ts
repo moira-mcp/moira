@@ -264,6 +264,60 @@ describe.each(["memory", "SQLite"])("execution tags in %s", (storage) => {
       revision: stopped.revision,
     });
   });
+
+  test("recent runs include stops, break ties by ID across pages and put unknown dates last", async () => {
+    const { executionId, revision } = original;
+    const completedAt = original.updatedAt + 100;
+    const finished = {
+      ...original,
+      status: "completed" as const,
+      currentNodeId: null,
+      waitingForInputNodeId: null,
+      updatedAt: completedAt,
+      completedAt,
+    };
+    const first = `${executionId}-a`;
+    const second = `${executionId}-b`;
+    const stopped = `${executionId}-c`;
+    const epoch = `${executionId}-d`;
+    await repository.saveExecution({
+      ...finished,
+      completedAt: undefined,
+      updatedAt: completedAt + 200,
+    });
+    await repository.saveExecution({ ...finished, executionId: second });
+    await repository.saveExecution({ ...finished, executionId: first });
+    await repository.saveExecution({
+      ...finished,
+      executionId: epoch,
+      createdAt: 0,
+      completedAt: 0,
+      visits: [],
+    });
+    await repository.saveExecution({ ...original, executionId: stopped });
+    jest.spyOn(Date, "now").mockReturnValue(completedAt + 100);
+    await repository.stopExecution(stopped, owner, revision, "No longer needed");
+
+    const page = (offset: number) =>
+      repository.listExecutionsWithFilters({
+        userId: owner,
+        search: executionId,
+        status: ["completed"],
+        includeStopped: true,
+        sort: "completedAt",
+        sortOrder: "desc",
+        limit: 2,
+        offset,
+      });
+    const recent = await page(0);
+    expect(recent.executions.map((run) => run.executionId)).toEqual([stopped, first]);
+    const older = await page(2);
+    expect(older.executions.map((run) => run.executionId)).toEqual([second, epoch]);
+    expect(older.executions[1].completedAt).toBe(0);
+    const last = await page(4);
+    expect(last.executions.map((run) => run.executionId)).toEqual([executionId]);
+    expect(last.executions[0].completedAt).toBeUndefined();
+  });
 });
 
 test("SQLite records one metadata event and a redacted audit only for a change", async () => {
