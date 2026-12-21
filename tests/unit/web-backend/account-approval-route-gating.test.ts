@@ -10,6 +10,7 @@ import { AdminAnalyticsRepository } from "../../../packages/shared/src/database/
 import { ExecutionRepository } from "../../../packages/shared/src/database/repositories/execution-repository.js";
 import { parseUserIdSelection } from "../../../packages/shared/src/database/admin-analytics-query.js";
 import { clampPagination } from "../../../packages/shared/src/database/list-query-builder.js";
+import { executionStatusFilter } from "../../../packages/shared/src/types/execution-error.js";
 import {
   executeDrizzleWrite,
   withDrizzleWrite,
@@ -102,6 +103,7 @@ jest.unstable_mockModule("@mcp-moira/shared", () => ({
   ExecutionRepository,
   parseUserIdSelection,
   clampPagination,
+  executionStatusFilter,
   getDatabase: () => db,
   workflow: schema.workflow,
   workflowExecution: schema.workflowExecution,
