@@ -342,14 +342,13 @@ sequences:
 observations:
   announce-all-entries-matched:
     - notify: notify-completion
-      includes:
-        - 🏁 *Completed* — The September ledger is reconciled and every entry matched
+      firstLine: 🏁 *Completed* — The September ledger is reconciled and every entry matched
       excludes:
         - one unmatched entry
   announce-unmatched-entry-with-no-steps-complete:
     - notify: notify-completion
+      firstLine: 🏁 *Completed with open items* — The ledger is reconciled except one unmatched entry
       includes:
-        - 🏁 *Completed with open items* — The ledger is reconciled except one unmatched entry
         - |-
           📝 0/2
           ○ 1. Parse the ledger
@@ -358,7 +357,6 @@ observations:
         - every entry matched
   announce-unmatched-entry:
     - notify: notify-completion
-      includes:
-        - 🏁 *Completed with open items* — The ledger is reconciled except one unmatched entry
+      firstLine: 🏁 *Completed with open items* — The ledger is reconciled except one unmatched entry
       excludes:
         - every entry matched

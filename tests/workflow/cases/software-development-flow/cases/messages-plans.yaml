@@ -48,8 +48,8 @@ cases:
         excludes:
           - ✓ 1. Add the export endpoint
       - notify: notify-workflow-complete
+        firstLine: 🏁 *Development finished* — The export changes remain uncommitted in the working tree for maintainer review.
         includes:
-          - The export changes remain uncommitted in the working tree for maintainer review.
           - "Final report: https://5bd31ded.static.moira.example/"
           - |-
             📝 2/2
@@ -101,8 +101,8 @@ cases:
 
             Report: https://moira.example/artifacts/unit-report.html
       - notify: notify-workflow-complete
+        firstLine: 🏁 *Development finished* — The export changes were committed locally and await maintainer review.
         includes:
-          - The export changes were committed locally and await maintainer review.
           - |-
             📝 2/2
             ✓ 1. Add the export endpoint
@@ -140,8 +140,8 @@ cases:
       - notify: notify-workflow-complete
     checks:
       - notify: notify-workflow-complete
+        firstLine: 🏁 *Development finished* — The working tree was already clean, so no commit was needed and release is no longer authorized.
         includes:
-          - The working tree was already clean, so no commit was needed and release is no longer authorized.
           - "Final report: https://7ae19dc3.static.moira.example/"
         excludes:
           - https://5bd31ded.static.moira.example/

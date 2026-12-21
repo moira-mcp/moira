@@ -127,6 +127,7 @@ cases:
   - id: notice-autonomous-finish
     title: "Autonomous: work started with the plan, then the finish — nothing asks for a decision"
     delivery: &autonomousGuide
+      noRequests: true
       title: *guideTitle
       note: The settings review is scheduled for Thursday
       gates: []

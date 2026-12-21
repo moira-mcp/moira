@@ -8,9 +8,12 @@ import { describe, expect, test } from "@jest/globals";
 import { readWorkflowCatalog } from "../../../packages/shared/src/services/workflow-catalog.js";
 import { loadCases } from "../../helpers/simulation-cases.js";
 import { checkNotices } from "../../helpers/case-observations.js";
-import { runPageUrl } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-import { internalValues, runNotificationScenario } from "../../helpers/notification-scenario.js";
+import {
+  deliveryProblems,
+  internalValues,
+  runNotificationScenario,
+} from "../../helpers/notification-scenario.js";
 
 const robustTask = catalogGraph("robust-task");
 
@@ -59,11 +62,10 @@ test.each(deliveries)("$slug delivers $id", async ({ slug, example }) => {
   const delivery = example.delivery!;
   const run = await runNotificationScenario(workflow, example);
   const notices = example.steps.flatMap((s) => ("notify" in s ? [s.notify] : []));
-  expect(checkNotices(example.checks ?? [], run.notifications, run.executionId)).toBeUndefined();
-  const leaked = run.notifications.flatMap((m) =>
-    (delivery.private ?? []).filter((value) => m.text.includes(value)),
-  );
-  expect(leaked).toEqual([]);
+  expect(
+    checkNotices(example.checks ?? [], run.notifications, run.executionId, true),
+  ).toBeUndefined();
+  expect(deliveryProblems(workflow, example, run)).toEqual([]);
   const marked = run.notifications.filter((m) => /🙋 waiting for you: [^\n]+$/u.test(m.text));
   const questions = run.notifications.filter((m) =>
     /\b(?:choose|approve|reject)\b|accept it to finish|ask for rework|\?/iu.test(m.text),
@@ -84,25 +86,6 @@ test.each(deliveries)("$slug delivers $id", async ({ slug, example }) => {
       identity: { title: delivery.title.text, changeId: expect.any(String) },
     }),
   });
-  const headers: string[] = [];
-  const expected: string[] = [];
-  const internal: string[] = [];
-  if (delivery.title) {
-    const link = runPageUrl({ executionId: run.executionId });
-    const naming = run.route.indexOf(delivery.title.at);
-    let cursor = 0;
-    for (const message of run.notifications) {
-      cursor = run.route.indexOf(message.nodeId, cursor);
-      const title = cursor < naming ? "" : " · " + delivery.title.text;
-      const name = workflow.metadata.name + title;
-      headers.push(message.text.split("\n\n")[0]);
-      expected.push(message.format === "markdown" ? `[${name}](${link})` : `${name}\n${link}`);
-      internal.push(...internalValues(message.text, workflow));
-      cursor++;
-    }
-  }
-  expect(headers).toEqual(expected);
-  expect(internal).toEqual([]);
 });
 
 test("the persisted adapter stops on an unexpected rejection", async () => {

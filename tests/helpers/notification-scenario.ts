@@ -12,6 +12,7 @@ import {
   InMemoryRepository,
   MaterializeHandler,
   registerActiveCommunicationChannel,
+  runPageUrl,
   unregisterActiveCommunicationChannel,
   type PortableCommunicationMessage,
   type WorkflowGraph,
@@ -144,6 +145,37 @@ export async function runNotificationScenario(workflow: WorkflowGraph, scenario:
   } finally {
     unregisterActiveCommunicationChannel(channelId);
   }
+}
+
+/** The case specifies the heading style independently of the delivered format. */
+export function deliveryProblems(
+  workflow: WorkflowGraph,
+  scenario: SimulationCase,
+  run: Awaited<ReturnType<typeof runNotificationScenario>>,
+) {
+  const { title, noRequests, private: hidden = [] } = scenario.delivery!;
+  const problems: string[] = [];
+  const naming = title ? run.route.indexOf(title.at) : -1;
+  const link = runPageUrl({ executionId: run.executionId });
+  let cursor = 0;
+  for (const { nodeId, text } of run.notifications) {
+    if (
+      noRequests &&
+      /\b(?:approve|reject|accept|rework)\b|your review|waiting for you|\?/iu.test(text)
+    )
+      problems.push(`${nodeId}: unexpected request for a decision`);
+    if (hidden.some((value) => text.includes(value)))
+      problems.push(`${nodeId}: private value in message`);
+    if (!title) continue;
+    cursor = run.route.indexOf(nodeId, cursor);
+    const name = workflow.metadata.name + (cursor < naming ? "" : " · " + title.text);
+    const expected = title.format === "plain" ? `${name}\n${link}` : `[${name}](${link})`;
+    if (!text.startsWith(expected + "\n\n"))
+      problems.push(`${nodeId}: expected heading ${expected}`);
+    problems.push(...internalValues(text, workflow));
+    cursor++;
+  }
+  return problems;
 }
 
 /** Every string enum value declared in the registry or a node's input schema. */

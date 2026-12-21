@@ -24,8 +24,8 @@ cases:
             ▶ 1. Parse the ledger
             ○ 2. Reconcile the entries
       - notify: notify-completion
+        firstLine: 🏁 *Completed* — The September ledger is reconciled and every entry matched
         includes:
-          - 🏁 *Completed* — The September ledger is reconciled and every entry matched
           - |-
             📝 2/2
             ✓ 1. Parse the ledger
@@ -96,8 +96,8 @@ cases:
         excludes:
           - Every September ledger entry matches the bank statement
       - notify: notify-completion
+        firstLine: 🏁 *Completed* — The September ledger is reconciled and every entry matched
         includes:
-          - 🏁 *Completed* — The September ledger is reconciled and every entry matched
           - |-
             ✓ 1. Parse the ledger
             ✓ 2. Match entries by date
@@ -133,8 +133,8 @@ cases:
         excludes:
           - Every September ledger entry matches the bank statement
       - notify: notify-completion
+        firstLine: 🏁 *Completed* — The September ledger is reconciled and every entry matched
         includes:
-          - 🏁 *Completed* — The September ledger is reconciled and every entry matched
           - |-
             ✓ 1. Parse the ledger
             ✓ 2. Match entries by date
@@ -206,8 +206,8 @@ cases:
             ○ 2. Reconcile the entries
             ○ 3. Write the reconciliation report
       - notify: notify-completion
+        firstLine: 🏁 *Completed* — The September ledger is reconciled and every entry matched
         includes:
-          - 🏁 *Completed* — The September ledger is reconciled and every entry matched
           - |-
             📝 3/3
             ✓ 1. Parse the ledger

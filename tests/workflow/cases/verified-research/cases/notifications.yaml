@@ -2,7 +2,7 @@ cases:
   - id: approved-with-limits
     title: Ask the owner twice but notify only about the limited review result
     delivery:
-      title: &title { at: intake, text: Check quota options }
+      title: &title { at: intake, text: Check quota options, format: plain }
       gates: [clarify-question, interactive-acceptance]
     fixtures: { notification: delivered }
     steps:

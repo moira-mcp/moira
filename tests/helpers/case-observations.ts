@@ -7,8 +7,14 @@ const visit = selected.optional();
 const fragments = z.array(z.string().min(1)).min(1).optional();
 const fields = z.record(name, z.json()).refine((values) => Object.keys(values).length > 0);
 const notice = z
-  .strictObject({ notify: name, visit, includes: fragments, excludes: fragments })
-  .refine((o) => o.includes || o.excludes, "Specify expected or forbidden text");
+  .strictObject({
+    notify: name,
+    visit,
+    includes: fragments,
+    excludes: fragments,
+    firstLine: name.optional(),
+  })
+  .refine((o) => o.includes || o.excludes || o.firstLine, "Specify expected or forbidden text");
 const request = z
   .strictObject({
     at: name,
@@ -99,6 +105,7 @@ export function checkNotices(
   checks: Observation[],
   messages: SimulationFrame["notifications"],
   id: string,
+  delivered = false,
 ) {
   for (const check of checks) {
     if (!("notify" in check)) continue;
@@ -108,6 +115,14 @@ export function checkNotices(
     );
     if (!matches.length) return `No notice ${check.notify} at visit ${check.visit ?? 1}`;
     for (const message of matches) {
+      if (check.firstLine) {
+        const body = delivered
+          ? message.text.slice(message.text.indexOf("\n\n") + 2)
+          : message.text;
+        const line = body.split("\n", 1)[0];
+        if (line !== interpolate(check.firstLine, id))
+          return `Notice ${check.notify}: unexpected first line ${JSON.stringify(line)}`;
+      }
       const error = textError(message.text, id, check.includes, check.excludes);
       if (error) return `Notice ${check.notify}: ${error}`;
     }

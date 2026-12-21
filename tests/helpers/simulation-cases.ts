@@ -93,7 +93,14 @@ const group = z.strictObject({
             gates: z.array(name).optional(),
             questions: z.array(name).optional(),
             private: z.array(name).optional(),
-            title: z.strictObject({ at: name, text: name }).optional(),
+            title: z
+              .strictObject({
+                at: name,
+                text: name,
+                format: z.enum(["plain", "markdown"]).optional(),
+              })
+              .optional(),
+            noRequests: z.boolean().optional(),
             note: name.optional(),
           })
           .optional(),
