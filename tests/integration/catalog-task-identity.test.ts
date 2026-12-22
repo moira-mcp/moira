@@ -1135,7 +1135,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
   ];
   const intake = { tasks, progress_checklist_outcome: "Draft and review release notes" };
 
-  async function atIntake(graph: WorkflowGraph) {
+  async function atIntake(graph: WorkflowGraph, expected = "obtain-tasks") {
     const run = await start(graph);
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
       "materialize-workflow-guide",
@@ -1144,14 +1144,12 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     const guidePath = delivered.get("workflow-guide.md");
     if (!guidePath) throw new Error("The actual canonical guide was not delivered");
     const presentation = await run.advance();
-    expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
-      "obtain-tasks",
-    );
+    expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(expected);
     return { ...run, intakePresentation: presentation, guidePath };
   }
 
   test("persists a real intake name and renames the actual revision teleport while preserving completed work and each presented step", async () => {
-    const run = await atIntake(currentGraph("todo-list"));
+    const run = await atIntake(currentGraph("todo-list"), "capture-requirements");
     expect(run.intakePresentation).toContain("actually persist the human name");
     const intakeState = (await run.repository.getExecution(run.executionId))!;
     expect(intakeState.globalContext.variables.workflow_guide).toContain("update-task-title");
@@ -1161,6 +1159,10 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(firstAttempt?.attemptId);
+    await run.advance({});
+    expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
+      "obtain-tasks",
+    );
     await run.advance(intake);
     await run.advance({
       evidence: "Draft directly inspected",
@@ -1407,11 +1409,16 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     );
     expect(intakePresentation).toContain("actually persist the human name");
     const restored = (await run.repository.getExecution(run.executionId))!;
+    expect(restored.currentNodeId).toBe("capture-requirements");
     expect(restored.note).toBe(before.note);
     await rename(run.executionId, "Prepare release notes");
-    await run.engine.executor.executeStep(run.executionId, intake, undefined, {
+    const checklist = await run.engine.executor.executeStep(run.executionId, {}, undefined, {
       userId: USER_ID,
       attemptId: attemptId(intakePresentation),
+    });
+    await run.engine.executor.executeStep(run.executionId, intake, undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(checklist),
     });
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(before.executionId);

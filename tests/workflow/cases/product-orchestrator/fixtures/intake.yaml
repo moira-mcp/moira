@@ -4,8 +4,11 @@ answers:
     input:
       intake_outcome: ready
       operating_mode: autonomous
-  prepare:
+  deliver-guides:
     at: materialize-workspace
+    input: {}
+  capture-requirements:
+    at: capture-requirements
     input: {}
   confirmation:
     at: frame-product
@@ -68,6 +71,7 @@ answers:
       progress_program_outcome: The selection rules are disputed.
 
 sequences:
+  prepare: [deliver-guides, capture-requirements]
   start-program: [autonomous, prepare]
   announce:
     - notify: notify-program

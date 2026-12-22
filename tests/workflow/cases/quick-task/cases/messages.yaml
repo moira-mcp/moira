@@ -81,6 +81,7 @@ cases:
       - notify: notify-plan-approval
         includes:
           - approve it and the work goes ahead, or reject it with feedback
+          - Independent review found no blockers. I recommend approval if the plan matches your goal.
           - |-
             📝 0/2
             ▶ 1. Draft the guide
@@ -96,6 +97,7 @@ cases:
       - notify: notify-result-ready
         includes:
           - The guide explains the dark\_mode setting
+          - Independent review found no blockers. I recommend acceptance if the result meets your needs.
           - |+
             Accept it to finish, or ask for rework and say what to change.
 

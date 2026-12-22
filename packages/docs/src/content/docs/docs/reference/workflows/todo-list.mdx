@@ -14,7 +14,9 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 For a child run, replace `"none"` with the running parent's Process ID. Use the archive command in the first instruction or call `execution({ action: "materialize", executionId })` and save the returned files in the indicated workspace. Verify delivery before answering with `input: {}`. If delivery fails, keep the step open.
 
-At intake, read `workflow-guide.md` and `authority.md`. Keep the original request or an authorized reference. Check amendments and withdrawals. Preserve complete, current items verbatim. Restore omitted conditions, explain corrections and resolve conflicts with the decision owner.
+At `capture-requirements`, read `workflow-guide.md` and `authority.md`. Save the agreement in the private `requirements.md` before planning, even for a supplied list. Keep the original or an authorized reference, accepted proposals and reasons, limits, changes and open choices. Distinguish examples from an exhaustive list. Save the task name and answer with `input: {}`.
+
+At `obtain-tasks`, check what another executor could miss while following every item. Keep complete, current items verbatim. Restore omitted conditions, explain corrections and resolve conflicts with the decision owner. When forming a list, weigh the risk of losing detail in a large task against repeating the same work in small ones.
 
 If a requirement spans items, record its meaning, source, scope and exceptions once under “Cross-cutting requirements” in the assignment or plan. Distinguish user decisions and project rules from inferences. Check a proposed rule against comparable cases and exceptions. In each affected item and child assignment, state what must change and how to observe it. In the example below, excluding cancelled orders affects both the CSV and the imported rows.
 
@@ -23,7 +25,7 @@ Order the 1–100 tasks by dependency, respecting required sequences. Explain an
 - `action` gives a new executor the goal, relevant dependencies and constraints. Leave the method open where possible.
 - `expected_result` describes what the executor can observe to distinguish completion from a plausible mistake.
 
-Position identifies the task. Moira maintains the position and total. Check that the title, tasks, summaries and notifications are safe to display. Before submitting the list, save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title`. If you lack the revisions for the name, use `execution({ action: "execution_context", executionId, metadataOnly: true })`. Update the name before a revision that changes scope. Reordering alone keeps the name. The optional `execution_note` takes 1–120 characters and never supplies a heading.
+Position identifies the task. Moira maintains the position and total. Check that the title, tasks, summaries and notifications are safe to display. During requirements capture, save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title`. If you lack the revisions for the name, use `execution({ action: "execution_context", executionId, metadataOnly: true })`. Keep it at submission. Update it before a revision that changes scope. Reordering alone keeps the name. The optional `execution_note` takes 1–120 characters and never supplies a heading.
 
 ## Supplying an existing checklist
 
@@ -83,7 +85,7 @@ Read `acceptance.md` before answering the last item or submitting a revision tha
 
 Choose a fresh reviewer who neither produced nor repaired the work. Keep the working conversation out of their context. Provide the original decisions, amendments, project sources, proposed scope, fixed revision and evidence. The reviewer reads `acceptance.md`, `authority.md` and, for delegated work, `coordination.md`. They derive the obligations from the originals, check the list for omissions and unjustified withdrawals, and judge the combined result, including interactions and limits. Check how shared requirements affect later items. For example, does the importer preserve the identifiers in the actual export?
 
-For a claim about first use, give a separate fresh participant only the goal and working product. Preserve their first actions and observations before revealing criteria. Replace a compromised observation or leave the claim open. The informed reviewer evaluates that evidence separately. An agent trial cannot establish user preference.
+Reuse a valid first encounter from the same conditions. For a new observation, give a separate fresh participant only the goal and working product. Preserve their first actions and observations before revealing criteria. Replace a compromised observation or leave the claim open. The informed reviewer evaluates that evidence separately. An agent trial cannot establish user preference.
 
 Keep the verdict and reasons with the evidence. Finish only with a positive independent verdict covering the same obligations, decisions, revision and evidence. If review is unavailable, negative or inconclusive, hold both completion and delivery. Resolve the cause and obtain a fresh decision. The engine cannot verify the verdict.
 
@@ -103,7 +105,7 @@ The [run page and progress image](/docs/concepts/process-view/) show the ordered
 
 ## Revising the checklist mid-run
 
-Correct initial mistakes at intake. After intake, use the revision jump if work is missing, obsolete, out of order or based on a mistaken assignment. A difficult or blocked item stays current.
+Update the requirements before revising the list. Retain prior decisions unless changed or withdrawn. On an older run without the record, first recover the agreement from authorized originals. Correct initial mistakes at intake. After intake, use the revision jump if work is missing, obsolete, out of order or based on a mistaken assignment. A difficult or blocked item stays current.
 
 ```js
 mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "teleport-revise-tasks" })

@@ -19,7 +19,8 @@ answers:
     input:
       evidence: Verified
       progress_execution_outcome: Task done and verified
-  read-guides: { at: materialize-workflow-guide, input: {} }
+  deliver-guides: { at: materialize-workflow-guide, input: {} }
+  capture-requirements: { at: capture-requirements, input: {} }
   plan-release:
     at: obtain-tasks
     input:
@@ -75,6 +76,7 @@ answers:
   cancel: { at: teleport-revise-tasks, input: {} }
 
 sequences:
+  read-guides: [deliver-guides, capture-requirements]
   announce-list-and-collect-changes:
     - read-guides
     - plan-release-notes
@@ -136,7 +138,16 @@ cases:
   - id: supplied-checklist
     title: Keep the supplied checklist intact and present each expected result in order
     steps:
-      - read-guides
+      - deliver-guides
+      - answer: capture-requirements
+        with: { tasks: *fileAndTests }
+        reject:
+          {
+            rule: additionalProperties,
+            field: tasks,
+            because: A supplied checklist still needs intake.,
+          }
+      - capture-requirements
       - plan-tests
       - notify: notify-checklist-ready
       - verify-file
