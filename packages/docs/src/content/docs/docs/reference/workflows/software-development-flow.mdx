@@ -18,7 +18,7 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Scope and consent
 
-At intake, recover the original request, decisions accepted by reference, later corrections and withdrawals. Keep the current assignment in `task-requirements.md` and preserve access to the authorized sources. State who needs the result, how to exercise it, what must be safe and which nearby uses remain outside the assignment.
+Before planning, write a self-contained assignment in `task-requirements.md`. Recover the goal and discussion, including every proposal accepted in a single reply. Keep the reasons for product, technical and architectural decisions and significant rejected alternatives. Distinguish commitments from suggestions, assumptions, open questions, deferred work and withdrawals. Check for omissions against the authorized originals and preserve access to them. State who needs the result, how to exercise it, what must be safe and which nearby uses remain outside the assignment.
 
 A **plan unit** is a result that can be checked independently within this run. Include the changes and tests needed to make it safe. For example, choosing a pickup location for one booking must still prevent a previous booking’s location from appearing during a switch. Adding another way to start a booking can wait.
 
@@ -40,16 +40,16 @@ Get explicit user consent **before creating the prototype**, even in autonomous 
 
 ## Lifecycle
 
-The agent checks requirements, authority and the repository baseline. When planning, revising or independently reviewing the plan, ask which decisions can be accepted separately. Check state transitions and dependencies. Splitting a change too finely can force two reviews of an interface the second unit immediately replaces.
+The agent checks requirements, authority and the repository baseline. When drafting, revising or reviewing the plan, ask what another implementer could miss even by following it exactly. Weigh complexity, dependencies, available attention and context, and the risk of omissions against the cost of a full cycle and likely repeats. Small independent results can share a unit. Complex related changes may need separate units with a check of their interaction.
 
 Each revision has an overview and one file per unit. For example, in revision 2, read these files together for the first unit.
 
 - `plans/2/plan.md` gives the goal, shared decisions and requirements, dependency order and links to each unit by title.
 - `plans/2/step-1/plan.md` gives the assignment, inputs, local effects of shared rules, expected evidence, `visualMode` and `userApproval`. Positions start at 1. The intake preference guides planning. In autonomous mode every unit has `userApproval: false`.
 
-An independent reviewer checks the overview and every linked file against the original sources and ordered titles in `plan_units`. Activate only the reviewed set. Keep earlier revisions intact, including the original evidence and approvals for accepted units.
+An independent reviewer first recovers the commitments from the discussion, checks the requirements for omissions, then checks the overview and every linked file against the original sources and ordered titles in `plan_units`. Activate only the reviewed set. Keep earlier revisions intact, including the original evidence and approvals for accepted units.
 
-Give each implementer both files and direct access to relevant standards and primary sources. Reuse current material already read and retrieve missing or changed parts. Record the baseline and only consequential design choices and risks in `implementation-preparation.md`. A simple choice may take one line. Implementers choose their approach and check an assumption early when it affects a decision now. The lead checks that delegated parts work together.
+Give each implementer the current requirements, both plan files and direct access to relevant standards and primary sources. Reuse current material already read and retrieve missing or changed parts. Record the baseline and only consequential design choices and risks in `implementation-preparation.md`. A simple choice may take one line. Implementers choose their approach and check an assumption early when it affects a decision now. The lead checks that delegated parts work together.
 
 For example, if an unaided trial helps decide where to place a control, keep the original observation. At runtime validation, check whether the participant, goal, path, version and conditions still support the claim. Preserve required repeats and independent review.
 
@@ -90,7 +90,7 @@ mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "telep
 
 If evidence challenges the goal, direction, required conditions or feasibility, pause dependent work and delivery **before** revising. Preserve the current position and usable work. Record the contradiction, evidence, consequences, options and recommendation. Check existing decisions. Refer only the disputed question to the authorized caller. Ask the user for reserved choices or when no authorized caller is available.
 
-Record the answer, source and scope in the assignment. Revisit affected evidence, permissions and reminders. Continue the same run within the remaining authority. Keep closed units in order with their original titles and evidence at the original revision and position. Add focused corrections after them. Keep useful partial work open. If all remaining work is withdrawn and no gap remains, verify the retained results and proceed to whole-change checks.
+Before revising the plan, update `task-requirements.md` for actual additions, replacements and withdrawals with their source, scope and reasons. A decision still applies if later feedback leaves it unmentioned. Revisit affected evidence, permissions and reminders. Continue the same run within the remaining authority. Keep closed units in order with their original titles and evidence at the original revision and position. Add focused corrections after them. Keep useful partial work open. If all remaining work is withdrawn and no gap remains, verify the retained results and proceed to whole-change checks.
 
 Before announcing a revised plan, check the goal and task name and update affected progress. A confirmed commit can stand while readiness needs another review. Earlier messages remain historical.
 
@@ -100,7 +100,9 @@ Before delegating or repeating work, trace the same unresolved requirement acros
 
 In the relevant iteration’s `repair.md`, preserve the source, visit, cause and outcome of each unit repair, including a decision to replan without editing. Consult `progress` only if the incoming route matters and remains unclear. Match the visit number (`seq`), node, exit and recorded outcome. Hold the step if the diagnosis remains uncertain.
 
-Repeat checks according to what the correction actually changed. A product change requires a fresh completion and full unit validation. A correction confined to verification can reuse a current architecture review only if product guarantees and test intent still hold. Preserve mandatory repeats and independent reviews. Judge the entire corrected unit against its baseline.
+If the same problem returns, trace the chain from the triggering input to the failure and reassess the architecture before another local fix. Identify which conclusions lost support and why.
+
+Repeat checks according to what the correction actually changed. A product change requires a fresh completion and full unit validation. A correction confined to verification can reuse a current architecture review only if product guarantees and test intent still hold. Preserve mandatory repeats and independent reviews. Give the reviewer the original assignment, previous conclusions, changes, affected dependencies and primary evidence. The reviewer may rely on conclusions that remain supported. They expand the check as needed and independently judge the entire corrected unit against its baseline.
 
 Once units close, add focused corrective work through plan revision for required behavior changes. Combined validation allows a contained build, packaging or invocation fix that preserves the result and its evidence. Return the cause and disposition in `diagnosis`. Final review also permits local corrections to non-executable documentation, links or evidence presentation. Pair the correction with the exact review.
 
@@ -142,7 +144,7 @@ For a disputed test, establish how the state could arise. A mock may create a co
 
 Intake saves the [task name](/docs/concepts/workflows/#execution-task-name) before advancing. Rename it only for an authorized change of scope. An optional `execution_note` of up to 120 characters is separate.
 
-Configured channels receive the run link, goal, plan or progress, result, limitations and applicable report links. Check permission for the actual audience before a step triggers a message. Long lists and titles can be shortened. Consult the current plan for the complete assignment. Missing channels block startup unless a new preparation explicitly uses `skipNotificationCheck: true`. This skips only the check. A send failure at a notification step does not stop the run.
+Configured channels receive the run link, goal, plan or progress, result, limitations and applicable report links. Check permission for the actual audience before a step triggers a message. Long lists and titles can be shortened. Consult the requirements and current plan for the complete assignment. Missing channels block startup unless a new preparation explicitly uses `skipNotificationCheck: true`. This skips only the check. A send failure at a notification step does not stop the run.
 
 ### Waiting for you
 

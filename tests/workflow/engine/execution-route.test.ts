@@ -394,6 +394,8 @@ describe("recorded route of real runs", () => {
     ];
     await run.step();
     await run.step();
+    expect((await run.execution()).waitingForInputNodeId).toBe("capture-requirements");
+    await run.step({});
     await run.step({
       tasks,
       progress_checklist_outcome: "2 ordered tasks ready",

@@ -16,6 +16,8 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID>" 
 
 Interactive mode asks the owner before using an accepted result. Autonomous mode skips routine approvals. Both respect choices the owner reserved.
 
+At `capture-requirements`, record the agreement in `requirements/001.md` before planning. Include proposals approved together, reasons for choices, limits and open questions. Answer with `input: {}`. At `frame-product`, extend that record for the first plan. Update the requirements before revising the program and retain decisions until changed or withdrawn.
+
 The lead keeps the whole request, corrections, rejected options and open work together in the current requirements document (`requirements_ref`). Preserve original decisions or authorized references to them. If a condition applies across parts, record its source, purpose, scope and exceptions once under **Cross-cutting requirements**. Check principles inferred from project practice against actual examples and counterexamples. Distinguish them from the owner's decisions.
 
 State what each shared condition changes in each affected assignment and how to observe it. For example, the choice of pickup location applies to one booking. The picker must retain the choice when returning to that booking, and confirmation must never show another booking's address. Check both effects again on revision, recovery and review.
@@ -37,7 +39,7 @@ A known defect may need just one development run and an independent check of the
 
 ## Follow the program
 
-At `frame-product`, specify each known outcome, its consumer, boundaries, dependencies and acceptance criteria in the requirements. A small job can have one part. Refine later work as evidence arrives.
+At `frame-product`, specify each known outcome, its consumer, boundaries, dependencies and acceptance criteria in the requirements. A small job can have one part. Refine later work as evidence arrives. Compare what a new executor could miss in a large part with the cost of repeated handoffs and reviews in smaller ones.
 
 In the ordered list (`program_parts`), give each part a short public title and a kind. Use `development` for implementation, `other` for non-code work and `release` for an agreed delivery. Set `code_scope` to `development` if any part requires code, including work already accepted. Otherwise use `none`. Moira selects the first unaccepted position and shows progress against this list.
 
@@ -59,7 +61,7 @@ Before sending a notice or submitting a step response that could trigger one aut
 
 ## Hand off one useful result
 
-At `choose-work`, compare the current assignment with the original decisions. Reuse sufficient existing work. Give the executor a standalone brief with the intended user, inputs, applicable guidance, constraints, observable stopping point, exclusions, permissions, return point and what remains with the lead.
+At `choose-work`, compare the current assignment with the original decisions. Reuse sufficient existing work. Give the executor a standalone brief with the intended user, inputs, applicable guidance, constraints, observable stopping point, exclusions, permissions, return point and what remains with the lead. Include binding decisions and their reasons. Check the resulting plan against them without interrupting an active child.
 
 - Use `direct` for a non-code decision the lead can make. A program can finish without engineering.
 - Use `child` for an independent outcome. For example, Verified Research can establish which locations are available. Quick Task, Robust Task, PRD Creation, UX Design and Architecture Design Flow serve different needs. Verify the chosen workflow's actual capabilities and authorized effects before starting it.
@@ -73,7 +75,7 @@ Match the result to the current requirements, original assignment, program posit
 
 After independent review, the lead judges the experience from the result and original observations. A faster step can make the next one harder. Explain which tradeoffs are acceptable, what still needs correction and which benefits remain unproven in real use.
 
-For a first encounter, give a fresh participant only the goal and isolated product. Preserve their observations before revealing any hints. An agent trial cannot establish human interest. For each finished part, have a fresh independent reviewer outside the work and first-use sessions read `assessment.md` and the applicable guides, then inspect the unchanged result against the original request, amendments, primary sources and observations.
+Use existing evidence from completed work where it answers the same question. Repeat a first encounter if the observation is insufficient or relevant conditions changed. For a new observation, give a fresh participant only the goal and isolated product. Preserve their observations before revealing any hints. An agent trial cannot establish human interest. For each finished part, have a fresh independent reviewer outside the work and first-use sessions read `assessment.md` and the applicable guides, then inspect the unchanged result against the original request, amendments, primary sources and observations.
 
 Accept a finished part (`accept_part`) once, only for its reviewed use. Give the next developer the accepted picker and the decision that defines its use. Assign only the new behavior and affected connections.
 
