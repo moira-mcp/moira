@@ -12,16 +12,39 @@ cases:
     expect: eligible
 
   - id: observe-existing-selection
-    title: Missing evidence calls for another review of the same result
-    steps: [review-selector, request-evidence, observe, accept-selector, confirm-result]
+    title: A saved branch leaves first use untested until a reader starts from an empty booking
+    steps:
+      - review-selector
+      - request-evidence
+      - observe
+      - answer: accept-selector
+        with:
+          review_ref: independent-booking-review
+          basis_summary: An independent reviewer confirmed that both the saved branch and the first unaided choice reached the confirmation.
+      - confirm-result
     checks:
       - at: review-product
-        notDirective: [A new reader used the existing selector without prompts.]
+        notDirective: &observation
+          - an empty booking on selector-v2
+          - The reader chose North unaided and saw North on the confirmation.
       - at: return-work
-        directive: [No unaided attempt was observed.]
+        directive:
+          - saved-branch-only
+          - The confirmation showed the saved branch, but no one tried choosing a branch from an empty booking without hints.
       - at: review-product
         visit: 2
-        directive: [A new reader used the existing selector without prompts.]
+        directive: *observation
+        variables:
+          accepted_parts: 0
+          release_state: held
+          assignment_ref: pickup-selector
+          collect-result:
+            candidate_ref: selector-v2
+            observed_id: engineer
+            for_requirements: requirements/001.md
+      - at: verify-outcome
+        directive: [independent-booking-review]
+        notDirective: [saved-branch-only]
     expect: eligible
 
   - id: branch-reset-at-confirmation
