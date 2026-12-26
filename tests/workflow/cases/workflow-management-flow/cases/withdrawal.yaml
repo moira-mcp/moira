@@ -37,12 +37,13 @@ cases:
     expect: date-only
 
   - id: withdraw-at-final-review
-    title: Rejecting the result resets completion before revising the requirements
+    title: Keep the completed list until the revised requirements replace it
     steps:
       - plan-two-changes
       - apply-reviewed-plan
       - answer: request-defect-repair
         with: { final_feedback: Drop the release notes }
+      - revise-basis
       - answer: revise-edit-requirements-none
         with: *date-only
       - review-remaining-change
@@ -57,7 +58,7 @@ cases:
           additional_edit_scope: Check the release date. Add the release notes
           planned_changes: *both
       - at: revise-edit-requirements
-        variables: *both-open
+        variables: *both-done
       - &second-plan
         at: create-edit-plan
         visit: 2

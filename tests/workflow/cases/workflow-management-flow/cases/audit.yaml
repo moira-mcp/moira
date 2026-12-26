@@ -83,6 +83,15 @@ cases:
         with: { additional_edit_scope: Check the release date }
       - create-edit-plan
       - review-workflow-design-replan
+      - answer: reassess-source
+        without: [progress_source_outcome]
+        reject:
+          rule: required
+          field: progress_source_outcome
+          because: Changing the source must invalidate its earlier verification.
+      - answer: reassess-current
+        with: { revision_base: audit, audit_predecided: true, progress_source_outcome: Pending }
+        reject: { rule: not, because: A new audit must keep the same verified source. }
       - answer: reassess-current
         with: { revision_base: audit, audit_predecided: true }
       - authorize-audit
@@ -159,6 +168,7 @@ cases:
       - answer: request-defect-repair
         with:
           final_feedback: Please audit the whole workflow before revising the release checklist.
+      - revise-simple-basis
       - at: revise-edit-requirements
         teleportTo: teleport-revise-process
       - answer: teleport-revise-process-none
@@ -182,9 +192,36 @@ cases:
       - at: audit-complete-workflow
         directive:
           - ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
-          - The selected full audit covers the whole workflow.
+          - Inspect the complete current workflow in the selected full audit.
+          - state.md → Standard tier
+          - handoffs.md → Standard tier
+        notDirective: [evidence.md]
       - final: { local_workflow_path: workflows/checklist.json }
     expect: standard-edit
+
+  - id: plan-replaces-source
+    title: A plan review that uncovered an archived source invalidates its verification immediately
+    steps:
+      - edit-replaced-source
+      - materialize-workspace-bootstrap
+      - prepare-archived-checklist
+      - choose-audit-scope
+      - create-edit-plan
+      - review-workflow-design-replan
+      - reassess-source
+      - prepare-current-checklist
+    checks:
+      - at: prepare-edit-workflow
+        visit: 2
+        variables:
+          progress_source_outcome: Verify the replacement checklist before editing
+          local_workflow_path: workflows/archived-checklist.json
+    expect:
+      status: waiting
+      at: gather-edit-requirements
+      variables:
+        progress_source_outcome: "source: prepare-edit-workflow result accepted"
+        local_workflow_path: workflows/current-checklist.json
 
   - id: correct-source
     title: Synchronize only the newly confirmed source and discard the archived escalation
@@ -204,6 +241,14 @@ cases:
         teleportTo: teleport-revise-process
       - answer: teleport-revise-process-none
         with: { revision_base: source }
+        reject:
+          rule: required
+          field: progress_source_outcome
+          because: The old source can no longer be shown as verified.
+      - answer: teleport-revise-process-none
+        with:
+          revision_base: source
+          progress_source_outcome: Check the active checklist before continuing
       - prepare-current-checklist
       - edit-simple
       - check-minimal-edit
@@ -227,6 +272,9 @@ cases:
         directive: [The archived checklist requires a second approval loop]
       - at: teleport-revise-process
         variables: { local_workflow_path: workflows/archived-checklist.json }
+      - at: prepare-edit-workflow
+        visit: 2
+        variables: { progress_source_outcome: Check the active checklist before continuing }
       - at: user-final-review
         visit: 2
         variables: { complexity_tier: simple, escalation_reason: "" }

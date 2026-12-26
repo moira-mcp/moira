@@ -118,7 +118,9 @@ cases:
           upload_success: withheld
           sync_authorized: true
           repository_result: authorized
-        directive: [server outcome (withheld)]
+        directive:
+          - Preserve the server result (withheld)
+          - verify separate permission for workflows/checklist.json
       - final:
           end:
             upload_confirmed: false

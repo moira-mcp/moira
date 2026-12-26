@@ -102,7 +102,7 @@ describe("Workflow Management Flow teaches the notification content rules", () =
 
   test("the light review on the simple level checks every notification against the reference it reads", () => {
     const text = rendered("review-workflow-minimum", { action_type: "create" });
-    expect(text).toContain(`Read \`${WORKSPACE}/reference/engine.md\``);
+    expect(text).toContain(`${WORKSPACE}/reference/engine.md → Waiting and notifications`);
     expect(text).toContain(
       `does every notification's message follow the notification content rules in \`${WORKSPACE}/reference/engine.md\`?`,
     );
@@ -124,11 +124,10 @@ describe("Workflow Management Flow teaches the notification content rules", () =
         workflow_artifact_path: `${WORKSPACE}/workflow.json`,
         additional_edit_scope: "none",
       });
-      expect(text).toContain(`${WORKSPACE}/reference/`);
-      expect(text).toContain("identity.md, authority.md, validation.md and engine.md");
-      expect(text).toContain("waiting.md for decisions or notifications");
+      expect(text).toContain(`${WORKSPACE}/reference/waiting.md → Review`);
+      expect(text).toContain(`${WORKSPACE}/reference/engine.md → Waiting and notifications`);
       expect(text).toContain(
-        "every notification's message following the notification content rules of `reference/engine.md`",
+        "Block violations including unauthorized effects or missing or duplicate notices",
       );
     },
   );
@@ -136,19 +135,17 @@ describe("Workflow Management Flow teaches the notification content rules", () =
   test("only one run signals an authorized wait and restricted questions stay in chat", () => {
     const waiting = references.get("reference/waiting.md");
     expect(waiting).toContain("Never mark the same question in both parent and child");
-    expect(waiting).toContain("use execution action await-user once on the responsible run");
+    expect(waiting).toContain("Use execution action await-user once on the responsible run");
     expect(waiting).toContain("If an external signal is prohibited, ask in the conversation only");
   });
 
   test("an autonomous upload-error decision never picks a non-standard method on its own", () => {
-    const text = directive("handle-upload-error");
-    expect(text).toContain("In `autonomous` mode do not ask");
-    expect(text).toContain(
-      "Never select `copy_new` or `admin_override` on your own: a non-standard method requires the user's explicit authorization of its observable semantics.",
-    );
-    // The same rule the upload question already carries.
-    expect(directive("ask-upload")).toContain(
-      "Never select `copy_new` or `admin_override` on your own: a non-standard method requires the user's explicit authorization of its observable semantics.",
-    );
+    const recovery = rendered("handle-upload-error", { operating_mode: "autonomous" });
+    const upload = rendered("ask-upload", { operating_mode: "autonomous" });
+    expect(recovery).toContain("Do not ask.");
+    expect(recovery).toContain("Either requires explicit authority for its actual effect");
+    expect(recovery).toContain("Never choose a special method yourself");
+    expect(upload).toContain("Without explicit permission decline the relevant operation");
+    expect(upload).toContain("Require explicit authority for a copy or administrative replacement");
   });
 });

@@ -1,10 +1,45 @@
 /** Authored routing and process projection contracts for workflow-management-flow. */
 
-import { blockStatuses, deriveProcess } from "@mcp-moira/workflow-engine";
+import {
+  appendEngineVisits,
+  InMemoryRepository,
+  planListLines,
+  projectExecutionRun,
+  UniversalGraphExecutor,
+} from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { loadCases, runCase } from "../../helpers/simulation-cases.js";
 
 const workflow = catalogGraph("workflow-management-flow");
+const { cases } = loadCases("tests/workflow/cases/workflow-management-flow.yaml");
+
+/** Project the actual pause before its answer replaces any list or outcome. */
+async function progressOf(id: string) {
+  const example = cases.find((item) => item.id === id)!;
+  const executor = new UniversalGraphExecutor(new InMemoryRepository());
+  const run = executor.createWorkflowExecution(workflow, example.given, "simulation");
+  const result = await runCase(workflow, example, true, run.executionId);
+  expect(result.error).toBeUndefined();
+
+  return (nodeId: string, visit = 1) => {
+    // These examples follow ordinary transitions. Fold each resumed wait into its open visit.
+    const execution = structuredClone(run);
+    for (const frame of result.frames!) {
+      appendEngineVisits(execution, frame.visits);
+      if (frame.nodeId !== nodeId || --visit !== 0) continue;
+      execution.currentNodeId = nodeId;
+      execution.status = frame.status === "completed" ? "completed" : "running";
+      execution.waitingForInputNodeId = frame.status === "waiting" ? nodeId : null;
+      execution.globalContext.variables = frame.variables;
+      const view = projectExecutionRun(workflow, execution)!;
+      return {
+        blocks: Object.fromEntries(view.nodes.map((block) => [block.id, block])),
+        list: planListLines(view),
+      };
+    }
+    throw new Error(`${id} did not reach the requested visit to ${nodeId}`);
+  };
+}
 
 describe("workflow-management-flow", () => {
   test("reuses the same decisions across reviews, revisions and delivery outcomes", () => {
@@ -58,34 +93,61 @@ describe("workflow-management-flow", () => {
   });
 
   test("the process view skips design for simple work and restores it after escalation", async () => {
-    const { cases } = loadCases("tests/workflow/cases/workflow-management-flow.yaml");
-    const statusesOf = async (id: string) => {
-      const result = await runCase(
-        workflow,
-        cases.find((item) => item.id === id)!,
-      );
-      expect(result.error).toBeUndefined();
-      // These completed paths contain neither jumps nor rejections. Count each
-      // submitted answer once, without its preceding open wait.
-      const visits = result.visits
-        .filter((visit) => !visit.waited)
-        .map((visit, seq) => ({ ...visit, seq }));
-      return blockStatuses(
-        deriveProcess(workflow)!,
-        new Map(workflow.nodes.map((node) => [node.id, node.type])),
-        { status: "completed", currentNodeId: "end", waitingForInputNodeId: null },
-        visits,
-      );
-    };
-    const simple = await statusesOf("simple-create");
-    expect(simple.get("design")?.status).toBe("skipped");
-    expect(simple.get("review")?.status).toBe("done");
-    const simpleEdit = await statusesOf("simple-edit");
-    expect(simpleEdit.get("design")?.status).toBe("skipped");
-    expect(simpleEdit.get("build")?.status).toBe("done");
-    expect(simpleEdit.get("review")?.status).toBe("done");
-    const raised = await statusesOf("raise-create");
-    expect(raised.get("design")?.status).not.toBe("skipped");
-    expect(raised.get("design")?.visits).toBeGreaterThan(0);
+    for (const id of ["simple-create", "simple-edit"]) {
+      const at = await progressOf(id);
+      const { blocks } = at("end");
+      expect(blocks.design.status).toBe("skipped");
+      expect(blocks.build.status).toBe("done");
+      expect(blocks.review.status).toBe("done");
+    }
+    const raised = await progressOf("raise-create");
+    expect(raised("design-workflow-structure").list).toEqual([
+      "📝 2/2",
+      "✓ 1. Capture the request",
+      "✓ 2. Check the result",
+    ]);
+    const { design } = raised("end").blocks;
+    expect(design.status).not.toBe("skipped");
+    expect(design.visits).toBeGreaterThan(0);
+  });
+
+  const completedEdit = ["📝 2/2", "✓ 1. Check the release date", "✓ 2. Add the release notes"];
+
+  test("a withdrawal invalidates the outcomes before requirements replace the build list", async () => {
+    const at = await progressOf("withdraw-at-final-review");
+    const { blocks, list } = at("revise-edit-requirements");
+    expect(list).toEqual(completedEdit);
+    expect(blocks.build.content.outcome).toBe("Rebuild from the revised scope");
+    expect(blocks.review.content.outcome).toBe("The next edition needs independent review");
+    expect(blocks.delivery.content.outcome).toBe("Await acceptance of the revised checklist");
+    expect(at("create-edit-plan", 2).list).toEqual(["📝 0/1", "○ 1. Check the release date"]);
+  });
+
+  test("expansion preserves the finished list through impact assessment until replanning", async () => {
+    const at = await progressOf("feedback-expand-edit");
+    const { blocks, list } = at("audit-complete-workflow", 2);
+    expect(list).toEqual(completedEdit);
+    expect(blocks.requirements.content.outcome).toBe("Each release item now needs its own process");
+    expect(blocks.design.content.outcome).toBe("Design the handoff and integration");
+    expect(blocks.build.content.outcome).toBe("Build after the new design is approved");
+    expect(blocks.review.content.outcome).toBe("Review the combined result");
+    expect(blocks.delivery.content.outcome).toBe("Await acceptance of the expanded checklist");
+    expect(at("create-edit-plan", 2).list).toEqual(completedEdit);
+    expect(at("review-workflow-design", 2).list).toEqual([
+      "📝 0/3",
+      "○ 1. Check the release date",
+      "○ 2. Add the release notes",
+      "○ 3. Combine the item checks",
+    ]);
+  });
+
+  test("a replacement source loses the old verdict before verification and regains it after", async () => {
+    const at = await progressOf("plan-replaces-source");
+    expect(at("prepare-edit-workflow", 2).blocks.source.content.outcome).toBe(
+      "Verify the replacement checklist before editing",
+    );
+    expect(at("gather-edit-requirements", 2).blocks.source.content.outcome).toBe(
+      "source: prepare-edit-workflow result accepted",
+    );
   });
 });

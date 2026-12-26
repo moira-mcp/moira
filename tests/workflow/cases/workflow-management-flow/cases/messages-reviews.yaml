@@ -121,6 +121,7 @@ cases:
           progress_delivery_outcome: Pending
           work_approved: no
           final_feedback: Audit the entire workflow before rebuilding
+      - revise-simple-basis
       - at: revise-edit-requirements
         teleportTo: teleport-revise-process
       - at: teleport-revise-process
@@ -294,7 +295,7 @@ cases:
       variables: {}
 
   - id: notice-revise-after-review
-    title: Show all three steps pending when final feedback adds publication to a simple workflow
+    title: Show all three steps pending when final feedback adds an ordering check to a simple workflow
     delivery:
       title: *task-title
       note: Keep publication authorization separate from the task
@@ -314,7 +315,8 @@ cases:
         input:
           progress_delivery_outcome: Pending
           work_approved: no
-          final_feedback: Add a publishing step
+          final_feedback: Check the order of the items as well
+      - revise-simple-basis
       - at: revise-create-requirements
         input:
           progress_build_outcome: Pending
@@ -325,7 +327,7 @@ cases:
           planned_changes:
             - title: Collect the release items
             - title: Check each item
-            - title: Publish the checklist
+            - title: Check the order of the items
       - finish-simple-rebuild-locally
     checks:
       - notify: notify-create-started
@@ -335,14 +337,14 @@ cases:
             📝 0/3
             ○ 1. Collect the release items
             ○ 2. Check each item
-            ○ 3. Publish the checklist
+            ○ 3. Check the order of the items
       - notify: notify-finished
         includes:
           - |-
             📝 3/3
             ✓ 1. Collect the release items
             ✓ 2. Check each item
-            ✓ 3. Publish the checklist
+            ✓ 3. Check the order of the items
     expect:
       status: completed
       at: end
@@ -376,6 +378,7 @@ cases:
           progress_delivery_outcome: Pending
           work_approved: no
           final_feedback: Replace the check with a sign-off
+      - revise-basis
       - at: revise-create-requirements
         input:
           progress_build_outcome: Pending

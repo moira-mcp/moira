@@ -152,8 +152,8 @@ describe("process derivation from the authored graph", () => {
       "workflow-management-flow",
       {
         blocks: 6,
-        transitions: 48,
-        cycles: 27,
+        transitions: 58,
+        cycles: 37,
         order: ["source", "requirements", "design", "build", "review", "delivery"],
       },
     ],

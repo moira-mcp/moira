@@ -1,0 +1,70 @@
+answers:
+  revise-basis:
+    at: resolve-final-feedback
+    input:
+      feedback_route: basis
+      progress_delivery_outcome: Await acceptance of the revised checklist
+      progress_requirements_outcome: Reconcile the new decision with the release brief
+      progress_design_outcome: Revisit the design after the scope changes
+      progress_build_outcome: Rebuild from the revised scope
+      progress_review_outcome: The next edition needs independent review
+  reconsider-design:
+    at: resolve-final-feedback
+    input:
+      feedback_route: design
+      progress_delivery_outcome: Hold for approval of a redesigned checklist
+      progress_design_outcome: Revisit the refusal path in the design
+      progress_build_outcome: Rebuild after design approval
+      progress_review_outcome: Review the new build
+  inspect-refusal:
+    at: resolve-final-feedback
+    input:
+      feedback_route: artifact
+      progress_delivery_outcome: Hold for the refusal check
+      progress_review_outcome: Verify the disputed refusal path
+  recheck-evidence:
+    at: resolve-final-feedback
+    input:
+      feedback_route: review
+      progress_delivery_outcome: Hold for independent review
+      progress_review_outcome: Compare the verdict with the new trace
+  expand-checklist:
+    at: resolve-final-feedback
+    input:
+      feedback_route: raise
+      complexity_tier: complex
+      escalation_reason: The owner added a separate process to check each item
+      progress_delivery_outcome: Await acceptance of the expanded checklist
+      progress_requirements_outcome: Each release item now needs its own process
+      progress_design_outcome: Design the handoff and integration
+      progress_build_outcome: Build after the new design is approved
+      progress_review_outcome: Review the combined result
+  add-review-loop:
+    at: resolve-final-feedback
+    input:
+      feedback_route: raise
+      complexity_tier: standard
+      escalation_reason: The owner asked to repeat the review after each correction
+      progress_requirements_outcome: Repeat the review until accepted
+      progress_design_outcome: Plan the review loop
+      progress_build_outcome: Build the loop after approval
+      progress_review_outcome: Check the returns
+      progress_delivery_outcome: Await approval of the revised checklist
+      audit_predecided: true
+
+sequences:
+  revise-simple-basis:
+    - answer: revise-basis
+      with: { progress_design_outcome: No separate design at the simple level }
+  present-simple-checklist:
+    - start-simple-create
+    - review-workflow-minimum-pass
+    - notify: notify-final-review
+  present-standard-checklist:
+    - create-checklist
+    - materialize-workspace-bootstrap
+    - create-standard
+    - approve-structure
+    - create-workflow-json
+    - review-workflow-quality-pass
+    - notify: notify-final-review

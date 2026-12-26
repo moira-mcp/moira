@@ -55,13 +55,7 @@ sequences:
     - notify: notify-create-started
     - create-workflow-json
   review-new-checklist:
-    - create-checklist
-    - materialize-workspace-bootstrap
-    - create-standard
-    - approve-structure
-    - create-workflow-json
-    - review-workflow-quality-pass
-    - notify: notify-final-review
+    - present-standard-checklist
     - user-final-review
     - notify: notify-upload-question
   keep-checklist:

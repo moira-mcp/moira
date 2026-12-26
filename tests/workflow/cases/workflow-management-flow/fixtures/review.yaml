@@ -21,8 +21,6 @@ answers:
     at: review-workflow-quality
     input:
       progress_review_outcome: "review: review-workflow-quality result accepted"
-      progress_build_outcome: Pending — invalidated by review-workflow-quality
-      progress_delivery_outcome: Pending — invalidated by review-workflow-quality
       quality_review_outcome: pass
   keep-local-artifact:
     at: ask-upload
@@ -55,6 +53,7 @@ answers:
       progress_review_outcome: Pending — invalidated by reassess-design-contract
       progress_delivery_outcome: Pending — invalidated by reassess-design-contract
       revision_base: source
+      progress_source_outcome: Verify the replacement checklist before editing
       planned_changes:
         - title: Capture the request
         - title: Check the result
@@ -101,18 +100,22 @@ answers:
   review-workflow-minimum-repair:
     at: review-workflow-minimum
     input:
-      progress_review_outcome: "review: review-workflow-minimum result accepted"
-      progress_build_outcome: Pending — invalidated by review-workflow-minimum
-      progress_delivery_outcome: Pending — invalidated by review-workflow-minimum
+      progress_review_outcome: The refusal path needs repair
       light_repair_pending: ""
       light_review_outcome: repair
   fix-light-review-findings-changed:
     at: fix-light-review-findings
     input:
-      progress_review_outcome: "review: fix-light-review-findings result accepted"
-      progress_build_outcome: Pending — invalidated by fix-light-review-findings
-      progress_delivery_outcome: Pending — invalidated by fix-light-review-findings
+      progress_review_outcome: Check the corrected refusal path
+      progress_build_outcome: Corrected the refusal path and regenerated the schema
       repair_outcome: changed
+      light_repair_pending: yes
+  dispute-light-finding:
+    at: fix-light-review-findings
+    input:
+      progress_review_outcome: Recheck the refusal on this edition
+      repair_outcome: not_reproduced
+      not_reproduced_reason: I declined with a reason and the release stayed unready.
       light_repair_pending: yes
   fix-light-review-findings-escalate:
     at: fix-light-review-findings
@@ -137,8 +140,6 @@ answers:
     at: review-workflow-minimum
     input:
       progress_review_outcome: "review: review-workflow-minimum result accepted"
-      progress_build_outcome: Pending — invalidated by review-workflow-minimum
-      progress_delivery_outcome: Pending — invalidated by review-workflow-minimum
       light_repair_pending: ""
       light_review_outcome: pass
   revise-edit-requirements-none:
@@ -204,18 +205,17 @@ answers:
   review-workflow-quality-repair:
     at: review-workflow-quality
     input:
-      progress_review_outcome: "review: review-workflow-quality result accepted"
-      progress_build_outcome: Pending — invalidated by review-workflow-quality
-      progress_delivery_outcome: Pending — invalidated by review-workflow-quality
+      progress_review_outcome: The refusal route still permits sign-off
       quality_review_outcome: repair
   fix-quality-issues-changed:
     at: fix-quality-issues
     input:
-      progress_review_outcome: "review: fix-quality-issues result accepted"
+      progress_review_outcome: Check the corrected refusal path
+      progress_build_outcome: The revised checklist stops on refusal
       progress_delivery_outcome: Pending — invalidated by fix-quality-issues
       repair_outcome: changed
-      root_cause_class: workflow artifact defect
-      changed_knowledge: The relevant workflow behavior changed and was structurally validated
+      root_cause_class: Refusal led to sign-off
+      changed_knowledge: With the corrected exit the rejected request stops before sign-off.
   authorize-audit:
     at: ask-full-antipattern-audit
     input:
