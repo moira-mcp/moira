@@ -79,13 +79,13 @@ answers:
       reviewed_ref: selector-v2
       reviewed_requirements: requirements/001.md
       reviewed_assignment: pickup-selector
-      review_ref: missing
-      basis_summary: No unaided attempt was observed.
+      review_ref: saved-branch-only
+      basis_summary: The confirmation showed the saved branch, but no one tried choosing a branch from an empty booking without hints.
   observe:
     at: return-work
     input:
       route: evidence
-      disposition: A new reader used the existing selector without prompts.
+      disposition: The observer gave a new reader only the pickup goal and an empty booking on selector-v2. The reader chose North unaided and saw North on the confirmation.
   repair-handoff:
     at: return-work
     input:

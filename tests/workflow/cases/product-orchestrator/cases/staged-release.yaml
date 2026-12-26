@@ -114,6 +114,7 @@ cases:
       - at: frame-product
         visit: 2
         directive: [staff-receipt]
+        variables: { accepted_parts: 2 }
     expect:
       status: waiting
       at: choose-work
@@ -261,12 +262,36 @@ cases:
           target: public
           receipt_ref: public-receipt
           summary: Readers can book.
-      - assign-engineer
+      # Recover the completed confirmation assignment for the joint review.
+      - select-engineer
+      - link-engineer
       - answer: selector-ready
-        with: { for_part: 0 }
-      - accept-selector
+        with:
+          for_part: 0
+          finding: The public build includes the reviewed branch picker and confirmation. Staff tested the picker alone.
+      - answer: accept-selector
+        with:
+          review_ref: independent-public-review
+          basis_summary: A fresh reviewer traced the selected branch from the picker through confirmation in the public build.
       - confirm-result
     checks:
+      - at: choose-work
+        visit: 3
+        variables:
+          accepted_parts: 4
+          part_kind: whole
+          part_number: 0
+          deliver-release: { receipt_ref: public-receipt }
+          collect-result: { for_part: 3, observed_id: engineer, candidate_ref: selector-v2 }
+      - at: review-product
+        visit: 3
+        variables:
+          assignment_ref: pickup-selector
+          link-work: { child_id: engineer }
+          collect-result: { for_part: 0, observed_id: engineer, candidate_ref: selector-v2 }
+      - at: verify-outcome
+        directive: [independent-public-review]
+      - changes: { accepted_parts: [1, 2, 3, 4] }
       - notify: notify-program
         excludes: &staffMessage [Staff received the picker.]
       - notify: notify-next

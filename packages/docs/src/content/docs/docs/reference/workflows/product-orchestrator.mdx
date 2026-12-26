@@ -16,9 +16,11 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID>" 
 
 Interactive mode asks the owner before using an accepted result. Autonomous mode skips routine approvals. Both respect choices the owner reserved.
 
-At `capture-requirements`, record the agreement in `requirements/001.md` before planning. Include proposals approved together, reasons for choices, limits and open questions. Answer with `input: {}`. At `frame-product`, extend that record for the first plan. Update the requirements before revising the program and retain decisions until changed or withdrawn.
+At `capture-requirements`, record the agreement in `requirements/001.md` before planning. Trace a short approval back to every proposal it covers. Keep requests, corrections and refusals close to the owner's words. Fix typos and omit emotional language while preserving emphasis, exact values, reasons, limits, exceptions and open questions. Keep the originals or authorized references to them. Distinguish decisions from suggestions. Answer with `input: {}`.
 
-The lead keeps the whole request, corrections, rejected options and open work together in the current requirements document (`requirements_ref`). Preserve original decisions or authorized references to them. If a condition applies across parts, record its source, purpose, scope and exceptions once under **Cross-cutting requirements**. Check principles inferred from project practice against actual examples and counterexamples. Distinguish them from the owner's decisions.
+At `frame-product`, extend that record with the first plan. Follow `requirements_ref` to the current edition. A small job can fit in one document. For a large program, use `requirements/NNN.md` as a short entry point with direct links to the applicable shared conditions and details of each part. Before revising the program for a material change, save a new edition. Link to unchanged sections in place and preserve earlier editions. An executor should be able to read the current agreement without piecing together a series of amendments. Decisions stand until changed or withdrawn.
+
+Record the source, purpose, scope and exceptions of a shared condition once under **Cross-cutting requirements**. Check principles inferred from project practice against actual examples and counterexamples. Distinguish them from the owner's decisions.
 
 State what each shared condition changes in each affected assignment and how to observe it. For example, the choice of pickup location applies to one booking. The picker must retain the choice when returning to that booking, and confirmation must never show another booking's address. Check both effects again on revision, recovery and review.
 
@@ -43,6 +45,8 @@ At `frame-product`, specify each known outcome, its consumer, boundaries, depend
 
 In the ordered list (`program_parts`), give each part a short public title and a kind. Use `development` for implementation, `other` for non-code work and `release` for an agreed delivery. Set `code_scope` to `development` if any part requires code, including work already accepted. Otherwise use `none`. Moira selects the first unaccepted position and shows progress against this list.
 
+Before assigning work, check how many consecutive positions Moira has credited from the start of the list (`accepted_parts`). Match them to the actual decisions and delivery receipts. An earlier requirements edition can still describe a completed pilot as planned. If the decision, receipt and credited positions confirm the pilot, continue with the next open part. Never repeat a delivery to restore progress. If the records disagree, pause dependent actions until you can reconcile the original operation and decision.
+
 Suppose the owner accepts research on available locations, then declines a proposed preview listed before implementation. Record the decision and revise the remaining plan. The research stays accepted, the preview is skipped without credit and implementation becomes current. If the proposal was never in the plan and the criteria still apply, continue with the current part.
 
 ### Release a version and keep working
@@ -61,7 +65,7 @@ Before sending a notice or submitting a step response that could trigger one aut
 
 ## Hand off one useful result
 
-At `choose-work`, compare the current assignment with the original decisions. Reuse sufficient existing work. Give the executor a standalone brief with the intended user, inputs, applicable guidance, constraints, observable stopping point, exclusions, permissions, return point and what remains with the lead. Include binding decisions and their reasons. Check the resulting plan against them without interrupting an active child.
+At `choose-work`, compare the current assignment with the original decisions. Reuse sufficient existing work. Give the executor a standalone brief with the intended user, inputs, constraints, observable stopping point, exclusions, permissions, return point and what remains with the lead. Include binding decisions and their reasons. State critical actions in the brief and point to the relevant guide topics where a decision needs them. For example, consult `trial.md` before judging a first-use observation. Keep those instructions away from the participant. Check the resulting plan against the brief without interrupting an active child.
 
 - Use `direct` for a non-code decision the lead can make. A program can finish without engineering.
 - Use `child` for an independent outcome. For example, Verified Research can establish which locations are available. Quick Task, Robust Task, PRD Creation, UX Design and Architecture Design Flow serve different needs. Verify the chosen workflow's actual capabilities and authorized effects before starting it.
@@ -75,21 +79,30 @@ Match the result to the current requirements, original assignment, program posit
 
 After independent review, the lead judges the experience from the result and original observations. A faster step can make the next one harder. Explain which tradeoffs are acceptable, what still needs correction and which benefits remain unproven in real use.
 
-Use existing evidence from completed work where it answers the same question. Repeat a first encounter if the observation is insufficient or relevant conditions changed. For a new observation, give a fresh participant only the goal and isolated product. Preserve their observations before revealing any hints. An agent trial cannot establish human interest. For each finished part, have a fresh independent reviewer outside the work and first-use sessions read `assessment.md` and the applicable guides, then inspect the unchanged result against the original request, amendments, primary sources and observations.
+First establish the expected behavior from the original decisions. In the assessment, describe where the observation began and ended, which product version, data and mode the checker used, what happened during the transition and what remains unknown. Reuse earlier evidence only within those bounds. Check whether it still applies after a change. Keep all required repeats.
+
+Repeat a first-use trial if earlier observations no longer establish the claim or a repeat is required. Give a fresh participant only the goal and isolated product. Preserve their observations before revealing any hints. An agent trial cannot establish human interest. For each finished part, have a fresh independent reviewer outside the work and first-use sessions read `assessment.md` and the applicable guides, then inspect the unchanged result against the original request, amendments, primary sources and observations.
 
 Accept a finished part (`accept_part`) once, only for its reviewed use. Give the next developer the accepted picker and the decision that defines its use. Assign only the new behavior and affected connections.
 
-Acceptance of the whole (`accept`) requires a fresh independent assessment of the entire journey against the original request. Once a location appears, switch bookings. Is the old address visible while the next response is pending? Does confirmation keep the location chosen for this booking?
+Acceptance of the whole (`accept`) requires a fresh independent assessment of the entire journey against the original request. Include all applicable development results, specialist contributions, direct decisions and actual deliveries. Check how they work together and what risks emerge at the transitions. For example, does confirmation keep the location chosen for this booking?
 
-No other required part may remain open. You can combine the two reviews if the last part is a development result or the lead's own decision in an entirely non-code program. If a specialist delivers the last part, assess the whole separately. Use the integrated result directly for a non-code program. For a program with code, use an existing completed development run and its assignment, verifying every required closure and connection. Do not restart work for this review.
+No other required part may remain open. You can combine the two reviews if the last part is a development result or the lead's own decision in an entirely non-code program. If a specialist delivers the last part, assess the whole separately.
+
+For a separate assessment of the whole, use `direct` for a non-code program. For a program with code, use `child` to reconnect to an applicable completed development run and its original assignment. This identifies the run. The lead still checks every required result and its closure. Reuse valid engineering checks without starting another run or reopening completed work.
 
 ## Act on a finding
 
 Check the current reason for the return against its source. An owner's objection or a finding from final verification can supersede a favorable review. Suspend affected decisions immediately.
 
-- If an observation is missing, have the checker examine the same result under the same assignment.
-- If confirmation loses the choice after development closes, assign only the proven defect and its consequences to a new development run. Verify the repair and reassess the whole.
-- If the selection rules change, revisit the first affected decision and all dependent work, including accepted results. Record a new requirements edition. Keep the accepted entries in order and preserve usable evidence. If an earlier conclusion no longer applies, place its correction before the dependent open work. After the last part, revise the plan before commissioning any new work.
+- **Missing observation (`evidence`).** Suppose the checker verified the final address, but the recording begins after the booking loads. Keep that finding. Ask the checker to switch between bookings with different pickup locations on the same version and observe which address appears while the response is pending. Return just that observation for independent reassessment alongside the existing evidence.
+- **Confirmed defect (`repair`).** If confirmation loses the choice after development closes, assign only the proven defect and its consequences to a new development run. Verify the repair and reassess the whole.
+- **Changed premise (`replan`).** If the selection rules change, revisit the first affected decision and all dependent work, including accepted results. Record a new requirements edition. Keep the accepted entries in order and preserve usable evidence. If an earlier conclusion no longer applies, place its correction before the dependent open work.
+- **Barrier (`blocked`).** If no authorized way forward remains, hold delivery and identify the outstanding work, its owner and the condition for resuming. Keep the step open while an observation or required answer is pending.
+
+After the last part, revise the plan before commissioning any new work. An additional observation on the same result stays with its checker.
+
+At `review-product`, use `limited` only for a genuine external limitation when assessing the final part of the program if it is development work, or when assessing the whole. This requires verified engineering and complete local closure across the program. Record the remaining obligation and keep delivery on hold.
 
 ## Resume without duplicating work
 
