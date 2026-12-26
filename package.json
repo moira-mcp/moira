@@ -86,7 +86,7 @@
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@swc/core": "^1.16.30",
     "@swc/jest": "^0.2.39",
     "@testing-library/jest-dom": "^6.9.1",
@@ -138,7 +138,7 @@
     "smol-toml": "^1.9.1",
     "style-loader": "^3.3.0",
     "supertest": "^7.3.2",
-    "testfold": "^0.4.6",
+    "testfold": "^0.5.0",
     "ts-loader": "^9.6.2",
     "tsx": "^4.23.15",
     "typescript": "^5.6.0",

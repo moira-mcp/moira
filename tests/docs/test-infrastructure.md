@@ -77,14 +77,15 @@ See [browser testing](e2e-testing.md).
 
 ## Artifacts and concurrent runs
 
-Testfold writes per-suite JSON, executor logs, timing and Markdown failure reports under
-`test-results/artifacts/`. Inspect failure reports first and the executor log for crashes or
-preparation failures. Raw framework JSON is evidence for assertions, not a replacement for the
-aggregated runner outcome.
+Each invocation prints its own `runDir` under `test-results/artifacts/runs/` in `TESTFOLD_RUN`.
+Read `summary.json` there for the exit code, counts and suite paths. Inspect the reports under
+`artifacts/failures/<suite>/` and the executor log under `artifacts/suites/<suite>/` for setup
+failures and crashes. Use the aggregate outcome to determine whether the run passed.
 
-A whole-run lock serializes runner processes sharing the artifact directory. A focused run cleans
-its own suite's artifacts, so preserve evidence needed for diagnosis before another invocation of
-that suite. Summaries and timing describe the latest invocation.
+Jest and Playwright write their JSON to `TESTFOLD_RESULT_FILE`. Use `TESTFOLD_ARTIFACTS_DIR`
+for additional suite output. Separate run directories allow concurrent reporting. Coordinate
+shared databases, ports and builds separately. Testfold rotates local runs by selection.
+Set `TESTFOLD_KEEP=1` before launching a run whose evidence must remain available.
 
 The hosted integration job uses a byte-verified private Node executable to satisfy process-custody
 ownership checks without changing shared toolcache permissions. Native fixtures and the

@@ -19,6 +19,7 @@ answers:
     input:
       repair_outcome: changed
       current_plan_file: plans/002/plan.md
+      withdrawal_basis: ""
       plan_steps: &matchThenCheck
         - title: Match September entries
         - title: Check posting dates
@@ -32,6 +33,7 @@ answers:
     input:
       repair_outcome: changed
       current_plan_file: plans/003/plan.md
+      withdrawal_basis: ""
       plan_steps:
         - title: Match September entries
         - title: Verify posting dates through September 30
@@ -85,6 +87,7 @@ answers:
     at: replan-from-reality
     input:
       current_plan_file: plans/002/plan.md
+      withdrawal_basis: ""
       plan_steps: *matchThenCheck
       progress_plan_outcome: Retain the matches and verify posting dates separately.
       progress_execution_outcome: September entries matched.
@@ -167,6 +170,7 @@ answers:
     at: replan-from-decision
     input:
       current_plan_file: plans/003/plan.md
+      withdrawal_basis: ""
       plan_steps:
         - title: Match September entries
         - title: Check dates against the posting register

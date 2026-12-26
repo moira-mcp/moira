@@ -1,0 +1,153 @@
+cases:
+  - id: approved-withdrawal
+    title: Withdrawing the only open item requires approval and whole-result review
+    steps:
+      - cut-approved-plan
+      - review-plan
+      - notify: notify-plan-approval
+      - approve
+      - complete-reduced-scope
+    checks:
+      - at: review-plan
+        visit: 2
+        directive: [Owner decision in task-requirements.md withdrew dates]
+      - notify: notify-plan-approval
+        visit: 2
+        includes: [approve the reduced scope for final review]
+      - at: final-review
+        variables: { current_step: 2, total_steps: 1, step_index: 1 }
+    expect:
+      status: completed
+      variables:
+        current_plan_file: plans/002/plan.md
+        evidence_file: steps/1/plans/001/attempts/1/evidence.md
+        delivery_status: complete
+
+  - id: autonomous-withdrawal-after-correction
+    title: A corrected reduced plan returns to independent review without starting a second task
+    steps:
+      - open-ledger-autonomously
+      - first-accepted
+      - notify: notify-work-started
+      - retain-matches
+      - answer: matches-only
+        with: { withdrawal_basis: "  " }
+        reject:
+          rule: pattern
+          field: withdrawal_basis
+          because: Whitespace cannot serve as a reference.
+      - matches-only
+      - wrong-page
+      - correct-reduced-scope
+      - review-plan
+      - notify: notify-work-started
+      - complete-reduced-scope
+    checks:
+      - at: review-plan
+        visit: 3
+        variables: { plan_review_round: 2, current_plan_file: plans/003/plan.md }
+      - notify: notify-work-started
+        visit: 2
+        includes: [Final review is next]
+        excludes: [the work goes ahead]
+    expect:
+      status: completed
+      variables: { current_step: 2, total_steps: 1, delivery_status: complete }
+
+  - id: stale-withdrawal-after-revision
+    title: A new revision cannot borrow the same author's earlier authority to drop dates
+    steps:
+      - cut-approved-plan
+      - at: review-plan
+        teleportTo: teleport-replan
+      - answer: new-statement
+        with:
+          replan_reason: The owner restored the requirement to verify posting dates.
+      - answer: change-date-source
+        without: [withdrawal_basis]
+        reject:
+          rule: required
+          field: withdrawal_basis
+          because: A replacement must resolve the earlier decision explicitly.
+      - answer: change-date-source
+        with:
+          current_plan_file: plans/003/plan.md
+          plan_steps: [{ title: Match September entries }]
+      - report-missing-dates
+    checks: [dates-unverified]
+    expect:
+      status: completed
+      variables: { withdrawal_basis: "", delivery_status: incomplete }
+
+  - id: stale-withdrawal-after-correction
+    title: Repeated plan repair cannot use a withdrawn decision to omit required work
+    steps:
+      - cut-approved-plan
+      - wrong-page
+      - correct-reduced-scope
+      - missing-dates
+      - answer: correct-reduced-scope
+        without: [withdrawal_basis]
+        reject:
+          rule: required
+          field: withdrawal_basis
+          because: The previous correction cannot authorize a new omission.
+      - answer: correct-reduced-scope
+        with:
+          current_plan_file: plans/004/plan.md
+          withdrawal_basis: ""
+          progress_plan_outcome: The owner restored the date check but it is missing.
+      - report-missing-dates
+    checks: [dates-unverified]
+    expect:
+      status: completed
+      variables: { withdrawal_basis: "", delivery_status: incomplete }
+
+  - id: owner-restores-dates
+    title: Rejection of a reduced plan restores the open task without redoing accepted work
+    steps:
+      - cut-approved-plan
+      - review-plan
+      - notify: notify-plan-approval
+      - at: approve-plan
+        input:
+          decision: no
+          progress_plan_outcome: The owner restored the posting date requirement.
+      - answer: use-receipts-revise-plan
+        with:
+          current_plan_file: plans/003/plan.md
+          plan_steps: [{ title: Match September entries }, { title: Check posting dates }]
+          progress_plan_outcome: Retain matches and verify posting dates.
+          progress_execution_outcome: All September transactions matched.
+          progress_step_review_outcome: The matching list passed review.
+      - review-dates
+      - notify: notify-plan-approval
+      - approve
+      - check-cutoff
+      - accept-cutoff
+      - deliver-reviewed-list
+    checks:
+      - notify: notify-plan-approval
+        visit: 3
+        excludes: [reduced scope]
+      - at: execute-step
+        visit: 3
+        variables: { withdrawal_basis: "", current_step: 2, total_steps: 2 }
+    expect:
+      status: completed
+      variables: { current_step: 3, total_steps: 2, delivery_status: complete }
+
+  - id: inconsistent-withdrawal
+    title: A withdrawal cannot skip an item still listed as open
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - final-needs-dates
+      - answer: add-date-check
+        with: { withdrawal_basis: All remaining work was withdrawn. }
+      - report-missing-dates
+    checks: [dates-unverified]
+    expect:
+      status: completed
+      variables: { current_step: 2, total_steps: 2, delivery_status: incomplete }

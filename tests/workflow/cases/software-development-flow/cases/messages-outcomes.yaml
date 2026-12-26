@@ -23,6 +23,7 @@ cases:
           blocker_decision: finish_without_finalization
       - at: reconcile-partial
         input:
+          handoff_outcome: ready
           progress_finalize_outcome: Pending
           technical_status: passed
           checked_scope: Spreadsheet export from settings
@@ -34,8 +35,9 @@ cases:
     checks:
       - notify: notify-final-approval
         includes:
-          - Choose whether to accept the result and continue to local closure or request a revised plan with
-            feedback.
+          - "Choose: Accept the result to continue to local closure, or explain what needs to change."
+        excludes:
+          - request a revised plan
       - notify: notify-finalization-blocker
         includes:
           - |-
@@ -224,11 +226,14 @@ cases:
       - notify: notify-unit-closure
         includes:
           - >-
-            🔀 *Unit 1 “Add the export endpoint” needs a plan change* — The export needs a background job the
+            🔀 *Unit 1 “Add the export endpoint”* — The export needs a background job the
             plan lacks
 
 
-            Choose: approve closing this unit and revising the plan, or end the whole run
+            An agreed premise needs revision. Choose: Close this attempt without credit and review the
+            revised plan, or stop the run and retain unfinished work.
+        excludes:
+          - An earlier result needs a correction
       - notify: notify-plan-approval
         visit: 2
         includes:
@@ -270,8 +275,10 @@ cases:
         includes:
           - Unit 1 “Add the export endpoint”
           - Large exports need a background job before this unit can continue
+          - Revising the plan before more work.
         excludes:
           - waiting for you
+          - Updating the remaining work to cover the correction.
       - notify: notify-implementation-started
         visit: 2
         includes:
@@ -311,6 +318,7 @@ cases:
     steps:
       - accept-first-unit
       - require-unit-approval
+      - critique-ready
       - implement-unit
       - complete-unit
       - validate-cheap

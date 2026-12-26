@@ -7,7 +7,7 @@ cases:
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
-      - review-test-adequacy-pass
+      - keep-architecture-review
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -28,7 +28,7 @@ cases:
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
-      - review-test-adequacy-pass
+      - keep-architecture-review
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -151,7 +151,7 @@ cases:
       - validate-expensive-repository-failure
       - repair-expensive-changed
       - validate-cheap
-      - review-test-adequacy-pass
+      - keep-architecture-review
       - validate-runtime-pass
       - accept-after-broad-checks
       - accept-and-close-feature
@@ -165,12 +165,31 @@ cases:
       - review-unit-completeness-repair
       - repair-unit-completeness-changed-2
       - validate-cheap
-      - review-test-adequacy-pass
+      - keep-architecture-review
       - verify-and-accept-unit
       - accept-and-close-feature
     expect: verification-repaired
-  - id: a-formatting-hook-sends-the-recorded-edition-back-through-validation-and-independent-review
-    title: A formatting hook sends the recorded edition back through validation and independent review
+  - id: formatting-only-hook
+    title: A formatting-only hook keeps the accepted review and returns to verify the commit
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan-2
+      - implement-and-accept-unit
+      - checkpoint-and-accept-result
+      - finalize-feature-repository-failure
+      - repair-finalization-repository-format-only
+      - finalize-feature-pass
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - at: finalize-feature
+        visit: 2
+        directive: [./moira-ws/example/finalization.md, Preserve completed commits.]
+      - at: reconcile-completion
+        directive: [final-reviews/001/review.md]
+    expect: closed
+  - id: unverified-hook-change
+    title: An unverified change to the recorded edition requires validation and independent review
     steps:
       - approve-initial-plan
       - activate-reviewed-plan-2
@@ -182,7 +201,10 @@ cases:
       - notify: notify-final-approval
       - report-and-accept-feature-accepted
       - finalize-feature-repository-failure
-      - repair-finalization-repository-format-only
+      - at: repair-finalization-repository
+        input:
+          repair_outcome: revalidate
+          progress_finalize_outcome: The hook rewrote an executable example whose output needs checking.
       - validate-feature-wide-pass-2
       - review-final-semantics-pass-2
       - create-final-report-3

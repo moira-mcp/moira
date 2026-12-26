@@ -38,6 +38,7 @@ cases:
       - approve-initial-plan
       - activate-reviewed-plan
       - prepare-plan-unit-implementation-ready-3
+      - critique-ready
       - implement-plan-unit
       - check-implementation
       - review-architecture-pass
@@ -58,10 +59,18 @@ cases:
       - validate-runtime-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-product-repair
+      - implement-plan-unit
       - check-implementation
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
+    checks:
+      - at: implement-plan-unit
+        visit: 2
+        variables: { completed_units: 0, current_iteration: 2, previous_iteration: 1 }
+        directive:
+          - On return read ./moira-ws/example/plans/1/step-1/unit-report.md before edits.
+          - Match the exact self-check, documentation or checkpoint gap
     expect: product-repaired
   - id: removing-the-only-remaining-unit-preserves-the-completed-work-for-validation
     title: Removing the only remaining unit preserves the completed work for validation

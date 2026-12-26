@@ -10,6 +10,11 @@ answers:
     input:
       progress_tests_outcome: "unit-validation: review-test-adequacy completed"
       review_outcome: pass
+  keep-architecture-review:
+    at: review-test-adequacy
+    input:
+      progress_tests_outcome: Only the verification changed. The reviewed implementation and dependencies match.
+      review_outcome: pass_with_current_architecture
   review-architecture-pass:
     at: review-architecture
     input:

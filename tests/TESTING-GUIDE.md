@@ -121,12 +121,12 @@ network-disabled guest cannot certify external account, installation or provider
 
 ## Analyzing failures
 
-Read the Markdown failure report under `test-results/artifacts/failures/<suite>/` first. For
-preparation, teardown, crashes or missing execution, inspect the executor log and aggregated
-outcome; a successful raw JSON file alone is insufficient. The
+Use the `runDir` printed in `TESTFOLD_RUN`. Read the Markdown report under
+`<runDir>/artifacts/failures/<suite>/` first. For preparation, teardown, crashes or missing
+execution, inspect the executor log and `<runDir>/summary.json`. The
 [result guard](docs/test-infrastructure.md#how-it-works) enforces that distinction.
 
-Preserve relevant artifacts before another run of the same suite. Diagnose the failure, run the
+Set `TESTFOLD_KEEP=1` at launch when you need to retain evidence. Diagnose the failure, run the
 smallest relevant case, then broaden only for a concrete remaining risk. Workflow coverage reports
 help locate gaps; full logs remain useful for runtime or infrastructure failures. Do not publish
 credential-bearing environment values, request traces or OAuth logs.

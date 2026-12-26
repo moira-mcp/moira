@@ -10,6 +10,7 @@ answers:
     at: revise-plan
     input: &byReceipt
       current_plan_file: plans/002/plan.md
+      withdrawal_basis: ""
       plan_steps:
         - title: Match entries by register receipt number
       progress_plan_outcome: Use the posting register to distinguish equal refunds.

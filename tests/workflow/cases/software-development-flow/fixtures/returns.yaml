@@ -1,0 +1,106 @@
+answers:
+  critique-ready:
+    at: critique-plan-unit
+    input:
+      decision: ready
+      assessment: Keep the selection with the table so the caller need not track hidden rows.
+  unit-explanation:
+    at: repair-user-feedback
+    input:
+      resolution: presentation
+      unit_result_summary: Only selected rows are included.
+      replace_report: false
+      progress_implementation_outcome: Selection works. The description overstated the scope.
+  missing-join:
+    at: validate-feature-wide
+    input:
+      validation_outcome: evidence_gap
+      progress_finalize_outcome: The accepted selection check covered only one page.
+  restore-join:
+    at: repair-feature-validation
+    input:
+      repair_outcome: gate_local
+      diagnosis: A two-page export and renewed completeness review now cover both selected rows.
+      progress_finalize_outcome: The larger selection was checked on the accepted build.
+  retain-partial:
+    at: finalize-feature
+    input:
+      finalization_outcome: resume_partial
+      blocker_summary: The owner deferred the local commit.
+      progress_finalize_outcome: The same reviewed build must remain uncommitted.
+  correct-closed-unit:
+    at: review-final-semantics
+    input:
+      review_outcome: correction
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      progress_finalize_outcome: Export ignores the selection after a page change.
+sequences:
+  accepted-first:
+    - approve-two-units
+    - activate-reviewed-plan
+    - implement-and-accept-unit
+    - prepare-plan-unit-implementation-ready
+    - critique-ready
+    - implement-plan-unit
+  first-through-checkpoint:
+    - approve-initial-plan
+    - activate-reviewed-plan-2
+    - implement-and-accept-unit
+  closed-export:
+    - approve-initial-plan
+    - activate-reviewed-plan
+    - implement-and-accept-unit
+  final-refusal:
+    - closed-export
+    - validate-feature-wide-pass
+    - review-final-semantics-pass
+    - create-final-report
+    - notify: notify-final-approval
+    - report-and-accept-feature-rejected
+  accepted-without-commit:
+    - closed-export
+    - validate-feature-wide-pass
+    - review-final-semantics-pass
+    - create-final-report
+    - notify: notify-final-approval
+    - report-and-accept-feature-accepted
+  blocked-commit:
+    - first-through-checkpoint
+    - checkpoint-and-accept-result
+    - finalize-feature-external-blocker
+    - notify: notify-finalization-blocker
+    - resolve-finalization-blocker
+  replace-selection-proof:
+    - missing-join
+    - restore-join
+    - validate-feature-wide-pass
+    - review-final-semantics-pass-2
+    - create-final-report
+    - notify: notify-final-approval
+    - report-and-accept-feature-accepted
+  ask-to-adjust:
+    - notify: notify-unit-closure
+    - answer: approve-current-unit-closure-approved
+      with: { closure_summary: The accepted export needs a correction before the guide ships. }
+outcomes:
+  open-correction:
+    status: waiting
+    at: revise-plan-for-replan
+    variables: { revision_kind: correction, completed_units: 1, plan_revision: 2 }
+  revise-obligation:
+    status: waiting
+    at: revise-plan-for-replan
+    variables: { revision_kind: replan, completed_units: 1, plan_revision: 2 }
+  uncredited:
+    status: waiting
+    at: complete-plan-unit
+    variables: { current_iteration: 2, completed_units: 0 }
+  restore-whole:
+    status: waiting
+    at: validate-feature-wide
+    variables: { completed_units: 1, plan_revision: 1 }
+  deferred-commit:
+    status: waiting
+    at: reconcile-partial
+    variables: { blocker_summary: The owner deferred the local commit. }

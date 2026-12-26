@@ -7,6 +7,8 @@ import "../setup-origin-fetch.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const projectRoot = join(__dirname, "../..");
+const artifactsDir =
+  process.env.TESTFOLD_ARTIFACTS_DIR ?? join(projectRoot, "test-results/artifacts");
 
 const resolved = resolveTestUrls();
 const isRemote = process.env.PLAYWRIGHT_REMOTE === "true";
@@ -54,7 +56,7 @@ export default defineConfig({
   workers: 4,
   fullyParallel: true,
   globalSetup: join(projectRoot, "tests/e2e/global-setup.ts"),
-  outputDir: join(projectRoot, "test-results/artifacts/e2e"),
+  outputDir: join(artifactsDir, "e2e"),
   use: {
     baseURL: process.env.TEST_BASE_URL || resolved.baseUrl,
     locale: "en-US",
@@ -68,8 +70,8 @@ export default defineConfig({
   },
   reporter: [
     ["list", { printSteps: true }],
-    ["json", { outputFile: join(projectRoot, "test-results/artifacts/e2e.json") }],
-    ["html", { outputFolder: join(projectRoot, "test-results/html-report"), open: "never" }],
+    ["json", { outputFile: process.env.TESTFOLD_RESULT_FILE ?? join(artifactsDir, "e2e.json") }],
+    ["html", { outputFolder: join(artifactsDir, "html-report"), open: "never" }],
   ],
   projects: [
     {

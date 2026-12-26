@@ -53,7 +53,7 @@ describe("bundled Software Development Flow progress", () => {
     {
       nodeId: "repair-user-feedback",
       activeId: "user-review",
-      activeLabel: "2/5 i4 · Feedback fix",
+      activeLabel: "Resolve unit feedback",
     },
   ])("projects $nodeId onto the block its route reached", ({ nodeId, activeId, activeLabel }) => {
     const run = execution(nodeId);

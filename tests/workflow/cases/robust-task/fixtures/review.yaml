@@ -12,6 +12,7 @@ answers:
     at: replan-from-final-review
     input:
       current_plan_file: plans/002/plan.md
+      withdrawal_basis: ""
       plan_steps:
         - title: Match September entries
         - title: Check posting dates

@@ -1,7 +1,7 @@
 # Test troubleshooting
 
-Start with the [testing guide](../TESTING-GUIDE.md#analyzing-failures). Preserve the current
-artifacts before another invocation replaces them. Rerun to test a diagnosis, not to erase a failure.
+Start with the [testing guide](../TESTING-GUIDE.md#analyzing-failures). Follow the `runDir`
+in `TESTFOLD_RUN` to the relevant invocation. Rerun only to test a diagnosis.
 
 ## No tests or apparent success after a crash
 

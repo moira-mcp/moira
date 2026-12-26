@@ -14,8 +14,8 @@ describe("moira-workflow derive", () => {
       /^PROCESS Quick Task v[\d.]+: 7 blocks, 13 transitions, 6 returns, 0 diagnostics$/,
     );
     expect(output).toContain("BLOCK 3. plan-review — Independent plan review");
-    expect(output).toContain("RETURN → plan-review (Independent plan review): review found issues");
-    expect(output).toContain("ends when: A review with zero blocking findings.");
+    expect(output).toContain("RETURN → plan-review (Independent plan review): recheck the plan");
+    expect(output).toContain("ends when: An independent review finds no remaining blockers.");
     expect(output).toContain("NEXT → execute (Execute plan steps): user approved the plan");
     expect(output).toContain(
       "NEXT → execute (Execute plan steps): autonomous work after clean review",

@@ -59,3 +59,8 @@ answers:
       progress_finalize_outcome: "final-review: report-and-accept-feature completed"
       feature_decision: rejected
       user_feedback: final-user-feedback.md#guide
+  add-requested-guide:
+    at: resolve-final-feedback
+    input:
+      resolution: replan
+      progress_finalize_outcome: The owner added an export guide to the agreed scope.

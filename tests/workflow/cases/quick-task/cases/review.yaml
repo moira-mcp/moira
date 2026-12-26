@@ -1,4 +1,76 @@
 cases:
+  - id: evidence-reopens-review-without-replacing-the-plan-or-result
+    title: A stale example is refuted on the same edition and only the latest independent review reaches approval
+    steps:
+      - materialize-workspace
+      - get-task-interactive
+      - create-plan-2
+      - plan-review-3
+      - answer: repair-plan
+        with:
+          current_plan_file: &samePlan ./moira-ws/quick-task-${executionId}/plans/001/plan.md
+          progress_plan_outcome: The cited omission belongs to an earlier draft
+      - answer: plan-review-3
+        with:
+          review_file: &second ./moira-ws/quick-task-${executionId}/plans/001/reviews/001/review.md
+          progress_plan_outcome: The current plan still appears to omit a check
+      - answer: repair-plan
+        with:
+          current_plan_file: *samePlan
+          progress_plan_outcome: The second unit specifies the check and its expected outcome
+      - answer: plan-review-2
+        with:
+          review_file: &third ./moira-ws/quick-task-${executionId}/plans/001/reviews/002/review.md
+      - notify: notify-plan-approval
+      - present-plan
+      - execute-step-2
+      - execute-step-3
+      - final-review-2
+      - answer: fix-issues
+        with:
+          progress_review_outcome: The report includes the disputed row in the amended table
+      - answer: final-review-3
+        with:
+          result_ref: &sameResult ./moira-ws/quick-task-${executionId}/answer-1.md
+          progress_review_outcome: The original report includes all requested rows
+      - notify: notify-result-ready
+      - answer: present-to-user-accept
+        with:
+          decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+      - notify: notify-finished
+    checks:
+      - at: repair-plan
+        visit: 2
+        directive: [*samePlan, *second]
+      - at: plan-review
+        visit: 3
+        directive: [*samePlan, *second]
+        variables:
+          plan-review: { issues_count: 1 }
+      - at: present-plan
+        directive: [*samePlan, *third]
+        notDirective: [*second]
+      - at: final-review
+        visit: 2
+        directive:
+          - ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+        variables:
+          final-review: { issues_count: 1 }
+          result_ref: *sameResult
+      - at: present-to-user
+        directive:
+          - *sameResult
+          - &clean ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+      - changes: { current_step: [1, 2] }
+      - final:
+          plan-review: { issues_count: 0, review_file: *third }
+    expect:
+      status: completed
+      at: end
+      variables:
+        current_plan_file: *samePlan
+        active_result_review: *clean
+        result_ref: *sameResult
   - id: all-review-and-user-feedback-branches-use-immutable-file-references
     title: All review and user-feedback branches use immutable file references
     steps:
@@ -185,7 +257,7 @@ cases:
           - ./moira-ws/quick-task-${executionId}/plans/003/review.md
       - at: execute-step
         visit: 2
-        directive: [*weekly, Recheck remaining work against the revised plan]
+        directive: [*weekly, The revised plan preserves any completed units and their evidence]
         variables: { current_step: 1, current_plan_file: *weekly }
       # The new plan keeps the owner's decision but starts a new review history.
       - at: final-review

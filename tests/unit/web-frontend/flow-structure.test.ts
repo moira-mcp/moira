@@ -50,6 +50,7 @@ describe("rename preview", () => {
     const graph = quickTask();
     const preview = renamePreview(graph, "plan-review", "plan-check");
     expect(preview.references).toEqual([
+      { path: "nodes[plan-review].directive", count: 2 },
       { path: "nodes[plan-review].cases[0].when.left.contextPath", count: 1 },
       { path: "nodes[repair-plan].directive", count: 1 },
       { path: "nodes[present-plan].directive", count: 1 },

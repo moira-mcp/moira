@@ -26,6 +26,12 @@ function readEnv(filename) {
   return readFileSync(p, "utf-8");
 }
 
+function jestCommand(suite) {
+  // Testfold assigns each suite's result path when it starts the command.
+  const output = process.platform === "win32" ? "%TESTFOLD_RESULT_FILE%" : "$TESTFOLD_RESULT_FILE";
+  return `npx jest --config=tests/config/jest.${suite}.config.js --json --outputFile="${output}"`;
+}
+
 // ---------------------------------------------------------------------------
 // Shared environment maps
 // ---------------------------------------------------------------------------
@@ -149,8 +155,7 @@ export default defineConfig({
     {
       name: "unit",
       type: "jest",
-      command:
-        "npx jest --config=tests/config/jest.unit.config.js --json --outputFile=test-results/artifacts/unit.json",
+      command: jestCommand("unit"),
       resultFile: "unit.json",
       env: {
         NODE_ENV: "test",
@@ -161,8 +166,7 @@ export default defineConfig({
     {
       name: "workflow",
       type: "jest",
-      command:
-        "npx jest --config=tests/config/jest.workflow.config.js --json --outputFile=test-results/artifacts/workflow.json",
+      command: jestCommand("workflow"),
       resultFile: "workflow.json",
       env: {
         NODE_ENV: "test",
@@ -173,8 +177,7 @@ export default defineConfig({
     {
       name: "integration",
       type: "jest",
-      command:
-        "npx jest --config=tests/config/jest.integration.config.js --json --outputFile=test-results/artifacts/integration.json",
+      command: jestCommand("integration"),
       resultFile: "integration.json",
       env: {
         NODE_ENV: "test",
@@ -187,8 +190,7 @@ export default defineConfig({
     {
       name: "api",
       type: "jest",
-      command:
-        "npx jest --config=tests/config/jest.api.config.js --json --outputFile=test-results/artifacts/api.json",
+      command: jestCommand("api"),
       resultFile: "api.json",
       env: {
         NODE_OPTIONS: "--experimental-vm-modules",
@@ -199,8 +201,7 @@ export default defineConfig({
     {
       name: "mcp-tools",
       type: "jest",
-      command:
-        "npx jest --config=tests/config/jest.mcp-tools.config.js --json --outputFile=test-results/artifacts/mcp-tools.json",
+      command: jestCommand("mcp-tools"),
       resultFile: "mcp-tools.json",
       env: {
         NODE_OPTIONS: "--experimental-vm-modules",

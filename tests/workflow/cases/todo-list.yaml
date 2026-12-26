@@ -476,7 +476,7 @@ cases:
           - Checklist ready
       - notify: notify-finished
         includes:
-          - All tasks done
+          - Current checklist complete
           - |-
             📝 3/3
             ✓ 1. Collect the merged changes
@@ -538,10 +538,12 @@ cases:
     checks:
       - notify: notify-finished
         includes:
+          - Current checklist complete
           - |-
             📝 1/1
             ✓ 1. Collect the merged changes
         excludes:
+          - All tasks done
           - Group them by area
           - Write the summary
     expect:

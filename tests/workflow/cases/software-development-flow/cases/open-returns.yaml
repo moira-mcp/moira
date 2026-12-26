@@ -1,0 +1,503 @@
+cases:
+  - id: critique-finds-a-false-premise
+    title: Challenge the proposed guide before editing it and pass the current reason to the owner
+    steps:
+      - approve-two-units
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - prepare-plan-unit-implementation-ready
+      - answer: critique-ready
+        with: { decision: replan }
+        without: [assessment]
+        reject:
+          rule: required
+          field: assessment
+          because: The previous unit's design assessment cannot justify closing this attempt.
+      - answer: critique-ready
+        with:
+          decision: replan
+          assessment: The guide assumes a shared Back button but the mobile client uses gestures.
+      - notify: notify-unit-closure
+      - answer: approve-current-unit-closure-approved
+        with: { closure_summary: The guide must cover two navigation patterns. }
+    checks:
+      - notify: notify-unit-closure
+        includes: [The guide assumes a shared Back button, An agreed premise needs revision.]
+        excludes: [Keep the selection with the table]
+      - at: revise-plan-for-replan
+        variables: { revision_basis: unit closure, current_step_index: 2 }
+        directive: [step-2/iteration-1/closure-feedback.md]
+    expect: revise-obligation
+
+  - id: back-loses-selection
+    title: Repair lost selection on Back in the same iteration before starting any checks
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - answer: complete-plan-unit-ready
+        with:
+          completion_outcome: repair
+          progress_implementation_outcome: Back clears the selection before export.
+      - answer: implement-plan-unit
+        with: { progress_implementation_outcome: Back now restores the selected rows. }
+      - complete-plan-unit-ready
+    checks:
+      - at: implement-plan-unit
+        visit: 2
+        directive: [plans/1/step-1/unit-report.md]
+        variables:
+          progress_implementation_outcome: Back clears the selection before export.
+          previous_iteration: 0
+      - at: complete-plan-unit
+        visit: all
+        variables: { current_iteration: 1, completed_units: 0 }
+    expect: { status: waiting, at: validate-cheap, variables: { current_iteration: 1 } }
+
+  - id: no-review-to-reuse
+    title: A claim of reusable architecture cannot skip the first independent review
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap
+      - keep-architecture-review
+    expect:
+      status: waiting
+      at: review-architecture
+      variables: { product_review_iteration: 0, current_iteration: 1 }
+
+  - id: verification-invalidates-architecture
+    title: A new export fixture exposes an unreviewed dependency in the same iteration
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - validate-runtime-repository-failure
+      - repair-runtime-changed
+      - validate-cheap
+      - answer: review-test-adequacy-pass
+        with:
+          progress_tests_outcome: The new fixture exercises a cache omitted from the original review.
+    expect:
+      status: waiting
+      at: review-architecture
+      variables: { product_review_iteration: 1, current_iteration: 1 }
+
+  - id: feedback-explanation-and-review
+    title: Clarify the message and then return a separate disputed verdict to the reviewer
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - verify-and-document
+      - answer: review-unit-completeness-pass
+        without: [unit_result_summary]
+        reject:
+          rule: required
+          field: unit_result_summary
+          because: The first presentation must identify the reviewed result.
+      - answer: review-unit-completeness-pass
+        with: { unit_result_summary: All visible rows are exported. }
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#scope }
+      - answer: unit-explanation
+        without: [unit_result_summary]
+        reject:
+          rule: required
+          field: unit_result_summary
+          because: The disputed summary cannot be repeated as a correction.
+      - unit-explanation
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#review-missed-back }
+      - at: repair-user-feedback
+        input:
+          resolution: review
+          progress_implementation_outcome: The reviewer overlooked an existing Back recording.
+    checks:
+      - notify: notify-unit-approval
+        visit: 2
+        includes: [Only selected rows are included.]
+        excludes: [All visible rows are exported.]
+      - at: review-plan-unit-with-user
+        visit: 2
+        directive: [Only selected rows are included., step-1/iteration-1/repair.md]
+      - at: repair-user-feedback
+        visit: last
+        directive: [user-feedback.md#review-missed-back]
+        notDirective: [user-feedback.md#scope]
+    expect:
+      status: waiting
+      at: review-unit-completeness
+      variables: { current_iteration: 1, previous_iteration: 0, completed_units: 0 }
+
+  - id: replace-then-reuse-html
+    title: Replace the outdated capture and reuse the corrected report for a later wording change
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - prepare-plan-unit-implementation-ready-3
+      - critique-ready
+      - implement-plan-unit
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-document
+      - review-unit-completeness-pass
+      - create-and-upload-step-report
+      - notify: notify-unit-approval-report
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#old-capture }
+      - answer: unit-explanation
+        without: [replace_report]
+        reject:
+          rule: required
+          field: replace_report
+          because: Keeping an obsolete link would show the wrong capture again.
+      - answer: unit-explanation
+        with:
+          replace_report: true
+          unit_result_summary: The capture shows the export after returning.
+          progress_implementation_outcome: The first report included an older capture.
+      - answer: create-and-upload-step-report
+        with: { report_url: https://report.example/returned.html }
+      - notify: notify-unit-approval-report
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#clarify-rows }
+      - unit-explanation
+      - notify: notify-unit-approval-report
+    checks:
+      - at: create-and-upload-step-report
+        visit: 2
+        directive: [The capture shows the export after returning., step-1/iteration-1/repair.md]
+      - notify: notify-unit-approval-report
+        visit: 2
+        includes:
+          [The capture shows the export after returning., https://report.example/returned.html]
+        excludes: [https://report.example/unit.html]
+      - at: repair-user-feedback
+        visit: last
+        directive: [user-feedback.md#clarify-rows, https://report.example/returned.html]
+        notDirective: [user-feedback.md#old-capture, https://report.example/unit.html]
+      - notify: notify-unit-approval-report
+        visit: 3
+        includes: [Only selected rows are included., https://report.example/returned.html]
+        excludes: [The capture shows the export after returning., https://report.example/unit.html]
+      - at: review-plan-unit-with-user
+        visit: 3
+        directive: [Only selected rows are included., https://report.example/returned.html]
+    expect:
+      status: waiting
+      at: review-plan-unit-with-user
+      variables: { current_iteration: 1, previous_iteration: 0, completed_units: 0 }
+
+  - id: feedback-needs-earlier-checks
+    title: Missing evidence after Back requires a new self-check before renewed user review
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - verify-and-document
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#missing-back-check }
+      - at: repair-user-feedback
+        input:
+          resolution: revalidate
+          progress_implementation_outcome: The browser check never followed Back before exporting.
+    checks:
+      - at: repair-user-feedback
+        directive: [user-feedback.md#missing-back-check]
+      - at: complete-plan-unit
+        visit: 2
+        directive: [step-1/unit-report.md]
+        variables:
+          previous_iteration: 1
+          progress_implementation_outcome: The browser check never followed Back before exporting.
+    expect: uncredited
+
+  - id: checkpoint-finds-a-missing-change
+    title: Repair an omitted export handler before repeating self-check and independent review
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: repair
+          progress_checkpoint_outcome: The recorded export lacks the Back handler.
+      - implement-plan-unit
+      - check-implementation
+    checks:
+      - at: implement-plan-unit
+        visit: 2
+        directive: [plans/1/step-1/unit-report.md]
+        variables:
+          progress_checkpoint_outcome: The recorded export lacks the Back handler.
+          previous_iteration: 1
+          current_iteration: 2
+          completed_units: 0
+    expect:
+      status: waiting
+      at: review-architecture
+      variables: { product_review_iteration: 1, current_iteration: 2, completed_units: 0 }
+
+  - id: checkpoint-needs-new-evidence
+    title: Verify the changed export after a hook rewrites the selected columns
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: revalidate
+          progress_checkpoint_outcome: The hook changed the column mapping after acceptance.
+    checks:
+      - at: complete-plan-unit
+        visit: 2
+        directive: [plans/1/step-1/unit-report.md]
+        variables:
+          progress_checkpoint_outcome: The hook changed the column mapping after acceptance.
+          previous_iteration: 1
+    expect: uncredited
+
+  - id: checkpoint-invalidates-plan
+    title: Close an uncredited attempt when the recorded server requires a different contract
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: replan
+          progress_checkpoint_outcome: The recorded server accepts filters only.
+          blocker_summary: The server cannot accept selected row identifiers.
+      - notify: notify-unit-closure
+      - approve-current-unit-closure-approved
+    checks:
+      - notify: notify-unit-closure
+        includes:
+          [The server cannot accept selected row identifiers., An agreed premise needs revision.]
+        excludes: [An earlier result needs a correction]
+    expect:
+      status: waiting
+      at: revise-plan-for-replan
+      variables: { completed_units: 0, revision_kind: replan, plan_revision: 2 }
+
+  - id: focused-check-finds-closed-defect
+    title: The guide example reveals that the accepted export includes hidden rows
+    steps:
+      - accepted-first
+      - complete-plan-unit-ready
+      - validate-cheap-2
+      - answer: repair-cheap-validation-replan
+        with:
+          repair_outcome: correction
+          blocker_summary: The accepted export includes hidden rows.
+          progress_tests_outcome: The guide example exposed a filter error in the export.
+      - ask-to-adjust
+    checks:
+      - notify: notify-unit-closure
+        includes: [The accepted export includes hidden rows., An earlier result needs a correction]
+        excludes: [An agreed premise needs revision.]
+      - at: revise-plan-for-replan
+        variables: { revision_basis: unit closure, current_step_index: 2 }
+        directive: [step-2/iteration-1/closure-feedback.md]
+    expect: open-correction
+
+  - id: test-review-finds-closed-defect
+    title: A passing example hides duplicate rows in the accepted export
+    steps:
+      - accepted-first
+      - complete-plan-unit-ready
+      - validate-cheap
+      - answer: review-test-adequacy-replan
+        with: { review_outcome: correction }
+        without: [blocker_summary]
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The earlier design assessment does not explain the newly discovered defect.
+      - answer: review-test-adequacy-replan
+        with:
+          review_outcome: correction
+          blocker_summary: Export duplicates rows selected on two pages.
+          progress_tests_outcome: Comparing only the first page masked the duplicate.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: test-repair-finds-closed-defect
+    title: Counting the guide's expected rows exposes duplicates in the export
+    steps:
+      - accepted-first
+      - complete-plan-unit-ready
+      - validate-cheap
+      - review-test-adequacy-repair
+      - answer: repair-test-adequacy-replan
+        with:
+          repair_outcome: correction
+          blocker_summary: The first selected row appears twice when changing pages.
+          progress_tests_outcome: The two-page example returned three rows instead of two.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: architecture-finds-closed-defect
+    title: The guide has no way to restore the accepted export's lost selection
+    steps:
+      - accepted-first
+      - check-implementation
+      - answer: review-architecture-replan
+        with:
+          review_outcome: correction
+          blocker_summary: Back discards the selection owned by the export table.
+          progress_review_outcome: The component holding selected rows is destroyed on return.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: architecture-repair-finds-closed-defect
+    title: Resolving the guide's dependency reveals an export cache that mixes selections
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-repair
+      - answer: repair-architecture-replan
+        with:
+          repair_outcome: correction
+          blocker_summary: Two exports in separate tabs share the same selection.
+          progress_review_outcome: Isolated examples still reused the export cache.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: runtime-repair-finds-closed-defect
+    title: Reproducing the empty download locates the defect in the accepted export
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-pass
+      - validate-runtime-repository-failure
+      - answer: repair-runtime-replan
+        with:
+          repair_outcome: correction
+          blocker_summary: The accepted export downloads an empty sheet after Back.
+          progress_review_outcome: Repeating the steps outside the guide gave the same empty sheet.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: packaged-export-needs-correction
+    title: The agent closes the guide attempt before announcing a separate client fix
+    steps:
+      - capture-task-and-context-autonomous
+      - materialize-development-standards
+      - assess-project-health-pass
+      - create-plan-2
+      - review-plan-pass
+      - notify: notify-implementation-started
+      - activate-reviewed-plan
+      - implement-autonomous-unit
+      - prepare-plan-unit-implementation-ready-4
+      - critique-ready
+      - implement-plan-unit
+      - check-implementation
+      - review-architecture-pass
+      - validate-runtime-pass
+      - validate-expensive-repository-failure
+      - answer: repair-expensive-replan
+        with:
+          repair_outcome: correction
+          blocker_summary: The installed client exports only the first page.
+          progress_review_outcome: The installed export ignores the remaining selection.
+      - answer: approve-current-unit-closure-approved
+        with: { closure_summary: Fix the installed export before publishing the guide. }
+      - notify: notify-unit-closure-agent
+    checks:
+      - notify: notify-unit-closure-agent
+        includes: [Fix the installed export, Updating the remaining work to cover the correction.]
+        excludes: [Revising the plan before more work.]
+    expect: open-correction
+
+  - id: guide-finds-closed-defect
+    title: Writing the Back instructions uncovers a lost selection in the accepted export
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-pass
+      - validate-runtime-pass
+      - validate-expensive-not-applicable
+      - answer: update-unit-documentation-replan
+        with:
+          documentation_outcome: correction
+          blocker_summary: Back clears the selected rows in the accepted export.
+          progress_review_outcome: The guide cannot promise selection recovery until export is fixed.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: completeness-finds-closed-defect
+    title: An independent reader reproduces a lost selection in the accepted export
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-document
+      - answer: review-unit-completeness-replan
+        with:
+          review_outcome: correction
+          blocker_summary: The accepted export clears saved selections on return.
+          progress_review_outcome: The reader followed the guide correctly and still lost a row.
+          progress_checkpoint_outcome: Hold the guide until the export is fixed.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: completeness-repair-finds-closed-defect
+    title: Tracing a disputed guide example identifies a bug in the accepted selection filter
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-replan
+        with:
+          repair_outcome: correction
+          blocker_summary: The export drops selected rows after a saved filter is restored.
+          progress_review_outcome: The guide matches the requirement and the export fails it.
+      - ask-to-adjust
+    expect: open-correction
+
+  - id: owner-finds-closed-defect
+    title: A refusal of the guide identifies a defect in the export and still requires closure
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-document
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#export-after-back }
+      - at: repair-user-feedback
+        input:
+          resolution: correction
+          blocker_summary: The export misses rows selected before returning to the table.
+          progress_implementation_outcome: Reproduced the owner's example outside the guide.
+      - ask-to-adjust
+    checks:
+      - at: repair-user-feedback
+        directive: [user-feedback.md#export-after-back, step-2/iteration-1/repair.md]
+      - notify: notify-unit-closure
+        includes: [The export misses rows selected before returning to the table.]
+        excludes: [user-feedback.md#export-after-back]
+      - at: revise-plan-for-replan
+        variables: { revision_basis: unit closure }
+    expect: open-correction
+
+  - id: checkpoint-finds-closed-defect
+    title: Keep the export commit and withhold credit for the guide until a separate fix is planned
+    steps:
+      - approve-two-units
+      - activate-reviewed-plan-2
+      - implement-and-accept-unit
+      - checkpoint-plan-unit
+      - implement-and-accept-unit
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: correction
+          blocker_summary: The committed export omits the selected rows from the previous page.
+          progress_checkpoint_outcome: The guide depends on a fix outside its commit.
+      - ask-to-adjust
+    checks:
+      - at: approve-current-unit-closure
+        variables: { current_step_index: 2, current_iteration: 1, completed_units: 1 }
+        directive: [step-2/iteration-1/closure-feedback.md]
+    expect: open-correction

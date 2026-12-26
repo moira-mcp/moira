@@ -87,6 +87,7 @@ answers:
     at: replan-from-verdict
     input:
       current_plan_file: plans/002/plan.md
+      withdrawal_basis: ""
       plan_steps:
         - title: Parse the ledger
         - title: Match entries by date
@@ -163,6 +164,7 @@ answers:
     input:
       repair_outcome: changed
       current_plan_file: plans/002/plan.md
+      withdrawal_basis: ""
       plan_steps:
         - title: Parse the ledger
         - title: Reconcile the entries

@@ -1,6 +1,7 @@
 sequences:
   implement-and-accept-unit:
     - prepare-plan-unit-implementation-ready
+    - critique-ready
     - implement-plan-unit
     - check-implementation
     - review-architecture-pass
@@ -47,6 +48,7 @@ sequences:
     - review-plan-unit-with-user-accepted
   implement-autonomous-unit:
     - prepare-plan-unit-implementation-ready-4
+    - critique-ready
     - implement-plan-unit
     - check-implementation
     - review-architecture-pass
@@ -70,6 +72,7 @@ sequences:
   start-approved-unit:
     - activate-reviewed-plan
     - prepare-plan-unit-implementation-ready
+    - critique-ready
     - implement-plan-unit
   verify-and-document:
     - validate-runtime-pass

@@ -160,6 +160,7 @@ cases:
         input:
           repair_outcome: changed
           current_plan_file: plans/002/plan.md
+          withdrawal_basis: ""
           plan_steps:
             - title: Parse the ledger
             - title: Reconcile the entries
@@ -244,7 +245,7 @@ cases:
         includes:
           - step 1 “Parse the ledger” reached its repair limit
           - Two entries still disagree with the bank statement
-          - "Choose: correct the result once, change the plan, or finish with this step incomplete."
+          - "Choose: revisit the result once, change the plan, or finish with this step incomplete."
       - announce-unmatched-entry-with-no-steps-complete
     expect:
       status: completed
@@ -294,7 +295,7 @@ cases:
     checks:
       - notify: notify-plan-review-limit
         includes:
-          - "Choose: fix the plan once more"
+          - "Choose: revisit the plan once more"
           - The plan misses the refunds
       - announce-unmatched-entry-with-no-steps-complete
     expect:
@@ -348,7 +349,7 @@ cases:
     checks:
       - notify: notify-final-review-limit
         includes:
-          - "Choose: fix the result once more, or accept the remaining work"
+          - "Choose: revisit the result once more, or accept the remaining work"
       - announce-unmatched-entry
     expect:
       status: completed
