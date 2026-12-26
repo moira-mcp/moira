@@ -50,7 +50,9 @@ Resolve uncommitted changes **before switching branches or planning**. Explain w
 
 ### Planning and implementation
 
-Map each expectation to a unit or an interaction between units. Spell out obligations that could be met only in part. Weigh complexity, dependencies and the risk of omissions against the cost of a full cycle and likely repeats. Small independent results can share a unit. Complex related changes may need separate units with a check of their interaction.
+Map each expectation to a unit or an interaction. Within the agreed scope, choose or regroup open units without extra permission. Respect explicit boundaries and the usual plan approval. A single release, shared state or a final end-to-end check can span several units.
+
+When writing or reviewing the plan, ask which failure you could catch sooner and what unrelated checks a local fix would repeat. An access rule can often be verified before the rest of a user journey is built. Keep small states of one action together when another complete cycle adds no useful decision. Return a plan for a concrete cost or risk, never just for its unit count. Preserve the final check across units.
 
 Each revision has an overview and one file per unit. For example, in revision 2, read these files together for the first unit.
 

@@ -1,4 +1,25 @@
 cases:
+  - id: local-reading-only
+    title: A requested reading ends after independent review without recording or delivery
+    steps:
+      - answer: commission-autonomous-10
+        with: { goal: Check whether the tide change is clear in the draft alone }
+      - guide
+      - stage-preview-ready-2
+      - read-draft-pass
+      - answer: authorize-sound
+        with:
+          audio: reading
+          allow_paid: false
+          progress_result_outcome: The reader identified the reversal from the draft alone
+    expect:
+      status: completed
+      at: end
+      avoids: [paid, produce, watch, commit-policy, commit, deliver, handoff]
+      variables:
+        allow_paid: false
+        progress_result_outcome: The reader identified the reversal from the draft alone
+
   - id: deliver-local-speech
     title: A permitted handoff with local speech needs no commit
     steps:
