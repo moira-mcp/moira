@@ -9,7 +9,7 @@ For example, “Show first-time visitors where to find their tickets. Keep the a
 
 Use this process for a film in its own right or for an entire production assigned by a parent. If another workflow owns the result and requests only a recording, build or check, use the tool within that assignment. Do not start a parallel production.
 
-Production uses the Agentic Screencast 4 skill. The agent compares the package workflow with the server and main branch or the approved local release before starting. Independent reading requires a fresh context with access to authorized text.
+Before starting or resuming, the agent runs the Agentic Screencast 4 package checker against the server and the official main branch or an approved local release. Continue only on exit code zero with `canRun: true`. If the package and server disagree, resolve the mismatch first. Independent reading requires a fresh context with access to authorized text.
 
 ## Start a run
 
@@ -28,6 +28,7 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 A short film can still depend on several independent questions. The author works through them in complete passages and checks their connections before recording. One passage suffices when it resolves the remaining task as a whole.
 
+- **Local reading only.** Ask, for example, “Can a viewer tell from the draft that the ticket was issued? Stop before recording.” An independent reader checks the sequence. You get the reviewed material, the finding and what remains uncertain. This ends the run without speech synthesis, an MP4, a commit or external delivery. If you requested a finished film, missing recording permission cannot turn it into a reading.
 - **New video or sequence.** The author decides what viewers can notice in each passage, then prepares a draft without voice charges. A simple demonstration needs a clear starting point, action and result. New material gets an independent review before recording.
 - **Focused edit.** Identify the shot or line and what to preserve. The agent checks the change in context, including adjacent cuts, and reuses unchanged recordings. A change in meaning reopens the story review.
 - **Export check.** Ask a specific question, such as whether the file contains an audio track. You get the observation without a new recording, a verdict on the whole film or delivery to a recipient.
@@ -36,7 +37,13 @@ If the connection between two passages breaks, the author reopens only the affec
 
 ## How the review works
 
-Before recording, the agent uses `agentic-screencast build story.md --preflight` on trusted materials to estimate layout and reading time without synthesizing speech. The agent checks the actual words and dependencies again before spending money.
+Check that included files, scripts and external providers are trusted and permitted before opening a source. Even `review --source` can invoke a provider. Without permission, limit inspection to authorized measurements of the existing export.
+
+Use `agentic-screencast frames story.md --strip --out cut.png` to see actions, speakers and captions together. Keep the sheet, its frames and `cut.json` together. After a timing edit, run `agentic-screencast frames story.md --strip --compare cut.json --align events --out after.png` to compare the same events against the saved strip.
+
+For a cast with recorded lines, `agentic-screencast voices --plan cast.json` identifies missing takes. An estimate cannot replace a missing recording.
+
+Before recording, the agent uses `agentic-screencast build story.md --preflight` on trusted materials to estimate layout and reading time without synthesizing speech. Permission to record a voice does not authorize sending text to a provider or paying for synthesis.
 
 `agentic-screencast build story.md --out film.mp4` returns a status and, for a full export, a local timeline. A draft or blocked result cannot be delivered. To examine a saved copy use `agentic-screencast review film.mp4 --source story.md`. The agent compares planned words and actions with build timings and measurements from the export. For example, a pause might end before a ticket number appears.
 
@@ -52,9 +59,9 @@ When text and timing leave a visual question open, an independent reviewer needs
 
 You can keep existing audio, record a voice, synthesize speech, use music alone or choose silence. Network synthesis and any synthesis with a fee or unknown price require permission. Declining synthesis leaves the audio choice open.
 
-Interactive mode adds your approval of the draft and final cut. Autonomous mode still respects decisions you reserve.
+In interactive mode you approve the draft and, for a film, the final cut. For a reading, the draft decision is final. Autonomous mode still respects decisions you reserve.
 
-The video and editable materials stay local. A Git commit and sending the approved file to a specified recipient each require separate permission. The agent reports any delivery failure separately. If the outcome is unknown, do not send the file again.
+The video and editable materials stay local. For a web player, check the entire media directory against the approved copy, including the manifest, posters, video variants, caption tracks and relative links. A Git commit and sending the approved files to a specified recipient each require separate permission. The agent reports any delivery failure separately. If the outcome is unknown, do not send the files again.
 
 ## Resume an interrupted run
 
