@@ -8,6 +8,12 @@ cases:
       - notify: notify-create-started
       - create-workflow-json
       - review-workflow-minimum-repair
+      - answer: fix-light-review-findings-changed
+        without: [progress_build_outcome]
+        reject:
+          rule: required
+          field: progress_build_outcome
+          because: Even a simple repair must identify what changed before review.
       - fix-light-review-findings-changed
       - review-workflow-minimum-repair
       - fix-light-review-findings-escalate
@@ -39,11 +45,16 @@ cases:
       - finish-without-upload
     checks:
       - at: review-workflow-design
-        directive: [state.md, handoffs.md]
+        directive: [Apply the relevant authoring rules, for standard before judgment]
         notDirective: [evidence.md]
       - at: review-workflow-design
         visit: 2
-        directive: [state.md, handoffs.md, evidence.md]
+        directive: [Apply the relevant authoring rules, for complex before judgment]
+      - at: approve-structure
+        visit: 2
+        directive: [Two review loops now interact]
+      - at: user-final-review
+        directive: [Two review loops now interact]
     expect:
       status: completed
       at: end
@@ -95,6 +106,7 @@ cases:
       - review-workflow-quality-pass
       - notify: notify-final-review
       - clarify-completion
+      - revise-basis
       - revise-create-requirements
       - approve-structure
       - create-workflow-json
@@ -137,16 +149,12 @@ cases:
       - answer: review-workflow-minimum-repair
         with:
           progress_review_outcome: Declining marks the release ready despite the owner's rule.
-      - answer: fix-light-review-findings-changed
-        with: &challenge
-          repair_outcome: not_reproduced
-          not_reproduced_reason: I declined with a reason and the release stayed unready.
+      - dispute-light-finding
       - answer: review-workflow-minimum-repair
         with:
           progress_review_outcome: A trace shows a decline with a blank reason marking the release ready.
-      - answer: fix-light-review-findings-changed
+      - answer: dispute-light-finding
         with:
-          repair_outcome: not_reproduced
           not_reproduced_reason: The trace came from the previous build. The current decline route skips the ready step.
       - answer: review-workflow-minimum-pass
         with:
@@ -183,8 +191,7 @@ cases:
     steps:
       - start-simple-create
       - review-workflow-minimum-repair
-      - answer: fix-light-review-findings-changed
-        with: *challenge
+      - dispute-light-finding
       - at: review-workflow-minimum
         teleportTo: teleport-revise-process
       - teleport-revise-process-none

@@ -77,14 +77,13 @@ describe("Workflow Management Flow carries the process block contract", () => {
     ["design-workflow-structure", "process view"],
     ["create-edit-plan", "process view"],
     ["review-workflow-design", "process view"],
-    ["review-workflow-quality", "`derive`"],
-    ["create-workflow-json", "`derive`"],
-    ["apply-workflow-changes", "`derive`"],
+    ["review-workflow-quality", "derive"],
+    ["create-workflow-json", "derive"],
+    ["apply-workflow-changes", "derive"],
   ])("%s demands the contract and points at the reference", (id, marker) => {
     const text = directive(id);
     expect(text).toContain(marker);
-    expect(text).toContain("{{workspace_path}}/reference/");
-    expect(text).toContain("Read progress.md");
+    expect(text).toContain("{{workspace_path}}/reference/progress.md → The process view");
   });
 
   test("the quality repair step completes a process-view repair only with derive clean", () => {
@@ -95,15 +94,18 @@ describe("Workflow Management Flow carries the process block contract", () => {
 
   test("the design repair owners read the reference when a finding concerns the process view", () => {
     for (const id of ["fix-create-design", "fix-edit-plan"]) {
-      expect(directive(id)).toContain("{{workspace_path}}/reference/");
-      expect(directive(id)).toContain("Read progress.md");
+      expect(directive(id)).toContain("{{workspace_path}}/reference/design.md");
+      expect(directive(id)).toContain("Apply the relevant authoring rules");
+      expect(guide("design")).toContain(
+        "Stages or visible progress | `progress.md` → The process view",
+      );
     }
   });
 });
 
 describe("Workflow Management Flow prefers routing on the deciding node", () => {
   test("the engine reference states the current routing contract and none of the retired one", () => {
-    const engine = guide("engine");
+    const engine = guide("engine").replace(/\s+/gu, " ");
     for (const fact of [
       "`cases: [{ when, output }]`",
       "required `default`",
@@ -111,8 +113,8 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
       "`unreachable-output`",
       "`metadata.schemaVersion`",
       // Severities exactly as the validator emits them.
-      "of the reserved control outputs `error` and `timeout`, is an error",
-      "is a warning, the case being redundant",
+      "rejects cases that name absent connections or the reserved control outputs `error` and `timeout`",
+      "warns on redundant cases selecting `default` on a condition or `success` on a directive",
     ]) {
       expect(engine).toContain(fact);
     }
@@ -124,11 +126,9 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
   test("the design reference carries the preference as an outcome with its reason and the rule for a separate node", () => {
     const design = guide("design");
     expect(design).toContain("### Decide on the node that has the evidence");
-    expect(design).toContain("Why: every extra node is a hop");
-    expect(design).toContain(
-      "Keep a separate `condition` or `expression` node when it reads better alone",
-    );
-    expect(design).toContain("The standalone nodes are\nnot deprecated");
+    expect(design).toContain("put `cases` on that node");
+    expect(design).toMatch(/avoids an extra\s+hop or a stale copy/u);
+    expect(design).toMatch(/Keep a separate condition or expression for a\s+shared decision/u);
   });
 
   test("the patterns and antipatterns references name routing on the answer and avoidable routing scaffolding", () => {
@@ -148,38 +148,39 @@ describe("Workflow Management Flow prefers routing on the deciding node", () => 
   });
 
   test.each([
-    ["design-workflow-structure", "Trace each decision to its evidence under design.md"],
-    ["create-edit-plan", "avoidable routing scaffolding"],
-    ["create-workflow-json", "cases on the deciding node"],
-    ["apply-workflow-changes", "cases on the deciding node"],
-    ["review-workflow-design", "Trace each decision to its evidence under design.md"],
-    ["review-workflow-quality", "avoidable routing scaffolding"],
+    ["design-workflow-structure", "Decide on the node that has the evidence"],
+    ["create-edit-plan", "Decide on the node that has the evidence"],
+    ["create-workflow-json", "cases and folded expressions on deciding nodes"],
+    ["apply-workflow-changes", "cases and folded expressions on deciding nodes"],
+    ["review-workflow-design", "Decide on the node that has the evidence"],
+    ["review-workflow-quality", "Decide on the node that has the evidence"],
   ])("%s demands the routing shape", (id, marker) => {
     expect(directive(id)).toContain(marker);
   });
 
   test("design covers working lists and the build and quality gates require list bindings", () => {
     for (const id of ["design-workflow-structure", "create-edit-plan", "review-workflow-design"]) {
-      expect(directive(id)).toMatch(/Cover progress blocks,.*working lists/u);
+      expect(directive(id)).toMatch(/progress\.md → The process view.*order.*lists/u);
     }
     for (const id of [
       "create-workflow-json",
       "apply-workflow-changes",
       "review-workflow-quality",
     ]) {
-      expect(directive(id)).toMatch(/binds? (it|each listed stage's list|each working list)/u);
+      expect(directive(id)).toMatch(/Bind working lists|Block diagnostics, unbound working lists/u);
     }
   });
 
   test("the review-repair reference routes a repair's reach on the node that gives the answer", () => {
     const reviewRepair = guide("review-repair");
-    expect(reviewRepair).toContain("The same node carries the case");
+    expect(reviewRepair).toContain("a required enum on the repair node");
+    expect(reviewRepair).toContain("Route on the current answer.");
     expect(reviewRepair).not.toContain("A condition placed after that node");
   });
 
   test("the quality gate names the references that define scaffolding instead of restating them", () => {
     expect(directive("review-workflow-quality")).toContain(
-      "as `reference/design.md` and `reference/antipatterns.md` define it",
+      "{{workspace_path}}/reference/antipatterns.md → Avoidable routing scaffolding",
     );
   });
 });
@@ -189,7 +190,7 @@ describe("Resumable work within one assignment", () => {
     const heading = "Work that exceeds one context";
     expect(guide("programs")).toContain(`## ${heading}`);
     for (const role of ["review-workflow-design", "review-workflow-quality"]) {
-      expect(directive(role)).toContain(`“${heading}” in programs.md`);
+      expect(directive(role)).toContain(`programs.md → ${heading}`);
     }
   });
 
@@ -204,15 +205,19 @@ describe("Resumable work within one assignment", () => {
     "fix-quality-issues",
     "revise-edit-requirements",
   ])("%s covers large investigations even without delegated work", (id) => {
-    expect(directive(id)).toContain("programs.md");
-    expect(directive(id)).toContain("complex investigations");
+    const text = directive(id);
+    expect(text).toMatch(
+      /\{\{workspace_path\}\}\/reference\/(?:programs\.md → Work that exceeds one context|design\.md → [^\n]*Apply the relevant authoring rules)/u,
+    );
+    expect(guide("design")).toContain("In `programs.md` use Work that exceeds one context");
   });
 });
 
 describe("Response fields in design, review and repair", () => {
   test("each role points to the same delivered section for fields without a downstream reader", () => {
     const section = "Response fields and file paths";
-    for (const topic of ["design", "antipatterns", "review", "review-repair"]) {
+    expect(guide("design")).toContain(`\`artifacts.md\` → ${section}`);
+    for (const topic of ["antipatterns", "review", "review-repair"]) {
       const text = guide(topic).replace(/\s+/gu, " ");
       expect(text).toContain(`“${section}” in \`artifacts.md\``);
     }

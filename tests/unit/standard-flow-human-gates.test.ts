@@ -121,7 +121,7 @@ describe("the standard flows' human gates", () => {
     ) as AgentDirectiveNode;
     expect(audit.humanGate).toBeUndefined();
     expect(audit.directive).toContain(
-      'apply the authorized waiting rule in waiting.md before using `execution({ action: "await-user"',
+      '{{workspace_path}}/reference/waiting.md → Authorized waiting and program notices. Use execution({ action: "await-user", executionId, question, options }) only as authorized.',
     );
   });
 

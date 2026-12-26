@@ -92,7 +92,9 @@ cases:
       - present-edit-plan-2
       - revise-edit-plan-none
       - apply-reviewed-plan
-      - request-defect-repair
+      - answer: request-defect-repair
+        with: { final_feedback: Require a reason for each refusal }
+      - revise-basis
       - revise-edit-requirements-none
       - create-edit-plan
       - review-workflow-design-pass

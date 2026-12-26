@@ -1,0 +1,450 @@
+cases:
+  - id: feedback-expand-edit
+    title: A new child process after approval requires impact assessment and a new edit plan
+    steps:
+      - plan-two-changes
+      - apply-reviewed-plan
+      - answer: request-defect-repair
+        with: { final_feedback: Check each item in a separate process and combine the results }
+      - expand-checklist
+      - answer: audit-complete-workflow
+        with: { additional_edit_scope: Check the release date. Add the release notes }
+      - answer: create-edit-plan
+        with:
+          planned_changes:
+            - title: Check the release date
+            - title: Add the release notes
+            - title: Combine the item checks
+      - apply-reviewed-plan
+      - user-final-review
+      - notify: notify-upload-question
+      - keep-checklist
+    checks:
+      - at: audit-complete-workflow
+        visit: 2
+        variables:
+          planned_done: 2
+          complexity_tier: complex
+          progress_requirements_outcome: Each release item now needs its own process
+          progress_design_outcome: Design the handoff and integration
+          progress_build_outcome: Build after the new design is approved
+          progress_review_outcome: Review the combined result
+          progress_delivery_outcome: Await acceptance of the expanded checklist
+        directive: [Assess impact on every complex edit]
+      - at: create-edit-plan
+        visit: 2
+        directiveVars: [escalation_reason, additional_edit_scope]
+      - at: review-workflow-design
+        visit: 2
+        variables: { planned_done: 0 }
+      - at: present-edit-plan
+        visit: 2
+        directive: [The owner added a separate process to check each item]
+      - at: user-final-review
+        visit: 2
+        directiveVars: [escalation_reason]
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex, planned_done: 3, upload_success: declined }
+
+  - id: explanation-then-refusal-defect
+    title: Correct the explanation without a notice, then repair the actual exit before approval
+    delivery:
+      gates:
+        [approve-structure, user-final-review, user-final-review, user-final-review, ask-upload]
+      questions:
+        - notify-structure-approval
+        - notify-final-review
+        - notify-final-review
+        - notify-upload-question
+      private: [The caption says ready, A refusal still leads to sign-off]
+    steps:
+      - present-standard-checklist
+      - answer: clarify-completion
+        with: { final_feedback: The caption says ready when the workflow is still waiting }
+      - at: resolve-final-feedback
+        input:
+          feedback_route: presentation
+          progress_delivery_outcome: Show the corrected caption for this edition
+          progress_review_outcome: Review required
+        reject: { rule: not, because: A caption correction cannot invalidate the verdict. }
+      - at: resolve-final-feedback
+        input:
+          feedback_route: presentation
+          progress_delivery_outcome: Show the corrected caption for this edition
+      - request-defect-repair
+      - inspect-refusal
+      - answer: fix-quality-issues-changed
+        without: [progress_build_outcome]
+        reject:
+          rule: required
+          field: progress_build_outcome
+          because: The reviewer needs the corrected edition's actual build result.
+      - fix-quality-issues-changed
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: user-final-review
+        visit: 2
+        variables:
+          planned_done: 2
+          progress_delivery_outcome: Show the corrected caption for this edition
+          progress_review_outcome: "review: review-workflow-quality result accepted"
+          progress_design_outcome: "design: design-workflow-structure result accepted"
+          progress_build_outcome: "build: create-workflow-json result accepted"
+      - at: resolve-final-feedback
+        visit: 2
+        directive: [A refusal still leads to sign-off]
+        notDirective: [The caption says ready]
+        variables: { progress_delivery_outcome: Delivery held for the rejection }
+      - at: fix-quality-issues
+        directive:
+          - the finding comes from the current decision in the requirements
+          - regenerate and inspect the complete projection and JSON
+        variables:
+          progress_review_outcome: Verify the disputed refusal path
+          progress_build_outcome: "build: create-workflow-json result accepted"
+          user-final-review: { final_feedback: A refusal still leads to sign-off }
+      - at: review-workflow-quality
+        visit: 2
+        variables:
+          progress_build_outcome: The revised checklist stops on refusal
+          fix-quality-issues:
+            changed_knowledge: With the corrected exit the rejected request stops before sign-off.
+    expect:
+      status: completed
+      at: end
+      variables: { planned_done: 2, upload_success: declined }
+
+  - id: dispute-simple-refusal
+    title: Weigh counterevidence from the unchanged simple checklist before presentation
+    steps:
+      - present-simple-checklist
+      - request-defect-repair
+      - inspect-refusal
+      - dispute-light-finding
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: resolve-final-feedback
+        directive: [Never choose design on simple, A refusal still leads to sign-off]
+      - at: fix-light-review-findings
+        directive: [the finding comes from the current decision in the requirements]
+        variables:
+          user-final-review: { final_feedback: A refusal still leads to sign-off }
+          progress_review_outcome: Verify the disputed refusal path
+      - at: review-workflow-minimum
+        visit: 2
+        variables: { light_repair_pending: yes }
+        directive: [I declined with a reason and the release stayed unready.]
+      - at: user-final-review
+        visit: 2
+        variables:
+          light_repair_pending: ""
+          progress_review_outcome: "review: review-workflow-minimum result accepted"
+      - changes: { progress_build_outcome: ["build: create-workflow-json result accepted"] }
+    expect: simple-create
+
+  - id: dispute-full-refusal
+    title: Evidence from the wrong edition returns to the full reviewer without a rebuild
+    steps:
+      - open-checklist
+      - choose-audit-scope
+      - create-edit-plan
+      - apply-reviewed-plan
+      - request-defect-repair
+      - inspect-refusal
+      - answer: fix-quality-issues-reassess
+        with: &wrong-edition
+          repair_outcome: not_reproduced
+          progress_review_outcome: Compare the refusal traces before accepting
+          root_cause_class: Archived edition
+          changed_knowledge: Only the archived edition reaches sign-off on refusal.
+        without: [changed_knowledge]
+        reject:
+          rule: required
+          field: changed_knowledge
+          because: A disputed finding needs new evidence from the current edition.
+      - answer: fix-quality-issues-reassess
+        with: *wrong-edition
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-quality
+        visit: 2
+        directive: [Weigh any not_reproduced response independently, Hold an unchanged dispute]
+        variables:
+          fix-quality-issues:
+            root_cause_class: Archived edition
+            changed_knowledge: Only the archived edition reaches sign-off on refusal.
+          progress_review_outcome: Compare the refusal traces before accepting
+      - at: user-final-review
+        visit: 2
+        variables:
+          progress_review_outcome: "review: review-workflow-quality result accepted"
+          planned_done: 2
+      - changes: { progress_build_outcome: ["build: apply-workflow-changes result accepted"] }
+      - exits: { fix-quality-issues: [dispute] }
+    expect: standard-edit
+
+  - id: review-light-evidence
+    title: New evidence about a simple checklist goes directly to light review
+    steps:
+      - present-simple-checklist
+      - answer: clarify-completion
+        with: { final_feedback: Check the new trace of an empty release list }
+      - answer: recheck-evidence
+        without: [progress_review_outcome]
+        reject:
+          rule: required
+          field: progress_review_outcome
+          because: The previous verdict cannot stand while the trace is unresolved.
+      - recheck-evidence
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-minimum
+        visit: 2
+        variables:
+          progress_review_outcome: Compare the verdict with the new trace
+          progress_build_outcome: "build: create-workflow-json result accepted"
+          planned_done: 2
+    expect: simple-create
+
+  - id: review-full-evidence
+    title: A fresh trace can expose a real defect during the second full review
+    steps:
+      - present-standard-checklist
+      - answer: clarify-completion
+        with: { final_feedback: Check the new trace of a refusal without a reason }
+      - recheck-evidence
+      - review-workflow-quality-repair
+      - fix-quality-issues-changed
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-quality
+        visit: 2
+        directive: [use the new evidence linked to the decision]
+        variables: { progress_review_outcome: Compare the verdict with the new trace }
+      - at: fix-quality-issues
+        variables: { progress_review_outcome: The refusal route still permits sign-off }
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_build_outcome: The revised checklist stops on refusal
+        upload_success: declined
+
+  - id: rethink-structure
+    title: Redesign the refusal path and challenge a finding on the replacement design
+    steps:
+      - present-standard-checklist
+      - request-defect-repair
+      - answer: reconsider-design
+        without: [progress_build_outcome]
+        reject:
+          rule: required
+          field: progress_build_outcome
+          because: The accepted build does not implement the replacement design.
+      - reconsider-design
+      - design-workflow-structure
+      - review-workflow-design-repair
+      - answer: fix-create-design-reassess
+        with:
+          repair_outcome: not_reproduced
+          progress_design_outcome: Recheck the existing refusal exit
+          root_cause_class: The reviewer followed the approval exit
+          changed_knowledge: The proposed refusal exit stops before sign-off.
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - accept-proposed-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: design-workflow-structure
+        visit: 2
+        variables:
+          planned_done: 2
+          progress_design_outcome: Revisit the refusal path in the design
+          progress_build_outcome: Rebuild after design approval
+          progress_review_outcome: Review the new build
+        directive: [open the recorded rejection]
+      - at: review-workflow-design
+        visit: 3
+        directive: [Weigh any not_reproduced response independently]
+        variables:
+          fix-create-design:
+            changed_knowledge: The proposed refusal exit stops before sign-off.
+      - exits: { fix-create-design: [dispute] }
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: standard, upload_success: declined }
+
+  - id: rethink-edit-plan
+    title: Preserve the audit scope and the revised plan while a reviewer rechecks a disputed claim
+    steps:
+      - plan-two-changes
+      - apply-reviewed-plan
+      - request-defect-repair
+      - reconsider-design
+      - answer: create-edit-plan
+        with:
+          planned_changes: &new-plan
+            - title: Check the release date
+            - title: Add the release notes
+            - title: Stop on refusal
+      - review-workflow-design-repair
+      - answer: fix-edit-plan-changed
+        with: &dispute-plan
+          repair_outcome: not_reproduced
+          progress_design_outcome: Recheck the revised plan
+          root_cause_class: Superseded plan
+          changed_knowledge: The third item stops sign-off in the revised plan.
+        reject: { rule: not, because: A rebuttal cannot replace the plan under review. }
+      - answer: fix-edit-plan-changed
+        with: *dispute-plan
+        without: [planned_changes]
+      - apply-reviewed-plan
+      - user-final-review
+      - notify: notify-upload-question
+      - keep-checklist
+    checks:
+      - at: create-edit-plan
+        visit: 2
+        directive: [Check the release date. Add the release notes]
+        variables:
+          user-final-review: { final_feedback: A refusal still leads to sign-off }
+          ask-full-antipattern-audit: { full_antipattern_audit: yes }
+      - at: review-workflow-design
+        visit: 3
+        variables:
+          planned_changes: *new-plan
+          fix-edit-plan: { changed_knowledge: The third item stops sign-off in the revised plan. }
+      - exits: { fix-edit-plan: [dispute] }
+    expect: standard-edit
+
+  - id: expand-then-lower-creation
+    title: A new program needs design approval before building and a later lowering uses the full verdict
+    steps:
+      - present-simple-checklist
+      - answer: clarify-completion
+        with: { final_feedback: Run a separate process per release item }
+      - answer: expand-checklist
+        with: { audit_predecided: false }
+        reject: { rule: not, because: A complex program cannot opt out of its impact checks. }
+      - expand-checklist
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - notify: notify-final-review
+      - answer: clarify-completion
+        with:
+          final_feedback: Remove the per-item processes and keep the original checklist
+          lowering_request: Return to simple
+          complexity_tier: simple
+          escalation_reason: ""
+      - revise-simple-basis
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: design-workflow-structure
+        directiveVars: [escalation_reason, workflow_artifact_path]
+        variables: { complexity_tier: complex }
+      - at: approve-structure
+        directive: [The owner added a separate process to check each item]
+      - at: user-final-review
+        visit: 2
+        directive:
+          [workflow-quality-review.md, The owner added a separate process to check each item]
+      - at: resolve-final-feedback
+        visit: 2
+        directive:
+          - Remove the per-item processes
+          - workflow-quality-review.md and ./moira-ws/workflow-management-flow-checklist-create/workflow-design.md
+          - Ignore reports from other editions
+        variables:
+          complexity_tier: simple
+          escalation_reason: ""
+          user-final-review: { lowering_request: Return to simple }
+      - at: revise-create-requirements
+        variables:
+          progress_design_outcome: No separate design at the simple level
+          progress_requirements_outcome: Reconcile the new decision with the release brief
+    expect: simple-create
+
+  - id: expand-with-declined-audit
+    title: On a raise to standard honor a current audit refusal before revisiting the edit
+    steps:
+      - open-checklist
+      - edit-simple
+      - check-minimal-edit
+      - notify: notify-final-review
+      - answer: request-defect-repair
+        with: { final_feedback: Add a review loop and skip the optional full audit }
+      - answer: add-review-loop
+        without: [audit_predecided]
+        reject:
+          rule: required
+          field: audit_predecided
+          because: A previous audit flag does not establish the choice for the expanded scope.
+      - add-review-loop
+      - decline-audit
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: ask-full-antipattern-audit
+        variables: { audit_predecided: true, complexity_tier: standard, planned_done: 2 }
+      - at: create-edit-plan
+        variables: { ask-full-antipattern-audit: { full_antipattern_audit: no } }
+    expect: standard-edit
+
+  - id: replace-source-after-review
+    title: Preserve the rejection and hold delivery until the newly selected source is verified
+    steps:
+      - edit-replaced-source
+      - materialize-workspace-bootstrap
+      - prepare-archived-checklist
+      - choose-audit-scope
+      - create-edit-plan
+      - apply-reviewed-plan
+      - answer: request-defect-repair
+        with: { final_feedback: Update the current checklist and leave the archive alone }
+      - answer: reconsider-design
+        with: { progress_source_outcome: Verify the active source }
+        reject:
+          rule: const
+          field: feedback_route
+          because: A source change requires revisiting the basis before the design.
+      - answer: revise-basis
+        with: { progress_source_outcome: Verify the active source }
+      - at: revise-edit-requirements
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with: { revision_base: source, progress_source_outcome: Verify the active source }
+      - prepare-current-checklist
+      - edit-simple
+      - check-minimal-edit
+      - finish-without-upload
+    checks:
+      - at: revise-edit-requirements
+        variables:
+          progress_source_outcome: Verify the active source
+          progress_delivery_outcome: Await acceptance of the revised checklist
+      - at: prepare-edit-workflow
+        visit: 2
+        variables:
+          user-final-review:
+            final_feedback: Update the current checklist and leave the archive alone
+      - at: apply-workflow-changes
+        visit: 2
+        variables:
+          local_workflow_path: workflows/current-checklist.json
+          progress_source_outcome: "source: prepare-edit-workflow result accepted"
+    expect: simple-edit

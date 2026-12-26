@@ -35,6 +35,7 @@ function earlierDefinition(version: string): WorkflowGraph {
   ) as WorkflowGraph;
 }
 const beforeDelivery = earlierDefinition("6.19.3");
+const beforeFeedback = earlierDefinition("8.4.0");
 
 /** The first step's answer: what the run is for, in which mode, and where it works. */
 const WORKSPACE = {
@@ -192,6 +193,134 @@ const declineAudit = {
   decision_summary: "The owner declined the optional audit for this release list.",
 };
 
+describe("Workflow Management Flow runs paused on 8.4.0", () => {
+  const request = "Collect release items for approval. Keep delivery on hold.";
+  const refusal = {
+    work_approved: "no",
+    final_feedback: "Collect titles only. Keep the result private.",
+    lowering_request: "Use the simple level for titles only.",
+    complexity_tier: "simple",
+    escalation_reason: "",
+    progress_delivery_outcome: "Scope changed, delivery on hold",
+  };
+
+  test("the original bootstrap continues after refreshing the guides and templates", async () => {
+    const { repository, executionId, step, bootstrap } = await startAtBootstrap(
+      beforeFeedback,
+      "create",
+      request,
+    );
+    await repository.saveWorkflow(current, USER_ID);
+    await expect(step(bootstrap)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
+    const { files, confirmed } = await refreshGuidance(repository, executionId);
+    const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
+    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+      continuable: true,
+      causes: [],
+    });
+    expect(files).toContainEqual({
+      path: "reference/templates/approval-gate.json",
+      content: current.variableRegistry!.workflow_template_approval_gate.default,
+    });
+    await step(bootstrap);
+    expect(await repository.getExecution(executionId)).toMatchObject({
+      executionId,
+      workflowVersion: "8.4.0",
+      currentNodeId: "gather-workflow-requirements",
+    });
+  });
+
+  test.each([
+    {
+      nodeId: "user-final-review",
+      changed: "node.connections",
+      prior: [ANSWERS["review-workflow-quality"]],
+      answer: refusal,
+      next: "resolve-final-feedback",
+      reference: refusal.final_feedback,
+      preserved: { complexity_tier: "simple" },
+    },
+    {
+      nodeId: "revise-create-requirements",
+      changed: "node.directive",
+      // A refusal recorded on 8.4.0 already took the old route. Do not ask for it twice.
+      prior: [ANSWERS["review-workflow-quality"], refusal],
+      answer: {
+        planned_changes: [{ title: "Collect titles" }],
+        progress_requirements_outcome: "Titles only, private",
+        progress_design_outcome: "No separate design",
+        progress_build_outcome: "New build pending",
+        progress_review_outcome: "Light review pending",
+        progress_delivery_outcome: "On hold",
+      },
+      next: "create-workflow-json",
+      reference: `${WORKSPACE.workspace_path}/workflow-requirements.md`,
+      preserved: { "user-final-review": refusal, complexity_tier: "simple" },
+    },
+    {
+      nodeId: "fix-quality-issues",
+      changed: "node.inputSchema",
+      prior: [{ quality_review_outcome: "repair", progress_review_outcome: "Check the refusal" }],
+      answer: {
+        repair_outcome: "not_reproduced",
+        root_cause_class: "Review used a previous edition",
+        changed_knowledge: "The current approval step blocks delivery on refusal.",
+        progress_review_outcome: "Counterevidence awaits independent review",
+        progress_delivery_outcome: "On hold",
+      },
+      next: "review-workflow-quality",
+      reference: `${WORKSPACE.workspace_path}/workflow-quality-review.md`,
+      preserved: { complexity_tier: "standard", progress_build_outcome: "Built" },
+    },
+  ])("recovers $nodeId and continues to $next on the same run", async (scenario) => {
+    const { nodeId, changed, prior, answer, next, reference, preserved } = scenario;
+    const { repository, executionId, step, bootstrap, present } = await startAtBootstrap(
+      beforeFeedback,
+      "create",
+      request,
+    );
+    let pause = await step(bootstrap);
+    for (const previous of createPath.slice(0, createPath.indexOf("review-workflow-quality"))) {
+      pause = await step(pause, ANSWERS[previous]);
+    }
+    for (const input of prior) pause = await step(pause, input);
+    expect((await repository.getExecution(executionId))!.currentNodeId).toBe(nodeId);
+
+    await repository.saveWorkflow(current, USER_ID);
+    const { confirmed } = await refreshGuidance(repository, executionId);
+    const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
+    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+      continuable: false,
+      causes: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "continuation_changed",
+          blocks: true,
+          changed: expect.arrayContaining([changed]),
+        }),
+      ]),
+    });
+    await expect(step(pause, answer)).rejects.toThrow("ATTEMPT_STALE");
+    const recovered = await recoverContinuation(repository, confirmed, nodeId, {}, present);
+    if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
+    const handoff = await step(recovered.result.presentation, answer);
+    expect(handoff).toContain(reference);
+    const moved = (await repository.getExecution(executionId))!;
+    expect(moved).toMatchObject({
+      executionId,
+      workflowVersion: "8.4.0",
+      currentNodeId: next,
+      globalContext: {
+        variables: {
+          ...preserved,
+          workflow_artifact_path: ANSWERS["create-workflow-json"].workflow_artifact_path,
+          "get-action-type": { request_basis: request },
+          [nodeId]: answer,
+        },
+      },
+    });
+  });
+});
+
 describe("Workflow Management Flow runs started before the authoring rules changed", () => {
   test.each([
     { choice: "settled at intake", predecided: true, revisit: false, waiting: false },
@@ -341,12 +470,12 @@ describe("Workflow Management Flow runs started before the authoring rules chang
 
   test.each([
     ["create", "design-workflow-structure", "waiting"],
-    ["create", "create-workflow-json", "programs"],
+    ["create", "create-workflow-json", "engine"],
     ["create", "review-workflow-design", "review"],
     ["create", "review-workflow-quality", "review"],
     ["edit", "audit-complete-workflow", "evidence"],
     ["edit", "create-edit-plan", "handoffs"],
-    ["edit", "apply-workflow-changes", "state"],
+    ["edit", "apply-workflow-changes", "validation"],
   ] as const)(
     "the 6.19.3 %s run paused at %s receives the current %s guide on direct recovery",
     async (action, nodeId, topic) => {

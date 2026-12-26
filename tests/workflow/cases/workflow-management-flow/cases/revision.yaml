@@ -154,6 +154,7 @@ cases:
       - check-minimal-edit
       - notify: notify-final-review
       - request-another-reminder
+      - revise-simple-basis
       - revise-edit-requirements-none
       - check-minimal-edit
       - finish-without-upload

@@ -179,7 +179,7 @@ answers:
   request-another-reminder:
     at: user-final-review
     input:
-      progress_delivery_outcome: Final workflow rejected; requirements revision required
+      progress_delivery_outcome: Delivery held for the rejection
       work_approved: no
       final_feedback: Also remind the teammate to book the laptop
   edit-simple-settled:
@@ -214,7 +214,7 @@ answers:
   clarify-completion:
     at: user-final-review
     input:
-      progress_delivery_outcome: Final workflow rejected; requirements revision required
+      progress_delivery_outcome: Delivery held for the rejection
       work_approved: no
       final_feedback: Clarify the completion contract
   audit-complete-workflow:
@@ -224,9 +224,9 @@ answers:
   request-defect-repair:
     at: user-final-review
     input:
-      progress_delivery_outcome: Final workflow rejected; requirements revision required
+      progress_delivery_outcome: Delivery held for the rejection
       work_approved: no
-      final_feedback: Repair the remaining edit defect
+      final_feedback: A refusal still leads to sign-off
   audit-complete-workflow-2:
     at: audit-complete-workflow
     input:

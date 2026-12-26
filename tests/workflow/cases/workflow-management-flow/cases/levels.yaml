@@ -22,6 +22,13 @@ cases:
         directive: [Check each release item before sign-off. Preserve the existing refusal path.]
       - at: gather-edit-requirements
         directive: [Check each release item before sign-off. Preserve the existing refusal path.]
+      - at: apply-workflow-changes
+        directive:
+          - Apply the requirements directly
+          - What would exact execution still miss?
+          - validation.md → Build minimum
+          - Run CLI validate on the actual JSON
+        notDirective: [edit-plan.md, Standard tier, Complex tier]
     expect: simple-edit
 
   - id: simple-autonomous
@@ -41,7 +48,8 @@ cases:
       - at: review-workflow-minimum
         directive:
           - ./moira-ws/workflow-management-flow-checklist-create/reference/review.md
-          - waiting.md
+          - engine.md → Waiting and notifications
+          - Read only applicable simple topics
         notDirective: [state.md, handoffs.md, evidence.md]
       - at: report-final-result
         directive:
@@ -75,9 +83,12 @@ cases:
     checks:
       - at: audit-complete-workflow
         directive:
-          - For a bounded edit trace the affected paths
-          - Honor a requested full audit.
-        notDirective: [The selected full audit covers the whole workflow.]
+          - Assess impact on every complex edit. Trace affected paths
+          - Audit the whole workflow when requested
+          - state.md → Standard tier
+          - handoffs.md → Standard tier
+          - evidence.md → Complex tier
+        notDirective: [Inspect the complete current workflow in the selected full audit.]
     expect:
       status: completed
       at: end
@@ -191,9 +202,22 @@ cases:
           lowering_request: Please keep this simple, just the steps in order
           complexity_tier: simple
           escalation_reason: ""
+      - revise-simple-basis
       - revise-edit-requirements-none
       - check-minimal-edit
       - finish-without-upload
+    checks:
+      - at: resolve-final-feedback
+        variables:
+          complexity_tier: simple
+          user-final-review:
+            lowering_request: Please keep this simple, just the steps in order
+        directive:
+          - Drop the extra checks
+          - Use the level at presentation
+          - workflow-quality-review.md and ./moira-ws/workflow-management-flow-checklist-edit/edit-plan.md
+      - at: revise-edit-requirements
+        variables: { complexity_tier: simple, planned_done: 2 }
     expect: simple-edit
 
   - id: revise-simple-create
@@ -204,6 +228,7 @@ cases:
       - notify: notify-final-review
       - answer: clarify-completion
         with: { final_feedback: Add a step that tells the teammate who to ask }
+      - revise-simple-basis
       - revise-create-requirements
       - notify: notify-create-started
       - create-workflow-json
