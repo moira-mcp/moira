@@ -1172,7 +1172,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(paused.currentNodeId).toBe("execute-task");
     expect(paused.globalContext.variables.current_task).toBe(2);
     const revisionPresentation = await run.advance(undefined, "teleport-revise-tasks");
-    expect(revisionPresentation).toContain("update this run's persisted task name");
+    expect(revisionPresentation).toContain("Update the title for a scope change");
+    expect(revisionPresentation).toContain("Name the run in workflow-guide.md");
     const revisionAttempt = await run.repository.getCurrentExecutionAttempt(
       run.executionId,
       USER_ID,
@@ -1542,6 +1543,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
   };
   const revision = {
     current_plan_file: "plans/002/plan.md",
+    withdrawal_basis: "",
     plan_steps: [...units, { title: "Add migration instructions" }],
     progress_plan_outcome:
       "Authorized migration extension covered while the release draft remains valid",
@@ -2717,10 +2719,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const root = workspace + "plans/" + revision + "/";
     const ordered = revision === 1 ? units : revisedUnits;
     const assignments = [
-      "Quote CSV cells. Check punctuation and line breaks with native assertions and document the working sample." +
-        (revision === 1
-          ? ""
-          : " Accepted at plans/1/step-1/. Keep its original report and review."),
+      "Quote CSV cells. Check punctuation and line breaks with native assertions and document the working sample.",
       "Use the encoder from step 1. Verify the sample header and quoted feature against its README.",
       "Use the verified example from step 2. Check the authorized migration instructions against the sample.",
     ];
@@ -2728,10 +2727,17 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const plan = [
       revision === 1 ? intake().goal_summary : revisedGoal,
       "Work in order. No commits or external delivery.",
+      ...(revision === 2
+        ? ["Accepted at plans/1/step-1/. Keep its original report and review."]
+        : []),
       ...ordered.map(({ title }, index) => {
-        const assignment = `${title}\n${assignments[index]} visualMode=disabled, userApproval=false.\n`;
-        if (inline) return assignment;
         const file = `step-${index + 1}/plan.md`;
+        const previous = join(run.callerRoot, workspace, "plans/1", file);
+        const assignment =
+          revision === 2 && index < units.length && !run.stored.metadata.version.startsWith("16.")
+            ? readFileSync(previous, "utf8")
+            : `${title}\n${assignments[index]} visualMode=disabled, userApproval=false.\n`;
+        if (inline) return assignment;
         paths.push(record(run.callerRoot, root + file, assignment));
         return `[${title}](${file})`;
       }),
@@ -2804,11 +2810,20 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       unitRoot + "implementation-preparation.md",
       "Native CSV quoting covers commas, quotes and line breaks. Direct assertions distinguish naive comma joining; an actual sample checks consumer output. The empty baseline and approved disabled visuals/no-approval/no-VCS policy remain valid.\n",
     );
-    await step("prepare-plan-unit-implementation", {
+    const proposal = await step("prepare-plan-unit-implementation", {
       preparation_outcome: "ready",
       visual_mode: "disabled",
       approval_required: false,
     });
+    if (version === "current") {
+      await critique(
+        run,
+        step,
+        proposal,
+        unitRoot,
+        "Keep quoting in the encoder so callers never have to escape punctuation themselves.",
+      );
+    }
     const productPath = record(
       run.callerRoot,
       "csv-project/export.mjs",
@@ -2880,6 +2895,25 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
   function addSection(reportPath: string, section: string, finding: string) {
     const report = readFileSync(reportPath, "utf8");
     record(dirname(reportPath), basename(reportPath), `${report}\n## ${section}\n${finding}\n`);
+  }
+
+  async function critique(
+    run: Run,
+    step: Step,
+    proposal: string,
+    unitRoot: string,
+    assessment: string,
+  ) {
+    const preparation = unitRoot + "implementation-preparation.md";
+    expect(proposal).toContain(preparation);
+    addSection(join(run.callerRoot, preparation), "Design decision", assessment);
+    const answer = { decision: "ready", assessment };
+    const implementation = await step("critique-plan-unit", answer);
+    expect(implementation).toContain(unitRoot + "plan.md");
+    expect(await run.repository.getExecution(run.executionId)).toMatchObject({
+      currentNodeId: "implement-plan-unit",
+      globalContext: { variables: { "critique-plan-unit": answer } },
+    });
   }
 
   async function completeFirstUnit(
@@ -3047,9 +3081,18 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     });
     expect((resumed.globalContext.variables.plan_units as unknown[])[0]).toEqual(units[0]);
     expect(resumed.taskIdentity).toEqual(named.taskIdentity);
-    expect(
-      readFileSync(join(run.callerRoot, workspace, "plans/2/step-1/plan.md"), "utf8"),
-    ).toContain("Accepted at plans/1/step-1/");
+    expect(readFileSync(join(run.callerRoot, workspace, "plans/2/plan.md"), "utf8")).toContain(
+      "Accepted at plans/1/step-1/",
+    );
+    const accepted = readFileSync(
+      join(run.callerRoot, workspace, "plans/2/step-1/plan.md"),
+      "utf8",
+    );
+    const previous = join(run.callerRoot, workspace, "plans/1");
+    const original =
+      completed.get(join(previous, "step-1/plan.md")) ?? completed.get(join(previous, "plan.md"));
+    expect(original).toContain(accepted);
+    expect(accepted).toContain(units[0].title);
     retained(completed);
   }
 
@@ -3057,7 +3100,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const run = await capture(currentGraph("software-development-flow"));
     expect(run.presentation).toContain("update-task-title");
     expect(run.presentation).toContain("metadataRevisions.taskIdentity");
-    expect(run.presentation).toContain("Before completing intake");
+    expect(run.presentation).toContain("expectedTaskIdentityRevision");
     const attempt = await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID);
     await rename(run.executionId, "Implement quoted CSV export");
     expect(
@@ -3070,7 +3113,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(readFileSync(run.planningPath, "utf8")).toBe(
       currentGraph("software-development-flow").variableRegistry!.planning_standards.default,
     );
-    expect(readFileSync(delivered.get("standards/naming.md")!, "utf8")).toContain(
+    expect(readFileSync(delivered.get("standards/assignment.md")!, "utf8")).toContain(
       "update-task-title",
     );
     await run.advance();
@@ -3078,7 +3121,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const completed = await completeFirstUnit(run, step);
     const authorized = authorizedChange(run, completed);
     const replan = await run.advance(undefined, "teleport-replan");
-    expect(replan).toContain("standards/naming.md");
+    expect(replan).toContain("standards/assignment.md");
     await finishReplan(run, step, completed);
     retained(authorized);
   });
@@ -3108,7 +3151,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(readFileSync(delivered.get("standards/planning.md")!, "utf8")).toBe(
       current.variableRegistry!.planning_standards.default,
     );
-    expect(readFileSync(delivered.get("standards/naming.md")!, "utf8")).toContain(
+    expect(readFileSync(delivered.get("standards/assignment.md")!, "utf8")).toContain(
       "update-task-title",
     );
     expect(paused.globalContext.variables.planning_standards).toBe(
@@ -3172,6 +3215,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const changed: string[] = [];
     for (const { from, path } of standards.files) {
       if (!from) continue;
+      // 18.0 supplied a standalone naming guide. Preserve the original on disk.
+      if (from === "naming_standards") {
+        completed.set(
+          join(run.callerRoot, workspace, path),
+          String(paused.globalContext.variables[from]),
+        );
+        continue;
+      }
       const { value, previous } = await run.refreshGuide(
         join(run.callerRoot, workspace, path),
         from,
@@ -3182,6 +3233,9 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       if (value !== previous) changed.push(from);
     }
     await run.installAddedGuides(join(run.callerRoot, workspace), current, completed);
+    expect(
+      readFileSync(join(run.callerRoot, workspace, "standards/assignment.md"), "utf8"),
+    ).toContain("update-task-title");
     expect(changed).toEqual(
       expect.arrayContaining([
         "planning_standards",
@@ -3234,13 +3288,18 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(recovery.data).toMatchObject({ executionId, nodeId, appliedVariables: [] });
     const { presentation } = recovery.data as { presentation: string };
     expect(attemptId(presentation)).not.toBe(attemptId(original));
-    expect(presentation).toContain("Deterministic section of " + unitRoot + "unit-report.md");
-    expect(presentation).toContain("standards/planning.md");
+    expect(presentation).toContain("Deterministic in " + unitRoot + "unit-report.md");
+    expect(presentation).toContain("standards/plan-layout.md");
+    expect(presentation).toContain("standards/retry.md");
     expect(presentation).toContain("standards/evidence.md");
     expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
-    const guidance = join(run.callerRoot, workspace, "standards/evidence.md");
-    expect(readFileSync(guidance, "utf8")).toContain("original visit or primary evidence");
-    expect(readFileSync(run.planningPath, "utf8")).toContain("original unit section");
+    const guidance = join(run.callerRoot, workspace, "standards");
+    expect(readFileSync(join(guidance, "retry.md"), "utf8")).toContain(
+      "Include the actual visit after a pause",
+    );
+    expect(readFileSync(join(guidance, "plan-layout.md"), "utf8")).toContain(
+      "original unit section",
+    );
     expect(existsSync(join(run.callerRoot, unitRoot, "plan.md"))).toBe(false);
     retained(files);
     expect(readFileSync(check, "utf8")).toBe(encoderCheck);
@@ -3392,11 +3451,18 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       unitRoot + "implementation-preparation.md",
       "Check the existing sample against the documented CSV contract.",
     );
-    await step("prepare-plan-unit-implementation", {
+    const proposal = await step("prepare-plan-unit-implementation", {
       preparation_outcome: "ready",
       visual_mode: "disabled",
       approval_required: false,
     });
+    await critique(
+      run,
+      step,
+      proposal,
+      unitRoot,
+      "Use the real consumer sample because checking the encoder alone cannot show what users receive.",
+    );
     const reportPath = record(
       run.callerRoot,
       report,
@@ -3415,7 +3481,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const cheap = "The CSV consumer sample has the expected header and one quoted field.";
     addSection(reportPath, "Deterministic", cheap);
     const adequacy = await step("validate-cheap", { issues_count: 0 });
-    expect(adequacy).toContain("Deterministic section of " + report);
+    expect(adequacy).toContain("Deterministic in " + report);
     expect(adequacy).not.toContain(planRoot + "step-1/unit-report.md");
     record(
       run.callerRoot,
@@ -3436,7 +3502,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     addSection(reportPath, "Broad", broad);
     await step("validate-expensive", { validation_outcome: "not_applicable" });
     const review = await step("update-unit-documentation", { documentation_outcome: "ready" });
-    expect(review).toContain("Deterministic, Runtime and Broad sections in " + report);
+    expect(review).toContain(report);
+    expect(review).toContain("Check Deterministic, Runtime and Broad against their sources");
     expect(review).toContain(iteration + "architecture-review.md");
     const evidence = readFileSync(reportPath, "utf8");
     for (const finding of [cheap, runtime, broad]) expect(evidence).toContain(finding);
@@ -3546,6 +3613,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       await run.advance();
       const presentation = await reach(run, step);
       const input = await response(run, reconcile, {
+        ...(terminal === "end" ? { handoff_outcome: "ready" } : {}),
         ...handoff,
         progress_finalize_outcome: handoff.handoff_summary,
       });
@@ -3655,7 +3723,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(readFileSync(run.planningPath, "utf8")).toBe(
       current.variableRegistry!.planning_standards.default,
     );
-    expect(readFileSync(delivered.get("standards/naming.md")!, "utf8")).toContain(
+    expect(readFileSync(delivered.get("standards/assignment.md")!, "utf8")).toContain(
       "update-task-title",
     );
     const restored = (await run.repository.getExecution(run.executionId))!;
@@ -3682,7 +3750,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       "teleport-replan",
       { userId: USER_ID, attemptId: attemptId(planning) },
     );
-    expect(replan).toContain("standards/naming.md");
+    expect(replan).toContain("standards/assignment.md");
     const authorized = authorizedChange(run, completed);
     await finishReplan(run, recoveredStep(run, replan), completed);
     retained(authorized);

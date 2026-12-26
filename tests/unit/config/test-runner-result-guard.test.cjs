@@ -21,7 +21,6 @@ async function runFixture({ passed = 1, failed = 0, skipped = 0, errors = [], ex
   const workspace = await mkdtemp(join(tmpdir(), "moira-runner-guard-"));
   try {
     const artifacts = join(workspace, "artifacts");
-    const resultFile = join(artifacts, "fixture.json");
     const framework = join(workspace, "framework.mjs");
     const driver = join(workspace, "runner.mjs");
     const stats = { expected: passed, unexpected: failed, skipped, flaky: 0, duration: 1 };
@@ -50,9 +49,8 @@ async function runFixture({ passed = 1, failed = 0, skipped = 0, errors = [], ex
     };
     await writeFile(
       framework,
-      `import { mkdir, writeFile } from "node:fs/promises";
-await mkdir(${JSON.stringify(artifacts)}, { recursive: true });
-await writeFile(${JSON.stringify(resultFile)}, ${JSON.stringify(JSON.stringify(report))});
+      `import { writeFile } from "node:fs/promises";
+await writeFile(process.env.TESTFOLD_RESULT_FILE, ${JSON.stringify(JSON.stringify(report))});
 console.log("Exit Code: 1");
 process.exitCode = ${exit};
 `,

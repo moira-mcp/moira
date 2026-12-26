@@ -90,7 +90,7 @@ cases:
     checks:
       - notify: notify-retry-decided
         includes:
-          - "step 1 “Parse the ledger”: correcting the result once. The missing statement page has now
+          - "step 1 “Parse the ledger”: checking the result once. The missing statement page has now
             arrived."
       - announce-all-entries-matched
     expect:
@@ -114,6 +114,7 @@ cases:
       - at: replan-from-decision
         input:
           current_plan_file: plans/002/plan.md
+          withdrawal_basis: ""
           plan_steps:
             - title: Parse the ledger
             - title: Match entries by date
@@ -174,6 +175,7 @@ cases:
         input:
           repair_outcome: changed
           current_plan_file: plans/006/plan.md
+          withdrawal_basis: ""
           plan_steps:
             - title: Parse the ledger
             - title: Reconcile the entries
@@ -209,7 +211,7 @@ cases:
     checks:
       - notify: notify-plan-limit-decided
         includes:
-          - fixing the plan once more. The refunds export is now available.
+          - checking the plan once more. The refunds export is now available.
       - announce-all-entries-matched
     expect:
       status: completed
@@ -279,7 +281,7 @@ cases:
     checks:
       - notify: notify-final-limit-decided
         includes:
-          - fixing the result once more. The duplicate refund can be removed.
+          - checking the result once more. The duplicate refund can be removed.
       - announce-all-entries-matched
     expect:
       status: completed

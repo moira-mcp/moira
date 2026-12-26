@@ -1,0 +1,258 @@
+cases:
+  - id: missing-selection-across-pages
+    title: A settled export needs a targeted fix, keeping the closed unit and its evidence
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - correct-closed-unit
+      - revise-plan-for-replan
+      - answer: revise-plan-for-replan
+        with:
+          plan_units:
+            - title: Export selected rows
+            - title: Retain the selection when changing pages
+      - approve-reviewed-plan
+      - activate-reviewed-plan-3
+      - implement-and-accept-unit
+      - close-after-second-review
+    checks:
+      - exits: { revise-plan-for-replan: [missing, success] }
+      - at: revise-plan-for-replan
+        visit: all
+        variables: { completed_units: 1, revision_kind: correction }
+        directive: [final-reviews/001/review.md]
+      - at: prepare-plan-unit-implementation
+        visit: 2
+        variables: { current_step_index: 2, plan_revision: 2 }
+      - final: { completed_units: 2, revision_kind: replan }
+    expect: revised-result
+
+  - id: missing-whole-observation
+    title: Recover missing cross-page verification on the same result and renew acceptance
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: correct-closed-unit
+        with: { review_outcome: evidence }
+      - replace-selection-proof
+      - reconcile-completion-passed-2
+      - notify: notify-workflow-complete
+    checks:
+      - exits: { validate-feature-wide: [success, repair-feature-validation, success] }
+      - at: validate-feature-wide
+        visit: 2
+        directive: [final-reviews/001/review.md]
+      - at: review-final-semantics
+        visit: 2
+        variables: { completed_units: 1, plan_revision: 1 }
+    expect: reviewed-again
+
+  - id: combined-export-defect
+    title: The combined check finds that the client sends all rows instead of the selection
+    steps:
+      - closed-export
+      - validate-feature-wide-repository-failure
+      - answer: repair-feature-validation-replan
+        with:
+          repair_outcome: correction
+          diagnosis: The client dropped the requested row identifiers from a valid request.
+    expect: open-correction
+
+  - id: executable-guide
+    title: A proposed guide repair turns out to change an executable example
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - review-final-semantics-repair
+      - answer: repair-final-semantics-replan
+        with: { repair_outcome: correction }
+    checks:
+      - final: { revision_basis: ./moira-ws/example/final-reviews/001/reassessment.md }
+    expect: open-correction
+
+  - id: replace-report-only
+    title: A report shows an obsolete screenshot but the decision and observations remain sound
+    steps:
+      - final-refusal
+      - at: resolve-final-feedback
+        input:
+          resolution: presentation
+          progress_finalize_outcome: Use the reviewed screenshot of selected rows.
+      - create-final-report-3
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - at: resolve-final-feedback
+        directive: [final-user-feedback.md#guide]
+      - notify: notify-final-approval
+        visit: 2
+        includes: [https://report.example/final-2.html]
+      - exits: { review-final-semantics: [success] }
+    expect: closed
+
+  - id: disputed-observation
+    title: The owner cannot tell whether selection across pages was checked
+    steps:
+      - final-refusal
+      - at: resolve-final-feedback
+        input:
+          resolution: evidence
+          progress_finalize_outcome: Recover the original selection test and its scope.
+    expect: restore-whole
+
+  - id: disputed-behavior
+    title: The reported selection loss is a reproducible breach of an existing promise
+    steps:
+      - final-refusal
+      - at: resolve-final-feedback
+        input:
+          resolution: correction
+          progress_finalize_outcome: Preserve selections after changing pages.
+    checks:
+      - final: { revision_basis: final feedback }
+    expect: open-correction
+
+  - id: generated-client-dropped-rows
+    title: A local generator removed row selection from the committed client
+    steps:
+      - first-through-checkpoint
+      - checkpoint-and-accept-result
+      - finalize-feature-repository-failure
+      - answer: repair-finalization-repository-replan
+        with: { repair_outcome: correction }
+    expect: open-correction
+
+  - id: changed-during-handoff
+    title: An export defect detected just before the success notice withholds the notice
+    steps:
+      - accepted-without-commit
+      - at: reconcile-completion
+        input:
+          handoff_outcome: correction
+          progress_finalize_outcome: The final client exports hidden rows.
+    expect: open-correction
+
+  - id: changed-during-deferred-closure
+    title: A known defect prevents even a previously authorized partial handoff
+    steps:
+      - blocked-commit
+      - at: reconcile-partial
+        input:
+          handoff_outcome: correction
+          progress_finalize_outcome: A late client edit lost the selection.
+    expect: open-correction
+
+  - id: late-scope-change
+    title: The owner changes the target format before transfer
+    steps:
+      - accepted-without-commit
+      - at: reconcile-completion
+        input:
+          handoff_outcome: replan
+          progress_finalize_outcome: The export now requires a different format.
+    expect: revise-obligation
+
+  - id: changed-scope-after-deferral
+    title: The decision to defer a commit does not cover a new export format
+    steps:
+      - blocked-commit
+      - at: reconcile-partial
+        input:
+          handoff_outcome: replan
+          progress_finalize_outcome: The owner changed the required export format.
+    expect: revise-obligation
+
+  - id: verify-current-export
+    title: A file changed after review but its impact is still unknown
+    steps:
+      - accepted-without-commit
+      - at: reconcile-completion
+        input:
+          handoff_outcome: evidence
+          progress_finalize_outcome: Verify the generated file against the reviewed input.
+    expect: restore-whole
+
+  - id: retain-decision-after-proof
+    title: A missing observation is recovered after deferral without making the deferred commit
+    steps:
+      - blocked-commit
+      - at: reconcile-partial
+        input:
+          handoff_outcome: evidence
+          progress_finalize_outcome: Verify the two-page selection on this same edition.
+      - missing-join
+      - restore-join
+      - validate-feature-wide-pass
+      - review-final-semantics-pass-2
+      - answer: create-final-report
+        with: { retained_approval_ref: finalization.md#accepted-selection }
+      - retain-partial
+      - answer: reconcile-partial-passed
+        with:
+          result_ref: ./moira-ws/example/final-reviews/002/review.md
+          handoff_summary: The owner will decide when to make the deferred commit.
+      - notify: notify-workflow-finished-without-finalization
+    checks:
+      - exits: { finalize-feature: [success, partial] }
+      - notify: notify-workflow-finished-without-finalization
+        includes: [The owner deferred the local commit.]
+    expect:
+      status: completed
+      at: end
+      variables: { technical_status: passed, local_closure: incomplete, completed_units: 1 }
+
+  - id: respect-deferred-commit-without-authority
+    title: A decision retained for the same edition precludes reporting settled local work
+    steps:
+      - accepted-without-commit
+      - at: reconcile-completion
+        input:
+          handoff_outcome: resume_partial
+          blocker_summary: The owner deferred the local commit.
+          progress_finalize_outcome: The original choice still covers this exact build.
+    expect: deferred-commit
+
+  - id: correction-disproves-assumption
+    title: Planning a correction exposes a contract that cannot carry selected columns
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - correct-closed-unit
+      - answer: revise-plan-for-replan
+        with:
+          plan_units:
+            - title: Export selected rows
+            - title: Pass selected columns through the current API
+      - review-plan-replan
+    checks:
+      - at: revise-plan-for-replan
+        visit: 2
+        directive: [plan review]
+    expect:
+      status: waiting
+      at: revise-plan-for-replan
+      variables: { revision_kind: replan, completed_units: 1, plan_revision: 3 }
+
+  - id: plan-repair-disproves-correction
+    title: The proposed repair cannot preserve the agreed data format
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - correct-closed-unit
+      - answer: revise-plan-for-replan
+        with:
+          plan_units:
+            - title: Export selected rows
+            - title: Persist selection across pages
+      - review-plan-repair
+      - repair-plan-replan
+    checks:
+      - at: revise-plan-for-replan
+        visit: 2
+        directive: [plan repair]
+    expect:
+      status: waiting
+      at: revise-plan-for-replan
+      variables: { revision_kind: replan, completed_units: 1, plan_revision: 3 }

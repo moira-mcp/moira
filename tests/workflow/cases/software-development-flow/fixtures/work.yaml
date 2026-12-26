@@ -72,6 +72,7 @@ answers:
   reconcile-completion-passed:
     at: reconcile-completion
     input:
+      handoff_outcome: ready
       progress_finalize_outcome: "finalize: reconcile-completion completed"
       technical_status: passed
       local_closure: settled
@@ -183,6 +184,7 @@ answers:
   checkpoint-plan-unit:
     at: checkpoint-plan-unit
     input:
+      checkpoint_outcome: completed
       progress_checkpoint_outcome: "checkpoint: checkpoint-plan-unit completed"
   resolve-finalization-blocker:
     at: resolve-finalization-blocker
@@ -192,6 +194,7 @@ answers:
   reconcile-partial-passed:
     at: reconcile-partial
     input:
+      handoff_outcome: ready
       progress_finalize_outcome: "finalize: reconcile-partial completed"
       technical_status: passed
       local_closure: incomplete
@@ -212,6 +215,7 @@ answers:
   reconcile-completion-passed-2:
     at: reconcile-completion
     input:
+      handoff_outcome: ready
       progress_finalize_outcome: "finalize: reconcile-completion completed"
       technical_status: passed
       local_closure: settled
@@ -245,7 +249,7 @@ answers:
   update-unit-documentation-product-repair:
     at: update-unit-documentation
     input:
-      progress_review_outcome: "broad-validation: update-unit-documentation completed"
+      progress_review_outcome: The guide example shows the export drops selected rows on the next page.
       documentation_outcome: product_repair
   create-final-report-2:
     at: create-final-report

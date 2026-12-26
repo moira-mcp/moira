@@ -1,4 +1,50 @@
 cases:
+  - id: withdrawn-remainder-leaves-no-work-prompt-at-completion
+    title: The owner withdraws the only unstarted unit and the reviewed shorter plan ends without another execution
+    steps:
+      - materialize-workspace
+      - get-task-interactive
+      - create-plan-2
+      - plan-review-2
+      - notify: notify-plan-approval
+      - present-plan
+      - execute-step-2
+      - at: execute-step
+        teleportTo: teleport-replan
+      - answer: teleport-replan
+        with:
+          progress_plan_outcome: The owner withdrew the second unit before work began
+      - answer: revise-plan-2
+        with:
+          plan_steps: &retained [{ title: Unit 1 }]
+          progress_scope_outcome: Only the first unit remains in scope
+          progress_plan_outcome: The revised plan retains the completed first unit
+      - answer: plan-review-7
+        with:
+          progress_plan_outcome: Independent review confirmed the authorized withdrawal
+      - notify: notify-plan-approval
+      - answer: present-plan-5
+        with:
+          progress_plan_outcome: The user approved the shorter plan
+      - final-review
+      - notify: notify-result-ready
+      - present-to-user-accept
+      - notify: notify-finished
+    checks:
+      - changes: { current_step: [1] }
+      - at: final-review
+        variables:
+          current_step: 1
+          total_steps: 1
+          plan_steps: *retained
+    expect:
+      status: completed
+      at: end
+      variables:
+        progress_execution_outcome: The revised plan preserves any completed units and their evidence
+        current_step: 1
+        total_steps: 1
+        plan_steps: *retained
   - id: mid-execution-replan-re-enters-review-and-resumes-at-the-preserved-cursor
     title: Mid-execution replan re-enters review and resumes at the preserved cursor
     steps:

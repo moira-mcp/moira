@@ -2,7 +2,7 @@
   "id": "be95cedc-35ec-4314-87ce-331ac3d11579",
   "metadata": {
     "name": "Robust Task",
-    "version": "10.4.0",
+    "version": "11.0.0",
     "description": "Start Robust Task before analyzing a long, critical or interruption-prone general assignment. It recovers original decisions and constraints, plans independently useful outcomes and keeps the work in a durable filesystem workspace. Independent reviewers judge the plan, each result and the whole. It preserves completed work on revision, checks related attempts before retrying and hands off verified results and open obligations. Interactive mode includes plan approval and recovery choices. Autonomous mode decides within existing authority. Use Quick Task for smaller bounded work or Todo List for a known checklist. Robust Task can coordinate agreed development parts. Use Software Development Flow for the repository implementation itself.",
     "tags": [
       "задача",
@@ -37,8 +37,8 @@
     {
       "id": "initialize-workspace",
       "type": "agent-directive",
-      "directive": "Establish or resume one workspace at ./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/ correlated by process-id.txt containing {{executionId}}. Check existing files and effects before writing. Read local instructions and the complete request. Preserve the authorized original words or precise reference in task-requirements.md. Capture the substance of the discussion in the requirements. When one reply accepts several of your proposals, recover exactly which ones. Keep product, technical and architectural decisions, why they were made and why significant alternatives were rejected. Include shared principles, exceptions and later corrections. Distinguish project rules and commitments from proposals, hypotheses, open questions, deferred work and withdrawals. Leave other choices open. Check against the originals for losses. Treat examples as exhaustive only when the user says so. For a whole class establish scope from the real sources and consumers, including indirect paths. Explain exclusions. Give a fresh agent the outcome, recipient, inputs, constraints, checks, authority and links to prior work. Hold if a material source is missing. Do not plan or execute yet.\n\nBefore completing intake persist a safe task name. Use current revisions or obtain missing ones with execution({ action: \"execution_context\", executionId, metadataOnly: true }). Then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using revision and metadataRevisions.taskIdentity. Use trimmed plain text of 1–500 characters without controls. Reconcile stale guards from fresh context. The optional execution_note is independent. Guides arrive next. Keep protected details out of headings and messages.\n\nResolve operating_mode once. Reuse an explicit choice, infer an unambiguous one including an autonomous parent or ask once. Interactive mode retains plan approval and recovery decisions. Autonomous mode decides those within authority and keeps reviews, recovery, disclosure and choices reserved for the person. Check existing decisions and waits. If facts undermine the assignment, hold dependent action. Present the disputed premise, evidence and effect to its authorized decision owner, including the assigning process when empowered. A link alone grants no authority. For a reserved choice or one without an authorized owner, explain the options, consequences and recommendation. Use an existing answer or wait if applicable. For a new question ask once in chat. Only while the external notice is authorized for this audience and content, use execution action await-user once on the responsible run outside a human gate. On prohibition, withdrawal or doubt, ask in chat only. Continue this assignment after resolution. Preserve the actual reply. Silence grants nothing.\n\nReturn the trailing-slash workspace_path, operating_mode, goal_summary as one public sentence on the original goal and progress_intake_outcome summarizing only the original assignment, workspace, authority and mode.",
-      "completionCondition": "One recoverable execution-correlated workspace contains complete frozen requirements, and the returned path and mode are exact; the established human task name is actually persisted with fresh execution/task-identity guards",
+      "directive": "Establish or resume one workspace at ./moira-ws/robust-task-<task-name>-<YYYYMMDD>-<HHMM>/ correlated by process-id.txt containing {{executionId}}. Check existing files and effects before writing. Read local instructions and the complete request. Use task-requirements.md for the assignment. Keep requests, amendments, approvals and refusals close to the owner's words. Correct obvious errors and remove emotion and repetition while preserving emphasis, obligation, uncertainty, negation, deadlines, conditions and exceptions. Preserve exact requested text, commands, identifiers and significant values. Never quote an edited account or extend consent. Keep the original or an authorized reference available. Check ambiguity there before asking. Give the user room to correct a misunderstanding without adding an approval. When one reply accepts several of your proposals, recover exactly which ones. Keep product, technical and architectural decisions, why they were made and why significant alternatives were rejected. Include shared principles, exceptions and later corrections. Distinguish project rules and commitments from proposals, hypotheses, open questions, deferred work and withdrawals. Leave other choices open. Check against the originals for losses. Treat examples as exhaustive only when the user says so. For a whole class establish scope from the real sources and consumers, including indirect paths. Explain exclusions. Give a fresh agent the outcome, recipient, inputs, constraints, checks, authority and links to prior work. Hold if a material source is missing. Do not plan or execute yet.\n\nBefore completing intake persist a safe task name. Use current revisions or obtain missing ones with execution({ action: \"execution_context\", executionId, metadataOnly: true }). Then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using revision and metadataRevisions.taskIdentity. Use trimmed plain text of 1–500 characters without controls. Reconcile stale guards from fresh context. The optional execution_note is independent. Guides arrive next. Keep protected details out of headings and messages.\n\nResolve operating_mode once. Reuse an explicit choice, infer an unambiguous one including an autonomous parent or ask once. Interactive mode retains plan approval and recovery decisions. Autonomous mode decides those within authority and keeps reviews, recovery, disclosure and choices reserved for the person. Check existing decisions and waits. If facts undermine the assignment, hold dependent action. Present the disputed premise, evidence and effect to its authorized decision owner, including the assigning process when empowered. A link alone grants no authority. For a reserved choice or one without an authorized owner, explain the options, consequences and recommendation. Use an existing answer or wait if applicable. For a new question ask once in chat. Only while the external notice is authorized for this audience and content, use execution action await-user once on the responsible run outside a human gate. On prohibition, withdrawal or doubt, ask in chat only. Continue this assignment after resolution. Preserve access to the actual reply. Silence grants nothing.\n\nReturn the trailing-slash workspace_path, operating_mode, goal_summary as one public sentence on the original goal and progress_intake_outcome summarizing only the original assignment, workspace, authority and mode.",
+      "completionCondition": "The correlated workspace preserves the request and decisions with access to the originals. The name is saved with current revision guards, and path and mode match this assignment.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -132,7 +132,7 @@
     {
       "id": "create-plan",
       "type": "agent-directive",
-      "directive": "Read assignment.md, planning.md and decisions.md in {{workspace_path}} with task-requirements.md, the originals and actual task context. Before assigning work or continuing earlier attempts also read retry.md. Create the first complete plan under these rules or use the documented blocked_reason alternative. Resolve reserved choices through one responsible wait before affected work, including any proposed prototype. Return the planning fields and progress_plan_outcome with a concise synopsis of the actual outcomes planned or obstacle.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms, planning.md → Outcomes and boundaries and Plan or obstacle, task-requirements.md and the originals. Apply decisions.md → One question for unresolved choices, A program of development for splitting development and A proposed prototype for each part. Before assigning or reopening work read retry.md → Resume, Assign and New basis. Keep reserved choices with the person. Return the complete plan or the recorded blocked_reason alternative with progress_plan_outcome summarizing the actual outcomes or obstacle.",
       "completionCondition": "The first immutable plan and ordered titles cover the authorized outcomes, or a specific planning obstacle and open work are recorded.",
       "inputSchema": {
         "type": "object",
@@ -224,25 +224,97 @@
       "cases": [
         {
           "when": {
-            "operator": "gt",
-            "left": {
-              "contextPath": "current_step"
-            },
-            "right": {
-              "contextPath": "total_steps"
-            }
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "delivery_status"
+                },
+                "right": "incomplete"
+              },
+              {
+                "operator": "gt",
+                "left": {
+                  "contextPath": "current_step"
+                },
+                "right": 30
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "gt",
+                    "left": {
+                      "contextPath": "current_step"
+                    },
+                    "right": {
+                      "contextPath": "total_steps"
+                    }
+                  },
+                  {
+                    "operator": "or",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "withdrawal_basis"
+                        },
+                        "right": ""
+                      },
+                      {
+                        "operator": "not",
+                        "condition": {
+                          "operator": "exists",
+                          "value": {
+                            "contextPath": "withdrawal_basis"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "exists",
+                    "value": {
+                      "contextPath": "withdrawal_basis"
+                    }
+                  },
+                  {
+                    "operator": "neq",
+                    "left": {
+                      "contextPath": "withdrawal_basis"
+                    },
+                    "right": ""
+                  },
+                  {
+                    "operator": "neq",
+                    "left": {
+                      "contextPath": "total_steps"
+                    },
+                    "right": {
+                      "contextPath": "step_index"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "output": "no-open-work"
         }
       ],
       "connectionLabels": {
-        "no-open-work": "replacement has no open position"
+        "no-open-work": "lost work, inconsistent withdrawal or prior stop"
       }
     },
     {
       "id": "review-plan",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read retry.md before delegating and assignment.md for current obligations and any automatic effects. Obtain independent review of {{current_plan_file}}. The reviewer must personally read assignment.md, planning.md, decisions.md, review.md and, for a replacement, revision.md. Read retry.md for repeated or delegated work.\n\nJudge each open assignment from its own words before comparing with the originals and actual context. Block ambiguous inputs or outcomes, unjustified limits on method, unsafe grouping, omitted dependencies or missing decisions. Challenge both overloaded and needlessly fragmented steps under planning.md. Check whether each child can work alone and whether any prototype has the required authority. Verify the preserved prefix, each affected item's share of common requirements, actual task name and scope.\n\nWrite or verify review.md beside the exact plan, separate from the workspace guide. Return review_outcome under the independent review rules and progress_plan_outcome with current synopsis and verdict. On pass only, return goal_summary for the announcement. Reconcile the verified goal with the original ({{initialize-workspace.goal_summary}}) and later decisions. Announce only the current public goal.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Before effects. Check permission before triggering any notice or reminder. Apply retry.md → Assign and New basis before delegating. The independent reviewer personally reads assignment.md → Current terms, review.md → Reviewer and, on return, Return. Review {{current_plan_file}} with the originals, task-requirements.md and planning.md → Outcomes and boundaries. For replacements read revision.md → Change and history and Remaining obligations. For delegated work or a repeated attempt use retry.md → Resume and New basis. For a disputed premise or prototype read decisions.md → A changed premise or A proposed prototype as applicable.\n\nJudge each item alone. Check coverage, dependencies, boundaries, shared conditions, decisions, actual task name and preserved prefix. {{#if withdrawal_basis}}Verify the withdrawal personally against its source and remaining scope — {{withdrawal_basis}}. Pass only with no debt. Use blocked for unsupported removal and hold for inaccessible evidence.{{/if}} For an unchanged plan under dispute inspect the paired repair.md beside this plan and verify the new observation independently.\n\nRecord the verdict in review.md beside this plan, distinct from the guide. Return review_outcome and progress_plan_outcome with current synopsis and verdict. On pass alone return goal_summary for the announcement. Reconcile the public goal with the original ({{initialize-workspace.goal_summary}}) and later decisions.",
       "completionCondition": "An independent complete cause-classified review exists beside the exact plan and review_outcome matches pass, owned repair, or replan. A documented blocker with no useful next attempt may instead be returned as blocked.",
       "inputSchema": {
         "type": "object",
@@ -399,8 +471,8 @@
     {
       "id": "ask-plan-review-limit",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, retry.md, {{current_plan_file}} and its review.md. The plan review limit was reached. Reconcile any review-limit-decision.md beside this plan before asking or deciding. If still open, ask the user in interactive mode, otherwise decide within authority. Choose repair for one justified correction of this plan and review or finish_incomplete to hand off outstanding work. Keep the exact decision, basis and open scope in that record. Return decision, decision_summary and progress_plan_outcome with the unchanged plan synopsis and actual decision.",
-      "completionCondition": "The bounded decision is durable and unresolved blockers lead only to another justified repair or truthful incomplete delivery",
+      "directive": "In {{workspace_path}} read assignment.md → Record decisions and Before effects, and retry.md → New basis and One decision, {{current_plan_file}} and its review.md. The plan review limit was reached. Reconcile any review-limit-decision.md beside this plan before asking or deciding. If still open, ask the user in interactive mode, otherwise decide within authority. Choose repair for one justified response to this finding and independent review or finish_incomplete to hand off outstanding work. Keep the decision, authorized source, basis and open scope in that record. Return decision, decision_summary and progress_plan_outcome with the unchanged plan synopsis and actual decision. A new contrary observation can settle the finding without mutation. It never grants another edit. Verify any automatic notice before answering.",
+      "completionCondition": "The recorded decision permits one response to the current finding with independent review, or requires an incomplete handoff.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -435,11 +507,11 @@
       "progressActiveLabel": "Resolve plan review bound",
       "progressActiveContent": {
         "summary": "Resolve the bounded plan-review decision from current evidence",
-        "next": "Perform one justified changed repair or deliver truthfully incomplete"
+        "next": "Consider one justified response and review, or hand off unresolved work"
       },
       "cases": [],
       "humanGate": {
-        "label": "Decide: fix the plan again or finish incomplete",
+        "label": "Allow one correction or new evidence for review, or finish incomplete",
         "when": {
           "operator": "neq",
           "left": {
@@ -454,8 +526,8 @@
     {
       "id": "fix-plan",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read planning.md, revision.md, decisions.md, review.md and retry.md. Inspect {{current_plan_file}}, its adjacent review.md, task-requirements.md and primary sources. Read assignment.md for current obligations. On a return from the review limit verify this plan’s review-limit-decision.md before repairing.\n\nApply the correction rules to this plan only. If every blocker is local return repair_outcome=changed with a complete new plan, ordered titles and replacement progress fields. For an upstream cause return reassess, or blocked if no viable correction or new basis exists. For either unchanged outcome write repair.md beside the reviewed plan, return reassessment_file and preserve the plan. Always return progress_plan_outcome with current synopsis and disposition.",
-      "completionCondition": "The next complete plan resolves all reproduced local causes or a durable reassessment records the upstream cause or obstacle without changing the plan.",
+      "directive": "In {{workspace_path}} read review.md → Repair owner and Return, assignment.md → Current terms, and retry.md → New basis. At a limit check retry.md → One decision and the exact unspent grant before acting. For a disputed premise use decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Read {{current_plan_file}}, its adjacent review.md, task-requirements.md and originals. Check planning.md → Outcomes and boundaries and Plan or obstacle, revision.md → Change and history and Remaining obligations. At the limit verify the current review-limit-decision.md beside this plan.\n\nFor a local correction return repair_outcome=changed with the new complete plan, titles, withdrawal_basis and replacement progress. For new contrary evidence return not_reproduced, for an upstream cause reassess, or blocked if no viable action remains. For each unchanged outcome record the response in the adjacent repair.md, return reassessment_file and preserve the plan. Return progress_plan_outcome with current synopsis and disposition.",
+      "completionCondition": "A verified local correction or new contrary fact on the same edition goes to independent review. A changed premise or documented blocker leaves the subject intact with a durable reassessment.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -465,7 +537,8 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "not_reproduced"
             ]
           },
           "reassessment_file": {
@@ -495,7 +568,8 @@
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
                 "progress_step_review_outcome",
-                "plan_steps"
+                "plan_steps",
+                "withdrawal_basis"
               ],
               "not": {
                 "required": [
@@ -533,6 +607,11 @@
                     "required": [
                       "plan_steps"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -545,7 +624,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "xPreservePlanPrefix": {
           "planProperty": "plan_steps",
@@ -555,13 +635,14 @@
       "connections": {
         "replan-from-plan-reassess": "replan-from-plan-reassess",
         "success": "check-repaired-plan",
-        "blocked": "mark-incomplete"
+        "blocked": "mark-incomplete",
+        "dispute": "increment-plan-review-round"
       },
       "progressNodeId": "plan",
       "progressActiveLabel": "Repair plan · {{plan_review_round}}",
       "progressActiveContent": {
-        "summary": "Repair the current plan or return its cause to planning",
-        "next": "Review the change, revise the plan or hand off the unresolved work"
+        "summary": "Check the finding against this edition before changing the work",
+        "next": "Return a correction or new evidence, revise the plan or hand off open work"
       },
       "cases": [
         {
@@ -583,10 +664,21 @@
             "right": "reassess"
           },
           "output": "replan-from-plan-reassess"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
+              "contextPath": "fix-plan.repair_outcome"
+            },
+            "right": "not_reproduced"
+          },
+          "output": "dispute"
         }
       ],
       "connectionLabels": {
-        "blocked": "no sound repair or new basis"
+        "blocked": "no sound repair or new basis",
+        "dispute": "new evidence on unchanged plan"
       }
     },
     {
@@ -601,18 +693,90 @@
       },
       "progressNodeId": "plan",
       "connectionLabels": {
-        "no-open-work": "replacement has no open position"
+        "no-open-work": "lost work, inconsistent withdrawal or prior stop"
       },
       "cases": [
         {
           "when": {
-            "operator": "gt",
-            "left": {
-              "contextPath": "current_step"
-            },
-            "right": {
-              "contextPath": "total_steps"
-            }
+            "operator": "or",
+            "conditions": [
+              {
+                "operator": "eq",
+                "left": {
+                  "contextPath": "delivery_status"
+                },
+                "right": "incomplete"
+              },
+              {
+                "operator": "gt",
+                "left": {
+                  "contextPath": "current_step"
+                },
+                "right": 30
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "gt",
+                    "left": {
+                      "contextPath": "current_step"
+                    },
+                    "right": {
+                      "contextPath": "total_steps"
+                    }
+                  },
+                  {
+                    "operator": "or",
+                    "conditions": [
+                      {
+                        "operator": "eq",
+                        "left": {
+                          "contextPath": "withdrawal_basis"
+                        },
+                        "right": ""
+                      },
+                      {
+                        "operator": "not",
+                        "condition": {
+                          "operator": "exists",
+                          "value": {
+                            "contextPath": "withdrawal_basis"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "operator": "and",
+                "conditions": [
+                  {
+                    "operator": "exists",
+                    "value": {
+                      "contextPath": "withdrawal_basis"
+                    }
+                  },
+                  {
+                    "operator": "neq",
+                    "left": {
+                      "contextPath": "withdrawal_basis"
+                    },
+                    "right": ""
+                  },
+                  {
+                    "operator": "neq",
+                    "left": {
+                      "contextPath": "total_steps"
+                    },
+                    "right": {
+                      "contextPath": "step_index"
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "output": "no-open-work"
         }
@@ -621,8 +785,8 @@
     {
       "id": "approve-plan",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, the complete {{current_plan_file}}, its adjacent review.md and any review-limit decision. Before asking, reconcile any adjacent decision.md and actual answer for this plan and visit, including withdrawals. Resolve uncertain submissions through the original operation. Hold on conflict. Reuse an applicable response only for this exact decision.\n\nIf unanswered, present the complete reviewed plan, explain approval and revision, recommend a choice with reasons and ask for explicit approval or rejection. Preserve the exact response with feedback in decision.md beside this plan. Return decision=yes only for unqualified approval, otherwise no. Return progress_plan_outcome with the current synopsis and actual disposition. Leave downstream outcomes intact.",
-      "completionCondition": "The user explicitly approved or rejected the exact current plan and the complete response is durable beside it.",
+      "directive": "In {{workspace_path}} read assignment.md → Record decisions, decisions.md → One question and the complete {{current_plan_file}}, its adjacent review.md and any review-limit decision. Before asking, reconcile any adjacent decision.md and actual answer for this plan and visit, including withdrawals. Resolve uncertain submissions through the original operation. Hold on conflict. Reuse an applicable response only for this exact decision.\n\nResolve a presentation error here without repeating the announcement. If unanswered, present the complete reviewed plan, explain approval and revision, recommend a choice with reasons and ask for explicit approval or rejection. Record the response, original reference and feedback in decision.md beside this plan. Return decision=yes only for unqualified approval, otherwise no. Return progress_plan_outcome with the current synopsis and actual disposition. Leave downstream outcomes intact.",
+      "completionCondition": "An explicit decision for this reviewed edition and all its limits are preserved with access to the original.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -652,7 +816,7 @@
       "progressActiveLabel": "Confirm plan",
       "progressActiveContent": {
         "summary": "Present the independently reviewed current plan for approval",
-        "next": "Execute an approved plan or replace it from exact feedback"
+        "next": "{{#if withdrawal_basis}}Review the reduced result{{else}}Execute open work{{/if}} on approval, or revise from feedback"
       },
       "cases": [
         {
@@ -678,8 +842,8 @@
     {
       "id": "revise-plan",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Read decision.md beside {{current_plan_file}}. Apply the exact feedback and its authority to the open work at {{current_step}}. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The new complete plan addresses the user's feedback and preserves completed work, or an obstacle and open obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Read decision.md beside {{current_plan_file}}. Apply the exact feedback and its authority to the remaining scope at {{current_step}}. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -700,7 +864,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -736,6 +901,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -746,7 +916,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -811,13 +982,13 @@
         "default": "project-current-step"
       },
       "connectionLabels": {
-        "true": "all plan steps done"
+        "true": "active plan has no outstanding positions"
       }
     },
     {
       "id": "execute-step",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read work.md, step {{current_step}} of {{total_steps}} ({{current_step_title}}) and applicable cross-cutting requirements in {{current_plan_file}}, task-requirements.md, relevant completed outcomes and decisions. Before a new assignment, preparation or return read retry.md. Read decisions.md for delegated development, a disputed premise or possible prototype. Read assignment.md before external action or delegation and for gaps or changed commitments. Hold on authority conflicts. If the plan fails, use teleport-replan without input before acting or advancing. Never jump past a decision or required correction.\n\nUse the reviewed plan and its originating decisions. Latest plan disposition for orientation: {{progress_plan_outcome}}\n\nProduce and verify the complete current outcome. For delegated work judge the actual returned result within the agreed scope. For an authorized prototype show the completed demonstration and respect any reserved decision. Return evidence_file and progress_execution_outcome under work.md. If incomplete or blocked disclose the cause and hold this step.\n\nIf you edited project files within this mandate, run the project's applicable formatter and static checks on your changes before leaving this step. Fix violations you introduced, inspect any automatic edits and recheck affected results. Preserve unrelated work and exact restorations. If a required check is unavailable, explain the blocker and use the existing blocked path or keep the step open. Do not reformat delegated results, read-only work or workflow records.",
+      "directive": "In {{workspace_path}} read work.md → Current outcome and Attempt, step {{current_step}} of {{total_steps}} ({{current_step_title}}) and applicable cross-cutting requirements in {{current_plan_file}}, task-requirements.md, relevant completed outcomes and decisions. Before opening work read retry.md → New basis. For delegation or resumption use Assign or Resume there. Read decisions.md → A program of development, A changed premise or A proposed prototype when applicable. For discovery read work.md → First use before sharing anything. Use assignment.md → Current terms for gaps and Before effects before acting. Hold on authority conflicts. If the plan fails, use teleport-replan without input before acting or advancing. Never jump past a decision or required correction.\n\nUse the reviewed plan and its originating decisions. Latest plan disposition for orientation: {{progress_plan_outcome}}\n\nProduce and verify the current outcome. Compare the completed work and joins with the expected outcome. What could still be missing? For delegated work judge the actual returned result within the agreed scope. For an authorized prototype show the completed demonstration and respect any reserved decision. Return evidence_file and progress_execution_outcome under work.md. If incomplete or blocked disclose the cause and hold this step.\n\nIf you edited project files within this mandate, run the project's applicable formatter and static checks on your changes before leaving this step. Fix violations you introduced, inspect any automatic edits and recheck affected results. Preserve unrelated work and exact restorations. If a required check is unavailable, explain the blocker and use the existing blocked path or keep the step open. Do not reformat delegated results, read-only work or workflow records.",
       "completionCondition": "The current step outcome and foreseeable supporting work are complete enough for review, and a new immutable plan-qualified direct evidence file exists",
       "inputSchema": {
         "type": "object",
@@ -851,7 +1022,7 @@
     {
       "id": "review-step",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read retry.md before delegating and assignment.md for active obligations and automatic effects. Obtain independent review of the exact attempt {{evidence_file}} under {{current_plan_file}}. The reviewer personally reads assignment.md, work.md and review.md, plus decisions.md and retry.md for delegated work, a disputed premise, a repeated attempt or a prototype. Inspect the actual step outcome and affected dependencies against original decisions and the shared requirements in the plan. Check the authority and limits of any demonstration and the real completion of any linked work.\n\nWrite or verify verdict.md beside this attempt and return verdict_file. Apply the review rules for review_outcome. Pass only the complete current item. For repair select repair_owner=result or evidence_projection. Summarize this verdict and any repair owner in progress_step_review_outcome.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Before effects. Check permission before triggering any notice or reminder. Apply retry.md → Assign and New basis before delegating. The independent reviewer personally reads assignment.md → Current terms, review.md → Reviewer and, on return, Return. Judge the obligation of this exact attempt {{evidence_file}} under {{current_plan_file}} and its dependencies. Read work.md → Current outcome and Attempt, plus First use for discovery. For delegated work or a repeated attempt use retry.md → Resume and New basis. For a disputed premise or prototype read decisions.md → A changed premise or A proposed prototype as applicable. Check original decisions, shared conditions, actual completion, authority and limits. On a dispute inspect repair.md beside this attempt and independently decide what the new fact changes.\n\nWrite or verify verdict.md beside the evidence, retaining prior entries. Return verdict_file and review_outcome. Pass only the complete current item. For repair choose repair_owner=result or evidence_projection. Summarize this verdict and any repair owner in progress_step_review_outcome.",
       "completionCondition": "An independent reviewer has a complete cause-classified verdict for the exact attempt and returns pass, one locally owned repair scope, or replan. A documented blocker with no useful next attempt may instead be returned as blocked.",
       "inputSchema": {
         "type": "object",
@@ -1083,7 +1254,7 @@
     {
       "id": "notify-escalation",
       "type": "user-notification",
-      "message": "⚠️ *Step needs your decision* — step {{current_step}} “{{current_step_title}}” reached its repair limit. {{review-step.failure_summary}}\n\nChoose: correct {{#eq review-step.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once, change the plan, or finish with this step incomplete. I recommend replanning if the premise is wrong, since a local correction cannot resolve it. Otherwise try a correction only with new evidence.",
+      "message": "⚠️ *Step needs your decision* — step {{current_step}} “{{current_step_title}}” reached its repair limit. {{review-step.failure_summary}}\n\nA new observation can resolve the finding without an edit. Choose: revisit {{#eq review-step.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once, change the plan, or finish with this step incomplete. I recommend replanning if the premise is wrong, since a local correction cannot resolve it. Otherwise try a correction only with new evidence.",
       "format": "markdown",
       "connections": {
         "default": "ask-retry-decision"
@@ -1093,7 +1264,7 @@
     {
       "id": "ask-retry-decision",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md and retry.md with {{current_plan_file}}, task-requirements.md, {{review-step.verdict_file}}, related attempts, repairs and previous decisions. A repair limit was reached at step {{current_step}}. Reconcile any decision for this attempt before asking or deciding. If still open, ask the user in interactive mode, otherwise decide within authority. Choose retry for one justified correction by the selected owner and review, replan for an invalid upstream contract or finish_incomplete to hand off open work. Record a new decision, reason, plan and unresolved scope at the next unused steps/{{current_step}}/decisions/NNN.md. Return decision, decision_file, decision_summary and progress_step_review_outcome with the actual decision and basis.",
+      "directive": "In {{workspace_path}} read assignment.md → Record decisions and Before effects, and retry.md → New basis and One decision with {{current_plan_file}}, task-requirements.md, {{review-step.verdict_file}}, related attempts, repairs and previous decisions. A repair limit was reached at step {{current_step}}. Reconcile any decision for this attempt before asking or deciding. If still open, ask the user in interactive mode, otherwise decide within authority. Choose retry for one justified response by the selected owner and review, replan for an invalid upstream contract or finish_incomplete to hand off open work. For a new choice record the decision, reason, plan and unresolved scope at the next unused steps/{{current_step}}/decisions/NNN.md. Return decision, decision_file, decision_summary and progress_step_review_outcome with the actual decision and basis. A new contrary observation can settle the finding without mutation. It never grants another edit. Verify any automatic notice before answering.",
       "completionCondition": "One bounded retry, replan, or finish-incomplete decision is durably grounded in changed knowledge or exact unresolved scope",
       "inputSchema": {
         "type": "object",
@@ -1161,8 +1332,8 @@
     {
       "id": "replan-from-verdict",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Use the direct verdict {{review-step.verdict_file}}, real result and evidence for {{current_plan_file}}. Resolve its upstream or mixed cause at {{current_step}}. Exclude historical repair reassessments. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The replacement resolves the direct step verdict within authority, or the planning obstacle and open work are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Use the direct verdict {{review-step.verdict_file}}, real result and evidence for {{current_plan_file}}. Resolve its upstream or mixed cause at {{current_step}}. Exclude historical repair reassessments. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1183,7 +1354,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -1219,6 +1391,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -1229,7 +1406,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -1274,8 +1452,8 @@
     {
       "id": "replan-from-decision",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Use {{ask-retry-decision.decision_file}} for {{current_plan_file}}. Apply only the recorded recovery decision at {{current_step}}. Change commitments only under explicit human authority for this change. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The replacement reflects the exact recovery decision or a specific obstacle with remaining obligations.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Use {{ask-retry-decision.decision_file}} for {{current_plan_file}}. Apply only the recorded recovery decision at {{current_step}}. Change commitments only under explicit human authority for this change. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1296,7 +1474,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -1332,6 +1511,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -1342,7 +1526,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -1388,7 +1573,7 @@
       "id": "teleport-replan",
       "type": "teleport",
       "hint": "Use during active work with an established plan when a newly discovered fact, mistaken premise or missed obligation invalidates the remaining plan. Never use to escape review, a pending decision or an incomplete handoff.",
-      "directive": "In {{workspace_path}} read assignment.md, decisions.md and retry.md. Use the incoming source and {{#if current_plan_file}}the active plan {{current_plan_file}}{{else}}the original task if no plan was established{{/if}}. Verify the source visit through execution action progress only if unclear. Preserve any binding stop in task-requirements.md. If no further position fits, identify the affected decision and remaining work there before answering. Return replan_reason naming the invalidated assumption, missing obligation or material change and affected work. Summarize the current disposition in progress_plan_outcome. If an incomplete handoff already binds or no position fits at {{current_step}}, preserve the reason and outstanding work. Do not change the plan, name, evidence or result here.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Follow-ups and stops, decisions.md → A changed premise, and retry.md → Resume and New basis. Use the incoming source and {{#if current_plan_file}}the active plan {{current_plan_file}}{{else}}the original task if no plan was established{{/if}}. Verify the source visit through execution action progress only if unclear. Preserve any binding stop in task-requirements.md. If no further position fits, identify the affected decision and remaining work there before answering. Return replan_reason naming the invalidated assumption, missing obligation or material change and affected work. Summarize the current disposition in progress_plan_outcome. If an incomplete handoff already binds or no position fits at {{current_step}}, preserve the reason and outstanding work. Do not change the plan, name, evidence or result here.",
       "completionCondition": "The cause and outstanding work are recorded without changing the plan or rerunning the task.",
       "inputSchema": {
         "type": "object",
@@ -1421,7 +1606,7 @@
     {
       "id": "final-review",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read retry.md before delegating and assignment.md for active obligations and automatic effects. Obtain a fresh independent semantic review of the whole result. The reviewer personally reads assignment.md, work.md, review.md and, for delegated work, disputed premises, repeated attempts or prototypes, decisions.md and retry.md. Recover the obligations directly from the original discussion before trusting the frozen request or plan {{current_plan_file}}. Check the real deliverable, links across completed outcomes, affected conclusions, primary evidence and verdicts, authorized changes, recovery decisions and any incomplete disposition. {{#neq final_review_round '1'}}On this return, read the correction paired with {{final-review.review_file}} using NNN-fix.md in the same directory with that review's number. Check task-requirements.md for a replacement address in case of an occupied legacy path. Verify the exact review link, edition and affected work. For an older pause missing the link, establish the actual correspondence from its source or hold.{{/neq}} Recheck the whole after local repair, retaining the independent reviewer for that correction where available.\n\nWrite or verify the applicable final/reviews/NNN-review.md using the next unused number for a new review. Return review_file and review_outcome under the review rules. Pass only with no open obligation. For repair select repair_owner=deliverable or evidence_projection. Summarize this verdict and owner when applicable in progress_final_review_outcome.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Before effects. Check permission before triggering any notice or reminder. Apply retry.md → Assign and New basis before delegating. The independent reviewer personally reads assignment.md → Current terms, review.md → Reviewer and, on return, Return. Use a fresh reviewer without the working conversation. Recover the whole assignment from originals before trusting task-requirements.md or {{current_plan_file}}. Read work.md → Current outcome and First use for applicable trials. For delegated work or a repeated attempt use retry.md → Resume and New basis. For a disputed premise or prototype read decisions.md → A changed premise or A proposed prototype as applicable.\n\nCheck the real deliverable, interactions, evidence and verdicts, changes of scope, recovery decisions and any prior stop. Even for one item check the risk of a promise omitted from the plan. Reuse applicable observations after verifying the edition, preserving mandatory repeats. {{#neq final_review_round '1'}}Read the response paired with {{final-review.review_file}} at NNN-fix.md in the same directory with the review number. Verify any alternate address in task-requirements.md. Judge the actual correction or contrary evidence and recheck the whole.{{/neq}}\n\nWrite or verify the applicable final/reviews/NNN-review.md using the next unused number for a new review. Return review_file and review_outcome under the review rules. Pass only with no open obligation. For repair select repair_owner=deliverable or evidence_projection. Summarize this verdict and owner when applicable in progress_final_review_outcome.",
       "completionCondition": "One independent cause-classified semantic review judges the real deliverable and every active obligation, and returns pass, one local repair owner, or replan. A documented blocker with no useful next attempt may instead be returned as blocked.",
       "inputSchema": {
         "type": "object",
@@ -1618,8 +1803,8 @@
     {
       "id": "ask-final-review-limit",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, retry.md, the full {{final-review.review_file}} and the real result. The final review limit was reached. Reconcile any decision for this review before asking or deciding. If still open, ask the user in interactive mode, otherwise decide within authority. Choose repair for one justified local correction and review or accept_incomplete to hand off the exact remaining work. For a new decision keep its basis and open scope in final/reviews/acceptance.md for incomplete, otherwise beside this review as NNN-decision.md using this review’s number. Use the actual existing decision under retry.md on resumption. Return decision, decision_summary and progress_final_review_outcome with the actual decision and open scope.",
-      "completionCondition": "The bounded decision is durable and unresolved findings lead only to changed repair or explicitly incomplete delivery",
+      "directive": "In {{workspace_path}} read assignment.md → Record decisions and Before effects, and retry.md → New basis and One decision, the full {{final-review.review_file}} and the real result. The final review limit was reached. Reconcile any decision for this review before asking or deciding. If still open, ask the user in interactive mode, otherwise decide within authority. Choose repair for one justified local response and review or accept_incomplete to hand off the exact remaining work. For a new decision keep its basis and open scope in final/reviews/acceptance.md for incomplete, otherwise beside this review as NNN-decision.md using this review’s number. Use the actual existing decision under retry.md on resumption. Return decision, decision_summary and progress_final_review_outcome with the actual decision and open scope. A new contrary observation can settle the finding without mutation. It never grants another edit. Verify any automatic notice before answering.",
+      "completionCondition": "The recorded decision permits one response to the current finding with independent review, or requires an incomplete handoff.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1655,11 +1840,11 @@
       "progressActiveLabel": "Resolve final review bound",
       "progressActiveContent": {
         "summary": "Resolve the bounded final-review decision from the exact current report",
-        "next": "Perform one justified changed repair or deliver explicitly incomplete"
+        "next": "Consider one justified response and review, or hand off unresolved work"
       },
       "cases": [],
       "humanGate": {
-        "label": "Decide on one correction or an incomplete result",
+        "label": "Allow one correction or new evidence for review, or finish incomplete",
         "when": {
           "operator": "neq",
           "left": {
@@ -1674,8 +1859,8 @@
     {
       "id": "fix-final-review",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read review.md, retry.md and work.md with {{final-review.review_file}}, task-requirements.md, {{current_plan_file}}, real deliverable and direct evidence. For delegated work or a disputed premise read decisions.md. Read assignment.md for active obligations. Hold on conflicts. After a limit decision verify the one correction authorized for this exact review under retry.md. For a new decision use the paired NNN-decision.md. On resumption use the actual matching decision even under its earlier name. Verify {{final-review.repair_owner}} before mutation.\n\nReturn repair_outcome=changed only after the permitted correction. Record it at final/reviews/NNN-fix.md with the number of the exact review for independent review of the whole. Link that review and the actual new evidence. Preserve an occupied address. On a legacy collision record the exact distinct correction address alongside the decision in task-requirements.md. For upstream causes return reassess or use blocked without a useful next action. In either case write the next unused final/reviews/NNN-reassess.md and return reassessment_file. Summarize the actual disposition in progress_final_review_outcome.\n\nIf you edited project files within this mandate, run the project's applicable formatter and static checks on your changes before leaving this step. Fix violations you introduced, inspect any automatic edits and recheck affected results. Preserve unrelated work and exact restorations. If a required check is unavailable, explain the blocker and use the existing blocked path or keep the step open. Do not reformat delegated results, read-only work or workflow records.",
-      "completionCondition": "Every finding is reproduced and either its selected local owner changed the correct artifact or a durable reassessment reaches replan without result mutation. A documented blocker without mutation may instead be returned for incomplete delivery.",
+      "directive": "In {{workspace_path}} read review.md → Repair owner and Return, assignment.md → Current terms, and retry.md → New basis. At a limit check retry.md → One decision and the exact unspent grant before acting. For disputed terms read decisions.md → A changed premise. Before proposing, assigning or making a prototype read decisions.md → A proposed prototype. Require explicit consent for that demonstration even autonomously. Reuse a valid answer or follow One question there. A refusal leaves the correction open. Before acting read assignment.md → Before effects. For any discovery trial read work.md → First use. Read work.md → Current outcome, {{final-review.review_file}}, task-requirements.md, {{current_plan_file}}, deliverable and direct evidence. For delegated work use retry.md → Resume and Assign. At the limit verify the decision paired with this review (NNN-decision.md for a new grant). Verify {{final-review.repair_owner}} before mutation.\n\nReturn repair_outcome=changed for a permitted correction or not_reproduced for new contrary evidence on unchanged work. Record either response at final/reviews/NNN-fix.md using the review number. Link the finding, actual edition and new evidence for independent review of the whole. Preserve occupied addresses, recording a distinct replacement address in task-requirements.md if necessary. For an upstream cause return reassess, or blocked if no action remains. For these last two outcomes write the next free final/reviews/NNN-reassess.md and return reassessment_file. Summarize the disposition in progress_final_review_outcome.\n\nIf you edited project files within this mandate, run the project's applicable formatter and static checks on your changes before leaving this step. Fix violations you introduced, inspect any automatic edits and recheck affected results. Preserve unrelated work and exact restorations. If a required check is unavailable, explain the blocker and use the existing blocked path or keep the step open. Do not reformat delegated results, read-only work or workflow records.",
+      "completionCondition": "A verified local correction or new contrary fact on the same edition goes to independent review. A changed premise or documented blocker leaves the subject intact with a durable reassessment.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1685,7 +1870,8 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "not_reproduced"
             ]
           },
           "reassessment_file": {
@@ -1704,7 +1890,10 @@
             "if": {
               "properties": {
                 "repair_outcome": {
-                  "const": "changed"
+                  "enum": [
+                    "changed",
+                    "not_reproduced"
+                  ]
                 }
               },
               "required": [
@@ -1737,8 +1926,8 @@
       "progressNodeId": "final-review",
       "progressActiveLabel": "Correct final findings · round {{final_review_round}}",
       "progressActiveContent": {
-        "summary": "Repair the selected final owner or return its cause to planning",
-        "next": "Review the change, revise the plan or hand off the unresolved work"
+        "summary": "Check the finding against this edition before changing the work",
+        "next": "Return a correction or new evidence, revise the plan or hand off open work"
       },
       "cases": [
         {
@@ -1809,10 +1998,10 @@
       "progressNodeId": "final-review",
       "connectionLabels": {
         "default": {
-          "label": "final correction ready for review",
+          "label": "whole result ready for another review",
           "cycle": {
-            "cause": "The final reviewer needs to assess a permitted change.",
-            "exit": "Final review passes, requires a new plan or reaches the next decision, or work ends incomplete."
+            "cause": "A permitted correction or new contrary evidence affects a final finding.",
+            "exit": "The review passes, revisits the plan, reaches a limit or stops with open work."
           }
         }
       }
@@ -1820,7 +2009,7 @@
     {
       "id": "deliver-result",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read delivery.md, assignment.md, task-requirements.md, the approved {{current_plan_file}} and clean {{final-review.review_file}}. Verify current commitments and real results before handing off. Return the delivery fields. Use complete only with no outstanding obligation, otherwise incomplete. A previous binding stop requires the dedicated incomplete handoff.",
+      "directive": "In {{workspace_path}} read delivery.md → Verify and Handoff, assignment.md → Follow-ups and stops and Before effects, task-requirements.md, the approved {{current_plan_file}} and clean {{final-review.review_file}}. Verify current commitments and real results before handing off. Return the delivery fields. Use complete only with no outstanding obligation, otherwise incomplete. A previous binding stop requires the dedicated incomplete handoff. Check permission for the completion message before submitting.",
       "completionCondition": "The single durable delivery accurately projects the latest real outcome and discloses every unresolved or accepted-incomplete obligation",
       "inputSchema": {
         "type": "object",
@@ -1883,14 +2072,14 @@
         "default": "notify-plan-approval"
       },
       "connectionLabels": {
-        "true": "autonomous start after review"
+        "true": "current plan independently reviewed"
       }
     },
     {
       "id": "replan-from-plan-review",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Read the direct review.md beside {{current_plan_file}} against the primary sources. Resolve its upstream or mixed cause at {{current_step}}. Exclude historical repair reassessments. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The replacement resolves the current plan review cause, or the obstacle and remaining obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Read the direct review.md beside {{current_plan_file}} against the primary sources. Resolve its upstream or mixed cause at {{current_step}}. Exclude historical repair reassessments. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1911,7 +2100,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -1947,6 +2137,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -1957,7 +2152,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -2002,8 +2198,8 @@
     {
       "id": "repair-step",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read review.md, retry.md and work.md with {{review-step.verdict_file}}, the failed evidence {{evidence_file}}, actual result, {{current_plan_file}}, task-requirements.md and prior corrections. For delegated work or a disputed premise read decisions.md. Read assignment.md for active obligations and hold on conflicts. {{#if repair_decision_file}}Verify the one correction authorized by {{repair_decision_file}} against this exact attempt and owner.{{/if}} If a limit decision brought you here without an address, recover it from this step's decisions before acting. Never reuse an earlier grant. Verify {{review-step.repair_owner}} before mutation.\n\nReturn repair_outcome=changed only after the permitted correction, with new evidence_file and progress_execution_outcome even for an evidence correction. For upstream causes return reassess or use blocked without a useful next action. In either case write repair.md beside the failed attempt, return reassessment_file and preserve execution progress. Summarize the actual disposition in progress_step_review_outcome.\n\nIf you edited project files within this mandate, run the project's applicable formatter and static checks on your changes before leaving this step. Fix violations you introduced, inspect any automatic edits and recheck affected results. Preserve unrelated work and exact restorations. If a required check is unavailable, explain the blocker and use the existing blocked path or keep the step open. Do not reformat delegated results, read-only work or workflow records.",
-      "completionCondition": "The finding is reproduced before mutation and either the selected owner made a complete changed repair with immutable evidence or a durable reassessment reaches replan without an attempt. A documented blocker without mutation may instead be returned for incomplete delivery.",
+      "directive": "In {{workspace_path}} read review.md → Repair owner and Return, assignment.md → Current terms, and retry.md → New basis. At a limit check retry.md → One decision and the exact unspent grant before acting. For disputed terms read decisions.md → A changed premise. Before proposing, assigning or making a prototype read decisions.md → A proposed prototype. Require explicit consent for that demonstration even autonomously. Reuse a valid answer or follow One question there. A refusal leaves the correction open. Before acting read assignment.md → Before effects. For any discovery trial read work.md → First use. Read work.md → Current outcome and Attempt with {{review-step.verdict_file}}, evidence {{evidence_file}}, actual result, {{current_plan_file}}, task-requirements.md and prior corrections. For delegation apply retry.md → Resume and Assign. {{#if repair_decision_file}}Match {{repair_decision_file}} to this attempt and owner.{{/if}} Resolve missing decisions in the step's records or hold. Verify {{review-step.repair_owner}} before mutation.\n\nReturn repair_outcome=changed with a new evidence_file and progress_execution_outcome even for an evidence correction. For new contrary evidence use not_reproduced, for an upstream cause reassess, or blocked if no viable action remains. For each unchanged outcome write repair.md beside the verdict, return reassessment_file and preserve execution progress. Summarize the actual disposition in progress_step_review_outcome.\n\nIf you edited project files within this mandate, run the project's applicable formatter and static checks on your changes before leaving this step. Fix violations you introduced, inspect any automatic edits and recheck affected results. Preserve unrelated work and exact restorations. If a required check is unavailable, explain the blocker and use the existing blocked path or keep the step open. Do not reformat delegated results, read-only work or workflow records.",
+      "completionCondition": "A verified local correction or new contrary fact on the same edition goes to independent review. A changed premise or documented blocker leaves the subject intact with a durable reassessment.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2013,7 +2209,8 @@
             "enum": [
               "changed",
               "reassess",
-              "blocked"
+              "blocked",
+              "not_reproduced"
             ]
           },
           "reassessment_file": {
@@ -2081,13 +2278,14 @@
         "replan-from-step-reassess": "replan-from-step-reassess",
         "increment-step-retry": "increment-step-retry",
         "success": "increment-evidence-retry",
-        "blocked": "mark-incomplete"
+        "blocked": "mark-incomplete",
+        "dispute": "review-step"
       },
       "progressNodeId": "step-review",
       "progressActiveLabel": "Repair step {{current_step}}/{{total_steps}}",
       "progressActiveContent": {
-        "summary": "Repair the selected step owner or return its cause to planning",
-        "next": "Review the change, revise the plan or hand off the unresolved work"
+        "summary": "Check the finding against this edition before changing the work",
+        "next": "Return a correction or new evidence, revise the plan or hand off open work"
       },
       "cases": [
         {
@@ -2114,6 +2312,16 @@
           "when": {
             "operator": "eq",
             "left": {
+              "contextPath": "repair-step.repair_outcome"
+            },
+            "right": "not_reproduced"
+          },
+          "output": "dispute"
+        },
+        {
+          "when": {
+            "operator": "eq",
+            "left": {
               "contextPath": "review-step.repair_owner"
             },
             "right": "result"
@@ -2129,7 +2337,14 @@
             "exit": "A clean independent review with approval when interactive, or an incomplete handoff."
           }
         },
-        "blocked": "no sound repair or new basis"
+        "blocked": "no sound repair or new basis",
+        "dispute": {
+          "label": "new evidence on unchanged work",
+          "cycle": {
+            "cause": "The author provided a new observation challenging the step verdict.",
+            "exit": "The reviewer resolves the dispute or identifies the next action."
+          }
+        }
       }
     },
     {
@@ -2146,8 +2361,8 @@
     {
       "id": "replan-from-final-review",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Use the direct report {{final-review.review_file}}, actual deliverable and primary artifacts for {{current_plan_file}}. Address its upstream cause through open work starting at {{current_step}}. Exclude historical repair reassessments. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "New open work addresses the direct final review cause, or an obstacle and open obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Use the direct report {{final-review.review_file}}, actual deliverable and primary artifacts for {{current_plan_file}}. Reconcile the upstream cause at {{current_step}}. Exclude historical repair reassessments. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2168,7 +2383,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -2204,6 +2420,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -2214,7 +2435,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -2259,8 +2481,8 @@
     {
       "id": "replan-from-plan-reassess",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Use the incoming reassessment {{fix-plan.reassessment_file}}, its superseded review and {{current_plan_file}}. Address the superseding cause at {{current_step}}. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The replacement addresses the current plan repair reassessment, or an obstacle and open obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Use the incoming reassessment {{fix-plan.reassessment_file}}, its superseded review and {{current_plan_file}}. Address the superseding cause at {{current_step}}. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2281,7 +2503,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -2317,6 +2540,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -2327,7 +2555,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -2372,8 +2601,8 @@
     {
       "id": "replan-from-step-reassess",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Use the incoming reassessment {{repair-step.reassessment_file}}, its superseded verdict, real result and attempt evidence for {{current_plan_file}}. Resolve the superseding cause at {{current_step}}. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The replacement addresses the current step repair reassessment without consuming a retry, or an obstacle and open obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Use the incoming reassessment {{repair-step.reassessment_file}}, its superseded verdict, real result and attempt evidence for {{current_plan_file}}. Resolve the superseding cause at {{current_step}}. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2394,7 +2623,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -2430,6 +2660,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -2440,7 +2675,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -2485,8 +2721,8 @@
     {
       "id": "replan-from-final-reassess",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Use the incoming reassessment {{fix-final-review.reassessment_file}}, its superseded final review, real deliverable and primary artifacts for {{current_plan_file}}. Address the superseding cause through open work starting at {{current_step}}. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "New open work addresses the current final repair reassessment, or an obstacle and open obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Use the incoming reassessment {{fix-final-review.reassessment_file}}, its superseded final review, real deliverable and primary artifacts for {{current_plan_file}}. Reconcile the superseding cause at {{current_step}}. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2507,7 +2743,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -2543,6 +2780,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -2553,7 +2795,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -2601,7 +2844,7 @@
       "progressNodeId": "plan",
       "format": "markdown",
       "planList": "full",
-      "message": "📋 *Plan ready for your approval* — approve it and the work goes ahead, or reject it with feedback and the plan is revised.\n\n🎯 Goal: {{review-plan.goal_summary}}\n\nThe independent review found no blockers. I recommend approval if the plan matches your intended outcome.",
+      "message": "📋 *Plan ready for your approval* — {{#if withdrawal_basis}}approve the reduced scope for final review{{else}}approve it and the work goes ahead{{/if}}, or reject it with feedback and the plan is revised.\n\n🎯 Goal: {{review-plan.goal_summary}}\n\nThe independent review found no blockers. I recommend approval if the plan matches your intended outcome.",
       "connections": {
         "default": "approve-plan"
       }
@@ -2612,7 +2855,7 @@
       "progressNodeId": "execute",
       "format": "markdown",
       "planList": "full",
-      "message": "▶️ *Plan reviewed — the work goes ahead.*\n\n🎯 Goal: {{review-plan.goal_summary}}",
+      "message": "▶️ *Plan reviewed — {{#if withdrawal_basis}}the remaining work was withdrawn. Final review is next.{{else}}the work goes ahead.{{/if}}*\n\n🎯 Goal: {{review-plan.goal_summary}}",
       "connections": {
         "default": "check-all-steps-done"
       }
@@ -2677,7 +2920,7 @@
       "progressNodeId": "step-review",
       "format": "markdown",
       "planList": "progress",
-      "message": "🔁 *Decided for you* — step {{current_step}} “{{current_step_title}}”: {{#eq ask-retry-decision.decision 'retry'}}correcting {{#eq review-step.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once{{/eq}}{{#eq ask-retry-decision.decision 'replan'}}changing the plan{{/eq}}{{#eq ask-retry-decision.decision 'finish_incomplete'}}finishing with this step incomplete{{/eq}}. {{ask-retry-decision.decision_summary}}",
+      "message": "🔁 *Decided for you* — step {{current_step}} “{{current_step_title}}”: {{#eq ask-retry-decision.decision 'retry'}}checking {{#eq review-step.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once{{/eq}}{{#eq ask-retry-decision.decision 'replan'}}changing the plan{{/eq}}{{#eq ask-retry-decision.decision 'finish_incomplete'}}finishing with this step incomplete{{/eq}}. {{ask-retry-decision.decision_summary}}",
       "connections": {
         "default": "route-retry-decision"
       }
@@ -2723,10 +2966,10 @@
         },
         "default": "decided to stop",
         "repair-step": {
-          "label": "one additional correction",
+          "label": "one correction or new evidence",
           "cycle": {
-            "cause": "A new basis supports one more attempt.",
-            "exit": "Review passes, replanning is required or another decision is needed."
+            "cause": "A changed basis permits one response to the current finding.",
+            "exit": "An independent verdict resolves it, calls for revision or requires a new decision."
           }
         }
       }
@@ -2758,7 +3001,7 @@
       "progressNodeId": "plan",
       "format": "markdown",
       "planList": "progress",
-      "message": "⚠️ *Plan review limit reached* — {{review-plan.failure_summary}}\n\nChoose: fix the plan once more, or finish with the plan incomplete. I recommend another correction only with a new basis, because repeating the same review cannot resolve this finding.",
+      "message": "⚠️ *Plan review limit reached* — {{review-plan.failure_summary}}\n\nA new observation can resolve the finding without an edit. Choose: revisit the plan once more, or finish with the plan incomplete. I recommend another correction only with a new basis, because repeating the same review cannot resolve this finding.",
       "connections": {
         "default": "ask-plan-review-limit"
       }
@@ -2790,7 +3033,7 @@
       "progressNodeId": "plan",
       "format": "markdown",
       "planList": "progress",
-      "message": "🔁 *Decided for you* — {{#eq ask-plan-review-limit.decision 'repair'}}fixing the plan once more{{else}}finishing with the plan incomplete{{/eq}}. {{ask-plan-review-limit.decision_summary}}",
+      "message": "🔁 *Decided for you* — {{#eq ask-plan-review-limit.decision 'repair'}}checking the plan once more{{else}}finishing with the plan incomplete{{/eq}}. {{ask-plan-review-limit.decision_summary}}",
       "connections": {
         "default": "route-plan-limit-decision"
       }
@@ -2818,10 +3061,10 @@
       "connectionLabels": {
         "default": "plan review limit reached, stop",
         "fix-plan": {
-          "label": "one additional correction",
+          "label": "one correction or new evidence",
           "cycle": {
-            "cause": "A new basis supports one more attempt.",
-            "exit": "Review passes, replanning is required or another decision is needed."
+            "cause": "A changed basis permits one response to the current finding.",
+            "exit": "An independent verdict resolves it, calls for revision or requires a new decision."
           }
         }
       }
@@ -2853,7 +3096,7 @@
       "progressNodeId": "final-review",
       "format": "markdown",
       "planList": "progress",
-      "message": "⚠️ *Final review limit reached* — {{final-review.failure_summary}}\n\nChoose: fix {{#eq final-review.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once more, or accept the remaining work as incomplete. I recommend stopping unless new information can resolve the finding.",
+      "message": "⚠️ *Final review limit reached* — {{final-review.failure_summary}}\n\nA new observation can resolve the finding without an edit. Choose: revisit {{#eq final-review.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once more, or accept the remaining work as incomplete. I recommend stopping unless new information can resolve the finding.",
       "connections": {
         "default": "ask-final-review-limit"
       }
@@ -2885,7 +3128,7 @@
       "progressNodeId": "final-review",
       "format": "markdown",
       "planList": "progress",
-      "message": "🔁 *Decided for you* — {{#eq ask-final-review-limit.decision 'repair'}}fixing {{#eq final-review.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once more{{else}}finishing with open items{{/eq}}. {{ask-final-review-limit.decision_summary}}",
+      "message": "🔁 *Decided for you* — {{#eq ask-final-review-limit.decision 'repair'}}checking {{#eq final-review.repair_owner 'evidence_projection'}}the evidence{{else}}the result{{/eq}} once more{{else}}finishing with open items{{/eq}}. {{ask-final-review-limit.decision_summary}}",
       "connections": {
         "default": "route-final-limit-decision"
       }
@@ -2913,10 +3156,10 @@
       "connectionLabels": {
         "default": "final review limit reached, stop",
         "fix-final-review": {
-          "label": "one additional correction",
+          "label": "one correction or new evidence",
           "cycle": {
-            "cause": "A new basis supports one more attempt.",
-            "exit": "Review passes, replanning is required or another decision is needed."
+            "cause": "A changed basis permits one response to the current finding.",
+            "exit": "An independent verdict resolves it, calls for revision or requires a new decision."
           }
         }
       }
@@ -2924,8 +3167,8 @@
     {
       "id": "replan-from-reality",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read assignment.md, revision.md, planning.md, decisions.md and retry.md. Check {{current_plan_file}} and actual work against this reason for revision — {{teleport-replan.replan_reason}}. Resolve disputed premises with the authorized owner. Record the verified change and authority in the new plan directory and resume at {{current_step}}. Return the replacement plan and progress or the documented blocked_reason alternative.",
-      "completionCondition": "The replacement reflects a verified change and its authority, or an obstacle and open obligations are recorded.",
+      "directive": "In {{workspace_path}} read assignment.md → Current terms and Record decisions, revision.md → Change and history and Remaining obligations, planning.md → Outcomes and boundaries and Plan or obstacle, and retry.md → New basis. For disputed terms read decisions.md → A changed premise. Before any effect read assignment.md → Before effects. Check {{current_plan_file}} and actual work against this reason for revision — {{teleport-replan.replan_reason}}. Resolve disputed premises with the authorized owner. Record the verified change and authority in the new plan directory and resume at {{current_step}}. Return the complete replacement, withdrawal_basis and current progress, or the blocked_reason alternative.",
+      "completionCondition": "The current cause is resolved with an intact accepted prefix and actual open work or an explicitly authorized withdrawal of the entire remainder. Otherwise a durable obstacle identifies what stays open.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2946,7 +3189,8 @@
           "progress_execution_outcome",
           "progress_final_review_outcome",
           "progress_plan_outcome",
-          "progress_step_review_outcome"
+          "progress_step_review_outcome",
+          "withdrawal_basis"
         ],
         "allOf": [
           {
@@ -2982,6 +3226,11 @@
                     "required": [
                       "progress_step_review_outcome"
                     ]
+                  },
+                  {
+                    "required": [
+                      "withdrawal_basis"
+                    ]
                   }
                 ]
               }
@@ -2992,7 +3241,8 @@
                 "plan_steps",
                 "progress_execution_outcome",
                 "progress_final_review_outcome",
-                "progress_step_review_outcome"
+                "progress_step_review_outcome",
+                "withdrawal_basis"
               ]
             }
           }
@@ -3073,7 +3323,7 @@
     {
       "id": "deliver-incomplete",
       "type": "agent-directive",
-      "directive": "In {{workspace_path}} read delivery.md, assignment.md, task-requirements.md and {{#if current_plan_file}}the current plan {{current_plan_file}}{{else}}the original planning obstacle without assuming an approved plan{{/if}}. Follow the exact source of the first binding stop under delivery.md. Preserve it even if the incoming route reflects a later jump. Verify its basis and open obligations. Return the delivery fields with delivery_status=incomplete even after a jump. Do not attribute an autonomous choice to the user.",
+      "directive": "In {{workspace_path}} read delivery.md → Verify and Handoff, assignment.md → Follow-ups and stops and Before effects, task-requirements.md and {{#if current_plan_file}}the current plan {{current_plan_file}}{{else}}the original planning obstacle without assuming an approved plan{{/if}}. Follow the exact source of the first binding stop under delivery.md. Preserve it even if the incoming route reflects a later jump. Verify its basis and open obligations. Return the delivery fields with delivery_status=incomplete even after a jump. Do not attribute an autonomous choice to the user. Check permission for the completion message before submitting.",
       "completionCondition": "The verified delivery record preserves the reason for stopping, completed evidence, outstanding obligations and an actionable continuation without claiming full completion.",
       "inputSchema": {
         "type": "object",
@@ -3169,10 +3419,10 @@
       },
       "connectionLabels": {
         "default": {
-          "label": "plan corrected",
+          "label": "plan ready for another review",
           "cycle": {
-            "cause": "A permitted correction changes the reviewed plan.",
-            "exit": "A clean review, a change of basis or the next limit decision, or work ends incomplete."
+            "cause": "The author supplied a corrected plan or new contrary evidence.",
+            "exit": "An independent verdict accepts the plan, revisits its basis or reaches the next decision."
           }
         }
       }
@@ -3232,7 +3482,7 @@
     },
     "max_review_rounds": {
       "type": "number",
-      "description": "Maximum changed-artifact review rounds before an explicit user decision",
+      "description": "Plan or final review rounds before a decision under the current mode, including reviews of contrary evidence.",
       "minimum": 1,
       "multipleOf": 1,
       "default": 5
@@ -3361,47 +3611,54 @@
     "assignment_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# The assignment and its owner\n\nUse task-requirements.md for the active assignment and the authorized originals it locates. Recover the request, later decisions, refusals and withdrawals directly when establishing or changing the contract, independently accepting work or resolving a gap. A summary can omit a condition. On ordinary continuation start from the current step and its records. Keep original words private. Hold affected work if a required source cannot be verified. A rule that does not apply requires no artifact or evidence of inapplicability.\n\nA proposal changes nothing. Correct a mistaken interpretation in the plan with its basis. Only explicit authority can change a commitment. Record the decision, issuer, exact scope, source and limits in the record that uses it. Recheck that it still applies before acting. Preserve superseded decisions. Reconcile current decisions, withdrawals, task name and safe wording before any affected external action, automatic message or completion claim. Approval, tool access and autonomous mode grant no additional authority to publish, deploy, change environments, perform destructive actions or modify version control.\n\n## Follow-ups and stops\n\nOn a request tied to completion, record it on the awaited run. Use add-reminder, update-reminder or remove-reminder when the instruction changes. Keep unrelated requests. Use revision and remindersRevision from the applicable reminders response or successful change for expectedRevision and expectedRemindersRevision. Read reminders for a real change, question, missing information or conflict. Resolve stale guards before writing. Use known decisions without polling reminders, execution_context, progress or current_step. The terminal response carries active requests. Check authority again before acting on them.\n\nWhen a decision first requires incomplete delivery, point to its exact original evidence and affected scope in task-requirements.md before answering. Use the decision, review, reassessment, planning obstacle or the plan that leaves no open position. For a position limit include the unmet obligation with the ruling that exposed it. Preserve the first binding reason across jumps. A temporary hold is not a decision to stop.\n\n## Continue a changed workflow\n\nIf the engine reports a version change, resolve uncertain operations first. Refresh the workflow guides from the current materialize mappings and defaults, keeping prior work and filled files safe. Extract overlaps separately. Read the topics needed now and only after successful refresh call execution action acknowledge-guidance with this executionId and the requested guidanceVersion. Read current_step again. A new change needs its own refresh. Diagnose incompatible pauses before authorized recovery on the same run. Never apply the old answer to a changed step. Missing guidance requires restoration from the current definition. Resumption alone requires no version polling."
+      "default": "# The assignment and its owner\n\n## Current terms\n\nUse task-requirements.md for the active assignment and the authorized originals it locates. Recover the request, later decisions, refusals and withdrawals directly when establishing or changing the contract, independently accepting work or resolving a gap. A summary can omit a condition. On ordinary continuation start from the current step and its records. Keep original words private. Hold affected work if a required source cannot be verified. A rule that does not apply requires no artifact or evidence of inapplicability. Reuse current guidance already read. Verify the content, edition and authority at each supplied address, including fixed paths. Hold on a stale or conflicting source. For a follow-up or before an answer that stops work, read Follow-ups and stops here. On an update notice use Continue a changed workflow.\n\n## Record decisions\n\nKeep requests, amendments, approvals and refusals close to the owner's words. Correct obvious errors and remove emotion and repetition while preserving emphasis, obligation, uncertainty, negation, deadlines, conditions and exceptions. Preserve exact requested text, commands, identifiers and significant values. Never quote an edited account or extend consent. Keep the original or an authorized reference available. Check ambiguity there before asking. Keep the current terms and the reason, issuer, source, scope and history of each change in task-requirements.md. Link the applicable decision without copying transcripts. Suggestions and examples alone change nothing.\n\n## Before effects\n\nCheck the active request, authority, edition and withdrawals before acting and before answering into any automatic chain. Include safe task name, displayed plan, text, recipient, channel, link and any reminder. Hold if prohibited or uncertain. Approval, tools and autonomous mode grant no extra right to publish, deploy, modify environments or version control, or perform destructive actions. Correct a presentation in place without repeating an effect.\n\n## Follow-ups and stops\n\nOn a request tied to completion, record it on the awaited run. Use add-reminder, update-reminder or remove-reminder when the instruction changes. Keep unrelated requests. Use revision and remindersRevision from the applicable reminders response or successful change for expectedRevision and expectedRemindersRevision. Read reminders for a real change, question, missing information or conflict. Resolve stale guards before writing. Use known decisions without polling reminders, execution_context, progress or current_step. The terminal response carries active requests. Check authority again before acting on them.\n\nWhen a decision first requires incomplete delivery, point to its exact original evidence and affected scope in task-requirements.md before answering. Use the decision, review, reassessment, planning obstacle or a plan that loses unresolved work. For a position limit include the unmet obligation with the ruling that exposed it. Preserve the first binding reason across jumps. A temporary hold is not a decision to stop.\n\n## Continue a changed workflow\n\nIf the engine reports a version change, resolve uncertain operations first. Refresh the workflow guides from the current materialize mappings and defaults, keeping prior work and filled files safe. Extract overlaps separately. Read the topics needed now and only after successful refresh call execution action acknowledge-guidance with this executionId and the requested guidanceVersion. Read current_step again. A new change needs its own refresh. Diagnose incompatible pauses before authorized recovery on the same run. Never apply the old answer to a changed step. Missing guidance requires restoration from the current definition. Resumption alone requires no version polling."
     },
     "decisions_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# Decisions before dependent work\n\nUse the effective assignment and existing decisions first. A link confers no authority. For an unresolved shared question use the authorized process responsible for the choice. If none is available or the decision is reserved for the user, the responsible agent asks the person. Check existing waits in related runs. For a new question ask once in chat. Use execution action await-user once on the responsible run only if a separate notice is still authorized and no wait covers it. Otherwise keep the question in chat. Explain options, consequences, cost and recommendation. Never circulate the question, replace another open question or infer consent. Save the actual answer and its scope. Hold only affected work and release while waiting.\n\n## A changed premise\n\nDistinguish a local defect or technical replan under the same goal from evidence that the goal, direction, feasibility or constraint is wrong. For the latter, preserve work and the resume point. Give the decision owner the disputed premise, observation, impact, options and recommendation. Do not treat this as acceptance. Resolve only that issue. Return the authorized clarification and source to the same assignment, revisit affected evidence, decisions and messages and continue the same run. Settle withdrawn work explicitly before proceeding.\n\n## A program of development\n\nWhen planning or resizing work, identify parts that each need a complete development and acceptance cycle. As caller, propose concrete boundaries, a first useful outcome and how to coordinate the whole. Obtain the user's agreement to the split and organization even in autonomous mode unless already settled. On refusal keep one development run with the full scope. On approval retain every obligation and dependency. Preserve the active developer on the agreed part and any existing parent link. Link an unparented active run when authorized, checking its actual identity. Never create another developer for started work.\n\n## A proposed prototype\n\nFor each part and material change consider whether a bounded demonstration could resolve a decision, especially about visuals, motion, gestures, feedback or first use. Check existing work. When the direction is clear proceed directly. A new plan number changes nothing.\n\nIf useful, explain the question, what the user would see, stopping point, extra effort, reuse or disposal and what stays outside. Wait for explicit human approval for this very prototype before making it, even autonomously. A matching direct instruction suffices. Approval of a program, split, design or implementation does not. Hold the demonstration, equivalent work under another name and dependent implementation. Refusal leaves the main assignment intact. If still blocked identify the missing decision.\n\nAfter consent use the smallest sufficient form. Prefer a reusable working path in a complete narrow development cycle when code is needed. Show the agreed result to the person after completion. Consent to build grants no acceptance of direction, extension or release. Reuse accepted work directly."
+      "default": "# Decisions before dependent work\n\n## One question\n\nUse the effective assignment and existing decisions first. A link confers no authority. For an unresolved shared question use the authorized process responsible for the choice. If none is available or the decision is reserved for the user, the responsible agent asks the person. Check existing waits in related runs. For a new question ask once in chat. Use execution action await-user once on the responsible run only if a separate notice is still authorized and no wait covers it. Otherwise keep the question in chat. Explain options, consequences, cost and recommendation. Never circulate the question, replace another open question or infer consent. Save the decision, its source and scope. Hold only affected work and release while waiting. Apply assignment.md → Record decisions. Reuse the existing human gate without a second notice.\n\n## A changed premise\n\nDistinguish a local defect or technical replan under the same goal from evidence that the goal, direction, feasibility or constraint is wrong. For the latter, apply One question above, preserve work and the resume point. Give the decision owner the disputed premise, observation, impact, options and recommendation. Do not treat this as acceptance. Resolve only that issue. Return the authorized clarification and source to the same assignment, revisit affected evidence, decisions and messages and continue the same run. Settle withdrawn work explicitly before proceeding.\n\n## A program of development\n\nWhen planning or resizing work, identify parts that each need a complete development and acceptance cycle. As caller, propose concrete boundaries, a first useful outcome and how to coordinate the whole. Obtain the user's agreement to the split and organization even in autonomous mode unless already settled. On refusal keep one development run with the full scope. On approval retain every obligation and dependency. Preserve the active developer on the agreed part and any existing parent link. Link an unparented active run when authorized, checking its actual identity. Never create another developer for started work.\n\n## A proposed prototype\n\nFor each part and material change consider whether a bounded demonstration could resolve a decision, especially about visuals, motion, gestures, feedback or first use. Check existing work. When the direction is clear proceed directly. A new plan number changes nothing.\n\nIf useful, explain the question, what the user would see, stopping point, extra effort, reuse or disposal and what stays outside. Wait for explicit human approval for this very prototype before making it, even autonomously. A matching direct instruction suffices. Approval of a program, split, design or implementation does not. Hold the demonstration, equivalent work under another name and dependent implementation. Refusal leaves the main assignment intact. If still blocked identify the missing decision.\n\nAfter consent use the smallest sufficient form. Prefer a reusable working path in a complete narrow development cycle when code is needed. Show the agreed result to the person after completion. Consent to build grants no acceptance of direction, extension or release. Reuse accepted work directly."
     },
     "planning_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# A plan someone can execute\n\nApply these outcomes to initial, corrected and revised plans. A rule that does not apply requires no artifact or evidence of inapplicability. Author and independent reviewer each test assumptions against the original decisions. Consider whether a simpler path or a stronger alternative would materially improve the result or proof. Do not demand a comparison for an obvious choice.\n\nCover the whole request, constraints, required methods, authority, dependencies, risks and acceptance. Respect an agreed order, otherwise order open work by dependencies. Each plan step states what must become true, for whom, what is given, relevant constraints and dependencies, exclusions and an observation that would accept it. Read it without the chat or adjoining items. A link can supply data but cannot explain its purpose. Leave real work and freedom of method to the executor, including for prose.\n\nFor requirements spanning outcomes, use one “Cross-cutting requirements” section in the user's language. State the source, scope, meaning and exceptions. Test inferred project principles against comparable uses and contrary examples. Distinguish them from user commitments. In each affected item describe the consequence and how a reviewer could observe it. Read a later item alone. Could the executor meet its wording while losing the shared guarantee?\n\nWhen planning, revising or reviewing, ask what another executor could lose even by following the plan exactly. Weigh complexity, coupling, available attention and context, and risk of omission against the cost of a full cycle and repeats for each part. Separate acceptance alone need not mean separate steps. Small independent tasks can share a step. Complex related work may need several with explicit checks at the joins. Preserve every outcome and safeguard regardless of step count. Keep safety, compatibility, failure handling and checks with the result they protect. Keep adjacent work and dependencies visible. Hold for a decision if no safe boundary exists. Apply decisions.md to each part before committing its scope.\n\nMake each item easy to locate alongside its shared conditions. Use the next unused plans/NNN/plan.md. Preserve earlier editions and reuse the exact current edition on a matching retry. The plan has 1–30 positions. Return current_plan_file relative to the workspace and plan_steps in order, each title a short outcome safe for public messages. The engine derives the total.\n\nIf no useful plan fits or no changed basis supports another revision, preserve the current plan. Where blocked_reason is supported, write the cause, triggering source, edition and open obligations in a new numbered record under final/open/. Return only blocked_reason including its location and progress_plan_outcome. At plan repair use its own blocked route. A temporarily unavailable required source calls for holding this step."
+      "default": "# A plan someone can execute\n\n## Outcomes and boundaries\n\nApply these outcomes to initial, corrected and revised plans. A rule that does not apply requires no artifact or evidence of inapplicability. Author and independent reviewer each test assumptions against the original decisions. Consider whether a simpler path or a stronger alternative would materially improve the result or proof. Do not demand a comparison for an obvious choice.\n\nCover the whole request, constraints, required methods, authority, dependencies, risks and acceptance. Respect an agreed order, otherwise order open work by dependencies. Each plan step states what must become true, for whom, what is given, relevant constraints and dependencies, exclusions and an observation that would accept it. Read it without the chat or adjoining items. A link can supply data but cannot explain its purpose. Leave real work and freedom of method to the executor, including for prose.\n\nFor requirements spanning outcomes, use one “Cross-cutting requirements” section in the user's language. State the source, scope, meaning and exceptions. Test inferred project principles against comparable uses and contrary examples. Distinguish them from user commitments. In each affected item describe the consequence and how a reviewer could observe it. Read a later item alone. Could the executor meet its wording while losing the shared guarantee?\n\nWhen planning, revising or reviewing, ask what another executor could lose even by following the plan exactly. Weigh complexity, coupling, available attention and context, and risk of omission against the cost of a full cycle and repeats for each part. Separate acceptance alone need not mean separate steps. Small independent tasks can share a step. Complex related work may need several with explicit checks at the joins. Preserve every outcome and safeguard regardless of step count. Keep safety, compatibility, failure handling and checks with the result they protect. Keep adjacent work and dependencies visible. Hold for a decision if no safe boundary exists. Before committing scope read decisions.md → A proposed prototype for each part and A program of development for separate development outcomes. For large investigations map breadth before deepening, keep each result usable after interruption and check the joins.\n\n## Plan or obstacle\n\nMake each item easy to locate alongside its shared conditions. Use the next unused plans/NNN/plan.md. Preserve earlier editions and reuse the exact current edition on a matching retry. The plan has 1–30 positions. Return current_plan_file relative to the workspace and plan_steps in order, each title a short outcome safe for public messages. The engine derives the total.\n\nIf no useful plan fits or no changed basis supports another revision, preserve the current plan. Where blocked_reason is supported, write the cause, triggering source, edition and open obligations in a new numbered record under final/open/. Return only blocked_reason including its location and progress_plan_outcome. At plan repair use its own blocked route. A temporarily unavailable required source calls for holding this step."
     },
     "revision_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# Rebuild only the open work\n\nUse the current trigger identified by the step. Verify the incoming visit through execution action progress if uncertain. Compare the current plan, task-requirements.md, authorized originals and actual outcomes. Reconcile requirements before changing the plan. Keep the original and prior decisions. Make the current terms clear in task-requirements.md, including any recovered omission and the source and reason for each addition, replacement or withdrawal. Silence changes nothing. Treat examples as exhaustive only when the user says so. For a whole class establish scope from the real sources and consumers, including indirect paths. Explain exclusions. Identify what still holds, which conclusions failed and what became necessary. Link the trigger and correct the earliest cause. Revisit the effect of any changed shared requirement on open, assigned and completed results, decisions, messages and permissions. Put necessary corrections before their dependents. Keep original evidence for what still holds. Preserve every closed position, exact title, result and original evidence. Address invalidated conclusions through new work at the open cursor, even after the old last step. Keep useful unfinished work without counting it as accepted. Reconsider boundaries across the open remainder under planning.md. Never lower a criterion to pass or consume an ordinary repair for a change of basis.\n\nFor an explicitly authorized change in scope, persist the new safe name before completing that changed contract. Use current revisions or obtain missing ones with execution({ action: \"execution_context\", executionId, metadataOnly: true }). Then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using revision and metadataRevisions.taskIdentity. Use trimmed plain text of 1–500 characters without controls. Reconcile stale guards from a fresh context. Notes, progress and implementation tactics never rename the task.\n\nFollow planning.md for the new complete edition or the obstacle route. Only a material replacement with real work at the current position warrants new review. With a replacement return progress_plan_outcome summarizing its current contents and disposition. In the same answer replace progress_execution_outcome, progress_step_review_outcome and progress_final_review_outcome with only still-valid completed results or a truthful pending state. Do not carry obsolete attempts forward or erase valid results. Without replacement leave those three fields untouched."
+      "default": "# Rebuild only the open work\n\n## Change and history\n\nApply assignment.md → Record decisions before updating terms. Use the current trigger identified by the step. Verify the incoming visit through execution action progress if uncertain. Compare the current plan, task-requirements.md, authorized originals and actual outcomes. Reconcile requirements before changing the plan. Keep the original and prior decisions. Make the current terms clear in task-requirements.md, including any recovered omission and the source and reason for each addition, replacement or withdrawal. Silence changes nothing. Treat examples as exhaustive only when the user says so. For a whole class establish scope from the real sources and consumers, including indirect paths. Explain exclusions. Identify what still holds, which conclusions failed and what became necessary. Link the trigger and correct the earliest cause. Revisit the effect of any changed shared requirement on open, assigned and completed results, decisions, messages and permissions. Put necessary corrections before their dependents. Keep original evidence for what still holds. Preserve every closed position, exact title, result and original evidence. Address invalidated conclusions through new work at the open cursor, even after the old last step. Keep useful unfinished work without counting it as accepted. Reconsider boundaries across the open remainder under planning.md. Never lower a criterion to pass or consume an ordinary repair for a change of basis. Before opening work again, follow retry.md → New basis. Link the earlier finding and the premise that changed. Restoring a budget cannot justify repeating the same cause.\n\nFor an explicitly authorized change in scope, persist the new safe name before completing that changed contract. Use current revisions or obtain missing ones with execution({ action: \"execution_context\", executionId, metadataOnly: true }). Then call execution({ action: \"update-task-title\", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision }) using revision and metadataRevisions.taskIdentity. Use trimmed plain text of 1–500 characters without controls. Reconcile stale guards from a fresh context. Notes, progress and implementation tactics never rename the task.\n\n## Remaining obligations\n\nFollow planning.md for the new complete edition or the obstacle route. A replacement requires real work at the current position or the explicit withdrawal below. Always submit withdrawal_basis with a replacement. Use an empty string for ordinary work, even after an earlier withdrawal. Never include it without replacement. With a replacement return progress_plan_outcome summarizing its current contents and disposition. In the same answer replace progress_execution_outcome, progress_step_review_outcome and progress_final_review_outcome with only still-valid completed results or a truthful pending state. Do not carry obsolete attempts forward or erase valid results. Without replacement leave those three fields untouched.\n\nOnly when the owner explicitly withdraws every remaining obligation, keep exactly the accepted prefix and give withdrawal_basis with a safe reference to that decision in task-requirements.md and why no debt remains. Put the current scope, source and surviving evidence in the revised plan. Recheck dependencies and any outstanding review findings. Dropping a tactic, declining a prototype or omitting a date check cannot discharge the underlying promise. Never credit withdrawn work, add a dummy step, reopen a binding stop or exceed 30 positions. Cancellation of the run follows the stop procedure, never this route.\n\nFor a prefix alone the independent plan reviewer verifies the actual authority, current scope and absence of debt against originals and accepted results before pass. A lost obligation or unsupported withdrawal requires incomplete handoff. Hold for unavailable evidence. Keep interactive approval and independent final review even when no work remains."
     },
     "work_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# Work and direct observations\n\nChoose the method inside the current item. Check the actual assignment, dependencies and material premises against task-requirements.md even if the plan appears complete. Using a tool for an operation neither transfers responsibility nor calls for a second run. Permission to publish one report does not cover another. Apply the relevant cross-cutting requirements even on repair. Consider what could be missing, what could be excessive and where the existing outcome already suffices. Scale investigation to real consequences and uncertainty. Preserve required methods. Do only the work needed for this step, including diagnosis and checks needed to proceed. Do not research the next item, prepare its report or start its executor or costly checks early. Parallel work stays within the current step unless expressly allowed across steps. Use the available revision route when the plan fails.\n\nFor each claim identify the required state, a plausible wrong state and an observation that distinguishes them. Use mechanical checks for structure, actual execution for behavior, direct inspection for appearance, primary sources for meaning and explicit acceptance for preferences. Otherwise a convenient surrogate can pass. Use cheap prerequisites before costly validation. Reuse applicable evidence where permitted, preserving mandatory repetitions and independent checks. Evidence supports the result unless validation itself is commissioned.\n\nFor a discovery or comprehension claim, give a fresh participant only the goal and working product. Exclude source materials, hints, criteria and expected findings. Keep first actions, observations and difficulties before disclosure for a separate informed reviewer. Reuse a valid first observation for the same question. Run a new trial if the evidence is insufficient or relevant conditions changed, within consent and with the same independence. Replace a compromised observation or hold the claim. An agent trial cannot establish audience preference. Other tasks need no such trial.\n\nKeep each observation once at its source. Record the actual outcome, change, evidence, limits and open work. Keep a short observation in the current account. Refer to existing material directly, including what changed and what remains applicable on a return. Preserve the earlier decision at its original address. Avoid process transcripts, copied logs and decorative counts. An inventory, metric, or log analysis remains valid when requested as the result.\n\nFor an actual step attempt use the next unused steps/<step>/plans/<three-digit plan version>/attempts/<number>/evidence.md. Take the version from current_plan_file. Preserve earlier attempts and verdicts. Return the relative evidence_file for this attempt and progress_execution_outcome summarizing its verified result, without predicting review."
+      "default": "# Work and direct observations\n\n## Current outcome\n\nChoose the method inside the current item. Check the actual assignment, dependencies and material premises against task-requirements.md even if the plan appears complete. Using a tool for an operation neither transfers responsibility nor calls for a second run. Permission to publish one report does not cover another. Apply the relevant cross-cutting requirements even on repair. Consider what could be missing, what could be excessive and where the existing outcome already suffices. Scale investigation to real consequences and uncertainty. Preserve required methods. Do only the work needed for this step, including diagnosis and checks needed to proceed. Do not research the next item, prepare its report or start its executor or costly checks early. Parallel work stays within the current step unless expressly allowed across steps. Use the available revision route when the plan fails. Before choosing a consequential approach, identify what the recipient must observe. Compare that expectation with the actual result and joins before recording the attempt. What promise could still be missing?\n\nFor each claim identify the required state, a plausible wrong state and an observation that distinguishes them. Use mechanical checks for structure, actual execution for behavior, direct inspection for appearance, primary sources for meaning and explicit acceptance for preferences. Otherwise a convenient surrogate can pass. Use cheap prerequisites before costly validation. Reuse applicable evidence where permitted, preserving mandatory repetitions and independent checks. Evidence supports the result unless validation itself is commissioned.\n\n## First use\n\nFor a discovery or comprehension claim, give a fresh participant only the goal and working product. Exclude source materials, hints, criteria and expected findings. Keep first actions, observations and difficulties before disclosure for a separate informed reviewer. Reuse a valid first observation for the same question. Run a new trial if the evidence is insufficient or relevant conditions changed, within consent and with the same independence. Replace a compromised observation or hold the claim. An agent trial cannot establish audience preference. Other tasks need no such trial.\n\n## Attempt\n\nKeep each observation once at its source. Record the actual outcome, change, evidence, limits and open work. Keep a short observation in the current account. Refer to existing material directly, including what changed and what remains applicable on a return. Preserve the earlier decision at its original address. Avoid process transcripts, copied logs and decorative counts. An inventory, metric, or log analysis remains valid when requested as the result.\n\nFor an actual step attempt use the next unused steps/<step>/plans/<three-digit plan version>/attempts/<number>/evidence.md. Take the version from current_plan_file. Preserve earlier attempts and verdicts. Return the relative evidence_file for this attempt and progress_execution_outcome summarizing its verified result, without predicting review."
     },
     "retry_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# Returns and assignments\n\nBefore a return, new assignment or preparation, including review, use the same obligation's actual history across related runs. Start with existing evidence and supplied decisions. Consult other runs only to establish a missing fact, resolve a conflict or manage the assignment. Never poll. Check the original decisions, actual links, edition, earlier causes, methods, outcomes and evidence even across pauses. Keep purpose, child execution ID, revision and result source together in existing records. Collect the original operation after a lost reply. Never prepare a replacement while identity or outcome is uncertain. Reconcile existing writes and the incoming visit before resubmitting. Use execution action progress when the source is unclear.\n\nGive a responsible executor a self-contained assignment with the outcome, decisions and reasons, authorized access to primary sources and rules, applicable consequences of shared requirements, observable criteria, limits and decision owner. Keep this brief out of a first-use participant's context under work.md. It needs no knowledge of another process's internal steps or files. Continue the one active executor without starting a replacement or requesting routine progress. Resolve disputed premises without asking for acceptance midway. Collect actual completion, revision, checks, local closure and limitations before judging the result. An active, stopped or failed development is not ready. Assess a finished result directly. Check the child’s actual plan and result for lost decisions without intervening in work in progress or relying on private process details. If only evidence is missing, obtain that observation on the same edition. Reuse valid accepted results and assign only differences and necessary joins. For a new code defect after completion, identify the violated property, reproduction and affected paths. Assign only that correction to a separate Software Development Flow, leaving the finished run closed.\n\nWhat changed since earlier attempts and what observation can now distinguish success? A correction, new fact, decision removing the obstacle, testable hypothesis or stronger check can justify focused work. A new name, budget, agent, file edit or return to A after B alone cannot. Check before preparing another run. If history is unavailable or effects uncertain hold work and release, including pull requests. Without meaningful progress stop automatic repeats. Preserve usable results, cause, owner, open work and condition for continuing. Use blocked or incomplete where available, otherwise stay on the step. Never jump past a required correction or decision.\n\nPlan and final review rounds are independent. Result and evidence repairs have separate step counts. Reaching either step limit requires a decision before further local repair even if ownership changes. Explain choices, consequences and recommendation in interactive mode. In autonomous mode decide on evidence, recording the agent as issuer. One authorization covers one correction and its independent review. A failed extra correction needs a fresh decision. Preserve the response, reason, issuer, revision and open scope and reuse only for that exact decision. On resumption, verify the original decision beside the corresponding review or at its recorded location, regardless of the earlier filename. Match the actual work, reviewer’s finding, owner, remaining authority and withdrawals. Check that a one-use grant is unspent. Do not copy, rename or re-request a valid decision. Hold if ambiguous. Without a useful next action choose incomplete. For decision_summary give only the safe reason in one sentence. The notification already states the choice."
+      "default": "# Returns and assignments\n\n## Resume\n\nBefore a return, new assignment or preparation, including review, use the same obligation's actual history across related runs. Start with existing evidence and supplied decisions. Consult other runs only to establish a missing fact, resolve a conflict or manage the assignment. Never poll. Check the original decisions, actual links, edition, earlier causes, methods, outcomes and evidence even across pauses. Keep purpose, child execution ID, revision and result source together in existing records. Collect the original operation after a lost reply. Never prepare a replacement while identity or outcome is uncertain. Reconcile existing writes and the incoming visit before resubmitting. Use execution action progress when the source is unclear. On a version notice use assignment.md → Continue a changed workflow before resuming.\n\n## Assign\n\nGive a responsible executor a self-contained assignment with the outcome, decisions and reasons, authorized access to primary sources and rules, applicable consequences of shared requirements, observable criteria, limits, decision owner and the address for the result and its limitations. Keep this brief out of a first-use participant's context under work.md. It needs no knowledge of another process's internal steps or files. Continue the one active executor without starting a replacement or requesting routine progress. Resolve disputed premises without asking for acceptance midway. Collect actual completion, revision, checks, local closure and limitations before judging the result. An active, stopped or failed development is not ready. Assess a finished result directly. Check the child’s actual plan and result for lost decisions without intervening in work in progress or relying on private process details. If only evidence is missing, obtain that observation on the same edition. Reuse valid accepted results and assign only differences and necessary joins. For a new code defect after completion, identify the violated property, reproduction and affected paths. Assign only that correction to a separate Software Development Flow, leaving the finished run closed.\n\n## New basis\n\nWhat changed since earlier attempts and what observation can now distinguish success? A correction, new fact, decision removing the obstacle, testable hypothesis or stronger check can justify focused work. A new name, budget, agent, file edit or return to A after B alone cannot. Check before preparing another run. If history is unavailable or effects uncertain hold work and release, including pull requests. Without meaningful progress stop automatic repeats. Preserve usable results, cause, owner, open work and condition for continuing. Use blocked or incomplete where available, otherwise stay on the step. Never jump past a required correction or decision. Before reopening work link the same earlier finding and state the changed premise, including after a plan reset.\n\n## One decision\n\nPlan and final review rounds are independent. Result and evidence repairs have separate step counts. Reaching either step limit requires a decision before further local repair even if ownership changes. Explain choices, consequences and recommendation in interactive mode. In autonomous mode decide on evidence, recording the agent as issuer. One authorization covers a single response to that finding and its independent review. Contrary evidence uses that opportunity without authorizing a later edit. A failed extra correction needs a fresh decision. Preserve the response, reason, issuer, revision and open scope and reuse only for that exact decision. On resumption, verify the original decision beside the corresponding review or at its recorded location, regardless of the earlier filename. Match the actual work, reviewer’s finding, owner, remaining authority and withdrawals. Check that a one-use grant is unspent. Do not copy, rename or re-request a valid decision. Hold if ambiguous. Without a useful next action choose incomplete. For decision_summary give only the safe reason in one sentence. The notification already states the choice. Apply assignment.md → Record decisions to approvals and refusals. Bind each decision to the precise review entry. Append a distinct entry for a new decision at the same address. Before stopping read assignment.md → Follow-ups and stops."
     },
     "review_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# Independent judgment\n\nUse a reviewer who did not produce or repair the work or serve as its first-use participant. Keep the edition fixed. Hold if the reviewer, edition or essential source is unavailable. The reviewer personally reads the named guides, project rules and authorized originals. Reconstruct the agreement independently before trusting derived records. Check the assignment and task-requirements.md for omissions against those originals, including corrections and withdrawals. Inspect the complete current plan, applicable decisions, real result and direct evidence for the scope under review. Check the concrete effect of shared requirements across the reviewed work, including connections affected by late changes. Reconstruct the full scope from primary sources, including indirect consumers and reasons for exclusions. Look for unfinished work, a weaker substitute for a criterion and a realistic failure at a join even if each part passes. Weigh an omission and an unnecessary restriction with equal care. Respect sufficient work. Pursue material uncertainty without requiring a finding. Keep reviews independent of user approval. Record the full current set of reproducible blockers, with location, consequence, observation, earliest cause and required correction. Zero is normal. Do not edit the subject or return counts.\n\nReturn review_outcome=pass with no open blocker in scope. Use repair only for a single local owner under a sound contract. Distinguish a defective result from a correct result with a locally repairable test or evidence source. For an invalid criterion, inadequate evidence model, need for new proof machinery, upstream or mixed cause use replan. Use blocked if no useful correction, decision or new basis remains. On every non-pass include failure_summary, one safe sentence explaining the obstacle without paths, internal names or private decisions. Preserve unresolved obligations.\n\nOn correction reproduce every finding and confirm ownership first. If a problem recurs, trace the causal chain and reconsider the approach before another local fix. Check all affected paths in scope, including accepted work and remaining obligations. Repair the whole confirmed class within scope, leaving unaffected work intact. Do not invent a universal detector for a contextual property. Recheck affected paths and preserve the distinguishing observations. For reassessment record the superseding cause and observation. For a blocker record the obstacle and open work. Both return reassessment_file without changing the subject or creating another attempt. A changed result needs independent review again. Retain reviewer context for a specific correction where available. Use a fresh independent reviewer without the working conversation to accept the whole.\n\nFor a repeat give the reviewer the original assignment, previous findings, actual changes, affected dependencies and primary evidence. Establish which conclusions still hold and why others expired. Reuse sound observations and expand checks where needed. A previous verdict cannot replace the required independent judgment.\n\nPreserve historical decisions and evidence. If new information supersedes an unsubmitted review, preserve it beside the original under a distinct historical name. Link the new independent review to it with the reason. Reconcile both after interruption. A record from another branch is historical. Hold on conflict."
+      "default": "# Independent judgment\n\n## Reviewer\n\nUse a reviewer who did not produce or repair the work or serve as its first-use participant. Keep the edition fixed. Hold if the reviewer, edition or essential source is unavailable. The reviewer personally reads the named guides, project rules and authorized originals. Before examining the proposal, result or author's rationale, derive expectations from the original assignment. Compare the meaning of recorded decisions and limits against it. Revise expectations where the facts warrant. Check the assignment and task-requirements.md for omissions against those originals, including corrections and withdrawals. Inspect the complete current plan, applicable decisions, real result and direct evidence for the scope under review. Check the concrete effect of shared requirements across the reviewed work, including connections affected by late changes. Reconstruct the full scope from primary sources, including indirect consumers and reasons for exclusions. Look for unfinished work, a weaker substitute for a criterion and a realistic failure at a join even if each part passes. Weigh an omission and an unnecessary restriction with equal care. Respect sufficient work. Pursue material uncertainty without requiring a finding. Keep reviews independent of user approval. Record the full current set of reproducible blockers, with location, consequence, observation, earliest cause and required correction. Zero is normal. Do not edit the subject or return counts.\n\nReturn review_outcome=pass with no open blocker in scope. Use repair only for a single local owner under a sound contract. Distinguish a defective result from a correct result with a locally repairable test or evidence source. For an invalid criterion, inadequate evidence model, need for new proof machinery, upstream or mixed cause use replan. Use blocked if no useful correction, decision or new basis remains or the shortened plan lacks authority. On every non-pass include failure_summary, one safe sentence explaining the obstacle without paths, internal names or private decisions. Preserve unresolved obligations.\n\n## Repair owner\n\nCheck the incoming review entry and exact edition before any edit. Try to reproduce every finding and confirm ownership first. If a problem recurs, trace the causal chain and reconsider the approach before another local fix. Check all affected paths in scope, including accepted work and remaining obligations. Repair the whole confirmed class within scope, leaving unaffected work intact. Do not invent a universal detector for a contextual property. Recheck affected paths and preserve the distinguishing observations. For reassessment record the superseding cause and observation. For a blocker record the obstacle and open work. Both return reassessment_file without changing the subject or creating another attempt. Correct an explanation in place without repeating the operation. For an already completed repair present the actual correction once. Include any refuted claims with a changed repair.\n\nIf a new observation contradicts a finding on unchanged work, return not_reproduced only with that observation and its consequence in the repair response. For example, compare the reviewed draft with the active statement and check the disputed line there. Do not edit the subject or grant another correction. Without a distinguishing fact hold the dispute and delivery. Name the missing observation, owner and condition to resume. Stop unchanged cycles even after a pause.\n\n## Return\n\nFor a repeat give the reviewer the original assignment, previous findings, actual changes, affected dependencies and primary evidence. Establish which conclusions still hold and why others expired. Reuse sound observations and expand checks where needed. A previous verdict cannot replace the required independent judgment. Only the independent reviewer can withdraw a finding, after verifying the actual new fact. Recheck the whole with fresh independent judgment for final acceptance.\n\nPreserve historical decisions and evidence. If new information supersedes an unsubmitted review, preserve it beside the original under a distinct historical name. Link the new independent review to it with the reason. Reconcile both after interruption. A record from another branch is historical. Hold on conflict. For repeated decisions, reviews and responses at the same address, retain each entry and append a separately addressable section. Link the exact prior entry, attempt and edition. Use only the matching current entry. Reconcile the original visit on retry instead of appending twice. Keep the repair response separate from the verdict."
     },
     "delivery_guide": {
       "type": "string",
       "description": "No description",
-      "default": "# Hand off the outcome\n\nUse the incoming route and latest applicable decision. Check approved work, evidence and limits against active obligations, including the effects of shared requirements and later changes. For incomplete delivery follow the first binding stop in task-requirements.md to its original evidence. Check the actual cause, issuer and scope. For an earlier pause or missing basis, recover just the relevant decision or visit. Use execution action progress only if the route is uncertain. Preserve the original decision if later facts add further obstacles. Distinguish a missing prerequisite from a missing record needed to establish the disposition. Hold delivery where the basis is uncertain. A binding stop remains incomplete after any jump or clarification. Do not change the work or repeat the review.\n\nWrite final/delivery.md once. Give the verified result and limits with precise references to the current conclusion and primary observations. For each remaining obligation give its reason, owner, required change, next feasible action and acceptance evidence. Preserve matching delivery on retry. Hold on conflict. The recipient must be able to continue without repeating completed work.\n\nReturn delivery_file relative to this workspace, delivery_status, a truthful summary, progress_delivery_outcome describing the present outcome and result_summary for the finish message. Keep that last field to one safe sentence on results and open work without paths, private decisions or internal names. Neither delivery nor technical completion authorizes release."
+      "default": "# Hand off the outcome\n\n## Verify\n\nUse the incoming route and latest applicable decision. Check approved work, evidence and limits against active obligations, including the effects of shared requirements and later changes. For incomplete delivery follow the first binding stop in task-requirements.md to its original evidence. Check the actual cause, issuer and scope. For an earlier pause or missing basis, recover just the relevant decision or visit. Use execution action progress only if the route is uncertain. Preserve the original decision if later facts add further obstacles. Distinguish a missing prerequisite from a missing record needed to establish the disposition. Hold delivery where the basis is uncertain. A binding stop remains incomplete after any jump or clarification. Do not change the work or repeat the review.\n\n## Handoff\n\nWrite final/delivery.md once. Give the verified result and limits with precise references to the current conclusion and primary observations. For each remaining obligation give its reason, owner, required change, next feasible action and acceptance evidence. Preserve matching delivery on retry. Hold on conflict. The recipient must be able to continue without repeating completed work. Identify the verified edition at one usable address. Distinguish withdrawn obligations from completed and unresolved ones. A caller checks the actual scope and limits there before crediting the result.\n\nReturn delivery_file relative to this workspace, delivery_status, a truthful summary, progress_delivery_outcome describing the present outcome and result_summary for the finish message. Keep that last field to one safe sentence on results and open work without paths, private decisions or internal names. Neither delivery nor technical completion authorizes release. Reuse a safe sentence in summary, result_summary and progress_delivery_outcome only when meaning, audience and limits agree."
     },
     "repair_decision_file": {
       "type": "string",
       "default": "",
-      "description": "One additional step correction decision for this verdict. Cleared by the next independent step verdict."
+      "description": "One response authorized for this finding. Cleared by the next independent step verdict."
+    },
+    "withdrawal_basis": {
+      "type": "string",
+      "default": "",
+      "description": "For a replacement leaving only accepted positions, cite the owner's withdrawal in task-requirements.md and explain why the remaining scope is satisfied. Otherwise return an empty string to clear prior authority.",
+      "maxLength": 1000,
+      "pattern": "^(?:$|[\\s\\S]*\\S[\\s\\S]*)$"
     }
   },
   "progress": {
@@ -3426,7 +3683,7 @@
         "content": {
           "summary": "Create, review, approve, repair, or replace the authoritative complete plan",
           "outcome": "{{progress_plan_outcome}}",
-          "next": "Start reviewed work or report unresolved planning obligations"
+          "next": "Proceed with approved work, review the reduced result or report unresolved obligations"
         },
         "connections": {
           "default": "execute"

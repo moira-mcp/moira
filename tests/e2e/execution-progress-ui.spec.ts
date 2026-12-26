@@ -106,10 +106,10 @@ test("the map shows the repair loop as a repeated block and the block panel tell
     // The repair loop is a transition of the review block back into itself: a dashed self edge
     // under the card, named by the loop port on the card's own bottom band. Hovering that port
     // lights the edge it names and nothing else.
-    const loop = "plan-review→plan-review:review found issues";
+    const loop = "plan-review→plan-review:recheck the plan";
     await expect(page.locator(`[data-edge-kind="self"][data-transition="${loop}"]`)).toHaveCount(1);
     const loopPort = review.locator(`[data-port="loop"][data-transition="${loop}"]`);
-    await expect(loopPort).toContainText("review found issues");
+    await expect(loopPort).toContainText("recheck the plan");
     await loopPort.hover();
     await expect(page.locator('[data-edge-kind][data-focused="true"]')).toHaveCount(1);
     await expect(page.locator(`[data-transition="${loop}"][data-focused="true"]`)).toHaveCount(1);

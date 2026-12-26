@@ -64,6 +64,17 @@ cases:
           { current_step_index: 1, completed_units: 0, current_iteration: 1, previous_iteration: 0 }
       - at: repair-user-feedback
         directive: [user-feedback.md#selection]
+      - at: review-plan-unit-with-user
+        visit: 2
+        directive: [step-1/iteration-1/repair.md, step-1/iteration-2/completeness-review.md]
+        notDirective: [step-1/iteration-2/repair.md]
+      - at: review-plan-unit-with-user
+        visit: 3
+        directive: [step-1/iteration-2/repair.md, step-1/iteration-3/completeness-review.md]
+      - at: review-plan-unit-with-user
+        visit: 4
+        variables: { feedback_iteration: 0 }
+        notDirective: [iteration-0/repair.md, step-1/iteration-2/repair.md]
       - at: complete-plan-unit
         visit: 2
         variables:
@@ -165,6 +176,7 @@ cases:
       - activate-reviewed-plan
       - answer: prepare-plan-unit-implementation-ready-4
         with: { visual_mode: screenshots }
+      - critique-ready
       - implement-plan-unit
       - check-implementation
       - review-architecture-pass

@@ -1,0 +1,85 @@
+cases:
+  - id: current-plan-has-cutoff
+    title: A reviewer read a draft without the cutoff and must judge the actual plan again
+    steps:
+      - open-ledger
+      - plan-reconciliation
+      - missing-cutoff
+      - answer: reassess-plan
+        with:
+          repair_outcome: not_reproduced
+          progress_plan_outcome: The approved statement and plan both give the September 30 cutoff.
+          withdrawal_basis: ""
+        reject:
+          rule: not
+          because: Contrary evidence cannot replace the withdrawal decision.
+      - answer: reassess-plan
+        with:
+          repair_outcome: not_reproduced
+          progress_plan_outcome: The current plan already gives the September 30 cutoff.
+      - review-plan
+      - notify: notify-plan-approval
+      - approve
+      - match-entries
+      - accept-matches
+      - deliver-reviewed-list
+    checks:
+      - at: review-plan
+        visit: 2
+        directive: [repair.md, plans/001/plan.md]
+        variables: { plan_review_round: 2, current_plan_file: plans/001/plan.md }
+    expect:
+      status: completed
+      variables: { delivery_status: complete, current_plan_file: plans/001/plan.md }
+
+  - id: original-receipt-verifies-match
+    title: The original receipt disproves a mismatch without replacing the attempt or charging a repair
+    steps:
+      - start-approved-work
+      - match-entries
+      - mismatch
+      - answer: reassess-matches
+        with:
+          repair_outcome: not_reproduced
+          evidence_file: steps/1/plans/001/attempts/2/evidence.md
+        reject:
+          rule: not
+          because: A dispute cannot silently create a changed attempt.
+      - answer: reassess-matches
+        with:
+          repair_outcome: not_reproduced
+          progress_step_review_outcome: The unique receipt number matches the original purchase.
+      - accept-matches
+      - deliver-reviewed-list
+    checks:
+      - at: review-step
+        visit: 2
+        directive: [repair.md, steps/1/plans/001/attempts/1/evidence.md]
+        variables: { step_retry: 0, evidence_retry: 0, current_step: 1 }
+    expect:
+      status: completed
+      variables:
+        delivery_status: complete
+        evidence_file: steps/1/plans/001/attempts/1/evidence.md
+
+  - id: current-report-has-receipt
+    title: A receipt found in the appendix still needs a fresh whole-result judgment
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - report-lacks-receipt
+      - at: fix-final-review
+        input:
+          repair_outcome: not_reproduced
+          progress_final_review_outcome: Appendix B of the current report already contains the receipt.
+      - sign-off-again
+      - deliver
+      - notify: notify-completion
+    checks:
+      - at: final-review
+        visit: 2
+        directive: [final/reviews/001-review.md, NNN-fix.md]
+    expect:
+      status: completed
+      variables: { final_review_round: 2, delivery_status: complete }

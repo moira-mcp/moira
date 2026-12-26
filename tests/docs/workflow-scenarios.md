@@ -256,7 +256,8 @@ checks the entry files against the two source catalogs separately. Each producti
 `tests/workflow/cases/examples/<slug>.yaml`. Ordinary
 workflow creation, saving and execution require no case files. To diagnose a failure,
 find the source file, case title and rerun command in the workflow failure report
-under `test-results/artifacts/failures/workflow/` in the `unit-test-results` artifact.
+under `artifacts/runs/<runId>/artifacts/failures/workflow/` in the `unit-test-results` artifact.
+Use the run ID printed in `TESTFOLD_RUN` for the workflow suite.
 Run the case first, inspect its trace separately and then check the whole suite.
 
 ```bash

@@ -122,6 +122,7 @@ cases:
       - create-final-report
       - notify: notify-final-approval
       - report-and-accept-feature-rejected
+      - add-requested-guide
       - answer: revise-plan-after-feedback
         with: *replacement
         reject: *prefix

@@ -80,6 +80,7 @@ cases:
       - finalize-repository
       - at: reconcile-completion
         input:
+          handoff_outcome: ready
           progress_finalize_outcome: Pending
           technical_status: passed
           checked_scope: Spreadsheet export from settings
@@ -129,6 +130,7 @@ cases:
       - finalize-repository
       - at: reconcile-completion
         input:
+          handoff_outcome: ready
           progress_finalize_outcome: Pending
           technical_status: passed
           checked_scope: Spreadsheet export from settings

@@ -66,6 +66,7 @@ describe("Robust Task cause-aware contract", () => {
       "changed",
       "reassess",
       "blocked",
+      "not_reproduced",
     ]);
     expect(node(workflow, "final-review").inputSchema.properties.repair_owner.enum).toEqual([
       "deliverable",
