@@ -228,7 +228,8 @@ cases:
     title: Runtime repair can require replanning
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - start-approved-unit
+      - check-through-tests
       - validate-runtime-repository-failure
       - repair-runtime-replan
       - authorize-replan
@@ -241,7 +242,6 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
-      - validate-runtime-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-replan
       - authorize-replan
@@ -254,12 +254,10 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
-      - validate-runtime-pass
       - validate-expensive-repository-failure
       - repair-expensive-replan
       - authorize-replan
       - implement-through-architecture
-      - validate-runtime-pass
       - accept-after-broad-checks
       - accept-and-close-feature
     expect: replanned

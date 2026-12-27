@@ -82,9 +82,10 @@ At `complete-plan-unit`, use actual behavior to answer any question raised durin
 
 - `ready` starts validation of the complete unit.
 - `repair` sends the specific gap in code or tests back to implementation in the same iteration. Check the whole unit again after the fix.
-- `replan` identifies an invalid decision, boundary, dependency or criterion for revision. Preserve the original expectation.
+- `systemic_repair` sends a shared or recurring cause to diagnosis before further edits.
+- `replan` identifies a failed premise, boundary, dependency or criterion. Preserve the original expectation.
 
-After deterministic checks, assess test adequacy separately. A passing test can miss a wrong result. Read the current assignment before deciding, even on a repeat. Then obtain independent architecture review. Follow with runtime checks and broader validation. Browser, integration, performance and full-suite checks depend on the change and project rules. Update permanent documentation after validation and before independent review of the complete unit. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
+After deterministic checks, assess test adequacy against the current assignment, even on a repeat. A passing test can miss a wrong result. **Check the running result before independent architecture review.** If the environment blocks that check, resume there once it is available. After architecture review, run broader checks according to the change and project rules, update permanent documentation and obtain independent review of the complete unit. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
 
 When a step edits code, tests, configuration or documentation, use the project's formatter and static checks on your changes before leaving that step. Inspect automatic edits and repeat affected checks. Keep the step open if a required check cannot run. Preserve unrelated work and exact restorations.
 
@@ -104,11 +105,16 @@ A reporting tool can render the accepted material. SDF remains responsible for i
 
 After any failure, including a failed test, choose the next step by cause. If the user rejects a unit, `diagnose-unit-feedback` matches each objection to the exact work, evidence and decision shown. Link the refusal to its diagnosis in the iteration’s `repair.md`. At `repair-user-feedback`, use that diagnosis. If the sources are missing or inconsistent, identify the gap and return to diagnosis before editing. For example, if a customer report appears to ignore the selected columns, check the export itself.
 
-- **Presentation.** If the work, evidence and verdict hold but the report shows an old image, correct the presentation and show it again. Reuse a verified link if only the accompanying sentence changed. Check access and permission for any replacement. A disputed independent verdict needs independent reconsideration.
-- **Missing evidence.** If the scheduled export was never checked, obtain the missing observation. A gap alone cannot establish a defect.
-- **Implementation defect.** If the export ignores a selection it receives, fix all affected paths in the responsible open unit and check existing and new consumers. If another open unit owns the fix, pass on the finding and hold dependent decisions.
+**Presentation.** If the work, evidence and verdict hold but the report shows an old image, correct the presentation and show it again. Reuse a verified link if only the accompanying sentence changed. Check access and permission for any replacement. A disputed independent verdict needs independent reconsideration. At `repair-user-feedback`, use `presentation` for the display, `review` for a disputed verdict, `revalidate` for lost checks and `in_plan` for a repair within the current assignment.
+
+**Independent review decisions.** At `review-architecture`, `review-unit-completeness` and `review-final-semantics`, return `pass` when the evidence supports every obligation. For gaps choose the outcome by cause.
+
+- **Missing evidence (`evidence`).** If the scheduled export was never checked, obtain the missing observation without editing the project. Return it to the reviewer for a new decision. If the observation is unavailable, keep the step open. A gap alone cannot establish a defect.
+- **Implementation defect (`repair`).** If the export ignores a selection it receives, fix all affected paths in the responsible open unit and check existing and new consumers. If another open unit owns the fix, pass on the finding and hold dependent decisions.
+- **Shared or recurring cause (`systemic_repair`).** If both exports lose the selection in a shared helper, or the same cause resurfaces, pause edits. At `diagnose-systemic-defect`, compare the failure with any earlier diagnosis and trace the decision to all affected consumers. Record the cause and who can fix it in `repair.md`. A confirmed shared defect in the current unit starts a new implementation iteration with full checks.
 - **Correction after acceptance.** If no open unit owns the fix, add a focused unit after the accepted ones. If a dependency blocks current work, reorder the open units. Both use `correction` to revise the plan in the same run under the existing agreement.
-- **Changed terms.** If the interface cannot carry the selection, identify the failed decision and revise the plan before dependent edits. A changed goal or criterion also requires `replan`.
+- **Flawed design (`redesign`).** If the chosen interface cannot carry the selection but the assignment still holds, return to design with the agreed scope.
+- **Changed terms (`replan`).** If a goal, assumption or criterion no longer holds, revisit scope before design.
 
 When asked to close an attempt for revision, verify the cause and record the decision and source in `closure-feedback.md`. In interactive mode the user decides. In autonomous mode the agent may approve a supported closure within its authority. Preserve unfinished work separately with its baseline and no credit. Hold misrouted or uncertain findings for clarification.
 
@@ -122,22 +128,26 @@ If evidence challenges the goal, direction, required conditions or feasibility, 
 
 Update `task-requirements.md` with authorized additions, replacements and withdrawals, including their source, scope and reasons. An omitted decision still applies unless superseded. Revisit affected evidence, permissions and reminders.
 
-Plan rejection, final feedback requiring revision, a justified `teleport-replan` and a recorded `correction` or `replan` all follow the same sequence. The revision number advances once. Record the reason and its source, revisit scope, design and independent solution review, even if the design still fits. Until the revised plan is assembled, the displayed list belongs to the previous revision.
+For any plan revision, including rejection, final feedback or a justified `teleport-replan`, advance the revision number once. Record the reason and its source. Revisit scope unless `redesign` preserves it. Return to scope if a missing consumer comes to light. Repeat design and independent solution review before rebuilding the plan. Until then, the displayed list belongs to the previous revision.
 
 Copy unchanged assignments programmatically, keeping relative links valid. Retain accepted units in place with their original assignments, titles and direct links to decisions and evidence. Identify any lost guarantee and assign its restoration to open work. If a `correction` has no open unit, fix the list in this same revision. Review the entire revision, obtain required approval and resume at the first open unit. Only explicit withdrawal of all remaining work with no gaps allows proceeding directly to combined validation.
 
 Before announcing a revised plan, check the goal and task name and update affected progress. A confirmed commit can stand while readiness needs another review. Earlier messages remain historical.
 
-Before delegating or repeating work, trace the same unresolved requirement across earlier attempts and related runs. Recover an uncertain operation before starting another. Returning to an earlier approach after trying a different one requires a new reason. If none exists, hold the affected work and delivery. Explain what remains, who can resolve it and what would justify continuing.
+Before delegating or repeating work, start with the current conclusion for each affected property, its sources, limits and dependencies. Keep the history available and consult the entries relevant to this decision. Recover an uncertain operation before starting another. A repeat needs a new reason. Without one, hold the affected work and delivery. Explain what remains, who can resolve it and what would justify continuing.
 
 ### Checking a repair
 
 Before editing, verify the source of the expectation and reproduce the reported discrepancy on the relevant edition. Distinguish the observation from the proposed remedy. Trace any shared cause across affected uses. Match the cause to the actual visit and decision. Several decisions can share an iteration. If the route is unclear, use `progress` to match the visit number (`seq`), node, exit and outcome. Recover stale or missing references from the original source. A prior repair file, refusal or summary applies only if it matches this return. Hold the decision while the evidence is uncertain.
 
 - Read `unit-report.md` for an outstanding defect from self-check, documentation or a unit commit. Returns to implementation from documentation or a unit commit start a new iteration. An unchecked substantive change at a unit commit goes to self-check first.
-- After a specialist has already repaired the product, read that decision in the preceding iteration’s `repair.md` and return directly to self-check. Keep each diagnosis and outcome, even if no edit followed. If a problem recurs, trace the failure back to its input and reassess the design before another fix.
+- After a specialist has already repaired the product, read that decision in the preceding iteration’s `repair.md` and return directly to self-check. Keep each diagnosis and outcome, even if no edit followed. If a shared or recurring cause emerges during a local investigation, return to diagnosis before editing.
 
-After a product change, repeat the full unit cycle and required approvals. For verification-only changes repeat deterministic checks and test adequacy. Reuse an architecture verdict only after confirming that it still covers the actual product, guarantees and test intent. Independent completeness review remains required. Supply original sources, prior conclusions, changes and affected dependencies for a fresh judgment of the entire unit against its baseline.
+Reassess the reach of each product fix during self-check at `complete-plan-unit`. The first architecture review always covers the whole unit. Set `mutation_scope` to `local_product` only if independent review still covers the rest and shared mechanisms, contracts and criteria are unchanged. After self-check, repeat deterministic checks, test assessment and runtime checks of affected paths. An independent reviewer, possibly the original one, checks the fix and its dependencies. Wider impact, new risk or uncertain coverage requires a fresh full architecture review.
+
+For verification-only changes, repeat deterministic checks, test assessment and runtime validation. Reuse an architecture verdict only if it applies to this unit and iteration and still covers the product, guarantees and test intent.
+
+After either kind of change, reassess broader checks and documentation according to actual effects. Keep all mandatory checks and approvals. **Independent completeness review always covers the whole unit.** If that review finds architecture coverage has lapsed, obtain a fresh full architecture review and repeat completeness review.
 
 ### After unit acceptance
 
@@ -163,7 +173,9 @@ mcp__moira__execution({ action: "acknowledge-guidance", executionId, guidanceVer
 
 Read `current_step` again. Confirmation leaves the step unanswered. Use `diagnose` to check an older pause against the active definition. Continue a compatible step with its current instructions. At implementation, if the author has yet to challenge the design, do so once before continuing. Never credit a skipped check. If the step changed incompatibly or disappeared, withhold the old answer. Use `recover` only for a diagnosed blocker on an active run, at an authorized step that preserves work and required checks. If a safe position is unclear, keep the run on hold.
 
-If recovery refuses because values are missing (`missing_variables`), supply only the confirmed values it requests in `variableValues`. For example, an older pause before showing a unit may need `unit_result_summary` from the successful `review-unit-completeness` for this revision, unit and iteration. For attempt closure or revision, derive `revision_kind` from the original reason, such as `replan` for a changed decision. Hold if you cannot establish the source.
+If an earlier run paused at `review-architecture` before the behavior check, inspect the current unit’s Runtime evidence. If `diagnose` confirms incompatibility and that check is still due, recover at `validate-runtime` when authorized. Resuming directly at architecture would skip the behavior check.
+
+If recovery refuses because values are missing (`missing_variables`), supply only the confirmed values it requests in `variableValues`. For example, an older pause before showing a unit may need `unit_result_summary` from the successful `review-unit-completeness` for this revision, unit and iteration. For attempt closure or revision, derive `revision_kind` from the original reason, such as `replan` for a changed goal. Hold if you cannot establish the source.
 
 If a step requires a solution judgment that the earlier plan lacks, hold that step. A plan verdict alone cannot supply it. Diagnose the continuation and use authorized recovery or a new run by the owner’s decision. For a confirmed older single-file plan, verify scope, policies and approval against the reviewed `plan.md`. Use its inline unit sections until the next revision. If a split plan has missing or mixed files, pause dependent work until the reviewed set is available.
 
@@ -173,17 +185,19 @@ If the old step was `decide-sample`, verify the plan revision and current unit b
 
 ## Architecture and behavior review
 
-The lead handles routing, permissions and notices. Reviewers read the applicable rules and primary sources directly. For a complex review, ask first what the sources require and how a plausible error would show. After the answer, give the same reviewer the work and remaining evidence. For simple work or when follow-up is unavailable, one assignment in that order usually suffices. Preserve the specific sequence for solution review and repeated architecture review.
+The lead handles routing, permissions and notices. Reviewers read the applicable rules and primary sources directly. For a complex review, ask first what the sources require and how a plausible error would show. After the answer, give the same reviewer the work and remaining evidence. For simple work or when follow-up is unavailable, one assignment in that order usually suffices. Preserve the specific sequence for solution review and repeated full architecture review.
 
-For **repeat architecture review**, check the history of the work. A new judgment on the same implementation counts as a repeat even within one iteration, after a pause or during evidence recovery. The lead uses one fresh independent reviewer and waits for each reply.
+For a **repeat full architecture review**, use one fresh independent reviewer and wait for each reply. This also applies when reassessing the same implementation within one iteration, after a pause or during evidence recovery.
 
 1. Give the original request, decisions, project rules and consumer sources. Obtain the reviewer’s expectations.
 2. Give the assignment, design, entire implementation from the unit baseline, dependencies and primary evidence. Obtain the reviewer’s own findings or an explicit assessment that the whole unit has none.
-3. Only then share earlier conclusions, reasons, repairs and any report passages that reveal them. The reviewer reconciles every prior finding and affected guarantee with the current work and gives one verdict.
+3. Only then share current conclusions, their basis, relevant repairs and report passages that reveal them. The reviewer reconciles outstanding findings and affected guarantees with the current work and gives one verdict.
 
 If the lead cannot separate these exchanges or preserve independence, keep the judgment open.
 
-Independent reviewers derive expectations from primary sources before reading the implementation and the author's explanation. Trace a real rule change through the code from the decision owner to all consumers, including unchanged dependencies. How does each guarantee survive? Could a new contributor safely change the rule in one place? What must each caller know? A finding needs a realistic trigger, consequence and proportionate remedy. A review can pass without findings.
+Independent reviewers derive expectations from primary sources before reading the implementation and the author's explanation. Trace a real rule change through the code from the decision owner to all consumers, including unchanged dependencies. How does each guarantee survive? Could a new contributor safely change the rule in one place? What must each caller know?
+
+At architecture, completeness and final review, finish the available checks after the first finding and look for related failures. Describe each defect’s trigger, consequence and proportionate remedy. Test uncertain causes against an observation that distinguishes them. A preference alone cannot block acceptance. Choose the next step by the deepest confirmed cause and carry every unresolved finding forward. Use `pass` only when the evidence supports the whole decision.
 
 For example, if a booking already contains its date, the first response could save the caller a second request. If independent confirmation is required, reading the same record twice is insufficient. Check whether the tool can perform the confirmation itself.
 

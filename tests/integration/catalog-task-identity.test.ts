@@ -2926,7 +2926,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         "CSV quoting behavior and native assertions exist; README deferred",
     });
     execFileSync(process.execPath, [testPath], { encoding: "utf8" });
-    await step("complete-plan-unit", { completion_outcome: "ready" });
+    await step("complete-plan-unit", {
+      completion_outcome: "ready",
+      ...(version === "current" ? { mutation_scope: "product" } : {}),
+    });
     expect(existsSync(docPath)).toBe(false);
     execFileSync(process.execPath, ["--check", productPath], { encoding: "utf8" });
     return {
@@ -3016,12 +3019,17 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       );
     }
     await step("review-test-adequacy", { review_outcome: "pass" });
-    const architecture = record(
-      run.callerRoot,
-      unitRoot + "iteration-1/architecture-review.md",
-      "A native pure encoder and separate consumer sample preserve the boundary of this isolated project; no duplicate runtime or publication mechanism.\n",
-    );
-    await step("review-architecture", { review_outcome: "pass" });
+    async function reviewArchitecture() {
+      const architecture = record(
+        run.callerRoot,
+        unitRoot + "iteration-1/architecture-review.md",
+        "A native pure encoder and separate consumer sample preserve the boundary of this isolated project; no duplicate runtime or publication mechanism.\n",
+      );
+      sources.push(architecture);
+      await step("review-architecture", { review_outcome: "pass" });
+    }
+    // The 16.x fixtures finish the first unit on their original graph before upgrading.
+    if (earlier) await reviewArchitecture();
     expect(execFileSync(process.execPath, [productPath, "sample"], { encoding: "utf8" })).toBe(
       sample,
     );
@@ -3031,6 +3039,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       `The native encoder quoted the sample feature name:\n${sample}`,
     );
     await step("validate-runtime", { validation_outcome: "pass" });
+    if (!earlier) await reviewArchitecture();
     evidence(
       "expensive-validation.md",
       "Broad",
@@ -3070,7 +3079,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       visual_mode: "disabled",
       approval_required: false,
     });
-    return snapshot([...sources, architecture, docPath, completeness]);
+    return snapshot([...sources, docPath, completeness]);
   }
 
   function authorizedChange(
@@ -3406,7 +3415,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(continued).toMatchObject({
       executionId,
       workflowVersion: "18.0.0",
-      currentNodeId: "review-architecture",
+      currentNodeId: "validate-runtime",
       taskIdentity: paused.taskIdentity,
       globalContext: {
         variables: {
@@ -3593,7 +3602,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       { encoding: "utf8" },
     );
     expect(sample).toBe('version,feature\nv1.0,"CSV, export"');
-    const focused = await step("complete-plan-unit", { completion_outcome: "ready" });
+    const focused = await step("complete-plan-unit", {
+      completion_outcome: "ready",
+      mutation_scope: "product",
+    });
     expect(focused).toContain(unitRoot + "plan.md");
     expect(focused).toContain(report);
     const cheap = "The CSV consumer sample has the expected header and one quoted field.";
@@ -3607,16 +3619,16 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       readFileSync(reportPath, "utf8") + "The exact row assertion detects a split feature cell.\n",
     );
     await step("review-test-adequacy", { review_outcome: "pass" });
+    const runtime = `Running the sample produced the two CSV rows:\n${sample}`;
+    addSection(reportPath, "Runtime", runtime);
+    await step("validate-runtime", { validation_outcome: "pass" });
     record(
       run.callerRoot,
       iteration + "architecture-review.md",
       "The native sample uses the encoder without reimplementing quoting.",
     );
     await step("review-architecture", { review_outcome: "pass" });
-    const runtime = `Running the sample produced the two CSV rows:\n${sample}`;
     const broad = "There is no separate application or integration suite for this consumer.";
-    addSection(reportPath, "Runtime", runtime);
-    await step("validate-runtime", { validation_outcome: "pass" });
     addSection(reportPath, "Broad", broad);
     await step("validate-expensive", { validation_outcome: "not_applicable" });
     const review = await step("update-unit-documentation", { documentation_outcome: "ready" });

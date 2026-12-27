@@ -4,10 +4,12 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
+      - rerun-after-verification-repair
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
       - keep-architecture-review
+      - validate-runtime-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -25,10 +27,12 @@ cases:
       - repair-cheap-validation-changed-2
       - check-implementation
       - review-architecture-pass
+      - rerun-after-verification-repair
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
       - keep-architecture-review
+      - validate-runtime-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -75,6 +79,7 @@ cases:
       - repair-test-adequacy-changed
       - validate-cheap
       - review-test-adequacy-pass
+      - validate-runtime-pass
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
@@ -147,11 +152,7 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
-      - validate-runtime-pass
-      - validate-expensive-repository-failure
-      - repair-expensive-changed
-      - validate-cheap
-      - keep-architecture-review
+      - rerun-after-verification-repair
       - validate-runtime-pass
       - accept-after-broad-checks
       - accept-and-close-feature
@@ -166,6 +167,7 @@ cases:
       - repair-unit-completeness-changed-2
       - validate-cheap
       - keep-architecture-review
+      - validate-runtime-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     expect: verification-repaired

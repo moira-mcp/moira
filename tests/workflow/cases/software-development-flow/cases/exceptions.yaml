@@ -13,11 +13,11 @@ cases:
           because: A copied observation from an earlier run cannot enter the current answer.
       - validate-cheap
       - review-test-adequacy-pass
-      - review-architecture-pass
       - answer: validate-runtime-pass
         with: { observation: The previous screen showed the export button. }
         reject: *obsolete-answer
       - validate-runtime-pass
+      - review-architecture-pass
       - answer: validate-expensive-pass
         with: { observation: The previous build passed. }
         reject: *obsolete-answer
@@ -80,7 +80,8 @@ cases:
     title: Runtime external blocker can end the workflow
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - start-approved-unit
+      - check-through-tests
       - at: validate-runtime
         input:
           validation_outcome: external_blocker
@@ -100,6 +101,7 @@ cases:
       status: completed
       at: end-aborted
       avoids:
+        - review-architecture
         - validate-expensive
       variables:
         plan_revision: 1
@@ -120,7 +122,6 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
-      - validate-runtime-pass
       - validate-expensive-external-blocker
       - notify: notify-expensive-blocker
       - wait-for-expensive-state-change-end-workflow
@@ -187,9 +188,9 @@ cases:
       - design-plan-unit
       - critique-ready
       - implement-plan-unit
-      - check-implementation
-      - review-architecture-pass
+      - check-through-tests
       - validate-runtime-pass-2
+      - review-architecture-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
       - review-unit-completeness-pass
@@ -226,6 +227,7 @@ cases:
       - repair-cheap-validation-changed
       - validate-cheap
       - review-test-adequacy-pass
+      - validate-runtime-pass
       - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
@@ -390,11 +392,11 @@ cases:
     title: Runtime repository failure repairs and runtime external blocker retries
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - start-approved-unit
+      - check-through-tests
       - validate-runtime-repository-failure
       - repair-runtime-changed-2
-      - check-implementation
-      - review-architecture-pass
+      - check-through-tests
       - validate-runtime-external-blocker
       - notify: notify-runtime-blocker
       - at: wait-for-runtime-state-change
@@ -406,6 +408,8 @@ cases:
           field: retry_summary
           because: Retrying requires the changed condition that makes the check possible.
       - wait-for-runtime-state-change-retry
+      - validate-runtime-pass
+      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -422,12 +426,10 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
-      - validate-runtime-pass
       - validate-expensive-repository-failure
       - repair-expensive-changed-2
       - check-implementation
       - review-architecture-pass
-      - validate-runtime-pass
       - validate-expensive-external-blocker
       - notify: notify-expensive-blocker
       - wait-for-expensive-state-change-retry
@@ -464,12 +466,12 @@ cases:
       - design-plan-unit
       - critique-ready
       - implement-plan-unit
-      - check-implementation
-      - review-architecture-pass
+      - check-through-tests
       - validate-runtime-external-blocker
       - wait-for-runtime-state-change-retry
       - notify: notify-runtime-retry
       - validate-runtime-pass
+      - review-architecture-pass
       - validate-expensive-external-blocker
       - wait-for-expensive-state-change-retry
       - notify: notify-expensive-retry

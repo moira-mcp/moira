@@ -185,9 +185,9 @@ cases:
       - design-plan-unit
       - critique-ready
       - implement-plan-unit
-      - check-implementation
-      - review-architecture-pass
+      - check-through-tests
       - validate-runtime-pass-2
+      - review-architecture-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
       - review-unit-completeness-pass
@@ -198,11 +198,13 @@ cases:
     title: Close a local formatter change with no applicable runtime or integration checks
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - start-approved-unit
+      - check-through-tests
       - answer: validate-runtime-pass
         with:
           validation_outcome: not_applicable
           progress_review_outcome: Only the formatter changed. There is no running application or visual step.
+      - review-architecture-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
       - review-unit-completeness-pass

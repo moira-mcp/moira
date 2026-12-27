@@ -88,12 +88,17 @@ describe("SDF's reader fields are required where a message reads them", () => {
     ["review-test-adequacy", "review_outcome", "replan"],
     ["repair-test-adequacy", "repair_outcome", "replan"],
     ["review-architecture", "review_outcome", "replan"],
+    ["review-architecture", "review_outcome", "redesign"],
     ["repair-architecture", "repair_outcome", "replan"],
     ["repair-runtime", "repair_outcome", "replan"],
     ["update-unit-documentation", "documentation_outcome", "replan"],
     ["repair-expensive", "repair_outcome", "replan"],
     ["review-unit-completeness", "review_outcome", "replan"],
+    ["review-unit-completeness", "review_outcome", "redesign"],
     ["repair-unit-completeness", "repair_outcome", "replan"],
+    ["diagnose-systemic-defect", "diagnosis_outcome", "replan"],
+    ["diagnose-systemic-defect", "diagnosis_outcome", "redesign"],
+    ["diagnose-systemic-defect", "diagnosis_outcome", "correction"],
   ])("%s gives the reason when %s is %s", (nodeId, field, value) => {
     const complete = answer(nodeId, { [field]: value, blocker_summary: "The registry is down" });
     expect(accepts(nodeId, complete)).toBe(true);

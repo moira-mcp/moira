@@ -72,10 +72,18 @@ sequences:
     - review-architecture-pass
     - verify-and-document
     - review-unit-completeness-pass
-  check-implementation:
+  check-through-tests:
     - complete-plan-unit-ready
     - validate-cheap
     - review-test-adequacy-pass
+  check-implementation:
+    - check-through-tests
+    - validate-runtime-pass
+  rerun-after-verification-repair:
+    - validate-expensive-repository-failure
+    - repair-expensive-changed
+    - validate-cheap
+    - keep-architecture-review
   checkpoint-and-accept-result:
     - checkpoint-plan-unit
     - validate-feature-wide-pass
@@ -94,7 +102,6 @@ sequences:
     - critique-ready
     - implement-plan-unit
   verify-and-document:
-    - validate-runtime-pass
     - validate-expensive-not-applicable
     - update-unit-documentation-ready
   close-after-second-review:

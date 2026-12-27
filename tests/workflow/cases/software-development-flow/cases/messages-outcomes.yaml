@@ -324,6 +324,7 @@ cases:
       - complete-unit
       - validate-cheap
       - pass-test-review
+      - validate-runtime-pass
       - at: review-architecture
         input:
           progress_review_outcome: Pending

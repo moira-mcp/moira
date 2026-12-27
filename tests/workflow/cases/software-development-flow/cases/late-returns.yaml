@@ -28,7 +28,8 @@ cases:
         directive: [final-reviews/001/review.md]
       - at: assemble-revised-plan
         visit: 2
-        directive: [A correction requires an open position., Restore it in this same edition]
+        directive:
+          [A correction or redesign requires an open position., Restore it in this same edition]
         variables:
           plan_revision: 2
           revision_kind: correction

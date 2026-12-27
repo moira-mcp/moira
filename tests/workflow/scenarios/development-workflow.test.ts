@@ -202,11 +202,17 @@ describe("software-development-flow", () => {
       "ready",
       "repair",
       "replan",
+      "systemic_repair",
+    ]);
+    expect(inputSchemaOf(completion).properties?.mutation_scope.enum).toEqual([
+      "product",
+      "local_product",
     ]);
     expect(completion.connections).toEqual({
       "validate-cheap": "validate-cheap",
       repair: "implement-plan-unit",
       success: "route-closure-mode",
+      systemic_repair: "diagnose-systemic-defect",
     });
     const implementation = presentingNode(workflow, "implement-plan-unit");
     expect(implementation.directive).toContain("Defer later checks and permanent documentation");
@@ -340,6 +346,7 @@ describe("software-development-flow", () => {
       "review-solution",
       "review-plan",
       "review-architecture",
+      "review-local-fix",
       "review-final-semantics",
       "review-unit-completeness",
     ]) {
@@ -379,6 +386,17 @@ describe("software-development-flow", () => {
     expect(completeness.directive).toContain("Wait for the verdict");
     expect(architecture.directive).toContain("Obtain one independent verdict");
     expect(architecture.directive).toContain("Repeat architecture review");
+    const localReview = presentingNode(workflow, "review-local-fix");
+    expect(localReview.directive).toContain(
+      "Delegate this specific correction to an independent reviewer",
+    );
+    expect(localReview.directive).toContain(
+      "iteration-{{architecture_basis_iteration}}/architecture-review.md",
+    );
+    expect(localReview.directive).toContain(
+      "iteration-{{current_iteration}}/architecture-review.md",
+    );
+    expect(review).toContain("Fresh independent completeness still covers the whole unit");
     expect(presentingNode(workflow, "repair-feature-validation").directive).toContain(
       "Repeat architecture review",
     );
@@ -401,6 +419,7 @@ describe("software-development-flow", () => {
       "revalidate",
       "replan",
       "correction",
+      "systemic_repair",
     ]);
     expect(checkpoint.connections).toEqual({
       success: "route-plan-complete",
@@ -408,6 +427,7 @@ describe("software-development-flow", () => {
       revalidate: "advance-evidence-iteration",
       replan: "route-closure-mode",
       correction: "mark-unit-correction",
+      systemic_repair: "diagnose-systemic-defect",
     });
 
     for (const [node, section] of [
@@ -626,11 +646,14 @@ describe("software-development-flow", () => {
       ["repair-cheap-validation", "unit-validation", "Repair validation · 2/5 · i4"],
       ["review-test-adequacy", "unit-validation", "Review tests · 2/5 · i4"],
       ["repair-test-adequacy", "unit-validation", "Repair tests · 2/5 · i4"],
-      ["review-architecture", "unit-validation", "2/5 i4 · Arch review"],
-      ["repair-architecture", "unit-validation", "Repair architecture · 2/5 · i4"],
       ["validate-runtime", "unit-validation", "Runtime validation · 2/5 · i4"],
       ["wait-for-runtime-state-change", "unit-validation", "Runtime blocker · 2/5"],
       ["repair-runtime", "unit-validation", "Repair runtime · 2/5 · i4"],
+      ["review-architecture", "unit-validation", "2/5 i4 · Arch review"],
+      ["review-local-fix", "unit-validation", "Check the correction · 2/5"],
+      ["repair-architecture", "unit-validation", "Repair architecture · 2/5 · i4"],
+      ["recover-review-evidence", "unit-validation", "Restore review evidence"],
+      ["diagnose-systemic-defect", "unit-validation", "Diagnose a shared cause"],
       ["validate-expensive", "broad-validation", "Broad validation · 2/5 · i4"],
       ["wait-for-expensive-state-change", "broad-validation", "Validation blocker · 2/5"],
       ["repair-expensive", "broad-validation", "Repair broad checks · 2/5 · i4"],
