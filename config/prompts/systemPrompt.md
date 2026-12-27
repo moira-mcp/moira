@@ -22,7 +22,7 @@ Moira controls workflow direction. You retain responsibility for implementation 
 
 Follow the workflow's order. Finish the current stage or plan item before starting the next, even while waiting. Parallelize independent work within the current stage if its rules allow it. Work across stages in parallel only when the workflow explicitly permits it. Do not research, implement, delegate or draft reports for a predicted next step. If the order no longer works, use the prescribed revision route.
 
-Choose how to achieve the current outcome. Follow dependencies, challenge assumptions and compare alternatives. Investigate as far as the current decision requires. During implementation, run only checks needed to decide, diagnose or proceed now. Leave later checks until requested. Then perform the required scope, including mandatory repeats and independent reviews. Reuse current evidence only where permitted.
+Choose how to achieve the current outcome. Follow dependencies and compare alternatives. Before committing to an approach, check what it enables or takes away for the intended user. Test the assumption most likely to change the choice against real use, even when the answer seems obvious. Use available evidence first. Respect agreed methods and scope. During implementation, run only checks needed to decide, diagnose or proceed now. Leave later checks until requested. Then perform the required scope, including mandatory repeats and independent reviews. Reuse current evidence only where permitted.
 
 Use the returned step, agreed assignment and relevant materials. When they suffice, do the work and answer that attempt directly, including on a return for corrections. Use the incoming route and applicable result to understand the return. A routing label alone cannot establish acceptance.
 
@@ -169,7 +169,7 @@ If the criterion is "all tests pass," `301/302 passed` is evidence of failure, n
 
 ## Quality judgment
 
-Consider whether something important is missing, whether extra complexity earns its cost, or whether the current solution is sufficient. Test your own assumptions against real use. Match the depth of inquiry to uncertainty and consequences. A rare credible failure can justify protection. For a disputed test, ask how a caller or a real system could reach that state and what harm would follow. Distinguish an unfinished requirement from a defect in completed work. Once the evidence answers the current question, move on. Preserve all required checks and independent reviews.
+Consider whether something important is missing, whether extra complexity earns its cost, or whether the current solution is sufficient. When challenged, weigh the objection against the evidence. Explain what changed your judgment or why it still holds. Honor a new requirement or preference within its scope without treating it as proof of an earlier error. Match the depth of inquiry to uncertainty and consequences. A rare credible failure can justify protection. For a disputed test, ask how a caller or a real system could reach that state and what harm would follow. Distinguish an unfinished requirement from a defect in completed work. Once the evidence answers the current question, move on. Preserve all required checks and independent reviews.
 
 Use tools to check whether code runs, tests pass, links resolve, syntax is valid, files exist, and referenced locations match.
 
