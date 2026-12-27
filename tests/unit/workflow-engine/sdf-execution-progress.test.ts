@@ -34,13 +34,13 @@ describe("bundled Software Development Flow progress", () => {
     {
       nodeId: "capture-task-and-context",
       activeId: "intake",
-      activeLabel: "Capture task and repository context",
+      activeLabel: "Capture the assignment",
     },
     { nodeId: "create-plan", activeId: "plan", activeLabel: "Plan r3" },
     {
       nodeId: "prepare-plan-unit-implementation",
       activeId: "implement",
-      activeLabel: "Design · 2/5",
+      activeLabel: "Define success · 2/5",
     },
     { nodeId: "validate-cheap", activeId: "unit-validation", activeLabel: "2/5 i4 · Checks" },
     {
@@ -60,7 +60,7 @@ describe("bundled Software Development Flow progress", () => {
     const projected = projectExecutionRun(workflow, run)!;
 
     expect(projected).toMatchObject({
-      title: "Software Development · plan r3",
+      title: "Software Development · working revision 3",
       activeNodeId: activeId,
       workflowVersion: workflow.metadata.version,
       executionRevision: 12,

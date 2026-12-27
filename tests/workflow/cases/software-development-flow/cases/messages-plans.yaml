@@ -193,6 +193,7 @@ cases:
     steps:
       - request-autonomous-export
       - prepare-standards
+      - inspect-project
       - block-health-check
       - retry-health-check
       - notify: notify-health-retry

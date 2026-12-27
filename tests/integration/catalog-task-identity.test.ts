@@ -2669,16 +2669,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       workspace + "process-id.txt",
       run.executionId + "\n",
     );
-    const baselinePath = record(
-      run.callerRoot,
-      workspace + "vcs-baseline.md",
-      "The isolated fixture project is empty and has no VCS repository; no unrelated work or local commit authority exists. No release effects are authorized.\n",
-    );
-    const contextPath = record(
-      run.callerRoot,
-      workspace + "project-context.md",
-      "An isolated native Node module will encode CSV rows. Native assertions check punctuation and line breaks; an actual sample exercises the consumer boundary. README documents the observed behavior after validation. Visual mode is disabled.\n",
-    );
+    const baselinePath = join(run.callerRoot, workspace, "vcs-baseline.md");
+    const contextPath = join(run.callerRoot, workspace, "project-context.md");
+    // Earlier runs recorded these facts at intake, before standards delivery.
+    if (!graph.nodes.some(({ id }) => id === "inspect-project")) recordProject(run);
     const planningPath = join(run.callerRoot, workspace, "standards/planning.md");
     expect(existsSync(planningPath)).toBe(false);
     return {
@@ -2691,6 +2685,29 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       contextPath,
       planningPath,
     };
+  }
+
+  function recordProject(run: Run) {
+    record(
+      run.callerRoot,
+      workspace + "vcs-baseline.md",
+      "The isolated fixture project is empty and has no VCS repository; no unrelated work or local commit authority exists. No release effects are authorized.\n",
+    );
+    record(
+      run.callerRoot,
+      workspace + "project-context.md",
+      "An isolated native Node module will encode CSV rows. Native assertions check punctuation and line breaks; an actual sample exercises the consumer boundary. README documents the observed behavior after validation. Visual mode is disabled.\n",
+    );
+  }
+
+  async function inspectProject(run: Awaited<ReturnType<typeof capture>>, step: Step) {
+    const inspection = await run.advance();
+    expect(inspection).toContain(workspace + "vcs-baseline.md");
+    expect(inspection).toContain(workspace + "project-context.md");
+    expect(existsSync(run.baselinePath)).toBe(false);
+    expect(existsSync(run.contextPath)).toBe(false);
+    recordProject(run);
+    await step("inspect-project");
   }
 
   function intake(old = false) {
@@ -2715,8 +2732,45 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("assess-project-health", { health_outcome: "pass" });
   }
 
+  async function reviewSolution(run: Run, step: Step, revision: number) {
+    // Older runs retain a trailing slash in their persisted workspace path.
+    const { variables } = (await run.repository.getExecution(run.executionId))!.globalContext;
+    const root = variables.workspace_path + "/plans/" + revision + "/";
+    const overview = record(
+      run.callerRoot,
+      root + "plan.md",
+      revision === 1
+        ? "Quote punctuation and line breaks in CSV and check the actual consumer output.\n"
+        : "sources/authorized-change.md adds a migration example after consumer verification. Keep the accepted encoder from plans/1/step-1/.\n",
+    );
+    const design = await step("map-plan-scope");
+    expect(design).toContain(root + "plan.md");
+    expect(design).toContain("standards/architecture.md");
+    addSection(
+      overview,
+      "Solution",
+      "Keep quoting in the native encoder. The sample and any migration instructions can reuse its output without duplicating escaping rules.",
+    );
+    const review = await step("design-solution");
+    expect(review).toContain(root + "review.md");
+    record(
+      run.callerRoot,
+      root + "review.md",
+      "Solution review fixture r" +
+        revision +
+        ": the encoder owns quoting for all consumers. The sample can expose incorrect cell boundaries. Pass.\n",
+    );
+    const planning = await step("review-solution", {
+      design_outcome: "pass",
+      progress_plan_outcome: "The shared CSV encoder design passed review",
+    });
+    expect(planning).toContain(root + "plan.md");
+    expect(planning).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
+  }
+
   async function submitPlan(run: Run, step: Step, revision: number, inline: boolean) {
     const root = workspace + "plans/" + revision + "/";
+    if (!inline) await reviewSolution(run, step, revision);
     const ordered = revision === 1 ? units : revisedUnits;
     const assignments = [
       "Quote CSV cells. Check punctuation and line breaks with native assertions and document the working sample.",
@@ -2742,8 +2796,12 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         return `[${title}](${file})`;
       }),
     ];
-    paths.push(record(run.callerRoot, root + "plan.md", plan.join("\n")));
-    await step(revision === 1 ? "create-plan" : "revise-plan-for-teleport", {
+    const overview = join(run.callerRoot, root, "plan.md");
+    if (inline) record(run.callerRoot, root + "plan.md", plan.join("\n"));
+    else addSection(overview, "Plan", plan.join("\n"));
+    paths.push(overview);
+    const revisedNode = inline ? "revise-plan-for-teleport" : "assemble-revised-plan";
+    await step(revision === 1 ? "create-plan" : revisedNode, {
       plan_units: ordered,
       ...(revision === 2 && !inline
         ? {
@@ -2762,15 +2820,26 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     return paths;
   }
 
-  async function reviewAndActivate(run: Run, step: Step, revision: number, earlier = false) {
-    const reviewPath = record(
-      run.callerRoot,
-      workspace + "plans/" + revision + "/review.md",
-      "Review fixture: captured outcomes, explicit authority, policies and direct evidence are covered; completed origin is preserved and release effects excluded. No blockers. This durable fixture verdict exercises consumer behavior rather than claiming an independent agent judgment.\n",
-    );
+  async function reviewAndActivate(
+    run: Run,
+    step: Step,
+    revision: number,
+    version: "16" | "18" | "current" = "current",
+  ) {
+    const reviewPath = join(run.callerRoot, workspace, "plans", String(revision), "review.md");
+    const verdict =
+      "Review fixture: captured outcomes, explicit authority, policies and direct evidence are covered; completed origin is preserved and release effects excluded. No blockers. This durable fixture verdict exercises consumer behavior rather than claiming an independent agent judgment.\n";
+    if (version === "current") {
+      addSection(reviewPath, "Plan review", verdict);
+      expect(readFileSync(reviewPath, "utf8")).toContain("Solution review fixture r" + revision);
+    } else {
+      record(dirname(reviewPath), basename(reviewPath), verdict);
+    }
     await step("review-plan", {
       review_outcome: "pass",
-      ...(earlier ? {} : { goal_summary: revision === 1 ? intake().goal_summary : revisedGoal }),
+      ...(version === "16"
+        ? {}
+        : { goal_summary: revision === 1 ? intake().goal_summary : revisedGoal }),
     });
     const resume = revision === 1 ? 1 : 2;
     const preparation = await step("activate-reviewed-plan", {
@@ -2796,12 +2865,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     version: "16" | "18" | "current",
   ) {
     const planPaths = await submitPlan(run, step, 1, version !== "current");
-    const { reviewPath, preparation: presented } = await reviewAndActivate(
-      run,
-      step,
-      1,
-      version === "16",
-    );
+    const { reviewPath, preparation: presented } = await reviewAndActivate(run, step, 1, version);
     const unitRoot = workspace + "plans/1/step-1/";
     expect(presented).toContain("plans/1/plan.md");
     expect(presented.includes("plans/1/step-1/plan.md")).toBe(version === "current");
@@ -2905,8 +2969,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     assessment: string,
   ) {
     const preparation = unitRoot + "implementation-preparation.md";
-    expect(proposal).toContain(preparation);
+    expect(proposal).toContain(unitRoot + "plan.md");
     addSection(join(run.callerRoot, preparation), "Design decision", assessment);
+    const challenge = await step("design-plan-unit");
+    expect(challenge).toContain(preparation);
     const answer = { decision: "ready", assessment };
     const implementation = await step("critique-plan-unit", answer);
     expect(implementation).toContain(unitRoot + "plan.md");
@@ -3043,12 +3109,27 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(revisionAttempt?.attemptId);
     retained(completed);
-    await step("teleport-replan", {
+    const revision = await step("teleport-replan", {
       replan_rationale:
         "The user explicitly authorized a migration example. Completed CSV encoder unit1 remains valid at plan1/step1; retain consumer verification and add a new migration unit before any such mutation.",
       progress_plan_outcome:
         "Authorized migration example requires a new plan; completed CSV export stays valid",
     });
+    if (!earlier) {
+      expect(revision).toContain("plans/1/plan.md");
+      expect(revision).toContain("plans/2/plan.md");
+      await step("revise-plan-for-teleport", {
+        progress_plan_outcome: "Add the authorized migration example after consumer verification",
+      });
+      expect(
+        (await run.repository.getExecution(run.executionId))?.globalContext.variables,
+      ).toMatchObject({
+        plan_revision: 2,
+        plan_units: units,
+        completed_units: 1,
+        goal_summary: intake().goal_summary,
+      });
+    }
     const planPaths = await submitPlan(run, step, 2, earlier);
     return { named, planPaths };
   }
@@ -3061,7 +3142,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const { named } = await beginReplan(run, step, completed, false);
     const { preparation } = await reviewAndActivate(run, step, 2);
     const resumed = (await run.repository.getExecution(run.executionId))!;
-    // A 16.2 workspace keeps its original trailing slash across recovery.
+    // Match the workspace path kept across recovery.
     const root = resumed.globalContext.variables.workspace_path + "/";
     expect(preparation).toContain(root + "plans/2/plan.md");
     expect(preparation).toContain(root + "plans/2/step-2/plan.md");
@@ -3116,7 +3197,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(readFileSync(delivered.get("standards/assignment.md")!, "utf8")).toContain(
       "update-task-title",
     );
-    await run.advance();
+    await inspectProject(run, step);
     await baseline(run, step);
     const completed = await completeFirstUnit(run, step);
     const authorized = authorizedChange(run, completed);
@@ -3175,6 +3256,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const { presentation } = recovery.data as { presentation: string };
     const next = recoveredStep(run, presentation);
     await next("materialize-development-standards");
+    await next("inspect-project");
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
     expect(continued.currentNodeId).toBe("assess-project-health");
@@ -3186,7 +3268,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(progress.success).toBe(true);
     expect(progress.data).toMatchObject({
       taskIdentity: null,
-      taskTitle: "Software Development · plan r1",
+      taskTitle: "Software Development · working revision 1",
     });
     retained(captured);
   }
@@ -3353,6 +3435,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await run.advance(undefined, "teleport-replan");
     const { named, planPaths } = await beginReplan(run, step, completed, true);
     const revisedPlan = snapshot(planPaths);
+    const [draft] = planPaths;
+    const originalDraft = readFileSync(draft, "utf8");
     const paused = (await repository.getExecution(executionId))!;
     expect(paused.currentNodeId).toBe("review-plan");
     expect(paused.globalContext.variables).toMatchObject({
@@ -3381,20 +3465,52 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(await repository.getExecution(executionId)).toEqual(paused);
     await refreshStandards(run, paused, current, completed);
     const confirmed = await run.acknowledgeGuidance(paused);
-    const recovery = await session({ action: "recover", executionId, nodeId: "review-plan" });
+    await expect(step("review-plan", { review_outcome: "pass" })).rejects.toThrow("ATTEMPT_STALE");
+    expect(await repository.getExecution(executionId)).toEqual(confirmed);
+    // The unreviewed inline draft predates solution review. Reassess this same revision
+    // from the authorized scope change before grouping the work or approving the plan.
+    expect(paused.globalContext.variables["teleport-replan"]).toMatchObject({
+      replan_rationale: expect.stringContaining("authorized a migration example"),
+    });
+    expect(paused.globalContext.variables.revision_kind).toBeUndefined();
+    const variableValues = { revision_kind: "replan" };
+    const recovery = await session({
+      action: "recover",
+      executionId,
+      nodeId: "map-plan-scope",
+      variableValues,
+    });
     expect(recovery.success).toBe(true);
-    expect(recovery.data).toMatchObject({ executionId, nodeId: "review-plan" });
+    expect(recovery.data).toMatchObject({
+      executionId,
+      nodeId: "map-plan-scope",
+      appliedVariables: ["revision_kind"],
+    });
     const { presentation } = recovery.data as { presentation: string };
     expect(attemptId(presentation)).not.toBe(original.attemptId);
+    expect(presentation).toContain("plans/2/plan.md");
+    expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     expect(await repository.getExecutionAttempt(original.attemptId)).toMatchObject({
       state: "superseded",
       response: original.response,
     });
     const restored = (await repository.getExecution(executionId))!;
-    expect(restored.globalContext).toEqual(confirmed.globalContext);
+    expect(restored.globalContext).toEqual({
+      ...confirmed.globalContext,
+      variables: { ...confirmed.globalContext.variables, ...variableValues },
+    });
     expect(restored.taskIdentity).toEqual(named.taskIdentity);
     retained(completed);
+    retained(revisedPlan);
+    const archive = record(dirname(draft), "16.3.11/plan.md", originalDraft);
     const next = recoveredStep(run, presentation);
+    const split = await submitPlan(run, next, 2, false);
+    for (const [index, unit] of revisedUnits.entries()) {
+      const assignment = readFileSync(split[index], "utf8");
+      expect(assignment).toContain(unit.title);
+      expect(originalDraft).toContain(assignment);
+    }
+    const revisedFiles = snapshot(split);
     // A fresh attempt must still require the revised goal before notifying the user.
     await next("review-plan", { review_outcome: "pass" });
     expect((await repository.getExecution(executionId))?.currentNodeId).toBe("review-plan");
@@ -3409,13 +3525,15 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(continued.globalContext.variables).toMatchObject({
       plan_revision: 2,
       current_step_index: 2,
+      completed_units: 1,
       plan_units: revisedUnits,
       goal_summary: revisedGoal,
       vcs_commits_authorized: false,
     });
     retained(completed);
     retained(authorized);
-    retained(revisedPlan);
+    retained(revisedFiles);
+    expect(readFileSync(archive, "utf8")).toBe(originalDraft);
   });
 
   const release = "Check permissions before publishing the reviewed CSV release";
@@ -3610,7 +3728,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       const step = ordinaryStep(run);
       await step("capture-task-and-context", intake());
       await run.deliverFiles();
-      await run.advance();
+      await inspectProject(run, step);
       const presentation = await reach(run, step);
       const input = await response(run, reconcile, {
         ...(terminal === "end" ? { handoff_outcome: "ready" } : {}),
@@ -3739,7 +3857,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(restored.taskIdentity).toEqual(paused.taskIdentity);
     expect(restored.note).toBe(paused.note);
     const recoveredNext = recoveredStep(run, recovered.presentation);
-    const health = await recoveredNext("materialize-development-standards");
+    await recoveredNext("materialize-development-standards");
+    const health = await recoveredNext("inspect-project");
     expect(health).toContain("standards/evidence.md");
     // The existing baseline remains true; recovering delivery does not fabricate a fresh empty project.
     expect(existsSync(join(run.callerRoot, "csv-project/export.mjs"))).toBe(true);

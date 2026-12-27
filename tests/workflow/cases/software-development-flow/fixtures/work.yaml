@@ -1,4 +1,24 @@
 answers:
+  inspect-project:
+    at: inspect-project
+    input: {}
+  map-plan-scope:
+    at: map-plan-scope
+    input: {}
+  design-solution:
+    at: design-solution
+    input: {}
+  review-solution-pass:
+    at: review-solution
+    input:
+      design_outcome: pass
+      progress_plan_outcome: Independent review confirmed the design covers the export contract.
+  design-plan-unit:
+    at: design-plan-unit
+    input: {}
+  diagnose-unit-feedback:
+    at: diagnose-unit-feedback
+    input: {}
   assess-project-health-pass:
     at: assess-project-health
     input:

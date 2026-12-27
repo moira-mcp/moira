@@ -77,9 +77,7 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
 
     const progress = page.getByTestId("execution-progress");
     await expect(progress).toBeVisible();
-    // The toolbar names the workflow the run belongs to. (The projection's own rendered title,
-    // `Software Development · plan r1`, its goal and its facts had their surface in the removed
-    // lanes header and are not shown by either of the two views.)
+    // The toolbar names the workflow the run belongs to.
     await expect(page.getByTestId("run-page")).toContainText(/Software Development/);
     const intake = page.locator('[data-testid="canvas-view"] [data-block-id="intake"]');
     await expect(intake).toHaveAttribute("data-current", "true");
@@ -111,11 +109,19 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
 
     // Submit a plan over MCP while the page is open. At review the executable step
     // count has not been recalculated, so only the submitted list can supply the total.
-    await advanceWorkflowExecution(authenticated.client, run, {});
+    await advanceWorkflowExecution(authenticated.client, run, {}); // materialize
+    await advanceWorkflowExecution(authenticated.client, run, {}); // inspect the project
     await advanceWorkflowExecution(authenticated.client, run, {
       health_outcome: "pass",
       progress_intake_outcome: "Checked the sample project",
     });
+    await advanceWorkflowExecution(authenticated.client, run, {}); // map scope
+    await advanceWorkflowExecution(authenticated.client, run, {}); // design
+    await advanceWorkflowExecution(authenticated.client, run, {
+      design_outcome: "pass",
+      progress_plan_outcome: "The report design preserves the original data",
+    });
+    await expect(count).toHaveText("0/—");
     await advanceWorkflowExecution(authenticated.client, run, {
       plan_units: [{ title: "Read the source data" }, { title: "Render the summary" }],
       progress_plan_outcome: "Two units ready for review",

@@ -212,7 +212,7 @@ cases:
       - discover-missing-job
       - notify: notify-unit-closure
       - approve-unit-closure
-      - plan-background-export
+      - revise-background-export
       - review-background-plan
       - approve-and-finish-plan
     checks:
@@ -260,7 +260,7 @@ cases:
       - discover-missing-job
       - approve-unit-closure
       - notify: notify-unit-closure-agent
-      - plan-background-export
+      - revise-background-export
       - review-background-plan
       - finish-autonomous-plan
     checks:
@@ -318,6 +318,7 @@ cases:
     steps:
       - accept-first-unit
       - require-unit-approval
+      - design-plan-unit
       - critique-ready
       - implement-unit
       - complete-unit
@@ -334,7 +335,9 @@ cases:
           progress_plan_outcome: Pending
           closure_decision: approved
           closure_summary: Close this unit to add the missing background job
-      - at: revise-plan-for-replan
+      - revise-plan-for-replan
+      - review-design
+      - at: assemble-revised-plan
         input:
           progress_intake_outcome: Pending
           progress_plan_outcome: Pending
@@ -467,7 +470,9 @@ cases:
           progress_intake_outcome: Pending
           goal_summary: Users can export only their own projects
       - accept-requirements
+      - inspect-project
       - pass-health-check
+      - review-design
       - plan-export
       - at: review-plan
         input:
@@ -499,6 +504,7 @@ cases:
           visual_validation_preference: disabled
           goal_summary: Users can download their data as a spreadsheet
       - prepare-standards
+      - inspect-project
       - prepare-reviewed-plan
       - finish-autonomous-plan
     expect:

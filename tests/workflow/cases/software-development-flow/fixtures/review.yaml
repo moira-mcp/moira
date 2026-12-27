@@ -82,13 +82,17 @@ answers:
   revise-plan-for-replan:
     at: revise-plan-for-replan
     input:
-      progress_intake_outcome: "replan: revise-plan-for-replan completed"
-      progress_plan_outcome: "replan: revise-plan-for-replan completed"
-      progress_implementation_outcome: "replan: revise-plan-for-replan completed"
-      progress_tests_outcome: "replan: revise-plan-for-replan completed"
-      progress_review_outcome: "replan: revise-plan-for-replan completed"
-      progress_checkpoint_outcome: "replan: revise-plan-for-replan completed"
-      progress_finalize_outcome: "replan: revise-plan-for-replan completed"
+      progress_plan_outcome: Reassess export responsibilities against the current contract.
+  assemble-revised-plan:
+    at: assemble-revised-plan
+    input:
+      progress_intake_outcome: The export scope is confirmed.
+      progress_plan_outcome: Keep the accepted work and check the remaining export obligations.
+      progress_implementation_outcome: Only open assignments need implementation.
+      progress_tests_outcome: Recheck the affected selection cases.
+      progress_review_outcome: Existing reviews stand for unchanged behavior.
+      progress_checkpoint_outcome: Keep accepted checkpoints.
+      progress_finalize_outcome: The combined result awaits validation.
       goal_summary: Users can export their data
       plan_units:
         - title: Export selected rows
@@ -172,16 +176,7 @@ answers:
   revise-plan-for-teleport:
     at: revise-plan-for-teleport
     input:
-      progress_intake_outcome: "replan: revise-plan-for-teleport completed"
-      progress_plan_outcome: "replan: revise-plan-for-teleport completed"
-      progress_implementation_outcome: "replan: revise-plan-for-teleport completed"
-      progress_tests_outcome: "replan: revise-plan-for-teleport completed"
-      progress_review_outcome: "replan: revise-plan-for-teleport completed"
-      progress_checkpoint_outcome: "replan: revise-plan-for-teleport completed"
-      progress_finalize_outcome: "replan: revise-plan-for-teleport completed"
-      goal_summary: Users can export their data
-      plan_units:
-        - title: Export selected rows across pages
+      progress_plan_outcome: Reassess the export contract after the interruption.
   revise-requirements:
     at: revise-requirements
     input:
@@ -197,16 +192,7 @@ answers:
   revise-plan-after-rejection:
     at: revise-plan-after-rejection
     input:
-      progress_intake_outcome: "plan-approval: revise-plan-after-rejection completed"
-      progress_plan_outcome: "plan-approval: revise-plan-after-rejection completed"
-      progress_implementation_outcome: "plan-approval: revise-plan-after-rejection completed"
-      progress_tests_outcome: "plan-approval: revise-plan-after-rejection completed"
-      progress_review_outcome: "plan-approval: revise-plan-after-rejection completed"
-      progress_checkpoint_outcome: "plan-approval: revise-plan-after-rejection completed"
-      progress_finalize_outcome: "plan-approval: revise-plan-after-rejection completed"
-      goal_summary: Users can export their data
-      plan_units:
-        - title: Export selected rows across pages
+      progress_plan_outcome: Reconsider the proposed export scope after rejection.
   repair-unit-completeness-changed-3:
     at: repair-unit-completeness
     input:
@@ -315,22 +301,12 @@ answers:
       review_outcome: replan
       gaps_count: 1
       review_file: ./moira-ws/example/final-reviews/001/review.md
-  revise-plan-for-replan-2:
-    at: revise-plan-for-replan
-    input:
-      progress_intake_outcome: "replan: revise-plan-for-replan completed"
-      progress_plan_outcome: "replan: revise-plan-for-replan completed"
-      progress_implementation_outcome: "replan: revise-plan-for-replan completed"
-      progress_tests_outcome: "replan: revise-plan-for-replan completed"
-      progress_review_outcome: "replan: revise-plan-for-replan completed"
-      progress_checkpoint_outcome: "replan: revise-plan-for-replan completed"
-      progress_finalize_outcome: "replan: revise-plan-for-replan completed"
-      goal_summary: Users can export their data
-      plan_units:
-        - title: Export selected rows
-        - title: Honor column selection
   revise-plan-after-feedback:
     at: revise-plan-after-feedback
+    input:
+      progress_plan_outcome: The owner requested a guide after accepting the export unit.
+  assemble-guide-plan:
+    at: assemble-revised-plan
     input:
       progress_intake_outcome: The user also requires a guide
       progress_plan_outcome: Export retained, guide added
@@ -379,18 +355,3 @@ answers:
       progress_finalize_outcome: "final-review: repair-final-semantics completed"
       repair_outcome: replan
       result_file: ./moira-ws/example/final-reviews/001/reassessment.md
-  revise-plan-for-replan-3:
-    at: revise-plan-for-replan
-    input:
-      progress_intake_outcome: "replan: revise-plan-for-replan completed"
-      progress_plan_outcome: "replan: revise-plan-for-replan completed"
-      progress_implementation_outcome: "replan: revise-plan-for-replan completed"
-      progress_tests_outcome: "replan: revise-plan-for-replan completed"
-      progress_review_outcome: "replan: revise-plan-for-replan completed"
-      progress_checkpoint_outcome: "replan: revise-plan-for-replan completed"
-      progress_finalize_outcome: "replan: revise-plan-for-replan completed"
-      goal_summary: Users can export their data
-      plan_units:
-        - title: Export selected rows
-        - title: Honor column selection
-        - title: Handle the missing export format

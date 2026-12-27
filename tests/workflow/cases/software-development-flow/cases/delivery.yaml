@@ -38,6 +38,7 @@ cases:
       - approve-initial-plan
       - activate-reviewed-plan
       - prepare-plan-unit-implementation-ready-3
+      - design-plan-unit
       - critique-ready
       - implement-plan-unit
       - check-implementation
@@ -77,6 +78,7 @@ cases:
     steps:
       - confirm-interactive-scope
       - assess-project-health-pass
+      - review-design
       - create-plan-2
       - approve-reviewed-plan
       - activate-reviewed-plan
@@ -84,13 +86,15 @@ cases:
       - prepare-plan-unit-implementation-replan
       - notify: notify-unit-closure
       - approve-current-unit-closure-approved
-      - answer: revise-plan-for-replan
+      - revise-plan-for-replan
+      - review-design
+      - answer: assemble-revised-plan
         with:
           plan_units: [{ title: Write an export guide }]
         reject:
           rule: xPreservePlanPrefix
           because: The new plan would credit the withdrawn documentation as the completed export.
-      - revise-plan-for-replan
+      - assemble-revised-plan
       - approve-reviewed-plan
       - activate-reviewed-plan-3
       - activate-reviewed-plan

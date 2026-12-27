@@ -45,14 +45,7 @@ function loadWorkflow(): WorkflowGraph {
   });
 }
 
-const PLAN_WRITERS = new Set([
-  "create-plan",
-  "repair-plan",
-  "revise-plan-after-rejection",
-  "revise-plan-for-replan",
-  "revise-plan-for-teleport",
-  "revise-plan-after-feedback",
-]);
+const PLAN_WRITERS = new Set(["create-plan", "repair-plan", "assemble-revised-plan"]);
 const allOutcomes = [
   "progress_intake_outcome",
   "progress_plan_outcome",
@@ -88,8 +81,8 @@ describe("software-development-flow", () => {
     const blockOutcomes: Record<string, string[]> = {
       intake: ["progress_intake_outcome"],
       health: ["progress_intake_outcome"],
-      plan: ["progress_plan_outcome"],
-      "plan-approval": allOutcomes,
+      plan: allOutcomes,
+      "plan-approval": ["progress_plan_outcome"],
       implement: ["progress_implementation_outcome"],
       "unit-validation": ["progress_tests_outcome", "progress_review_outcome"],
       "broad-validation": ["progress_review_outcome"],
@@ -97,16 +90,28 @@ describe("software-development-flow", () => {
       "user-review": ["progress_implementation_outcome", "progress_review_outcome"],
       checkpoint: ["progress_checkpoint_outcome"],
       "feature-validation": ["progress_finalize_outcome"],
-      "final-review": allOutcomes,
-      replan: allOutcomes,
+      "final-review": ["progress_finalize_outcome", "progress_plan_outcome"],
+      replan: ["progress_plan_outcome"],
       finalize: ["progress_finalize_outcome"],
       stopped: ["progress_finalize_outcome"],
     };
     const written = new Map<string, Set<string>>();
+    // These steps prepare an existing workspace record. No duplicate summary or receipt.
+    const workspaceOnly = new Set([
+      "inspect-project",
+      "map-plan-scope",
+      "design-solution",
+      "design-plan-unit",
+      "diagnose-unit-feedback",
+    ]);
     for (const node of visibleWaitingNodes.filter(
       (candidate) => candidate.type === "agent-directive" || candidate.type === "teleport",
     )) {
       const schema = inputSchemaOf(node as PresentingNode);
+      if (workspaceOnly.has(node.id)) {
+        expect(schema).toEqual({ type: "object", properties: {}, additionalProperties: false });
+        continue;
+      }
       const outcomes = (schema.globalInputs ?? []).filter((name) =>
         /^progress_\w+_outcome$/.test(name),
       );
@@ -191,9 +196,8 @@ describe("software-development-flow", () => {
     expect(completion.directive).toContain(
       "Check every obligation, shared effect and quality criterion in actual use",
     );
-    expect(completion.directive).toContain(
-      "Update unit-report.md without appending attempt history or losing earlier sources",
-    );
+    expect(completion.directive).toContain("Update unit-report.md in place. Preserve sources");
+    expect(completion.directive).toContain("primary address before any commit decision");
     expect(inputSchemaOf(completion).properties?.completion_outcome.enum).toEqual([
       "ready",
       "repair",
@@ -207,7 +211,7 @@ describe("software-development-flow", () => {
     const implementation = presentingNode(workflow, "implement-plan-unit");
     expect(implementation.directive).toContain("Defer later checks and permanent documentation");
     expect(implementation.directive).toContain(
-      "After an older pause verify the author challenged this unit’s design",
+      "After an older pause recover any missing design challenge",
     );
     expect(implementation.completionCondition).not.toContain("tests and documentation");
 
@@ -303,23 +307,25 @@ describe("software-development-flow", () => {
       "revise-plan-after-feedback",
       "revise-plan-for-teleport",
     ]) {
-      const directive = presentingNode(workflow, id).directive;
-      expect(presentingNode(workflow, id).inputSchema).toMatchObject({
-        xPreservePlanPrefix: {
-          planProperty: "plan_units",
-          boundaryContextProperty: "completed_units",
-        },
-        required: expect.arrayContaining(allOutcomes),
-      });
-      expect(directive).toContain(
-        "{{completed_units}} closed positions with direct original acceptance and evidence links",
-      );
-      expect(directive).toContain(
-        "every step-N/plan.md there. Copy unchanged assignments programmatically",
-      );
-      expect(directive).toContain("including the title on scope change");
-      expect(directive).toContain("standards/authority.md");
+      const entry = presentingNode(workflow, id);
+      expect(inputSchemaOf(entry).globalInputs).toEqual(["progress_plan_outcome"]);
+      expect(entry.directive).toContain("renaming only on scope change");
+      expect(entry.directive).toContain("standards/authority.md");
     }
+    const assembly = presentingNode(workflow, "assemble-revised-plan");
+    expect(assembly.inputSchema).toMatchObject({
+      xPreservePlanPrefix: {
+        planProperty: "plan_units",
+        boundaryContextProperty: "completed_units",
+      },
+      required: expect.arrayContaining(["goal_summary", "plan_units", ...allOutcomes]),
+    });
+    expect(assembly.directive).toContain(
+      "{{completed_units}} closed positions with direct original acceptance and evidence links",
+    );
+    expect(assembly.directive).toContain(
+      "every step-N/plan.md there. Copy unchanged assignments programmatically",
+    );
     const owner = presentingNode(workflow, "capture-task-and-context");
     expect(owner.directive).toContain("./moira-ws/software-development-flow-{task-name}");
     expect(owner.directive).toContain(
@@ -331,6 +337,7 @@ describe("software-development-flow", () => {
     // The reviewer contract has one home: the finding format no longer repeats across directives.
     expect(JSON.stringify(workflow)).not.toContain("do not stop after the first");
     for (const id of [
+      "review-solution",
       "review-plan",
       "review-architecture",
       "review-final-semantics",
@@ -365,11 +372,16 @@ describe("software-development-flow", () => {
       "iteration-{{product_review_iteration}}/architecture-review.md",
     );
     for (const node of [architecture, completeness]) {
-      expect(node.directive).toContain(
-        "Delegate independent review of the stable unit without project edits",
+      expect(node.directive).toMatch(
+        /Delegate independent review of the stable (whole )?unit without project edits/,
       );
-      expect(node.directive).toContain("Wait for the verdict");
     }
+    expect(completeness.directive).toContain("Wait for the verdict");
+    expect(architecture.directive).toContain("Obtain one independent verdict");
+    expect(architecture.directive).toContain("Repeat architecture review");
+    expect(presentingNode(workflow, "repair-feature-validation").directive).toContain(
+      "Repeat architecture review",
+    );
     expect(review).toContain("Technical review cannot authorize delivery");
     expect(completeness.directive).toContain("standards/evidence.md");
     const start = workflow.nodes.find((node) => node.id === "start");
@@ -588,19 +600,25 @@ describe("software-development-flow", () => {
       } as unknown as Parameters<typeof projectExecutionRun>[1]);
 
     const cases = [
-      ["capture-task-and-context", "intake", "Capture task and repository context"],
+      ["capture-task-and-context", "intake", "Capture the assignment"],
       ["materialize-development-standards", "intake", "Prepare development standards"],
       ["confirm-requirements", "intake", "Confirm requirements"],
       ["revise-requirements", "intake", "Revise requirements"],
+      ["inspect-project", "health", "Inspect project and baseline"],
       ["assess-project-health", "health", "Assess project health"],
       ["wait-for-health-state-change", "health", "Resolve project-health blocker"],
+      ["map-plan-scope", "plan", "Map outcomes and dependencies"],
+      ["design-solution", "plan", "Design the solution · r3"],
+      ["review-solution", "plan", "Review the solution · r3"],
+      ["assemble-revised-plan", "plan", "Rebuild remaining work · r3"],
       ["create-plan", "plan", "Plan r3"],
       ["review-plan", "plan", "Review plan r3"],
       ["repair-plan", "plan", "Repair plan r3"],
       ["approve-plan", "plan-approval", "Plan approval"],
       ["revise-plan-after-rejection", "plan-approval", "Revise plan r3"],
       ["activate-reviewed-plan", "plan-approval", "Plan activation"],
-      ["prepare-plan-unit-implementation", "implement", "Design · 2/5"],
+      ["prepare-plan-unit-implementation", "implement", "Define success · 2/5"],
+      ["design-plan-unit", "implement", "Design · 2/5"],
       ["critique-plan-unit", "implement", "Challenge the proposed solution"],
       ["implement-plan-unit", "implement", "Implement · 2/5"],
       ["complete-plan-unit", "implement", "Complete unit · 2/5"],
@@ -641,6 +659,7 @@ describe("software-development-flow", () => {
       ["reconcile-completion", "finalize", "Check completed work"],
       ["reconcile-partial", "finalize", "Check partial closure"],
       ["reconcile-stop", "stopped", "Check stopped work"],
+      ["diagnose-unit-feedback", "user-review", "Diagnose the reported problem"],
       ["repair-user-feedback", "user-review", "Resolve unit feedback"],
     ] as const;
     expect(cases.map(([nodeId]) => nodeId).sort()).toEqual(
@@ -655,9 +674,11 @@ describe("software-development-flow", () => {
       );
       const projected = projectionAt(primaryNodeId);
       expect(projected?.activeNodeId).toBe(activeNodeId);
-      expect(projected?.title).toBe("Software Development · plan r3");
+      expect(projected?.title).toBe("Software Development · working revision 3");
       expect(projected?.goal).toContain("one complete repository change");
-      expect(projected?.facts).toEqual([{ label: "Plan", value: "r3", tone: "neutral" }]);
+      expect(projected?.facts).toEqual([
+        { label: "Working revision", value: "r3", tone: "neutral" },
+      ]);
       expect(projected?.nodes.find((node) => node.id === activeNodeId)?.label).toBe(activeLabel);
       // The active block projects an outcome exactly when its block content or the waiting node's
       // active content carries an outcome template.

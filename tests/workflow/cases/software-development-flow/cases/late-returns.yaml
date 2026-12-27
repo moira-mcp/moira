@@ -6,7 +6,9 @@ cases:
       - validate-feature-wide-pass
       - correct-closed-unit
       - revise-plan-for-replan
-      - answer: revise-plan-for-replan
+      - review-design
+      - assemble-revised-plan
+      - answer: assemble-revised-plan
         with:
           plan_units:
             - title: Export selected rows
@@ -16,11 +18,32 @@ cases:
       - implement-and-accept-unit
       - close-after-second-review
     checks:
-      - exits: { revise-plan-for-replan: [missing, success] }
+      - exits:
+          revise-plan-for-replan: [success]
+          review-solution: [success, revision]
+          assemble-revised-plan: [missing, success]
       - at: revise-plan-for-replan
         visit: all
         variables: { completed_units: 1, revision_kind: correction }
         directive: [final-reviews/001/review.md]
+      - at: assemble-revised-plan
+        visit: 2
+        directive: [A correction requires an open position., Restore it in this same edition]
+        variables:
+          plan_revision: 2
+          revision_kind: correction
+          completed_units: 1
+          total_steps: 1
+          plan_units: [{ title: Export selected rows }]
+      - at: review-plan
+        visit: 2
+        variables:
+          plan_revision: 2
+          completed_units: 1
+          total_steps: 2
+          plan_units:
+            - title: Export selected rows
+            - title: Retain the selection when changing pages
       - at: prepare-plan-unit-implementation
         visit: 2
         variables: { current_step_index: 2, plan_revision: 2 }
@@ -220,7 +243,9 @@ cases:
       - closed-export
       - validate-feature-wide-pass
       - correct-closed-unit
-      - answer: revise-plan-for-replan
+      - revise-plan-for-replan
+      - review-design
+      - answer: assemble-revised-plan
         with:
           plan_units:
             - title: Export selected rows
@@ -241,7 +266,9 @@ cases:
       - closed-export
       - validate-feature-wide-pass
       - correct-closed-unit
-      - answer: revise-plan-for-replan
+      - revise-plan-for-replan
+      - review-design
+      - answer: assemble-revised-plan
         with:
           plan_units:
             - title: Export selected rows
