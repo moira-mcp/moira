@@ -4,6 +4,7 @@ cases:
     steps:
       - confirm-interactive-scope
       - assess-project-health-pass
+      - review-design
       - create-plan
       - answer: review-plan-pass
         with: { product_review: sample_and_final }
@@ -75,10 +76,12 @@ cases:
       - notify: notify-plan-approval
       - answer: approve-plan-2
         with: { user_feedback: plans/2/user-feedback.md#keep-guide }
-      - answer: revise-plan-after-rejection
+      - revise-plan-after-rejection
+      - review-design
+      - answer: assemble-revised-plan
         with: *replacement
         reject: *prefix
-      - answer: revise-plan-after-rejection
+      - answer: assemble-revised-plan
         with:
           plan_units: [{ title: Export selected rows }, { title: Write an export guide }]
       - approve-reviewed-plan
@@ -100,10 +103,12 @@ cases:
       - at: prepare-plan-unit-implementation
         teleportTo: teleport-replan
       - teleport-replan
-      - answer: revise-plan-for-teleport
+      - revise-plan-for-teleport
+      - review-design
+      - answer: assemble-revised-plan
         with: *replacement
         reject: *prefix
-      - answer: revise-plan-for-teleport
+      - answer: assemble-revised-plan
         with:
           plan_units: [{ title: Export selected rows }]
       - approve-reviewed-plan
@@ -123,10 +128,12 @@ cases:
       - notify: notify-final-approval
       - report-and-accept-feature-rejected
       - add-requested-guide
-      - answer: revise-plan-after-feedback
+      - revise-plan-after-feedback
+      - review-design
+      - answer: assemble-guide-plan
         with: *replacement
         reject: *prefix
-      - revise-plan-after-feedback
+      - assemble-guide-plan
       - review-plan-pass-2
       - notify: notify-plan-approval
       - approve-plan

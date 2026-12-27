@@ -245,7 +245,7 @@ answers:
       closure_decision: approved
       closure_summary: Large exports need a background job before this unit can continue
   plan-background-export:
-    at: revise-plan-for-replan
+    at: assemble-revised-plan
     input:
       progress_intake_outcome: Pending
       progress_plan_outcome: Pending
@@ -272,7 +272,12 @@ answers:
       visual_mode: html_report
       approval_required: false
 sequences:
+  revise-background-export:
+    - revise-plan-for-replan
+    - review-design
+    - plan-background-export
   implement-and-review-unit:
+    - design-plan-unit
     - critique-ready
     - implement-unit
     - complete-unit
@@ -287,13 +292,16 @@ sequences:
     - request-export
     - prepare-standards
     - accept-requirements
+    - inspect-project
     - pass-health-check
+    - review-design
     - plan-export
     - review-export-plan
     - notify: notify-plan-approval
     - approve-export-plan
   check-unit-architecture:
     - skip-unit-approval
+    - design-plan-unit
     - critique-ready
     - implement-unit
     - complete-unit
@@ -315,7 +323,9 @@ sequences:
   announce-autonomous-plan:
     - request-autonomous-export
     - prepare-standards
+    - inspect-project
     - pass-health-check
+    - review-design
     - plan-export
     - review-export-plan
     - notify: notify-implementation-started
@@ -360,6 +370,7 @@ sequences:
     - request-export
     - prepare-standards
     - accept-requirements
+    - inspect-project
   checkpoint-after-runtime-recovery:
     - validate-runtime-pass
     - validate-expensive-not-applicable
@@ -367,6 +378,7 @@ sequences:
   implement-first-unit:
     - start-without-commits
     - skip-unit-approval
+    - design-plan-unit
     - critique-ready
     - implement-unit
     - complete-unit
@@ -379,6 +391,7 @@ sequences:
     - document-review-and-checkpoint
   prepare-reviewed-plan:
     - pass-health-check
+    - review-design
     - plan-export
     - review-export-plan
   finish-autonomous-plan:

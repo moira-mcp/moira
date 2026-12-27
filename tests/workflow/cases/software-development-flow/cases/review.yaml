@@ -233,14 +233,21 @@ cases:
       - implement-and-accept-unit
       - validate-feature-wide-repository-failure-2
       - repair-feature-validation-replan
-      - revise-plan-for-replan-2
+      - add-column-selection
       - approve-reviewed-plan
       - activate-reviewed-plan-3
       - implement-and-accept-unit
       - validate-feature-wide-pass
       - review-final-semantics-repair
       - repair-final-semantics-replan
-      - revise-plan-for-replan-3
+      - revise-plan-for-replan
+      - review-design
+      - answer: assemble-revised-plan
+        with:
+          plan_units:
+            - title: Export selected rows
+            - title: Honor column selection
+            - title: Handle the missing export format
       - approve-reviewed-plan
       - activate-reviewed-plan-5
       - implement-and-accept-unit

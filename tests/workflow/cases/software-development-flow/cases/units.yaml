@@ -37,6 +37,7 @@ cases:
       - notify: notify-unit-approval
       - answer: review-plan-unit-with-user-rejected
         with: { user_feedback: user-feedback.md#selection }
+      - diagnose-unit-feedback
       - repair-user-feedback-in-plan
       - check-implementation
       - review-architecture-pass
@@ -45,6 +46,7 @@ cases:
       - notify: notify-unit-approval
       - answer: review-plan-unit-with-user-rejected
         with: { user_feedback: user-feedback.md#empty-selection }
+      - diagnose-unit-feedback
       - repair-user-feedback-in-plan
       - check-implementation
       - review-architecture-pass
@@ -107,7 +109,9 @@ cases:
     steps:
       - capture-task-and-context-autonomous
       - materialize-development-standards
+      - inspect-project
       - assess-project-health-pass
+      - review-design
       - create-plan-2
       - review-plan-pass
       - notify: notify-implementation-started
@@ -131,7 +135,9 @@ cases:
     steps:
       - capture-task-and-context-autonomous
       - materialize-development-standards
+      - inspect-project
       - assess-project-health-pass
+      - review-design
       - answer: create-plan
         with:
           plan_units: [{ title: Demonstrate desktop export on one dataset }]
@@ -176,6 +182,7 @@ cases:
       - activate-reviewed-plan
       - answer: prepare-plan-unit-implementation-ready-4
         with: { visual_mode: screenshots }
+      - design-plan-unit
       - critique-ready
       - implement-plan-unit
       - check-implementation
@@ -219,6 +226,7 @@ cases:
       - confirm-interactive-scope
       - answer: assess-project-health-pass
         with: { health_outcome: repository_failure }
+      - review-design
       - create-plan
       - approve-reviewed-plan
       - activate-reviewed-plan
@@ -248,7 +256,7 @@ cases:
       - review-architecture-replan
       - notify: notify-unit-closure
       - approve-current-unit-closure-approved
-      - revise-plan-for-replan-2
+      - add-column-selection
       - approve-reviewed-plan
       - activate-reviewed-plan
       - implement-and-accept-unit

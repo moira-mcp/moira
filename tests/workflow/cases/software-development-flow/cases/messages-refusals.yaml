@@ -17,6 +17,7 @@ cases:
     steps:
       - confirm-export-request
       - pass-health-check
+      - review-design
       - answer: plan-export
         without: [plan_units]
         reject:
@@ -32,6 +33,7 @@ cases:
     steps:
       - confirm-export-request
       - pass-health-check
+      - review-design
       - plan-export
       - answer: review-export-plan
         without: [goal_summary]

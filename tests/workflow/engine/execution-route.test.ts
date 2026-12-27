@@ -346,6 +346,8 @@ describe("recorded route of real runs", () => {
       goal_summary: "The run's route is recorded",
     });
     await run.step();
+    expect((await run.execution()).waitingForInputNodeId).toBe("inspect-project");
+    await run.step({});
     await run.step({
       health_outcome: "external_blocker",
       blocker_summary: "The package registry is unreachable",

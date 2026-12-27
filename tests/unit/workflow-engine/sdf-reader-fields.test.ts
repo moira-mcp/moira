@@ -107,10 +107,8 @@ describe("SDF's reader fields are required where a message reads them", () => {
     ["create-final-report", {}, "limitations_summary"],
     ["capture-task-and-context", {}, "goal_summary"],
     ["revise-requirements", {}, "goal_summary"],
-    ["revise-plan-for-teleport", {}, "goal_summary"],
-    ["revise-plan-for-replan", {}, "goal_summary"],
-    ["revise-plan-after-feedback", {}, "goal_summary"],
-    ["revise-plan-after-rejection", {}, "goal_summary"],
+    ["assemble-revised-plan", {}, "goal_summary"],
+    ["assemble-revised-plan", {}, "plan_units"],
     ["review-plan", { review_outcome: "pass" }, "goal_summary"],
     ["approve-current-unit-closure", { closure_decision: "approved" }, "closure_summary"],
     ["wait-for-runtime-state-change", { blocker_decision: "retry" }, "retry_summary"],
@@ -126,7 +124,16 @@ describe("SDF's reader fields are required where a message reads them", () => {
     "revise-plan-for-replan",
     "revise-plan-after-feedback",
     "revise-plan-after-rejection",
-  ])("%s rejects a revision that leaves an old progress conclusion in place", (nodeId) => {
+  ])("%s cannot publish a replacement list before design review", (nodeId) => {
+    const basis = answer(nodeId, {});
+    expect(accepts(nodeId, basis)).toBe(true);
+    expect(accepts(nodeId, { ...basis, plan_units: [{ title: "Premature assignment" }] })).toBe(
+      false,
+    );
+  });
+
+  test("assembling a revised plan requires refreshing all progress conclusions", () => {
+    const nodeId = "assemble-revised-plan";
     const complete = answer(nodeId, {});
     expect(accepts(nodeId, complete)).toBe(true);
     for (const field of [

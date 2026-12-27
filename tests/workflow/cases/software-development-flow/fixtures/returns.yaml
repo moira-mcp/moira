@@ -41,6 +41,7 @@ sequences:
     - activate-reviewed-plan
     - implement-and-accept-unit
     - prepare-plan-unit-implementation-ready
+    - design-plan-unit
     - critique-ready
     - implement-plan-unit
   first-through-checkpoint:
