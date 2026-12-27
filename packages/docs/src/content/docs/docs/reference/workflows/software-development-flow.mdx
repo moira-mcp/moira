@@ -20,7 +20,7 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 Before choosing a solution, write a self-contained assignment in `task-requirements.md`. Who has the problem? What should they be able to do? How would they recognize a superficially correct but inadequate result? Turn those expectations into acceptance questions.
 
-Stay close to the user's words. Preserve conditions, exceptions, exact requested text and the reasons for decisions, including proposals approved together and significant alternatives rejected. Distinguish commitments from suggestions, assumptions, open questions, deferrals and withdrawals. Check against the originals and retain authorized access to them. State the required safeguards and nearby uses outside scope.
+Stay close to the user's words. Preserve conditions, exceptions, exact requested text and the reasons for decisions, including proposals approved together and significant alternatives rejected. Distinguish commitments from suggestions, assumptions, open questions, deferrals and withdrawals. Which decision, project rule or consumer guarantee makes an inherited approach binding? Check against the originals and retain authorized access to them. State the required safeguards and nearby uses outside scope.
 
 A **plan unit** is a result that can be checked independently within this run. Include the changes and tests needed to make it safe. For example, choosing a pickup location for one booking must still prevent a previous booking’s location from appearing during a switch. Adding another way to start a booking can wait.
 
@@ -54,7 +54,7 @@ In both modes, distinguish the first delivery from capabilities the design must 
 
 **Every plan, including a small change or a new revision, requires both steps before grouping work.**
 
-1. At `design-solution`, the author records in the overview where a shared rule belongs, what can change independently and what must keep working. Compare the simplest sufficient choice with the cost of changing it later. Would several clients need a coordinated migration? Leave reversible local choices for implementation. Even for a label edit, check who uses it and briefly explain whether the existing design holds.
+1. At `design-solution`, the author records in the overview where a shared rule belongs, what can change independently and what must keep working. What becomes possible, harder or impossible for each consumer? Weigh the simplest sufficient choice against the cost of adapting it to the next likely change. Would several clients need a coordinated migration? Leave reversible local choices for implementation. Even for a label edit, check who uses it and briefly explain whether the existing design holds.
 2. At `review-solution`, a fresh independent reviewer derives obligations and likely changes from original decisions, project rules and consumers before reading the proposal. Walk through the next change and challenge both the forecast and the cost of extra flexibility. For a missed consumer, revisit scope. For a flawed choice, revisit design. Address findings within this draft before proceeding.
 
 ### Planning and implementation
@@ -70,15 +70,15 @@ Each revision has an overview and one file per unit. For example, in revision 2,
 
 The author and a fresh independent plan reviewer each ask what perfect execution could still miss. The reviewer checks the questions, overview, every assignment and the order in `plan_units` against primary sources and the reviewed design. Record the solution and plan verdicts separately with their reasons in `plans/2/review.md`. Repair a grouping error in the same revision and repeat plan review. A failed premise requires revision. Activate only the exact set supported by both judgments and any required approval.
 
-Give implementers the current requirements, both plan files and direct access to relevant guidance and original sources. Before local design, read the accepted observations and limits of units this work depends on, even without a commit. In `implementation-preparation.md`, describe the baseline and what the consumer should observe. Cite settled choices and their effects. Design only what remains open in this unit.
+Give implementers the current requirements, both plan files and direct access to relevant guidance and original sources. Before local design, read the accepted observations and limits of units this work depends on, even without a commit. In `implementation-preparation.md`, describe the baseline and what the consumer should observe. For a consequential choice, ask what could disprove it in use or on the next agreed change. Cite settled choices and their effects. Design only what remains open in this unit.
 
-Before coding, challenge the most consequential assumption. If a new report can be added through configuration, will scheduled delivery pick it up too? Record the question and reasons for keeping or changing the proposal. If the shared design fails, seek revision before implementation.
+Before coding, challenge the assumption most likely to change the approach. Would the consumer be better served without the proposed change? If a new report can be added through configuration, will scheduled delivery pick it up too? Answer the preparation question if applicable. In `assessment`, identify the choice you challenged and explain why you kept or changed it. If the shared design fails, seek revision before implementation.
 
 Within one result, give dependent tasks in order. Pass the actual earlier result, constraints and relevant source sections to the next implementer. Apply the same order to repairs. Implement behavior with its tests, check the interactions and accept the unit as a whole.
 
 For example, if an unaided trial helps decide where to place a control, keep the original observation. At runtime validation, check whether the participant, goal, path, version and conditions still support the claim. Preserve required repeats and independent review.
 
-At `complete-plan-unit`, answer the preparation question against actual behavior. Compare the work and tests with the original request, later decisions, quality criteria and every obligation, including interactions the plan missed. Keep the original baseline in `unit-report.md` and update the result, evidence and risks. Before any commit decision, give the next implementer the established fact, its limits, the remaining question and the primary source. Leave project files unchanged.
+At `complete-plan-unit`, use actual behavior to answer any question raised during preparation. Compare the work and tests with the original request, later decisions, quality criteria set before implementation and every obligation. Follow the change through dependent scenarios, including unchanged callers and interactions the plan missed. Keep the original baseline in `unit-report.md` and update the result, evidence and risks. Before any commit decision, give the next implementer the established fact, its limits, the remaining question and the primary source. Leave project files unchanged.
 
 - `ready` starts validation of the complete unit.
 - `repair` sends the specific gap in code or tests back to implementation in the same iteration. Check the whole unit again after the fix.
@@ -92,7 +92,7 @@ When a step edits code, tests, configuration or documentation, use the project's
 
 Keep each finding in one place. In the unit directory, update the **Deterministic**, **Runtime** and **Broad** sections of `unit-report.md` for focused checks, behavior in use and wider checks respectively. Record the combined check in the revision’s `feature-validation.md`. Return the requested outcome and progress summary without copying the evidence into the answer.
 
-Start each check with prerequisites and earlier failures that could invalidate later work. Record the actual inputs, unit and iteration or combined revision, method, distinguishing result, limits and primary references. Explain exclusions, failures and outstanding work. Before replacing a conclusion, preserve its basis with the relevant repair, review or blocker. Update only the property rechecked. Keep valid results for other properties and their sources.
+Start each check with prerequisites and earlier failures that could invalidate later work. Record the actual inputs, unit and iteration or combined revision, method, distinguishing result, limits and primary references. Explain exclusions, failures and outstanding work. Keep one concise conclusion per property. Before updating it in place, preserve the earlier decision and its basis in the relevant repair, review or blocker record. Link to that record without copying the history. Update only what you rechecked. Keep valid results for other properties and their sources.
 
 Ask which consequential errors could occur and still pass the tests. On success, explain the basis in **Deterministic** without creating a separate file. For a finding, record the diagnosis and reproduction steps in the iteration’s `test-adequacy-review.md`. Keep the independent judgments in `architecture-review.md` and `completeness-review.md` for the applicable iteration. Give reviewers direct access to the work and its sources.
 
@@ -132,7 +132,7 @@ Before delegating or repeating work, trace the same unresolved requirement acros
 
 ### Checking a repair
 
-Match the cause to the actual visit, decision and edition. Several decisions can share an iteration. If the route is unclear, use `progress` to match the visit number (`seq`), node, exit and outcome. Recover stale or missing references from the original source. A prior repair file, refusal or summary applies only if it matches this return. Hold the decision while the evidence is uncertain.
+Before editing, verify the source of the expectation and reproduce the reported discrepancy on the relevant edition. Distinguish the observation from the proposed remedy. Trace any shared cause across affected uses. Match the cause to the actual visit and decision. Several decisions can share an iteration. If the route is unclear, use `progress` to match the visit number (`seq`), node, exit and outcome. Recover stale or missing references from the original source. A prior repair file, refusal or summary applies only if it matches this return. Hold the decision while the evidence is uncertain.
 
 - Read `unit-report.md` for an outstanding defect from self-check, documentation or a unit commit. Returns to implementation from documentation or a unit commit start a new iteration. An unchecked substantive change at a unit commit goes to self-check first.
 - After a specialist has already repaired the product, read that decision in the preceding iteration’s `repair.md` and return directly to self-check. Keep each diagnosis and outcome, even if no edit followed. If a problem recurs, trace the failure back to its input and reassess the design before another fix.

@@ -36,7 +36,7 @@ Data Analysis does not grant access to a source merely because it appears in the
 
 ## Process
 
-Record current obligations in `problem_summary`. State the source, scope and exceptions of shared rules, then explain their effect on methods and conclusions. For example, an aggregate-only policy also applies to intermediate tables and charts. Separate assumptions from decisions. Choose methods for the question and use privacy-safe visualizations only when they improve understanding.
+In `problem_summary`, explain why the question matters, which answers could change the decision and when they would apply. Record current obligations. State the source, scope and exceptions of shared rules, then explain their effect on methods and conclusions. For example, an aggregate-only policy also applies to intermediate tables and charts. Separate assumptions from decisions and identify the authorized data that could test those assumptions. Choose methods for the question and use privacy-safe visualizations only when they improve understanding.
 
 Reuse the chosen mode, including an autonomous parent's assignment. Otherwise ask once. In `autonomous` mode independent reviews and decisions reserved for the user still apply. In `interactive` mode the user also reviews the framing and the independently reviewed result in private. Return `decision: "accepted"` for explicit agreement or `decision: "revise"` with exact `feedback`. Apply the correction on the next step.
 
@@ -52,7 +52,7 @@ The source contract is the user's original statement of authority. Acquisition d
 | Acquisition evidence | Actual availability, typed access outcome, sanitized provenance, and observed limitation |
 | Final source projection | Both the initial contract and acquisition outcome, kept one-to-one by source ID |
 
-Preserve `source_contract`. Return one `source_evidence` entry per ID, the exact `usable_source_count` and an `acquisition_summary` covering inspection, corrections and limits. Only authorized, available data can be `usable`. For `not_authorized` or `access_error`, actual availability stays `unknown`. Reject duplicate IDs and unmatched records. Never reuse withdrawn data.
+Start with authorized sources most likely to change the decision or reveal limits on applicability. Assess every entry separately. Preserve `source_contract`. Return one `source_evidence` entry per ID, the exact `usable_source_count` and an `acquisition_summary` covering inspection, corrections and limits. Only authorized, available data can be `usable`. For `not_authorized` or `access_error`, actual availability stays `unknown`. Reject duplicate IDs and unmatched records. Never reuse withdrawn data.
 
 ## Delivery modes
 
@@ -65,7 +65,11 @@ Filesystem paths remain inside the current canonical workspace. The flow does no
 
 ## Reviews and repair guarantees
 
-In `readiness_record` describe transformations, missing data, sampling, quality, lawful use, limitations and reproducibility. In filesystem mode give a reference and decisive observation from `analysis-report.md`. An independent reviewer checks preparation against authorized originals. A fresh reviewer without the working conversation assesses the whole result against those sources, the decision, uncertainty, privacy and delivery requirements. Return `issues_count`. Keep findings in `review.md` or, inline, supply `findings` only for a positive count.
+In `readiness_record` describe transformations, missing data, sampling, quality, lawful use, limitations and reproducibility. In filesystem mode give a reference and decisive observation from `analysis-report.md`. An independent reviewer checks preparation against authorized originals.
+
+Before deeper analysis, check whether the reviewed data cover the intended use. Complete the agreed scope. Pursue optional analysis only if it could change the decision or its limits.
+
+A fresh reviewer without the working conversation assesses the whole result against those sources, the decision, uncertainty, privacy and delivery requirements. Return `issues_count`. Keep findings in `review.md` or, inline, supply `findings` only for a positive count.
 
 Reproduce findings. In `repair_summary` give the cause, actual change or uncertainty, evidence and affected work. Stop if a failure recurs without a new basis.
 
