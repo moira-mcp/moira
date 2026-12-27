@@ -52,6 +52,7 @@ answers:
     input:
       progress_implementation_outcome: "implement: complete-plan-unit completed"
       completion_outcome: ready
+      mutation_scope: product
   validate-cheap:
     at: validate-cheap
     input:

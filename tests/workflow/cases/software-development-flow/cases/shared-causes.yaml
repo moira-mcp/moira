@@ -1,0 +1,295 @@
+cases:
+  - id: shared-defect-needs-fresh-architecture
+    title: A shared filter defect requires new implementation and full review despite a local claim
+    steps:
+      - before-first-architecture
+      - answer: review-architecture-repair
+        with:
+          review_outcome: systemic_repair
+          progress_review_outcome: Both clients lose the selection when a filter changes.
+      - diagnose-selection-owner
+      - implement-plan-unit
+      - answer: check-local-correction
+        with: { progress_implementation_outcome: Only one line in the filter handler changed. }
+      - validate-cheap
+      - review-test-adequacy-pass
+      - validate-runtime-pass
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: diagnose-systemic-defect
+        variables: { review_origin: review-architecture, current_iteration: 1 }
+        directive: [step-1/iteration-1/repair.md, No project edits.]
+      - at: implement-plan-unit
+        visit: 2
+        directive: [step-1/iteration-1/repair.md]
+        variables:
+          { architecture_basis_iteration: 0, product_review_iteration: 0, current_iteration: 2 }
+      - at: review-architecture
+        visit: 2
+        variables: { current_iteration: 2 }
+      - final: { product_review_iteration: 2 }
+    expect: product-repaired
+
+  - id: repeat-after-local-repair
+    title: The same wrong label across clients requires a new diagnosis before further edits
+    steps:
+      - correct-button-label
+      - answer: confirm-local-correction
+        with:
+          review_outcome: systemic_repair
+          progress_review_outcome: The shared translation provider restores the wrong label on reload.
+      - answer: diagnose-selection-owner
+        with:
+          progress_review_outcome: The provider overrides both clients. Correct its shared key.
+      - implement-plan-unit
+      - check-implementation
+    checks:
+      - at: diagnose-systemic-defect
+        directive:
+          [step-1/iteration-2/repair.md, Compare previous diagnoses., Hold unchanged cycles]
+        variables: { review_origin: review-local-fix, current_iteration: 2 }
+      - at: implement-plan-unit
+        visit: 2
+        directive: [step-1/iteration-2/repair.md]
+    expect:
+      status: waiting
+      at: review-architecture
+      variables:
+        { current_iteration: 3, product_review_iteration: 0, architecture_basis_iteration: 0 }
+
+  - id: incomplete-both-clients
+    title: A shared problem at completeness invalidates architecture credit before implementation
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with:
+          review_outcome: systemic_repair
+          progress_review_outcome: Both clients export hidden rows.
+      - diagnose-selection-owner
+    checks:
+      - at: diagnose-systemic-defect
+        variables: { review_origin: review-unit-completeness, product_review_iteration: 1 }
+    expect:
+      status: waiting
+      at: implement-plan-unit
+      variables:
+        { product_review_iteration: 0, architecture_basis_iteration: 0, current_iteration: 2 }
+
+  - id: repeated-self-check-failure
+    title: A repeated self-check failure must leave the direct same-iteration repair loop
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - answer: complete-plan-unit-ready
+        without: [mutation_scope]
+        with:
+          { completion_outcome: repair, progress_implementation_outcome: Back lost the selection. }
+      - implement-plan-unit
+      - answer: complete-plan-unit-ready
+        without: [mutation_scope]
+        with:
+          completion_outcome: systemic_repair
+          progress_implementation_outcome: Back still loses the selection after fixing the button.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: complete-plan-unit, current_iteration: 1 }
+
+  - id: both-focused-exports-fail
+    title: A failed focused check uncovers a shared defect before the handler is edited
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap-2
+      - answer: repair-cheap-validation-changed
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_tests_outcome: Both clients include hidden rows.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: repair-cheap-validation, current_iteration: 1 }
+
+  - id: repeated-test-gap
+    title: The same fixture masks duplicate rows in every selection test
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap
+      - review-test-adequacy-repair
+      - answer: repair-test-adequacy-changed
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_tests_outcome: The shared fixture collapses duplicate identifiers.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: repair-test-adequacy, current_iteration: 1 }
+
+  - id: architecture-repair-reveals-design-flaw
+    title: A failed shared design requires closure and a reviewed alternative under the same terms
+    steps:
+      - before-first-architecture
+      - review-architecture-repair
+      - answer: repair-architecture-changed-2
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_review_outcome: Each table owns a different copy of the selection.
+      - answer: replace-selection-design
+        without: [blocker_summary]
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The earlier review cannot stand in for the new diagnosis during closure.
+      - replace-selection-design
+      - close-for-redesign
+      - replace-design
+    checks:
+      - at: diagnose-systemic-defect
+        variables: { review_origin: repair-architecture }
+      - notify: notify-unit-closure
+        includes: [Table state cannot retain the selection between pages.]
+    expect:
+      status: waiting
+      at: assemble-revised-plan
+      variables: { revision_kind: redesign, plan_revision: 2, completed_units: 0 }
+
+  - id: runtime-repair-invalidates-terms
+    title: A runtime failure in both clients exposes a changed selection contract
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - check-through-tests
+      - validate-runtime-repository-failure
+      - answer: repair-runtime-changed
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_review_outcome: Both requests use identifiers from the previous page.
+      - revisit-selection-contract
+      - notify: notify-unit-closure
+      - approve-current-unit-closure-approved
+      - revise-plan-for-replan
+    checks:
+      - at: diagnose-systemic-defect
+        variables: { review_origin: repair-runtime }
+      - notify: notify-unit-closure
+        includes: [The approved plan assumes stable identifiers., An agreed premise needs revision.]
+    expect:
+      status: waiting
+      at: map-plan-scope
+      variables: { revision_kind: replan, plan_revision: 2, completed_units: 0 }
+
+  - id: packaged-client-shares-failure
+    title: A failure in all packaged clients cannot be reported as a completed check repair
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - validate-expensive-repository-failure
+      - answer: repair-expensive-changed
+        with: { repair_outcome: systemic_repair }
+        reject:
+          rule: not
+          because: A pending diagnosis cannot claim a completed verification-only repair.
+      - answer: repair-expensive-changed
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_review_outcome: Both installed clients truncate the selection to one page.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: repair-expensive, product_review_iteration: 1 }
+
+  - id: documented-selection-fails-everywhere
+    title: The guide example fails in both clients and needs diagnosis before changing either one
+    steps:
+      - approve-initial-plan
+      - implement-through-architecture
+      - validate-expensive-not-applicable
+      - answer: update-unit-documentation-product-repair
+        with:
+          documentation_outcome: systemic_repair
+          progress_review_outcome: Both clients lose the documented selection after navigating back.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: update-unit-documentation, current_iteration: 1 }
+
+  - id: guide-repair-exposes-closed-shared-defect
+    title: Independent review of the guide identifies missing work on the accepted export
+    steps:
+      - accepted-first
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-changed-3
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_review_outcome: Both documented examples fail in the accepted export.
+      - at: diagnose-systemic-defect
+        input:
+          diagnosis_outcome: correction
+          blocker_summary: The accepted export drops hidden selections.
+          progress_review_outcome: The same filter discards rows for both examples.
+      - ask-to-adjust
+    checks:
+      - at: diagnose-systemic-defect
+        variables: { review_origin: repair-unit-completeness, current_step_index: 2 }
+      - notify: notify-unit-closure
+        includes:
+          [The accepted export drops hidden selections., An earlier result needs a correction]
+    expect: open-correction
+
+  - id: refusal-exposes-shared-cause
+    title: Keep the exact refusal through diagnosis and independent review of the repaired product
+    steps:
+      - before-first-completeness
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#lost-selection }
+      - diagnose-unit-feedback
+      - answer: repair-user-feedback-in-plan
+        with:
+          resolution: systemic_repair
+          progress_implementation_outcome: Reproduced the owner's loss of selection in both clients.
+      - diagnose-selection-owner
+      - implement-plan-unit
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: diagnose-systemic-defect
+        variables: { review_origin: repair-user-feedback, feedback_iteration: 1 }
+        directive: [user-feedback.md#lost-selection, step-1/iteration-1/repair.md]
+      - at: review-unit-completeness
+        visit: 2
+        directive: [step-1/iteration-1/repair.md, step-1/iteration-2/architecture-review.md]
+      - at: review-plan-unit-with-user
+        visit: 2
+        variables: { current_iteration: 2, completed_units: 0 }
+    expect: product-repaired
+
+  - id: checkpoint-exposes-shared-cause
+    title: A generator drops both clients' changes before the commit can earn credit
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: systemic_repair
+          progress_checkpoint_outcome: Regeneration removes both clients' selection handlers.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: checkpoint-plan-unit, completed_units: 0, current_iteration: 1 }

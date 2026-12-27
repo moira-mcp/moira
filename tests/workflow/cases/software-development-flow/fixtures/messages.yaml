@@ -61,6 +61,7 @@ answers:
     input:
       progress_implementation_outcome: Pending
       completion_outcome: ready
+      mutation_scope: product
   pass-test-review:
     at: review-test-adequacy
     input:
@@ -283,8 +284,8 @@ sequences:
     - complete-unit
     - validate-cheap
     - pass-test-review
-    - pass-architecture-review
     - validate-runtime-pass
+    - pass-architecture-review
     - validate-expensive-not-applicable
     - document-unit
     - confirm-unit-result
@@ -299,7 +300,7 @@ sequences:
     - review-export-plan
     - notify: notify-plan-approval
     - approve-export-plan
-  check-unit-architecture:
+  prepare-unit-for-runtime:
     - skip-unit-approval
     - design-plan-unit
     - critique-ready
@@ -307,7 +308,6 @@ sequences:
     - complete-unit
     - validate-cheap
     - pass-test-review
-    - pass-architecture-review
   checkpoint-both-units:
     - start-with-commits
     - skip-unit-approval
@@ -361,7 +361,7 @@ sequences:
   reach-first-runtime-check:
     - approve-spreadsheet-plan
     - start-without-commits
-    - check-unit-architecture
+    - prepare-unit-for-runtime
   accept-and-finish-without-commits:
     - report-and-accept-export
     - hand-off-uncommitted-changes
@@ -373,6 +373,7 @@ sequences:
     - inspect-project
   checkpoint-after-runtime-recovery:
     - validate-runtime-pass
+    - pass-architecture-review
     - validate-expensive-not-applicable
     - document-review-and-checkpoint
   implement-first-unit:
@@ -385,8 +386,9 @@ sequences:
   finish-both-after-broad-retry:
     - validate-expensive-pass
     - document-review-and-checkpoint
-    - check-unit-architecture
+    - prepare-unit-for-runtime
     - validate-runtime-pass
+    - pass-architecture-review
     - validate-expensive-pass
     - document-review-and-checkpoint
   prepare-reviewed-plan:
@@ -402,13 +404,15 @@ sequences:
     - notify: notify-workflow-complete
   block-first-broad-check:
     - start-with-commits
-    - check-unit-architecture
+    - prepare-unit-for-runtime
     - validate-runtime-pass
+    - pass-architecture-review
     - block-broad-checks
   discover-missing-job:
     - implement-first-unit
     - validate-cheap
     - pass-test-review
+    - validate-runtime-pass
     - require-background-job
   approve-and-finish-plan:
     - notify: notify-plan-approval
@@ -434,9 +438,9 @@ sequences:
     - notify: notify-health-blocker
   block-first-runtime-check:
     - start-with-commits
-    - check-unit-architecture
+    - prepare-unit-for-runtime
     - block-runtime
   finish-both-after-runtime-retry:
     - checkpoint-after-runtime-recovery
-    - check-unit-architecture
+    - prepare-unit-for-runtime
     - checkpoint-after-runtime-recovery

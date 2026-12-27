@@ -79,6 +79,7 @@ cases:
     steps:
       - reach-first-runtime-check
       - validate-runtime-pass
+      - pass-architecture-review
       - answer: validate-expensive-not-applicable
         with: { observation: An earlier change had no packaging target. }
         reject:
@@ -115,6 +116,7 @@ cases:
     steps:
       - reach-first-runtime-check
       - validate-runtime-pass
+      - pass-architecture-review
       - validate-expensive-not-applicable
       - document-unit
       - answer: confirm-unit-result

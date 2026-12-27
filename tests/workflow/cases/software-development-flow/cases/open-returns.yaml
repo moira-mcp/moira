@@ -36,6 +36,7 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - answer: complete-plan-unit-ready
+        without: [mutation_scope]
         with:
           completion_outcome: repair
           progress_implementation_outcome: Back clears the selection before export.
@@ -62,6 +63,7 @@ cases:
       - complete-plan-unit-ready
       - validate-cheap
       - keep-architecture-review
+      - validate-runtime-pass
     expect:
       status: waiting
       at: review-architecture
@@ -72,12 +74,14 @@ cases:
     steps:
       - approve-initial-plan
       - implement-through-architecture
+      - rerun-after-verification-repair
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
       - answer: review-test-adequacy-pass
         with:
           progress_tests_outcome: The new fixture exercises a cache omitted from the original review.
+      - validate-runtime-pass
     expect:
       status: waiting
       at: review-architecture
@@ -388,8 +392,7 @@ cases:
     title: Reproducing the empty download locates the defect in the accepted export
     steps:
       - accepted-first
-      - check-implementation
-      - review-architecture-pass
+      - check-through-tests
       - validate-runtime-repository-failure
       - answer: repair-runtime-replan
         with:
@@ -418,7 +421,6 @@ cases:
       - implement-plan-unit
       - check-implementation
       - review-architecture-pass
-      - validate-runtime-pass
       - validate-expensive-repository-failure
       - answer: repair-expensive-replan
         with:
@@ -440,7 +442,6 @@ cases:
       - accepted-first
       - check-implementation
       - review-architecture-pass
-      - validate-runtime-pass
       - validate-expensive-not-applicable
       - answer: update-unit-documentation-replan
         with:

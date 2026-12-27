@@ -1,0 +1,87 @@
+answers:
+  check-local-correction:
+    at: complete-plan-unit
+    input:
+      completion_outcome: ready
+      mutation_scope: local_product
+      progress_implementation_outcome: Only the export button label changed. The endpoint and callers are unchanged.
+  confirm-local-correction:
+    at: review-local-fix
+    input:
+      review_outcome: pass
+      progress_review_outcome: The corrected label matches the action in both layouts.
+  restore-architecture-proof:
+    at: recover-review-evidence
+    input:
+      evidence_outcome: architecture
+      progress_review_outcome: The restored trace identifies both callers of the shared selection cache.
+  request-completeness-proof:
+    at: review-unit-completeness
+    input:
+      review_outcome: evidence
+      progress_review_outcome: The export record omits the second client.
+      progress_checkpoint_outcome: Keep this unit open until both clients have evidence.
+  diagnose-selection-owner:
+    at: diagnose-systemic-defect
+    input:
+      diagnosis_outcome: repair
+      progress_review_outcome: Both clients reset selection in the same filter handler. Fix the handler for both.
+  replace-selection-design:
+    at: diagnose-systemic-defect
+    input:
+      diagnosis_outcome: redesign
+      progress_review_outcome: Selection must survive navigation even when the current table is destroyed.
+      blocker_summary: Table state cannot retain the selection between pages.
+  revisit-selection-contract:
+    at: diagnose-systemic-defect
+    input:
+      diagnosis_outcome: replan
+      progress_review_outcome: The server now assigns new identifiers on every page change.
+      blocker_summary: The approved plan assumes stable identifiers.
+sequences:
+  before-first-architecture:
+    - approve-initial-plan
+    - start-approved-unit
+    - check-implementation
+  before-first-completeness:
+    - approve-initial-plan
+    - implement-through-architecture
+    - verify-and-document
+  correct-button-label:
+    - before-first-architecture
+    - answer: review-architecture-repair
+      with:
+        progress_review_outcome: The label suggests exporting all rows. The rest of the unit is covered.
+    - answer: repair-architecture-changed-2
+      with:
+        progress_review_outcome: The label now describes the selected rows.
+    - check-local-correction
+    - validate-cheap
+    - review-test-adequacy-pass
+    - validate-runtime-pass
+  shared-final-defect:
+    - closed-export
+    - validate-feature-wide-pass
+    - answer: correct-closed-unit
+      with:
+        review_outcome: systemic_repair
+        progress_finalize_outcome: The selection disappears in both export clients after navigating back.
+  close-for-redesign:
+    - notify: notify-unit-closure
+    - answer: approve-current-unit-closure-approved
+      with: { closure_summary: Keep the agreed export and change how the selection is stored. }
+  replace-design:
+    - answer: revise-plan-for-replan
+      with:
+        { progress_plan_outcome: Preserve the export requirements and replace table-local state. }
+    - design-solution
+    - review-solution-pass
+outcomes:
+  redesign-closed-work:
+    status: waiting
+    at: assemble-revised-plan
+    variables:
+      revision_kind: redesign
+      completed_units: 1
+      plan_revision: 2
+      revision_basis: ./moira-ws/example/final-reviews/001/review.md

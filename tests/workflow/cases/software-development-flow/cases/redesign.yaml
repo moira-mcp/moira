@@ -1,0 +1,179 @@
+cases:
+  - id: replace-approach-without-changing-scope
+    title: Close the attempt and review the replacement design before adopting the new plan
+    steps:
+      - before-first-architecture
+      - answer: review-architecture-replan
+        with: { review_outcome: redesign }
+        without: [blocker_summary]
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The owner must know why this approach needs replacement before closing the attempt.
+      - answer: review-architecture-replan
+        with:
+          review_outcome: redesign
+          progress_review_outcome: Navigation destroys the table and its selection.
+          blocker_summary: The table cannot own the selection.
+      - close-for-redesign
+      - replace-design
+      - assemble-revised-plan
+      - approve-reviewed-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - notify: notify-unit-closure
+        includes: [The table cannot own the selection., under the same requirements]
+        excludes: [An agreed premise needs revision.]
+      - at: revise-plan-for-replan
+        variables: { revision_kind: redesign, completed_units: 0, revision_basis: unit closure }
+        directive: [step-1/iteration-1/closure-feedback.md]
+      - at: design-solution
+        visit: 2
+        variables: { plan_revision: 2, previous_plan_revision: 1 }
+      - at: prepare-plan-unit-implementation
+        visit: 2
+        variables:
+          { revision_kind: replan, product_review_iteration: 0, architecture_basis_iteration: 0 }
+    expect: replanned
+
+  - id: challenge-retained-scope
+    title: Autonomous redesign preserves the scope until independent review exposes a missing client
+    steps:
+      - announce-autonomous-plan
+      - start-without-commits
+      - prepare-unit-for-runtime
+      - validate-runtime-pass
+      - pass-architecture-review
+      - validate-expensive-not-applicable
+      - document-unit
+      - answer: review-unit-completeness-replan
+        with:
+          review_outcome: redesign
+          blocker_summary: The selection cannot belong to a single table.
+      - answer: approve-current-unit-closure-approved
+        with: { closure_summary: Move selection outside the table. }
+      - notify: notify-unit-closure-agent
+      - revise-plan-for-replan
+      - design-solution
+      - answer: review-solution-pass
+        with:
+          design_outcome: scope
+          progress_plan_outcome: The current scope omits the embedded export client.
+      - review-design
+    checks:
+      - notify: notify-unit-closure-agent
+        includes:
+          [Move selection outside the table., Revisiting the design under the same requirements.]
+        excludes: [Revising the plan before more work.]
+      - at: map-plan-scope
+        visit: 2
+        variables:
+          revision_kind: replan
+          progress_plan_outcome: The current scope omits the embedded export client.
+    expect:
+      status: waiting
+      at: assemble-revised-plan
+      variables: { revision_kind: replan, plan_revision: 2, completed_units: 0 }
+
+  - id: scope-check-preserves-correction
+    title: Revisiting the callers of a closed defect cannot remove the obligation to add a fix
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - correct-closed-unit
+      - revise-plan-for-replan
+      - map-plan-scope
+      - design-solution
+      - answer: review-solution-pass
+        with:
+          design_outcome: scope
+          progress_plan_outcome: The correction must cover the embedded client as well.
+      - review-design
+      - assemble-revised-plan
+    checks:
+      - at: map-plan-scope
+        visit: 3
+        variables: { revision_kind: correction }
+    expect:
+      status: waiting
+      at: assemble-revised-plan
+      variables: { revision_kind: correction, plan_revision: 2, completed_units: 1 }
+
+  - id: redesign-needs-an-open-assignment
+    title: A final redesign cannot reopen accepted work or pass with only the closed prefix
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: correct-closed-unit
+        with:
+          review_outcome: redesign
+          progress_finalize_outcome: Table-local state cannot preserve selection on a new page.
+      - replace-design
+      - assemble-revised-plan
+      - answer: assemble-revised-plan
+        with:
+          plan_units:
+            - title: Export selected rows
+            - title: Keep selection outside the table
+      - approve-reviewed-plan
+      - activate-reviewed-plan-3
+      - implement-and-accept-unit
+      - close-after-second-review
+    checks:
+      - at: revise-plan-for-replan
+        variables: { revision_kind: redesign, completed_units: 1 }
+        directive: [final-reviews/001/review.md]
+      - exits: { assemble-revised-plan: [missing, success] }
+      - at: assemble-revised-plan
+        visit: 2
+        variables: { plan_revision: 2, completed_units: 1 }
+      - at: prepare-plan-unit-implementation
+        visit: 2
+        variables: { current_step_index: 2, plan_revision: 2 }
+    expect: revised-result
+
+  - id: shared-final-defect-needs-new-work
+    title: A shared fix discovered at final review must become open work under the current agreement
+    steps:
+      - shared-final-defect
+      - diagnose-selection-owner
+    checks:
+      - at: diagnose-systemic-defect
+        directive: [final-reviews/001/review.md, Closed code needs an assignment.]
+        notDirective: [step-1/iteration-1/repair.md]
+      - &carry-diagnosis
+        at: revise-plan-for-replan
+        directive:
+          - final-reviews/001/review.md
+          - If that exact final review recorded systemic_repair, open its adjacent repair.md
+          - Hold a missing or mismatched diagnosis.
+    expect: open-correction
+
+  - id: shared-final-defect-needs-new-design
+    title: A final diagnosis preserves the actual review address when replacing the design
+    steps:
+      - shared-final-defect
+      - replace-selection-design
+      - replace-design
+    checks:
+      - *carry-diagnosis
+    expect: redesign-closed-work
+
+  - id: shared-final-defect-invalidates-terms
+    title: A changed service contract sends a final diagnosis back through scope mapping
+    steps:
+      - shared-final-defect
+      - revisit-selection-contract
+      - revise-plan-for-replan
+    checks:
+      - *carry-diagnosis
+    expect:
+      status: waiting
+      at: map-plan-scope
+      variables:
+        revision_kind: replan
+        revision_basis: ./moira-ws/example/final-reviews/001/review.md
+        completed_units: 1
+        plan_revision: 2
