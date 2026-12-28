@@ -20,12 +20,23 @@ cases:
     checks:
       - at: diagnose-systemic-defect
         variables: { review_origin: review-architecture, current_iteration: 1 }
-        directive: [step-1/iteration-1/repair.md, No project edits.]
+        directive:
+          - step-1/iteration-1/repair.md
+          - paths that bypass the reported trigger
+          - No project edits.
       - at: implement-plan-unit
         visit: 2
         directive: [step-1/iteration-1/repair.md]
         variables:
           { architecture_basis_iteration: 0, product_review_iteration: 0, current_iteration: 2 }
+      - at: complete-plan-unit
+        visit: 2
+        directive: [step-1/unit-report.md, Credit only what the observation distinguishes]
+      - at: validate-runtime
+        visit: 2
+        directive:
+          - Use the actual target for platform-dependent or uncertain behavior
+          - direct sources for iteration 2
       - at: review-architecture
         visit: 2
         variables: { current_iteration: 2 }
