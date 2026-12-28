@@ -46,10 +46,20 @@ authentication fixtures. Update the map when adding, removing or moving a suite.
 Tests must distinguish required behavior from a realistic wrong result: no empty or
 conditional assertions, mirrored production algorithms, or redundant checks across levels.
 
-Before pushing, run `npm run verify`. Run `npm run verify:docker` for changes to
-container-served behavior, published tools, startup, migrations or bundled catalogs.
-The latter selects the CI environment explicitly; a local self-host API run is not
-equivalent to SaaS assertions. Keep Linux-specific behavior and build inputs in view.
+For a change confined to authored workflows, their scenarios, guidance and related text,
+check the affected definitions locally. Use `moira-workflow` validation and run the relevant
+[workflow scenarios](tests/docs/workflow-scenarios.md#check-a-catalog-change-in-ci) and focused
+contract checks. Inspect the rendered instructions and the decisions they support. Check a return
+with prior state when it can affect the next action. Apply the [running-execution rule](docs/reference/execution.md#running-execution-compatibility)
+when an open run can be affected. Prefer a simpler current flow over compatibility branches
+for obsolete steps. A restart is acceptable unless continuity is required. Keep the full gates
+in CI and review their results before merge.
+
+For changes outside this scope run `npm run verify` before pushing. Include `npm run verify:docker` for
+container-served behavior, published tools, startup, migrations or the code that loads, packages
+or reconciles catalogs. Expand local coverage for a concrete cross-cutting risk or a failure
+that focused checks cannot resolve. Account for Linux-specific behavior and image inputs.
+A local self-host API run cannot replace CI SaaS assertions.
 Use the root formatter/linter entrypoints and required hooks. Diagnose failures rather
 than masking them with longer timeouts, swallowed errors or weaker expectations.
 

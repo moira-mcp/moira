@@ -276,8 +276,8 @@ Do NOT reuse the unavailable attempt ID or blindly apply its input to the curren
 AGENT INSTRUCTIONS:
 1. This run was NOT changed
 2. Call execution({ action: 'diagnose', executionId: '<Process ID>' }) and read the blocking causes
-3. Call execution({ action: 'recover', executionId: '<Process ID>', nodeId: '<node to resume from>', variableValues: { ... } }) again with what the refusal says is missing — unless the refusal says this run is already over, in which case there is nothing to retry
-Recovery only touches a run that is trying to continue and cannot. A run the diagnosis reports continuable is refused on purpose: continue it with execution actions current_step and step instead. A completed or cancelled run is refused too and stays finished: start a new run rather than retrying. Otherwise the refusal changed nothing, so retrying it costs nothing; ask the user only for a value you cannot determine yourself.`,
+3. Continue a healthy run with current_step and step. Retry recover only after resolving the reported cause.
+If a workflow update left no valid step to resume, start a new run for remaining authorized work once prior operations are settled. Never bypass a lock or approval.`,
 
   // Optimistic concurrency: the call was rejected before any write because the state it was based
   // on changed; re-reading that state and retrying resolves it.
