@@ -194,7 +194,7 @@ describe("software-development-flow", () => {
     const completion = presentingNode(workflow, "complete-plan-unit");
     expect(completion.directive).toContain("without project edits or early validation");
     expect(completion.directive).toContain(
-      "Check every obligation, shared effect and quality criterion in actual use",
+      "Compare actual use with each pre-code expectation, obligation and shared effect",
     );
     expect(completion.directive).toContain("Update unit-report.md in place. Preserve sources");
     expect(completion.directive).toContain("primary address before any commit decision");
@@ -388,7 +388,7 @@ describe("software-development-flow", () => {
     expect(architecture.directive).toContain("Repeat architecture review");
     const localReview = presentingNode(workflow, "review-local-fix");
     expect(localReview.directive).toContain(
-      "Delegate this specific correction to an independent reviewer",
+      "Ask an independent reviewer to assess the lead's correction without making changes",
     );
     expect(localReview.directive).toContain(
       "iteration-{{architecture_basis_iteration}}/architecture-review.md",

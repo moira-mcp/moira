@@ -112,7 +112,6 @@ cases:
           field: unit_result_summary
           because: The disputed summary cannot be repeated as a correction.
       - unit-explanation
-      - notify: notify-unit-approval
       - answer: review-plan-unit-with-user-rejected
         with: { user_feedback: user-feedback.md#review-missed-back }
       - diagnose-unit-feedback
@@ -126,10 +125,6 @@ cases:
           resolution: review
           progress_implementation_outcome: The reviewer overlooked an existing Back recording.
     checks:
-      - notify: notify-unit-approval
-        visit: 2
-        includes: [Only selected rows are included.]
-        excludes: [All visible rows are exported.]
       - at: review-plan-unit-with-user
         visit: 2
         directive: [Only selected rows are included., step-1/iteration-1/repair.md]
@@ -190,7 +185,6 @@ cases:
         with: { user_feedback: user-feedback.md#clarify-rows }
       - diagnose-unit-feedback
       - unit-explanation
-      - notify: notify-unit-approval-report
     checks:
       - at: create-and-upload-step-report
         visit: 2
@@ -204,10 +198,6 @@ cases:
         visit: last
         directive: [user-feedback.md#clarify-rows, https://report.example/returned.html]
         notDirective: [user-feedback.md#old-capture, https://report.example/unit.html]
-      - notify: notify-unit-approval-report
-        visit: 3
-        includes: [Only selected rows are included., https://report.example/returned.html]
-        excludes: [The capture shows the export after returning., https://report.example/unit.html]
       - at: review-plan-unit-with-user
         visit: 3
         directive: [Only selected rows are included., https://report.example/returned.html]
