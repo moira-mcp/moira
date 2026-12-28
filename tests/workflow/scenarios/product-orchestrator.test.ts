@@ -35,7 +35,10 @@ const request = {
 };
 const confirmation = { title: "Branch confirmation", kind: "development" };
 const frame = {
-  ...request,
+  direction: request.direction,
+  goal_summary: request.goal_summary,
+  code_scope: request.code_scope,
+  delivery_request: request.delivery_request,
   program_parts: [confirmation],
   progress_program_outcome: request.goal_summary,
 };
@@ -53,7 +56,7 @@ const linked = {
 const development = {
   stage: "development",
   candidate_ref: "selector-v2",
-  for_requirements: frame.requirements_ref,
+  for_requirements: request.requirements_ref,
   for_assignment: develop.assignment_ref,
   observed_id: linked.child_id,
   engineering: "passed",
@@ -65,7 +68,7 @@ const accepted = {
   reviewed_assignment: develop.assignment_ref,
   review_ref: "assessment-2",
   reviewed_ref: development.candidate_ref,
-  reviewed_requirements: frame.requirements_ref,
+  reviewed_requirements: request.requirements_ref,
   basis_summary: "The confirmation names the branch selected in this booking.",
   choice: "routine",
 };
@@ -79,7 +82,7 @@ const verified = {
   state: "current",
   technical_status: "passed",
   verified_ref: development.candidate_ref,
-  verified_requirements: frame.requirements_ref,
+  verified_requirements: request.requirements_ref,
 };
 
 describe("product-orchestrator", () => {
@@ -162,7 +165,22 @@ describe("product-orchestrator", () => {
       present,
     );
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
-    for (const answer of [{ revision_reason: "Restore the single booking assignment." }, frame]) {
+    const model = "requirements/001.md#pickup";
+    for (const answer of [
+      { revision_reason: "Restore the single booking assignment." },
+      {
+        requirements_ref: request.requirements_ref,
+        direction: "review",
+        model_ref: model,
+        progress_program_outcome: request.goal_summary,
+      },
+      {
+        verdict: "accept",
+        reviewed_ref: model,
+        finding: "The restored booking preserves the choice through confirmation.",
+      },
+      frame,
+    ]) {
       const { attemptId } = (await repository.getCurrentExecutionAttempt(executionId, userId))!;
       await executor.executeStep(executionId, answer, undefined, { userId, attemptId });
     }

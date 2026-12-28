@@ -820,7 +820,9 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
     const diagnosis = await session({ action: "diagnose", executionId: run.executionId });
     expect(diagnosis.success).toBe(true);
-    expect(diagnosis.data).toMatchObject(changedQuickStep(["node.directive"]));
+    expect(diagnosis.data).toMatchObject(
+      changedQuickStep(["node.completionCondition", "node.directive"]),
+    );
     await quickGuides(run, current);
     const confirmed = await run.acknowledgeGuidance(paused);
     const recovery = await session({

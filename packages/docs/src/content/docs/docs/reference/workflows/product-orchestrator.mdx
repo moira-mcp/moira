@@ -18,7 +18,7 @@ Interactive mode asks the owner before using an accepted result. Autonomous mode
 
 At `capture-requirements`, record the agreement in `requirements/001.md` before planning. Trace a short approval back to every proposal it covers. Keep requests, corrections and refusals close to the owner's words. Fix typos and omit emotional language while preserving emphasis, exact values, reasons, limits, exceptions and open questions. Keep the originals or authorized references to them. Distinguish decisions from suggestions. Answer with `input: {}`.
 
-At `frame-product`, extend that record with the first plan. Follow `requirements_ref` to the current edition. A small job can fit in one document. For a large program, use `requirements/NNN.md` as a short entry point with direct links to the applicable shared conditions and details of each part. Before revising the program for a material change, save a new edition. Link to unchanged sections in place and preserve earlier editions. An executor should be able to read the current agreement without piecing together a series of amendments. Decisions stand until changed or withdrawn.
+At `design-product`, use `requirements_ref` to identify the current edition. A small job can fit in one document. For a large program, use `requirements/NNN.md` as a short entry point with direct links to the applicable shared conditions and details of each part. Before revising the program for a material change, save a new edition. Link to unchanged sections in place and preserve earlier editions. An executor should be able to read the current agreement without piecing together a series of amendments. Decisions stand until changed or withdrawn.
 
 Record the source, purpose, scope and exceptions of a shared condition once under **Cross-cutting requirements**. Check principles inferred from project practice against actual examples and counterexamples. Distinguish them from the owner's decisions.
 
@@ -26,11 +26,17 @@ State what each shared condition changes in each affected assignment and how to 
 
 ## Set the product direction
 
-Before announcing the plan, the lead examines how people or agents solve the problem today. What works well? Who would benefit from a change, what might they lose and what happens if nothing changes? Use that evidence to explain priorities and order open work within the owner's decisions and dependencies. How will you recognize an improvement in use? Follow the important scenarios from the reason to start through the consequences of a decision, including interruptions and return where they matter.
+Before dividing the work, the lead examines how people or agents solve the problem today. What works well? Who would benefit from a change, what might they lose and what happens if nothing changes? Use that evidence to explain priorities and what must hold across parts. How will you recognize an improvement in use? Follow the important scenarios from the reason to start through the consequences of a decision, including interruptions and return where they matter.
 
 If the solution is open, compare alternatives. Which assumption could change the choice? Consider why someone would choose the result, whether they could use it and what it would take to build and sustain it. Explain the tradeoff and ask before expanding the assignment.
 
 For visual work, decide what the audience should notice first and how the product should feel. Explain how composition, typography or motion supports that intent. For an agent tool, consider how the caller chooses an action and recognizes its outcome. Carry the relevant choices into each assignment using the existing requirements.
+
+Check the choice against a likely next change supported by product plans or actual use. If a customer changes the pickup location, which previous decisions still apply? Keep assumptions distinct from commitments. Give the exact address of the choice and its basis in `model_ref`.
+
+At `review-product-design`, a fresh reviewer first works out the required uses from the original sources. Then they challenge the proposed choice at the handoffs. The lead resolves objections before planning. This reviewer has seen the solution and cannot serve as a first-use participant.
+
+Give a changed choice or basis a new address and obtain a new judgment. A different order of work can reuse an accepted decision at the same address if the evidence still applies.
 
 ## Agree on the scope
 
@@ -55,7 +61,7 @@ For example, let staff try the location picker before building booking confirmat
 
 The lead checks the combined candidate, independent assessment, included development results, audience and permission. A plan or successful build cannot authorize a release. The authorized operator checks the actual request again before each action. Verify what reached the destination. If the reply was lost, inspect the original operation before continuing. Keep uncertain or partial delivery open.
 
-Record the observed result and feedback with the release decision. Wait for feedback when agreed. If staff need a different confirmation, keep the pilot credited and revise the remainder. If the owner cancels the public release, remove it before further affected actions or notices. Keep valid work and its executor. The final review still covers the whole program.
+Record the observed result and feedback with the release decision. Wait for feedback when agreed. If staff need a different confirmation, keep the pilot credited and revise the remainder. If the owner cancels the public release, remove it from the open list before the next wait, action or notice. Keep the accepted prefix intact. Keep valid work and its executor. The final review still covers the whole program.
 
 ### Notifications
 
@@ -95,7 +101,7 @@ For a separate assessment of the whole, use `direct` for a non-code program. For
 
 ## Act on a finding
 
-Check the current reason for the return against its source. An owner's objection or a finding from final verification can supersede a favorable review. Suspend affected decisions immediately.
+Check the current reason for the return against its source. An owner's objection or a finding from final verification can supersede a favorable review. Suspend affected decisions immediately. If several parts lose the pickup choice, ask whether the shared rule would produce that loss even if implemented correctly. Revisit a faulty rule before assigning another local fix.
 
 - **Missing observation (`evidence`).** Suppose the checker verified the final address, but the recording begins after the booking loads. Keep that finding. Ask the checker to switch between bookings with different pickup locations on the same version and observe which address appears while the response is pending. Return just that observation for independent reassessment alongside the existing evidence.
 - **Confirmed defect (`repair`).** If confirmation loses the choice after development closes, assign only the proven defect and its consequences to a new development run. Verify the repair and reassess the whole.
@@ -114,7 +120,7 @@ On `GUIDANCE_UPDATE_REQUIRED`, preserve working files, [refresh the guides](/doc
 
 An older run can lack the list even at `verify-outcome`. Hold dependent work and delivery. Reconstruct the assignments, accepted results, open work, current position and outstanding questions from their sources. An absent list proves neither completion nor zero accepted parts. Never clear accepted work or guess the count.
 
-Once the workspace exists, use `revise-product` in the same run only when the evidence, authority and engine allow recovery. Explain the reason, restore the plan at `frame-product` and reuse the original child and its result. Preserve any necessary wait on one run. If recovery is unsafe, state what is missing, who can resolve it and when work can resume.
+Once the workspace exists, use `revise-product` in the same run only when the evidence, authority and engine allow recovery. Explain the reason, reconcile the product choice at `design-product`, restore the plan at `frame-product` and reuse the original child and its result. Preserve any necessary wait on one run. If recovery is unsafe, state what is missing, who can resolve it and when work can resume.
 
 ## Verify the final decision
 

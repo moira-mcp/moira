@@ -10,11 +10,36 @@ answers:
   capture-requirements:
     at: capture-requirements
     input: {}
+  design-booking:
+    at: design-product
+    input:
+      direction: review
+      requirements_ref: requirements/001.md
+      model_ref: requirements/001.md#pickup
+      progress_program_outcome: Pickup applies to a single booking.
+  review-booking:
+    at: review-product-design
+    input:
+      verdict: accept
+      reviewed_ref: requirements/001.md#pickup
+      finding: A branch chosen at entry stays identifiable through confirmation.
+  revised-booking:
+    at: design-product
+    input:
+      direction: review
+      requirements_ref: requirements/002.md
+      model_ref: requirements/002.md#pickup
+      progress_program_outcome: Only open branches qualify for collection.
+  review-revision:
+    at: review-product-design
+    input:
+      verdict: accept
+      reviewed_ref: requirements/002.md#pickup
+      finding: The revised choice preserves the branch across the affected uses.
   confirmation:
     at: frame-product
     input:
       direction: continue
-      requirements_ref: requirements/001.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: development
       delivery_request: requested
@@ -26,7 +51,6 @@ answers:
     at: frame-product
     input:
       direction: continue
-      requirements_ref: requirements/001.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: development
       delivery_request: requested
@@ -40,7 +64,6 @@ answers:
     at: frame-product
     input:
       direction: continue
-      requirements_ref: requirements/001.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: none
       delivery_request: none
@@ -63,7 +86,6 @@ answers:
     at: frame-product
     input:
       direction: stop
-      requirements_ref: requirements/001.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: development
       delivery_request: requested
@@ -71,7 +93,9 @@ answers:
       progress_program_outcome: The selection rules are disputed.
 
 sequences:
-  prepare: [deliver-guides, capture-requirements]
+  capture: [deliver-guides, capture-requirements]
+  prepare: [capture, design-booking, review-booking]
+  revise-booking: [revised-booking, review-revision]
   start-program: [autonomous, prepare]
   announce:
     - notify: notify-program

@@ -77,9 +77,9 @@ cases:
       - accept-picker
       - advance
       - check-closures
+      - revise-booking
       - answer: picker-first
         with:
-          requirements_ref: requirements/002.md
           program_parts:
             - { title: Available branches, kind: other }
             - { title: Branch confirmation, kind: development }
@@ -88,7 +88,6 @@ cases:
           { rule: xPreservePlanPrefix, because: The accepted first part must remain unchanged. }
       - answer: picker-first
         with:
-          requirements_ref: requirements/002.md
           progress_program_outcome: Also confirm opening hours.
       - announce
       - assign-engineer
@@ -100,12 +99,12 @@ cases:
         with: { verified_requirements: requirements/002.md }
       - finish
     checks:
-      - at: frame-product
+      - at: design-product
         visit: all
         notDirective: [Selection works. The confirmation screen still needs the chosen branch.]
-      - at: frame-product
+      - at: design-product
         notDirective: [The branch register now lists weekend closures.]
-      - at: frame-product
+      - at: design-product
         visit: 2
         directive: [The branch register now lists weekend closures.]
       - final: { end: { product_status: accepted } }
@@ -128,13 +127,16 @@ cases:
       - at: verify-outcome
         teleportTo: revise-product
       - revise-locations
-      - answer: confirmation
-        with: { requirements_ref: requirements/002.md }
+      - revise-booking
+      - confirmation
       - announce
       - answer: check-closures
         with: { cause: The second location requires a separate collection window. }
-      - answer: confirmation
-        with: { requirements_ref: requirements/003.md }
+      - answer: revised-booking
+        with: { requirements_ref: requirements/003.md, model_ref: requirements/003.md#window }
+      - answer: review-revision
+        with: { reviewed_ref: requirements/003.md#window }
+      - confirmation
       - announce
       - assign-engineer
       - answer: selector-ready
@@ -144,18 +146,18 @@ cases:
       - verify-branch
       - hold
     checks:
-      - at: frame-product
+      - at: design-product
         visit: all
         notDirective: [The confirmation names the branch selected in this booking.]
-      - at: frame-product
+      - at: design-product
         notDirective:
           - &revision The owner added a second pickup location.
           - &cause The second location requires a separate collection window.
-      - at: frame-product
+      - at: design-product
         visit: 2
         directive: [*revision]
         notDirective: [*cause]
-      - at: frame-product
+      - at: design-product
         visit: 3
         directive: [*cause]
         notDirective: [*revision]
@@ -182,6 +184,7 @@ cases:
       - answer: accept-selector
         with: { verdict: accept_part }
       - check-closures
+      - revise-booking
       # A continuing frame needs at least one part. The protected prefix
       # also rules out a shorter plan before select-position can choose hold.
       - answer: confirmation
@@ -192,8 +195,7 @@ cases:
             field: program_parts,
             because: The program must retain development work.,
           }
-      - answer: confirmation
-        with: { requirements_ref: requirements/002.md }
+      - confirmation
       - announce
     expect:
       status: waiting
@@ -226,10 +228,13 @@ cases:
       - ask
       - answer: commission-picker
         with: { response: Skip the preview and keep development. }
-      - answer: confirmation
+      - answer: design-booking
         with:
           requirements_ref: requirements/002.md
           program_parts: &revised [*research, *confirmation]
+      - answer: confirmation
+        with:
+          program_parts: *revised
           progress_program_outcome: Proceed directly to implementation.
       - announce
       - assign-engineer
@@ -267,3 +272,107 @@ cases:
         part_number: 2
         part_title: Branch confirmation
         part_kind: development
+
+  - id: fix-choice-before-program
+    title: A lost selection sends the product decision back before the first announcement
+    steps:
+      - autonomous
+      - capture
+      - design-booking
+      - answer: review-booking
+        with: { verdict: revise, finding: Confirmation silently resets the branch. }
+      - revise-booking
+      - confirmation
+      - announce
+    checks:
+      - at: design-product
+        visit: 2
+        directive: [Confirmation silently resets the branch.]
+        variables: { program_parts: [], release_state: held }
+      - at: frame-product
+        directive: [requirements/002.md#pickup, The revised choice preserves the branch]
+        notDirective: [Confirmation silently resets the branch.]
+      - exits: { review-product-design: [revise, success] }
+    expect:
+      status: waiting
+      at: choose-work
+      variables: { requirements_ref: requirements/002.md }
+
+  - id: no-product-basis
+    title: A settled barrier during design cannot announce a plan
+    steps:
+      - autonomous
+      - capture
+      - at: design-product
+        input:
+          direction: stop
+          requirements_ref: requirements/001.md
+          obstacle: The branch data cannot be shared.
+          progress_program_outcome: Pickup requirements are on hold.
+      - hold
+    checks:
+      - at: hold-work
+        directive: [The branch data cannot be shared.]
+    expect:
+      status: completed
+      at: end
+      avoids: [review-product-design, frame-product, notify-program, choose-work]
+      variables: { release_state: held, product_status: blocked }
+
+  - id: revise-before-hold
+    title: New permission reopens design and a later withdrawal still holds work
+    steps:
+      - autonomous
+      - capture
+      - at: design-product
+        input:
+          direction: stop
+          requirements_ref: requirements/001.md
+          obstacle: The branch data cannot be shared.
+          progress_program_outcome: Access was refused.
+      - at: hold-work
+        teleportTo: revise-product
+      - at: revise-product
+        input: { revision_reason: A reviewer can now use anonymous booking data. }
+      - revised-booking
+      - answer: review-revision
+        with: { verdict: revise, finding: The pickup point still changes on return. }
+      - at: design-product
+        input:
+          direction: stop
+          requirements_ref: requirements/002.md
+          obstacle: The owner cancelled the booking work.
+          progress_program_outcome: The owner cancelled the booking work.
+      - hold
+    checks:
+      - at: hold-work
+        visit: 2
+        directive: [The owner cancelled the booking work.]
+        notDirective: [The branch data cannot be shared.]
+      - exits: { design-product: [stop, success, stop] }
+    expect:
+      status: completed
+      at: end
+      avoids: [frame-product, notify-program, choose-work]
+      variables: { release_state: held, product_status: blocked }
+
+  - id: review-access-refused
+    title: Final refusal of independent access holds work before the first plan
+    steps:
+      - autonomous
+      - capture
+      - design-booking
+      - answer: review-booking
+        with: { verdict: stop, finding: Independent access was refused. }
+      - hold
+    checks:
+      - at: hold-work
+        directive: [Independent access was refused.]
+    expect:
+      status: completed
+      at: end
+      avoids: [frame-product, notify-program, choose-work]
+      variables:
+        release_state: held
+        product_status: blocked
+        progress_program_outcome: Переход к зависимой работе приостановлен до принятия программы.

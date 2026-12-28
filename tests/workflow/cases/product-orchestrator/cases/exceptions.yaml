@@ -62,15 +62,16 @@ cases:
       - start-confirmation
       - assign-engineer
       - closed-branches
+      - revise-booking
       - answer: confirmation
-        with: { requirements_ref: requirements/002.md, delivery_request: none }
+        with: { delivery_request: none }
       - announce
       - build-confirmation
       - hold
     checks:
-      - at: frame-product
+      - at: design-product
         notDirective: [Branch selection now excludes closed branches.]
-      - at: frame-product
+      - at: design-product
         visit: 2
         directive: [Branch selection now excludes closed branches.]
       - at: hold-work
@@ -187,6 +188,7 @@ cases:
       - revise-choice
       - at: return-work
         input: { route: change, disposition: The affected work is on hold. }
+      - design-booking
       - withdraw-program
       - hold
     checks:

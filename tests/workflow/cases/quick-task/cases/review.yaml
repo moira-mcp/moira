@@ -171,9 +171,12 @@ cases:
           - ./moira-ws/quick-task-${executionId}
       - at: plan-review
         visit: all
-        directive: &taskFiles
-          - ./moira-ws/quick-task-${executionId}/task.md
-          - ./moira-ws/quick-task-${executionId}/execution.md
+        directive:
+          - &task ./moira-ws/quick-task-${executionId}/task.md
+          - &journal ./moira-ws/quick-task-${executionId}/execution.md
+          - alone with guides/units.md → Outcome
+          - only the original request and amendments in a fresh context
+          - Block lost distinctions even if task and plan agree
       - at: plan-review
         directive:
           - &monthly ./moira-ws/quick-task-${executionId}/plans/001/plan.md
@@ -185,13 +188,16 @@ cases:
           - ./moira-ws/quick-task-${executionId}/plans/001/review.md
       - at: execute-step
         visit: all
+        directive:
+          - Before choosing a method, delegating or acting
+          - For each expectation set before action, check what actually happened
         notDirective: [Monthly totals reconciled]
       - at: execute-step
         directive: [*monthly, zero-based position 0]
         variables: { current_step: 0, current_plan_file: *monthly }
       - at: final-review
         visit: all
-        directive: *taskFiles
+        directive: [*task, *journal]
       - at: final-review
         directive: [*monthly]
         absent: [present-to-user]

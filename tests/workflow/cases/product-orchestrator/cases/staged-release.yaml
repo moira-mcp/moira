@@ -57,7 +57,7 @@ cases:
         input: { state: revise, summary: Only managers may use the pilot. }
     expect:
       status: waiting
-      at: frame-product
+      at: design-product
       variables: { accepted_parts: 1 }
 
   - id: cancel-before-dispatch
@@ -66,9 +66,14 @@ cases:
       - ready-for-staff
       - at: deliver-release
         input: { state: revise, summary: Cancel the staff pilot before sending it. }
-      - answer: picker-first
+      - answer: design-booking
         with:
           requirements_ref: requirements/002.md
+          program_parts:
+            - { title: Branch picker, kind: development }
+            - { title: Branch confirmation, kind: development }
+      - answer: picker-first
+        with:
           delivery_request: none
           progress_program_outcome: The pilot was cancelled before dispatch. Continue with branch confirmation.
       - announce
@@ -100,18 +105,18 @@ cases:
       - ready-for-staff
       - answer: staff-receipt
         with: { state: feedback, summary: Staff need branch names on the confirmation. }
+      - revise-booking
       - answer: picker-first
-        with: { requirements_ref: requirements/002.md }
+        with: { delivery_request: none }
         reject:
           rule: xPreservePlanPrefix
           because: The delivered pilot cannot be removed as if it had never happened.
       - answer: staff-pilot
         with:
-          requirements_ref: requirements/002.md
           progress_program_outcome: Staff received the pilot. Their feedback calls for the branch name on the confirmation.
       - announce
     checks:
-      - at: frame-product
+      - at: design-product
         visit: 2
         directive: [staff-receipt]
         variables: { accepted_parts: 2 }
@@ -200,9 +205,9 @@ cases:
       - approve-staff-build
       - answer: staff-receipt
         with: { state: feedback, summary: Staff need branch names. }
+      - revise-booking
       - answer: staff-pilot
         with:
-          requirements_ref: requirements/002.md
           progress_program_outcome: Add the branch name to confirmation.
       - announce
       - assign-engineer
@@ -214,7 +219,7 @@ cases:
         with: { verified_requirements: requirements/002.md }
       - finish
     checks:
-      - at: frame-product
+      - at: design-product
         visit: 2
         directive: [staff-receipt]
       - final: { end: { product_status: accepted, release_state: held } }
@@ -309,3 +314,70 @@ cases:
       status: completed
       at: end
       variables: { accepted_parts: 4, release_state: held }
+
+  - id: withdrawn-after-pilot
+    title: A stale model judgment holds work without reviving the withdrawn public release
+    delivery: {}
+    steps:
+      - start-program
+      - answer: staff-pilot
+        with:
+          program_parts: [*picker, *pilot, { title: Public booking, kind: release }]
+      - accept-first-part
+      - approve-staff-build
+      - answer: staff-receipt
+        with: { state: feedback, summary: Staff need branch names. Withdraw public booking. }
+      - answer: revised-booking
+        with: { program_parts: [*picker] }
+        reject:
+          rule: xPreservePlanPrefix
+          because: A design change cannot remove the delivered pilot.
+      - answer: revised-booking
+        with: { program_parts: &acceptedPilot [*picker, *pilot] }
+      - review-booking
+      - hold
+    checks:
+      - at: review-product-design
+        visit: 2
+        directive: [requirements/002.md#pickup]
+        variables:
+          program_parts: *acceptedPilot
+          accepted_parts: 2
+          part_total: 2
+          deliver-release: { receipt_ref: staff-receipt }
+      - at: hold-work
+        directive: [requirements/001.md#pickup, requirements/002.md#pickup]
+      - notify: notify-finished
+        includes: [✓ 2. Pilot for staff]
+        excludes: [Public booking]
+      - exits: { review-product-design: [success, stop] }
+    expect:
+      status: completed
+      at: end
+      variables: { release_state: held, product_status: blocked, accepted_parts: 2 }
+
+  - id: withdraw-during-model-review
+    title: A withdrawal during review removes the pilot before the next design decision
+    steps:
+      - review-pilot
+      - at: review-release
+        input: { state: revise, summary: Staff need a different way to choose a branch. }
+      - revised-booking
+      - at: review-product-design
+        teleportTo: revise-product
+      - at: revise-product
+        input:
+          revision_reason: Cancel the pilot and retain confirmation.
+          program_parts: [*picker, *confirmation]
+    checks:
+      - at: design-product
+        visit: 3
+        directive: [Cancel the pilot and retain confirmation.]
+        notDirective: [Staff need a different way to choose a branch.]
+    expect:
+      status: waiting
+      at: design-product
+      variables:
+        program_parts: [*picker, *confirmation]
+        accepted_parts: 1
+        release_state: held
