@@ -39,10 +39,11 @@ between persistent self-host Compose and the disposable contributor Docker helpe
 The application image is baked: restarting an old container does not load source edits.
 Do not replace another user's running instance or assume a helper targets your MCP server.
 
-Run tests through root npm scripts; do not invoke Jest or Playwright directly. Read
-[the testing guide](tests/TESTING-GUIDE.md) and locate an existing suite through
-[the coverage map](tests/COVERAGE-MAP.md). Preserve isolated databases and existing
-authentication fixtures. Update the map when adding, removing or moving a suite.
+Run tests through root npm scripts. Do not invoke Jest or Playwright directly. Read the
+relevant sections of [the testing guide](tests/TESTING-GUIDE.md) and use the relevant
+sections of [the coverage map](tests/COVERAGE-MAP.md) to find existing suites.
+Preserve isolated databases and existing authentication fixtures. Update the map when
+adding, removing or moving a suite.
 Tests must distinguish required behavior from a realistic wrong result: no empty or
 conditional assertions, mirrored production algorithms, or redundant checks across levels.
 
@@ -55,7 +56,12 @@ when an open run can be affected. Prefer a simpler current flow over compatibili
 for obsolete steps. A restart is acceptable unless continuity is required. Keep the full gates
 in CI and review their results before merge.
 
-For changes outside this scope run `npm run verify` before pushing. Include `npm run verify:docker` for
+For documentation or contributor instructions alone, check the affected material locally
+(e.g. formatting, links and examples). Run `npm run verify` locally if the change could
+affect product behavior. Workflow guidance still follows the checks above. Keep all required
+CI checks and review their results before merge.
+
+For all other changes run `npm run verify` before pushing. Include `npm run verify:docker` for
 container-served behavior, published tools, startup, migrations or the code that loads, packages
 or reconciles catalogs. Expand local coverage for a concrete cross-cutting risk or a failure
 that focused checks cannot resolve. Account for Linux-specific behavior and image inputs.

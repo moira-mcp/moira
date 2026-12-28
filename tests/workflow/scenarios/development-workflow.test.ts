@@ -194,8 +194,10 @@ describe("software-development-flow", () => {
     const completion = presentingNode(workflow, "complete-plan-unit");
     expect(completion.directive).toContain("without project edits or early validation");
     expect(completion.directive).toContain(
-      "Compare actual use with each pre-code expectation, obligation and shared effect",
+      "Compare actual use with each original obligation, pre-code expectation and shared effect",
     );
+    expect(completion.directive).toContain("Credit only what the observation distinguishes");
+    expect(completion.directive).toContain("without running it early");
     expect(completion.directive).toContain("Update unit-report.md in place. Preserve sources");
     expect(completion.directive).toContain("primary address before any commit decision");
     expect(inputSchemaOf(completion).properties?.completion_outcome.enum).toEqual([
@@ -439,7 +441,11 @@ describe("software-development-flow", () => {
       expect(directive).toContain(
         "{{workspace_path}}/plans/{{plan_revision}}/step-{{current_step_index}}/unit-report.md",
       );
-      expect(directive).toContain(`${section} for iteration {{current_iteration}}`);
+      expect(directive).toContain(`In ${section} update each rechecked property in place`);
+      expect(directive).toContain("iteration {{current_iteration}}");
+    }
+    for (const node of ["validate-runtime", "validate-expensive", "validate-feature-wide"]) {
+      expect(presentingNode(workflow, node).directive).toContain("Choose the environment");
     }
     const runtime = presentingNode(workflow, "validate-runtime");
     expect(runtime.directive).toContain("{{prepare-plan-unit-implementation.visual_mode}}");
