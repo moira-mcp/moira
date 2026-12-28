@@ -97,6 +97,25 @@ cases:
       at: diagnose-systemic-defect
       variables: { review_origin: complete-plan-unit, current_iteration: 1 }
 
+  - id: shared-failure-after-check-repair
+    title: A second failure exposes a common defect after a verification-only fix
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap-2
+      - repair-cheap-validation-changed
+      - validate-cheap-2
+      - answer: repair-cheap-validation-changed
+        without: [mutation_scope]
+        with:
+          repair_outcome: systemic_repair
+          progress_tests_outcome: The corrected fixture reveals hidden rows in both clients.
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+      variables: { review_origin: repair-cheap-validation }
+
   - id: both-focused-exports-fail
     title: A failed focused check uncovers a shared defect before the handler is edited
     steps:

@@ -94,6 +94,24 @@ cases:
       - final: { revision_basis: ./moira-ws/example/final-reviews/001/reassessment.md }
     expect: open-correction
 
+  - id: clarify-final-summary
+    title: Clarify a correct report in chat and obtain a decision without a second alert
+    steps:
+      - final-refusal
+      - at: resolve-final-feedback
+        input:
+          resolution: clarification
+          progress_finalize_outcome: The linked report already covers the selected rows.
+      - report-and-accept-feature-accepted
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - at: report-and-accept-feature
+        visit: 2
+        directive: [final-user-feedback.md, clarification]
+      - exits: { resolve-final-feedback: [clarification] }
+    expect: closed
+
   - id: replace-report-only
     title: A report shows an obsolete screenshot but the decision and observations remain sound
     steps:
