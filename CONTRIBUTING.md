@@ -161,12 +161,14 @@ lifecycle state but must not be used by itself to reserve work.
 8. Open a pull request against `master`, follow the policy below, use a closing
    reference to the claimed issue, and describe what and why.
 
-For engine or workflow-contract changes that can affect an execution already in progress, follow
-the [running-execution compatibility rule](docs/reference/execution.md#running-execution-compatibility). Test an
-execution started on the earlier definition against the updated workflow: it must continue through
-an ordinary step or authored error route, or have a blocking diagnosis, safe recovery, and a
-subsequent ordinary step on the same execution. If the change cannot affect an in-flight execution,
-explain why in the pull request.
+For changes that can affect an open run, follow the
+[running-execution rule](docs/reference/execution.md#running-execution-compatibility).
+For engine changes, or when continuity is required, exercise an earlier run through an
+ordinary step or authored error route, using diagnosis and safe recovery on that run
+when necessary. A definition update may instead require a fresh run if the old step
+no longer fits. In that case identify the affected step, check that obsolete answers
+are refused and note the restart in the pull request. Use relevant existing evidence
+where it still applies. If open runs are unaffected, explain why.
 
 ### Workflow definitions and browser views
 
