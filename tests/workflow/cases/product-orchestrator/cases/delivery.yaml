@@ -11,6 +11,7 @@ cases:
       - offer-picker
       - ask
       - commission-picker
+      - design-booking
       - picker-first
       - announce
       - build-picker
@@ -22,9 +23,9 @@ cases:
       - build-second-part
       - confirm-result
     checks:
-      - at: frame-product
+      - at: design-product
         notDirective: [Show only the picker first.]
-      - at: frame-product
+      - at: design-product
         visit: 2
         directive: [Show only the picker first.]
       - final: { end: { product_status: accepted } }

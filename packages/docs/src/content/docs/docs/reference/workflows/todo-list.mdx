@@ -20,6 +20,8 @@ At `obtain-tasks`, open `requirements.md` and compare it with the original decis
 
 If a requirement spans items, record its meaning, source, scope and exceptions once under “Cross-cutting requirements” in the assignment or plan. Distinguish user decisions and project rules from inferences. Check a proposed rule against comparable cases and exceptions. In each affected item and child assignment, state what must change and how to observe it. In the example below, excluding cancelled orders affects both the CSV and the imported rows.
 
+When building or revising the list, look for decisions that several items depend on. Test each against a case that could disprove it before the first dependent item starts. For example, if both a count and an import assume one row per order, check an order with two products. Use the export specification now or check the actual rows during export if only the file can settle it. Keep the decision, its basis and any pending check in `requirements.md` without rewriting supplied items. Independent tasks need no extra planning.
+
 Order the 1–100 tasks by dependency, respecting required sequences. Explain any reordering before work starts. Report a dependency cycle to the author and wait for resolution. Each task has two nonempty strings of up to 1,000 characters each.
 
 - `action` gives a new executor the goal, relevant dependencies and constraints. Leave the method open where possible.
@@ -55,6 +57,8 @@ There is no pre-start mapping. The caller keeps domain results, such as a requir
 Start with item one. Check the applicable requirements and follow `execution.md`. Read the relevant topic in `authority.md` before a decision, first-use observation, retry or external effect. Report blockers and keep incomplete items open. Even while waiting, stay within this item and your authority.
 
 Use the action and expected result in the current instruction. It also shows the checklist decision and any retained outcome. Check relevant dependencies at their source. Revisit assumptions about the item's usefulness when facts or decisions change. A prior summary cannot verify this item. Fix local defects here while the assignment holds. Use the step as presented without polling this run or its children.
+
+When another item will use your result, leave a reference to the source and its limits in `requirements.md`. Before starting, delegating or resuming that item, compare the actual result with what the item needs and is allowed to do. Two rows with the same order ID can represent one order. Permission to import a test file locally may exclude sharing it with a contractor. Hold the affected work until you resolve any mismatch, even if the last summary reports success.
 
 After verifying the export above, call `execution` with `action: "step"`, the current `processId` and `attemptId`, and this `input` for the first item.
 
@@ -114,6 +118,8 @@ mcp__moira__execution({ action: "step", processId, attemptId, teleportTo: "telep
 Use the current attempt ID and omit `input`. Check that Moira presents the revision step. Use the supplied position. If both the list and position are missing, call `execution({ action: "variables", executionId, names: ["tasks", "current_task"] })`. Omit known names. On an unexpected reply establish the original operation's outcome first. At revision, send `{}` to abandon the change. An accidental jump before intake returns to guide delivery and intake this way.
 
 Read `workflow-guide.md`, `revision.md`, `authority.md` and, for assigned work, `coordination.md`. Check authority for each withdrawal or replacement. An edit cannot stop a child or undo an earlier action. Trace changed requirements to affected completed, active and future work. Reconcile changed follow-ups and effects. Give each affected executor the correction and its source. If a prerequisite must come first, keep the paused assignment and its link in the open work.
+
+If a decision or the intended use changes, revisit the affected checks before dependent work resumes. Keep any evidence that still applies. For example, a change of recipient may require new permission while the verified order count remains valid.
 
 Submit the full list and both summaries together. Explain the change in `progress_checklist_outcome`. In `progress_execution_outcome` give the latest completed result still true or `Pending`. Each summary takes 1–500 characters. Here the first item repeats the completed task exactly.
 

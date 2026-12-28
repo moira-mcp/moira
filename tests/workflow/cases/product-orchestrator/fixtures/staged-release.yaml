@@ -3,7 +3,6 @@ answers:
     at: frame-product
     input:
       direction: continue
-      requirements_ref: requirements/001.md
       goal_summary: Let staff try branch selection before customers use it.
       code_scope: development
       delivery_request: staged
