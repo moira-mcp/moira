@@ -41,13 +41,16 @@ cases:
     steps:
       - parse-with-delegated-authority
       - exhaust-reviews-of-missing-date
-      - authorize-evidence-correction
+      - answer: authorize-evidence-correction
+        with:
+          decision_summary: I relied on the updated export to verify the date.
       - notify: notify-final-limit-decided
       - verify-refund-date-and-announce-completion
     checks:
       - notify: notify-final-limit-decided
-        includes:
-          - the evidence once more
+        firstLine: >-
+          🔁 *Final review decision* — checking the evidence once more.
+          I relied on the updated export to verify the date.
         excludes:
           - the result once more
       - announce-all-entries-matched
@@ -66,7 +69,7 @@ cases:
         input:
           decision: retry
           decision_file: steps/1/decisions/001.md
-          decision_summary: The missing statement page has now arrived.
+          decision_summary: I authorized another check because the missing statement page arrived.
           progress_step_review_outcome: Retrying the step
       - notify: notify-retry-decided
       - at: repair-step
@@ -89,9 +92,9 @@ cases:
       - sign-off-and-announce-completion
     checks:
       - notify: notify-retry-decided
-        includes:
-          - "step 1 “Parse the ledger”: checking the result once. The missing statement page has now
-            arrived."
+        firstLine: >-
+          🔁 *Step decision* — step 1 “Parse the ledger”: checking the result once.
+          I authorized another check because the missing statement page arrived.
       - announce-all-entries-matched
     expect:
       status: completed
@@ -108,7 +111,7 @@ cases:
         input:
           decision: replan
           decision_file: steps/1/decisions/001.md
-          decision_summary: Entries must be matched by date first.
+          decision_summary: I changed the order because entries must be matched by date first.
           progress_step_review_outcome: Replanning
       - notify: notify-retry-decided
       - at: replan-from-decision
@@ -139,8 +142,9 @@ cases:
       - sign-off-and-announce-completion
     checks:
       - notify: notify-retry-decided
-        includes:
-          - "step 1 “Parse the ledger”: changing the plan. Entries must be matched by date first."
+        firstLine: >-
+          🔁 *Step decision* — step 1 “Parse the ledger”: changing the plan.
+          I changed the order because entries must be matched by date first.
       - announce-all-entries-matched
     expect:
       status: completed
@@ -168,7 +172,7 @@ cases:
       - at: ask-plan-review-limit
         input:
           decision: repair
-          decision_summary: The refunds export is now available.
+          decision_summary: I authorized a revision because the refunds export is now available.
           progress_plan_outcome: One more plan repair
       - notify: notify-plan-limit-decided
       - at: fix-plan
@@ -210,8 +214,9 @@ cases:
       - sign-off-and-announce-completion
     checks:
       - notify: notify-plan-limit-decided
-        includes:
-          - checking the plan once more. The refunds export is now available.
+        firstLine: >-
+          🔁 *Plan decision* — checking the plan once more.
+          I authorized a revision because the refunds export is now available.
       - announce-all-entries-matched
     expect:
       status: completed
@@ -267,7 +272,7 @@ cases:
       - at: ask-final-review-limit
         input:
           decision: repair
-          decision_summary: The duplicate refund can be removed.
+          decision_summary: I authorized a correction because the duplicate refund can be removed.
           progress_final_review_outcome: One more result repair
       - notify: notify-final-limit-decided
       - correct-final-report
@@ -280,8 +285,9 @@ cases:
       - notify: notify-completion
     checks:
       - notify: notify-final-limit-decided
-        includes:
-          - checking the result once more. The duplicate refund can be removed.
+        firstLine: >-
+          🔁 *Final review decision* — checking the result once more.
+          I authorized a correction because the duplicate refund can be removed.
       - announce-all-entries-matched
     expect:
       status: completed

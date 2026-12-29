@@ -67,7 +67,7 @@ answers:
     input:
       workspace_path: ./moira-ws/robust-task-ledger-20260926-1200/
       operating_mode: autonomous
-      progress_intake_outcome: Task contract established, autonomous
+      progress_intake_outcome: The bookkeeper delegated routine choices but reserved any decision to stop.
       execution_note: The bank statement may arrive as two separate files
       goal_summary: Every September ledger entry matches the bank statement
   verify-original-goal:
@@ -143,7 +143,7 @@ answers:
     input:
       decision: finish_incomplete
       decision_file: steps/1/decisions/001.md
-      decision_summary: The bank statement itself is missing two entries.
+      decision_summary: You stopped here because the bank statement itself is missing two entries.
       progress_step_review_outcome: Finishing with the step incomplete
   deliver-with-unmatched-entry:
     at: deliver-incomplete
@@ -176,7 +176,7 @@ answers:
     at: ask-plan-review-limit
     input:
       decision: finish_incomplete
-      decision_summary: The refunds data is not available to plan against.
+      decision_summary: You stopped planning because the refund data is unavailable.
       progress_plan_outcome: Plan review bound reached
   flag-duplicate-refund:
     at: final-review
@@ -195,7 +195,7 @@ answers:
     at: ask-final-review-limit
     input:
       decision: accept_incomplete
-      decision_summary: The duplicate is in the bank's own export.
+      decision_summary: You left the duplicate open because it comes from the bank's own export.
       progress_final_review_outcome: Final review bound reached
   flag-missing-refund-date:
     at: final-review
@@ -209,7 +209,7 @@ answers:
     at: ask-final-review-limit
     input:
       decision: repair
-      decision_summary: The updated bank export is now available for verification
+      decision_summary: You authorized a check because the bank provided an updated export.
       progress_final_review_outcome: One more evidence correction
   confirm-refund-date:
     at: final-review

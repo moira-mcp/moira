@@ -50,11 +50,9 @@ sequences:
     - activate-reviewed-plan
     - implement-and-accept-unit
     - prepare-plan-unit-implementation-replan
-    - notify: notify-unit-closure
     - approve-current-unit-closure-approved
     - rebuild-export-plan
   authorize-replan:
-    - notify: notify-unit-closure
     - approve-current-unit-closure-approved
     - rebuild-export-plan
     - approve-reviewed-plan
@@ -71,7 +69,8 @@ sequences:
     - check-implementation
     - review-architecture-pass
     - verify-and-document
-    - review-unit-completeness-pass
+    - answer: review-unit-completeness-pass
+      with: { approval_required: false }
   check-through-tests:
     - complete-plan-unit-ready
     - validate-cheap

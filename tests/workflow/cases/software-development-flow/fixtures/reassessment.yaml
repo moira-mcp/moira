@@ -67,7 +67,6 @@ sequences:
         review_outcome: systemic_repair
         progress_finalize_outcome: The selection disappears in both export clients after navigating back.
   close-for-redesign:
-    - notify: notify-unit-closure
     - answer: approve-current-unit-closure-approved
       with: { closure_summary: Keep the agreed export and change how the selection is stored. }
   replace-design:

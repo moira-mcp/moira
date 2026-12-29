@@ -8,7 +8,9 @@ cases:
       - plan-review
       - notify: notify-work-started
       - execute-step
-      - final-review
+      - answer: final-review
+        with:
+          result_summary: The requested change works
       - present-autonomous-result
       - notify: notify-finished
     checks:
@@ -16,6 +18,11 @@ cases:
         directive:
           - ./moira-ws/quick-task-${executionId}/answer-1.md
           - ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+          - without adding routine approval
+          - Deliver that exact edition once
+        notDirective: [Verify the current acceptance]
+      - notify: notify-finished
+        firstLine: 🏁 *Delivered* — Delivered the independently reviewed answer
     expect:
       status: completed
       at: end
@@ -51,9 +58,84 @@ cases:
         - revise-plan
         - fix-issues
         - rework
+        - present-autonomous-result
       variables:
         current_plan_file: ./moira-ws/quick-task-${executionId}/plans/001/plan.md
         plan_steps:
           - title: Unit 1
           - title: Unit 2
         current_step: 2
+
+  - id: withdrawn-handoff-requires-a-new-decision
+    title: The owner cancels the send and requests a link check before accepting a private edition
+    steps:
+      - accept-guide-before-handoff
+      - at: present-autonomous-result
+        teleportTo: teleport-replan
+      - answer: teleport-replan
+        with:
+          progress_plan_outcome: The owner withdrew delivery before any send and requested a link check
+      - answer: revise-plan-2
+        with:
+          plan_steps:
+            - title: Draft the guide
+            - title: Check the examples
+            - title: Check the links
+          progress_scope_outcome: Review the guide interactively with verified links and no external delivery
+          progress_plan_outcome: Retain both completed units and check the links
+      - review-plan-with-link-check
+      - notify: notify-plan-approval
+      - answer: present-plan-5
+        with:
+          progress_plan_outcome: The owner approved the private three-unit plan
+      - verify-guide-unit
+      - answer: final-review-3
+        with:
+          result_summary: The private guide has verified links and acceptance completes the task
+      - notify: notify-result-ready
+      - answer: present-to-user-accept
+        with: &privateAcceptance
+          decision_file: &newDecision ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
+          progress_result_outcome: The owner accepted the private guide without sending it
+        without: [decision]
+        reject:
+          rule: required
+          field: decision
+          because: Acceptance of the original guide cannot decide the revised edition.
+      - answer: present-to-user-accept
+        with: *privateAcceptance
+      - notify: notify-finished
+    checks:
+      - at: teleport-replan
+        directive:
+          - &oldReview ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+          - Include any actual delivery, unresolved operation
+      - at: final-review
+        visit: 2
+        notDirective: [*oldReview]
+        variables:
+          active_result_review: ""
+          present-to-user: { decision: accept_and_deliver }
+          progress_result_outcome: Awaiting the result under the revised plan
+      - notify: notify-result-ready
+        visit: 2
+        includes: [The private guide has verified links and acceptance completes the task]
+        excludes: [delivery to the editor]
+      - at: present-to-user
+        visit: 2
+        directive:
+          - ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+          - ./moira-ws/quick-task-${executionId}/answer-2.md
+          - Only explicit current acceptance permits either acceptance outcome
+        notDirective: [*oldReview, delivery to the editor]
+      - changes: { current_step: [1, 2, 3] }
+      - notify: notify-finished
+        firstLine: 🏁 *Accepted* — The owner accepted the private guide without sending it
+      - final:
+          present-to-user: { decision: accept, decision_file: *newDecision }
+    expect:
+      status: completed
+      at: end
+      variables:
+        current_step: 3
+        result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md

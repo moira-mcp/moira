@@ -30,7 +30,9 @@ At `get-task`, check the ID and read `guides/intake.md`, `guides/decisions.md` a
 
 Before planning, summarize what the discussion settled, including any proposals the user accepted together. Keep the reasons for product, technical and architectural decisions, significant objections to alternatives, shared rules and exceptions. Distinguish proposals, hypotheses, open questions, deferred work and withdrawals. Check for omissions against the originals. For a request covering an entire class, trace real sources and indirect consumers and explain exclusions. Only the user can make examples exhaustive.
 
-Set `operating_mode` once. Use the stated mode or infer it when unambiguous, including from an autonomous parent. Otherwise ask once. In `interactive` you approve the reviewed plan and decide on the reviewed result. In `autonomous` the agent delivers the reviewed result without asking for acceptance.
+If a summary, handoff or intervening work may have lost a decision, reread the available discussion from the original request through the latest changes, including the original thread after a transfer. Resolve material gaps before dependent work.
+
+Set `operating_mode` once. Use the stated mode or infer it when unambiguous, including from an autonomous parent. Otherwise ask once. In `interactive` you approve the reviewed plan and decide on the reviewed result. In `autonomous` the agent delivers the reviewed result without routine approval, after resolving any choices you reserved.
 
 Save the [task name](/docs/concepts/workflows/#execution-task-name) with `update-task-title` before submitting intake. Obtain missing revisions with `execution({ action: "execution_context", executionId, metadataOnly: true })`. Use this run’s ID to locate `task.md` and `execution.md`. A valid path can point to another run. Verify ownership and contents before use. Return the exact `task_file` and `execution_file` paths, mode and `progress_scope_outcome` summarizing the task, limits, authority and mode. The optional `execution_note` (1–120 characters) stays separate from the name.
 
@@ -44,16 +46,18 @@ For a rule spanning units, state its source, meaning, scope and exceptions once 
 
 Keep cases with different consequences visible in the same assignment. If the buyer wants a late delivery flagged, say what happens on each side of the deadline. An order delivered on the promised date stays unflagged. An order delivered the next day gets a late flag. Both checks can share a step.
 
+Respect any required approval before the next action. If the sequence cannot be honored, resolve it before starting. For a one-time send, plan the exact file and its checks within the units. Reserve the send itself for after review and any required acceptance, even when delegating or showing a preview.
+
 Prepare the complete `plan.md` in a nonnumeric directory. Publish it under `plans/<number>/` only when complete. Keep earlier editions intact. After interruption reuse a verified matching publication unchanged. Hold on partial or uncertain publication. Return `current_plan_file`, `plan_steps` with one short `title` per position in order, and `progress_plan_outcome` with the count and outcomes. Moira derives the length.
 
 ### Independent review
 
-Read `guides/decisions.md`, `guides/review.md` and `guides/retry.md` before assigning either review. Choose a reviewer who neither wrote nor repaired the edition. Keep it fixed. One plan reviewer makes two independent readings and gives one verdict.
+Read `guides/decisions.md`, `guides/review.md` and `guides/retry.md` before assigning either review. For each review, including a return, choose a fresh reviewer who neither wrote nor repaired the edition. Keep it fixed. One plan reviewer makes two independent readings and gives one verdict.
 
 - For clarity, give each assignment alone with the Outcome section of `guides/units.md`. Preserve what the reviewer understood without hints. Two plausible readings that change the input or result are a finding. Equivalent methods are fine.
-- For coverage, give the same reviewer a fresh context with only the original request and amendments. Identify the cases and their expected effects before seeing any assignment, summary or clarity finding.
+- For coverage, give the same reviewer a fresh context with only the original request and amendments. Identify the cases and their expected effects before seeing any assignment, summary or clarity finding. Then assess the plan before seeing author explanations, earlier findings or corrections.
 
-Keep the readings separate until both are complete. On return, reuse an observation only if its inputs and isolation still hold. If isolation is unavailable, leave the review open. Then read `plans.md`, `review.md`, `decisions.md` and `retry.md` in `guides/`. Compare both readings with the task, whole plan, decisions and completed work. Trace each case to its assignment and evidence. A distinction missing from both task and plan still blocks execution. Author and reviewer independently challenge assumptions, missing outcomes and unnecessary constraints. If independent confirmation is required, rereading the same source cannot supply it.
+Keep the readings separate until both are complete. If isolation is unavailable, leave the review open. Then read `plans.md`, `review.md`, `decisions.md` and `retry.md` in `guides/`. Compare both readings with the task, whole plan, decisions and completed work. Trace each case to its assignment and evidence. A distinction missing from both task and plan still blocks execution. Author and reviewer independently challenge assumptions, missing outcomes and unnecessary constraints. If independent confirmation is required, rereading the same source cannot supply it.
 
 Record the reviewer, edition, criteria, evidence, limits and reproducible blocking findings in `review.md` beside the plan. Return `review_file`, the exact `issues_count` (including zero) and the verdict in the plan summary. At `repair-plan` check each finding. Correct confirmed defects in a new plan with `change.md` linking the report, fixes and any contrary evidence.
 
@@ -69,7 +73,7 @@ At `execute-step` read `guides/units.md`, `guides/decisions.md`, `guides/retry.m
 
 Before choosing a method, delegating or acting, identify the effect you expect in each case and what would show it. Use available facts to test any assumption that could make the chosen method miss the goal. Verify that delegates received the full unit, decisions, reasons, limits and authorized access to sources and rules. Verify the work they return. A tool operation stays with the current executor. Check publication rights for each new report.
 
-Complete and verify only the current remainder. Compare each expectation with what actually happened, including what had to stay unchanged. Check how the results fit together. A partial match leaves the unit open. A completed child may have left a required result unverified. Keep one entry of up to 500 characters per position with the outcome, distinguishing observation and result location. Return a safe summary in `progress_execution_outcome` without copying the entry.
+Complete and verify only the current remainder. Compare each expectation with what actually happened, including what had to stay unchanged. Check how the results fit together. A partial match leaves the unit open. A completed child may have left a required result unverified. Keep one entry of up to 500 characters per position with the outcome, distinguishing observation and result location. Return a safe summary in `progress_execution_outcome` without copying the entry. Check each risk as soon as the result or its interaction with another unit can reveal it.
 
 For claims about discovery or comprehension, apply First use in `guides/units.md` when planning, working, correcting and reviewing. Give a fresh participant only the goal and working product. Preserve their first actions and observations before disclosing criteria. Reuse valid first observations for the same question. If a participant saw a hint, evidence is missing or a change affects how readers find or understand the answer, use a fresh participant within the agreed limits or leave the claim open. A separate informed reviewer checks whether the observation applies to the actual edition. An agent trial cannot establish user preference.
 
@@ -101,16 +105,18 @@ Return the usual plan fields **plus** `progress_scope_outcome` even when only ta
 
 ## Result review and acceptance
 
-At `final-review` a fresh independent reviewer without the working conversation reads `units.md`, `review.md`, `retry.md` and `decisions.md` in `guides/`. Check what the recipient can actually do with the result. Verify the work and its interactions against the originals, including shared rules and obligations missing from both task and plan. Locate the edition through the journal. After a local correction follow the supplied review address and adjacent `change.md`, even without user feedback. Recover a missing link from the original records or hold. After replanning trace the change to subsequent work. For another review, give the reviewer the original task, previous findings, changes, affected dependencies and direct evidence. Reuse observations where their basis holds. Explain which conclusions have expired and why. Keep mandatory checks and judge the current work independently. Resume an interrupted verdict only when the edition, decisions, criteria and evidence still hold.
+At `final-review`, even after a correction, a fresh independent reviewer derives expectations from the original request and amendments. They examine the exact result in use, including interactions and omissions shared by the task and plan. Only after their assessment do they compare it with the plan, journal, reports, previous findings and changes. Check for regressions. Reuse applicable mechanical checks under the same conditions and keep mandatory repeats. Hold the decision if independent assessment is impossible.
 
-Write each fresh `review.md` under `result-reviews/<number>/`. For an inline result preserve the exact passage there. Even with findings, return `review_file`, `issues_count`, `progress_review_outcome` with verdict and count, `result_ref` identifying the inspected edition and a safe one-sentence `result_summary` for notifications.
+Write each fresh `review.md` under `result-reviews/<number>/`. For an inline result preserve the exact passage there. Even with findings, return `review_file`, `issues_count`, `progress_review_outcome` with verdict and count, `result_ref` identifying the inspected edition and a safe one-sentence `result_summary` for notifications. In interactive mode say whether acceptance finishes the task or a separate delivery remains. Keep the deliverable out of notices.
 
 At `fix-issues` test each finding before editing. If the cause recurs, trace the whole chain before making another local correction. Correct missing or faulty evidence on the same edition when the result is sound. Under a sound plan preserve the inspected edition, correct and verify the defects and record the change, evidence and new location in `change.md` beside the review. If new evidence contradicts a finding, record it there with the inspected edition and keep sound work intact. Summarize the actual fix or new evidence in `progress_review_outcome` for fresh independent review. If any cause invalidates the plan, [replan](#replanning-during-execution) first.
 
 Before reporting zero blockers, check that the clean review still applies, the recipient has access and the summary, notice, link and reminder are authorized. Check again before delivery. Give the exact reference, outcome, evidence, reasons, risks, limitations and any excluded or unfinished work. Return `progress_result_outcome`.
 
-- **Autonomous.** Deliver once. After interruption check whether delivery already occurred. Never infer acceptance.
-- **Interactive.** Record the decision and its source in `decision.md` beside the review. Return `decision_file` and `decision`. Use `accept` only for explicit acceptance of that edition. Requested changes to the work or criteria mean `rework` even alongside praise. Apply later amendments before answering. If changes are already requested, return `rework` with the original decision path even if the review no longer applies. Do not ask again.
+- **Autonomous.** Resolve reserved choices before delivery. Never infer user acceptance.
+- **Interactive.** Show the reviewed version and explain any pending delivery. Record the explicit decision in `decision.md` beside the review. Use `accept` if nothing remains to send or verify, or `accept_and_deliver` if a separate handoff remains. The latter ends the wait for your answer before delivery. Requested changes to the work or criteria mean `rework` even alongside praise or if the review has lapsed. Do not ask again. Apply later amendments and keep the original `decision_file`.
+
+For a separate delivery, check permission, destination and earlier attempts in either mode. Acceptance alone grants no permission. Send the reviewed version only once. Verify receipt. If delivery failed or the outcome is unclear, keep the task open and check the original operation without resending.
 
 At `rework` check the decision and replies before editing. Record the outcome in `change.md` beside the review. Return `progress_result_outcome` and `rework_outcome`.
 
@@ -131,7 +137,7 @@ Recheck decisions after waiting. Apply only authorized changes and withdrawals. 
 
 ## Reading a child result
 
-Use the delivered result. For missing execution details read `execution({ action: "execution_context", executionId })`. Verify normal completion without a stop or failure. From `context.variables` select `operating_mode`, `current_plan_file`, `result_ref` and `final-review.review_file`. Check the edition, evidence, limits and zero blocking findings. Interactive acceptance requires `present-to-user.decision` equal to `accept` and a matching `present-to-user.decision_file` checked against all applicable amendments. Neither delivery nor acceptance grants publication rights. The empty `finalOutput` retains internal variables under `end`. Never forward the entire context.
+Use the delivered result. For missing execution details read `execution({ action: "execution_context", executionId })`. Verify normal completion without a stop or failure. From `context.variables` select `operating_mode`, `current_plan_file`, `result_ref` and `final-review.review_file`. Check the edition, evidence, limits and zero blocking findings. Interactive acceptance requires `present-to-user.decision` equal to `accept` or `accept_and_deliver` and a matching `present-to-user.decision_file` checked against all applicable amendments. For `accept_and_deliver`, verify the actual delivery separately. Neither delivery nor acceptance grants publication rights. The empty `finalOutput` retains internal variables under `end`. Never forward the entire context.
 
 ## Resuming after a definition change
 
@@ -151,7 +157,7 @@ Configured channels receive notifications with a link to the run. Fixed text is 
 
 Interactive runs announce the reviewed plan with approval/revision choices, then the reviewed result with acceptance/rework choices. Autonomous runs announce that the reviewed plan goes ahead. Both announce the final result and completed units.
 
-A revised plan is announced again with completed positions marked. After correction the result and finish messages use the new clean review’s summary. Final messages distinguish **Accepted** from **Delivered**. If no channel is configured, a new preparation with `skipNotificationCheck: true` skips only the initial check. Notifications can still be sent.
+A revised plan is announced again with completed positions marked. The finish message reports the verified outcome, including any separate delivery. Final messages distinguish **Accepted** from **Delivered**. If no channel is configured, a new preparation with `skipNotificationCheck: true` skips only the initial check. Notifications can still be sent.
 
 ### Waiting for you
 

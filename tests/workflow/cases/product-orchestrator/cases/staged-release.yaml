@@ -280,6 +280,10 @@ cases:
           basis_summary: A fresh reviewer traced the selected branch from the picker through confirmation in the public build.
       - confirm-result
     checks:
+      - at: review-release
+        visit: 2
+        directive: [Public booking, prior assessments only after their own investigation]
+        notDirective: [Staff received the picker.]
       - at: choose-work
         visit: 3
         variables:

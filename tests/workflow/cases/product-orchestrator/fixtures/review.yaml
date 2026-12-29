@@ -116,6 +116,19 @@ answers:
       answer: approve
       confirmed_ref: picker-v1
       response: Use this picker for the confirmation.
+  approve-selector:
+    at: confirm-use
+    input:
+      answer: approve
+      confirmed_ref: selector-v2
+      response: Use the reviewed confirmation for branch pickup.
+  disputed-selection:
+    at: verify-outcome
+    input:
+      state: repair
+      verified_ref: selector-v2
+      verified_requirements: requirements/001.md
+      finding: The first booking appears to lose the branch before confirmation.
   revise-choice:
     at: confirm-use
     input:
@@ -130,6 +143,19 @@ answers:
       finding: The confirmation lost the selected branch.
 
 sequences:
+  interactive-review:
+    - answer: autonomous
+      with: { operating_mode: interactive }
+    - prepare
+    - confirmation
+    - announce
+    - build-confirmation
+  approved-selection-in-dispute:
+    - interactive-review
+    - accept-selector
+    - seek-consent
+    - approve-selector
+    - disputed-selection
   reserve-decision:
     - answer: accept-selector
       with: { choice: reserved }

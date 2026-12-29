@@ -52,7 +52,9 @@ cases:
       - verify-guide-unit
       - verify-guide-unit
       - verify-guide-unit
-      - review-dark-mode-guide
+      - answer: review-dark-mode-guide
+        with:
+          result_summary: The guide explains the dark_mode setting and acceptance completes the task
       - notify: notify-result-ready
       - at: present-to-user
         input:
@@ -69,13 +71,13 @@ cases:
           issues_count: 0
           progress_review_outcome: Result reviewed clean
           result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
-          result_summary: The corrected guide covers the system preference
+          result_summary: The corrected guide covers the system preference and acceptance completes the task
       - notify: notify-result-ready
       - at: present-to-user
         input:
           decision: accept
           decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/decision.md
-          progress_result_outcome: Accepted
+          progress_result_outcome: The corrected guide covers the system preference and was accepted without publication
       - notify: notify-finished
     checks:
       - notify: notify-plan-approval
@@ -96,23 +98,24 @@ cases:
             ○ 3. Check the links
       - notify: notify-result-ready
         includes:
-          - The guide explains the dark\_mode setting
-          - Independent review found no blockers. I recommend acceptance if the result meets your needs.
+          - The guide explains the dark\_mode setting and acceptance completes the task
+      - notify: notify-result-ready
+        visit: all
+        includes:
           - |+
-            Accept it to finish, or ask for rework and say what to change.
+            Independent review found no blockers. Accept if this meets your goal or request changes. Acceptance can trigger a separately authorized delivery. It grants no new permission.
 
             📝 3/3
 
       - notify: notify-result-ready
         visit: 2
         includes:
-          - The corrected guide covers the system preference
+          - The corrected guide covers the system preference and acceptance completes the task
         excludes:
           - The guide explains the dark\_mode setting
       - notify: notify-finished
+        firstLine: 🏁 *Accepted* — The corrected guide covers the system preference and was accepted without publication
         includes:
-          - The corrected guide covers the system preference
-          - Accepted
           - |-
             📝 3/3
             ✓ 1. Draft the guide
@@ -120,11 +123,67 @@ cases:
             ✓ 3. Check the links
         excludes:
           - The guide explains the dark\_mode setting
+          - acceptance completes the task
     expect:
       status: completed
       at: end
       variables:
         result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
+
+  - id: accepted-guide-awaits-delivery
+    title: Acceptance ends the user wait and the final notice reports confirmed delivery
+    delivery:
+      title: *guideTitle
+      gates: [present-plan, present-to-user]
+      questions: [notify-plan-approval, notify-result-ready]
+    steps:
+      - accept-guide-before-handoff
+      - answer: present-autonomous-result
+        without: [progress_result_outcome]
+        reject:
+          rule: required
+          field: progress_result_outcome
+          because: The pending acceptance record cannot stand in for the actual delivery outcome.
+      - answer: present-autonomous-result
+        with:
+          progress_result_outcome: The editor received the accepted guide once
+      - notify: notify-finished
+    checks:
+      - at: present-to-user
+        directive:
+          - Never send the final delivery here
+          - accept_and_deliver when a separate handoff remains to perform or verify
+        directiveVars: [result_summary]
+      - at: present-autonomous-result
+        directive:
+          - ./moira-ws/quick-task-${executionId}/answer-1.md
+          - ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+          - Verify the current acceptance in decision.md beside the matched review with later changes
+          - A separate handoff needs its own permission
+          - Reconcile prior effects first
+          - Hold completion unless the actual outcome is known and authorized
+        notDirective: [without adding routine approval]
+        variables:
+          present-to-user:
+            decision: accept_and_deliver
+            decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+          progress_result_outcome: Guide accepted with delivery to the editor pending
+      - notify: notify-result-ready
+        includes:
+          - The guide covers dark mode and acceptance leads to delivery to the editor
+          - It grants no new permission
+        excludes: [Accept it to finish]
+      - notify: notify-finished
+        firstLine: 🏁 *Accepted* — The editor received the accepted guide once
+        excludes: [pending, acceptance leads to delivery, waiting for you]
+    expect:
+      status: completed
+      at: end
+      variables:
+        operating_mode: interactive
+        current_step: 2
+        total_steps: 2
+        progress_result_outcome: The editor received the accepted guide once
 
   - id: notice-autonomous-finish
     title: "Autonomous: work started with the plan, then the finish — nothing asks for a decision"
@@ -146,8 +205,8 @@ cases:
             ▶ 1. Draft the guide
             ○ 2. Check the examples
       - notify: notify-finished
+        firstLine: 🏁 *Delivered* — The reviewed dark\_mode guide was delivered privately
         includes:
-          - Delivered
           - |-
             📝 2/2
             ✓ 1. Draft the guide

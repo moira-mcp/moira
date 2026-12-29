@@ -73,10 +73,13 @@ cases:
       - skip-unit-approval
       - implement-and-review-unit
       - record-checkpoint
-      - prepare-unit-report
+      - require-report-only
+      - review-unit-for-report
+      - answer: publish-unit-report
+        with: { report_disposition: delegated }
       - notify: notify-report-ready
       - record-checkpoint
-      - verify-and-report-export
+      - publish-delegated-result
       - finalize-repository
       - at: reconcile-completion
         input:
@@ -123,6 +126,7 @@ cases:
       - pass-final-review
       - at: create-final-report
         input:
+          final_disposition: delegated
           progress_finalize_outcome: Pending
           final_report_url: https://5bd31ded.static.moira.example/
           outcome_summary: Users can export their data from the settings page
@@ -197,10 +201,10 @@ cases:
       - block-health-check
       - retry-health-check
       - notify: notify-health-retry
-      - prepare-reviewed-plan
+      - review-delegated-plan
       - notify: notify-implementation-started
       - checkpoint-both-units
-      - verify-and-report-export
+      - publish-delegated-result
       - finalize-and-notify
     checks:
       - notify: notify-health-retry
@@ -254,7 +258,7 @@ cases:
       - retry-runtime
       - notify: notify-runtime-retry
       - finish-both-after-runtime-retry
-      - verify-and-report-export
+      - publish-delegated-result
       - finalize-and-notify
     checks:
       - notify: notify-runtime-retry
@@ -308,7 +312,7 @@ cases:
       - retry-broad-checks
       - notify: notify-expensive-retry
       - finish-both-after-broad-retry
-      - verify-and-report-export
+      - publish-delegated-result
       - finalize-and-notify
     checks:
       - notify: notify-expensive-retry
@@ -362,7 +366,7 @@ cases:
       - block-feature-checks
       - retry-feature-checks
       - notify: notify-feature-retry
-      - verify-and-report-export
+      - publish-delegated-result
       - finalize-and-notify
     checks:
       - notify: notify-feature-retry
@@ -410,7 +414,7 @@ cases:
     steps:
       - announce-autonomous-plan
       - checkpoint-both-units
-      - verify-and-report-export
+      - publish-delegated-result
       - block-finalization
       - retry-finalization
       - notify: notify-finalization-retry

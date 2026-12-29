@@ -42,7 +42,12 @@ cases:
       - notify: notify-escalation
       - stop-matching
       - report-gap
-    checks: [missing-records]
+    checks:
+      - missing-records
+      - at: ask-retry-decision
+        visit: all
+        directive: &interactiveChoice [Use the existing human gate]
+        notDirective: &newWait [Use await-user]
     expect:
       status: completed
       variables:
@@ -52,10 +57,14 @@ cases:
         delivery_status: incomplete
 
   - id: evidence-limit
-    title: Switching to a result correction still requires a decision after two evidence corrections
+    title: After two evidence corrections the agent may retry the result but only the user may stop
     given: { max_retries: 2, max_review_rounds: 4 }
     steps:
-      - open-ledger-autonomously
+      - answer: intake
+        with:
+          operating_mode: autonomous
+          progress_intake_outcome: The bookkeeper delegated retries but reserved the decision to stop.
+      - read-guide
       - plan-reconciliation
       - review-plan
       - notify: notify-work-started
@@ -76,7 +85,9 @@ cases:
           progress_step_review_outcome: The new index uses permanent references.
       - answer: mismatch
         with: { verdict_file: steps/1/plans/001/attempts/3/verdict.md }
-      - allow-rematch
+      - answer: allow-rematch
+        with:
+          decision_summary: I allowed another check because new receipt numbers distinguish the purchases.
       - notify: notify-retry-decided
       - answer: rematch
         with:
@@ -84,6 +95,12 @@ cases:
           progress_execution_outcome: Matched the disputed refund by receipt number.
       - answer: missing-receipt
         with: { verdict_file: steps/1/plans/001/attempts/4/verdict.md }
+      - answer: stop-matching
+        without: [decision_summary]
+        reject:
+          rule: required
+          field: decision_summary
+          because: The user's stop cannot inherit the agent's reason for the previous retry.
       - stop-matching
       - notify: notify-retry-decided
       - report-gap
@@ -100,7 +117,26 @@ cases:
         variables: { current_step: 1, step_retry: 0, evidence_retry: 2 }
       - at: review-step
         visit: 4
+        directive:
+          - obtain any separately required acceptance of this edition
+          - On refusal, withhold pass
         variables: { current_step: 1, step_retry: 1, evidence_retry: 2 }
+      - at: ask-retry-decision
+        visit: all
+        directive: &reservedChoice [Check who owns this choice, wait for the user before answering]
+        notDirective: *interactiveChoice
+      - at: ask-retry-decision
+        visit: 2
+        directive: [steps/1/plans/001/attempts/4/verdict.md]
+        notDirective: [steps/1/plans/001/attempts/3/verdict.md]
+      - notify: notify-retry-decided
+        includes: ["*Step decision*", checking the result once, I allowed another check]
+      - notify: notify-retry-decided
+        visit: 2
+        includes:
+          - finishing with this step incomplete
+          - You stopped because the bank cannot recover the last receipt.
+        excludes: [Decided for you, checking the result once, new receipt numbers]
     expect:
       status: completed
       variables: { current_step: 1, step_retry: 1, evidence_retry: 2, delivery_status: incomplete }
@@ -122,7 +158,7 @@ cases:
       - at: ask-plan-review-limit
         input: &authorizePlan
           decision: repair
-          decision_summary: The bank just confirmed the cutoff day.
+          decision_summary: You allowed one correction because the bank confirmed the cutoff day.
           progress_plan_outcome: The bookkeeper permits one update to the cutoff.
       - answer: include-cutoff
         with:
@@ -136,7 +172,21 @@ cases:
       - notify: notify-plan-review-limit
       - stop-planning
       - report-gap
-    checks: [missing-records]
+    checks:
+      - missing-records
+      - at: ask-plan-review-limit
+        visit: all
+        directive: *interactiveChoice
+        notDirective: *newWait
+      - at: ask-plan-review-limit
+        visit: 2
+        directive: [plans/004/plan.md]
+        notDirective: [plans/003/plan.md]
+      - at: review-plan
+        visit: last
+        directive: &freshReview
+          - one fresh critic in three exchanges
+          - Hold this directive and supporting records until the critic has returned expectations
     expect:
       status: completed
       variables:
@@ -152,10 +202,21 @@ cases:
       - open-ledger-autonomously
       - plan-reconciliation
       - missing-cutoff
-      - stop-planning
+      - answer: stop-planning
+        with:
+          decision_summary: I stopped planning because no bank record establishes the exact cutoff.
       - notify: notify-plan-limit-decided
       - report-gap
-    checks: [missing-records]
+    checks:
+      - missing-records
+      - at: ask-plan-review-limit
+        directive: *reservedChoice
+        notDirective: *interactiveChoice
+      - notify: notify-plan-limit-decided
+        includes:
+          - "*Plan decision*"
+          - I stopped planning because no bank record establishes the exact cutoff.
+        excludes: [Decided for you]
     expect:
       status: completed
       variables: { plan_review_round: 1, delivery_status: incomplete }
@@ -191,7 +252,7 @@ cases:
       - at: ask-final-review-limit
         input: &authorizeReport
           decision: repair
-          decision_summary: A higher resolution scan is available.
+          decision_summary: You requested another check because a clearer scan is available.
           progress_final_review_outcome: The bookkeeper requested one new scan.
       - at: fix-final-review
         input:
@@ -205,7 +266,24 @@ cases:
       - notify: notify-final-review-limit
       - accept-open-report
       - report-gap
-    checks: [missing-records]
+    checks:
+      - missing-records
+      - at: ask-final-review-limit
+        visit: all
+        directive: *interactiveChoice
+        notDirective: *newWait
+      - at: ask-final-review-limit
+        visit: 2
+        directive: [final/reviews/004-review.md]
+        notDirective: [final/reviews/003-review.md]
+      - at: fix-final-review
+        visit: last
+        directive: &repairLimits
+          - Require explicit consent for that demonstration even autonomously
+          - Preserve the final send for deliver-result
+      - at: final-review
+        visit: last
+        directive: *freshReview
     expect:
       status: completed
       variables: { final_review_round: 4, delivery_status: incomplete }
@@ -221,10 +299,21 @@ cases:
       - match-entries
       - accept-matches
       - report-lacks-receipt
-      - accept-open-report
+      - answer: accept-open-report
+        with:
+          decision_summary: I left the receipt open because the bank cannot replace it.
       - notify: notify-final-limit-decided
       - report-gap
-    checks: [missing-records]
+    checks:
+      - missing-records
+      - at: ask-final-review-limit
+        directive: *reservedChoice
+        notDirective: *interactiveChoice
+      - notify: notify-final-limit-decided
+        includes:
+          - "*Final review decision*"
+          - I left the receipt open because the bank cannot replace it.
+        excludes: [Decided for you]
     expect:
       status: completed
       variables: { final_review_round: 1, delivery_status: incomplete }
@@ -253,11 +342,14 @@ cases:
       - deliver-reviewed-list
     checks:
       - reconciliation-delivered
+      - at: repair-step
+        directive: *repairLimits
       - at: review-step
         visit: 1
         variables: { current_step: 1, step_retry: 0, evidence_retry: 0 }
       - at: review-step
         visit: 2
+        directive: *freshReview
         variables: { current_step: 1, step_retry: 1, evidence_retry: 0 }
     expect:
       status: completed
@@ -461,6 +553,9 @@ cases:
         visit: 2
         directive: [final/reviews/007-review.md]
         variables: { final_review_round: 2 }
+      - at: deliver-result
+        directive: [final/reviews/008-review.md]
+        notDirective: [final/reviews/007-review.md]
     expect:
       status: completed
       variables: { final_review_round: 2, delivery_status: complete }

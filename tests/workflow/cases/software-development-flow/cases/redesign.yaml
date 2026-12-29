@@ -23,9 +23,10 @@ cases:
       - implement-and-accept-unit
       - accept-and-close-feature
     checks:
-      - notify: notify-unit-closure
-        includes: [The table cannot own the selection., under the same requirements]
-        excludes: [An agreed premise needs revision.]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The table cannot own the selection.
+        directive: [A rejection is not permission to close, execution action await-user]
       - at: revise-plan-for-replan
         variables: { revision_kind: redesign, completed_units: 0, revision_basis: unit closure }
         directive: [step-1/iteration-1/closure-feedback.md]

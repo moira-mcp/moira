@@ -42,8 +42,28 @@ answers:
   present-reviewed-guide:
     at: present-autonomous-result
     input:
-      progress_result_outcome: Result presented
+      progress_result_outcome: The reviewed dark_mode guide was delivered privately
 sequences:
+  accept-guide-before-handoff:
+    - materialize-workspace
+    - answer: get-task-interactive
+      with:
+        progress_scope_outcome: Prepare the guide interactively and send it once to the editor after acceptance
+      without: [execution_note]
+    - plan-guide-and-examples
+    - review-guide-plan
+    - notify: notify-plan-approval
+    - present-plan
+    - verify-guide-unit
+    - verify-guide-unit
+    - answer: review-dark-mode-guide
+      with:
+        result_summary: The guide covers dark mode and acceptance leads to delivery to the editor
+    - notify: notify-result-ready
+    - answer: present-to-user-accept
+      with:
+        decision: accept_and_deliver
+        progress_result_outcome: Guide accepted with delivery to the editor pending
   announce-plan-and-draft-guide:
     - materialize-workspace
     - accept-private-guide-assignment

@@ -51,6 +51,9 @@ observations:
     - &bindingStop
       at: deliver-incomplete
       visit: all
+      directive:
+        - Follow the exact source of the first binding stop
+        - Do not send the final product or repeat an operation here
       variables: { delivery_status: incomplete }
     - final:
         workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/

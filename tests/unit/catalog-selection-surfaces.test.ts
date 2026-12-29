@@ -131,7 +131,6 @@ describe("public workflow selection surfaces", () => {
       ["software-development-flow", "notify-runtime-retry"],
       ["software-development-flow", "notify-unit-approval"],
       ["software-development-flow", "notify-unit-approval-report"],
-      ["software-development-flow", "notify-unit-closure"],
       ["software-development-flow", "notify-unit-closure-agent"],
       ["software-development-flow", "notify-workflow-complete"],
       ["software-development-flow", "notify-workflow-finished-without-finalization"],

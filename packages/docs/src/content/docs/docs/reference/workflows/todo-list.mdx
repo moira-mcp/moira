@@ -16,6 +16,8 @@ For a child run, replace `"none"` with the running parent's Process ID. Use the 
 
 At `capture-requirements`, read `workflow-guide.md` and `authority.md`. Save the agreement in the private `requirements.md` before planning, even for a supplied list. Keep the original or an authorized reference, accepted proposals and reasons, limits, changes and open choices. Distinguish examples from an exhaustive list. Save the task name and answer with `input: {}`. For the assignment, refusals and later decisions, correct typos and remove emotion and repetition. Preserve emphasis, uncertainty, conditions and prohibitions. Keep exact quotations, commands and values intact.
 
+If a summary, handoff or intervening work may have lost a decision, reread the available discussion from the original request through the latest changes, including the original thread after a transfer. Resolve material gaps before dependent work.
+
 At `obtain-tasks`, open `requirements.md` and compare it with the original decisions. Keep the saved name while the scope holds. Who needs each result and what would they lose without it? Check what another executor could miss while following every item. Keep complete, current items verbatim. Restore omitted conditions, explain corrections and resolve conflicts with the decision owner. When forming a list, weigh the risk of losing detail in a large task against repeating the same work in small ones.
 
 If a requirement spans items, record its meaning, source, scope and exceptions once under “Cross-cutting requirements” in the assignment or plan. Distinguish user decisions and project rules from inferences. Check a proposed rule against comparable cases and exceptions. In each affected item and child assignment, state what must change and how to observe it. In the example below, excluding cancelled orders affects both the CSV and the imported rows.
@@ -23,6 +25,8 @@ If a requirement spans items, record its meaning, source, scope and exceptions o
 When building or revising the list, look for decisions that several items depend on. Test each against a case that could disprove it before the first dependent item starts. For example, if both a count and an import assume one row per order, check an order with two products. Use the export specification now or check the actual rows during export if only the file can settle it. Keep the decision, its basis and any pending check in `requirements.md` without rewriting supplied items. Independent tasks need no extra planning.
 
 Order the 1–100 tasks by dependency, respecting required sequences. Explain any reordering before work starts. Report a dependency cycle to the author and wait for resolution. Each task has two nonempty strings of up to 1,000 characters each.
+
+If you need to approve the export before the import starts, keep them as separate items and wait for that decision. Apply the same rule on revision. Account for each original obligation with a verified result, work still listed or an authorized change.
 
 - `action` gives a new executor the goal, relevant dependencies and constraints. Leave the method open where possible.
 - `expected_result` describes what the executor can observe to distinguish completion from a plausible mistake.
@@ -58,6 +62,8 @@ Start with item one. Check the applicable requirements and follow `execution.md`
 
 Use the action and expected result in the current instruction. It also shows the checklist decision and any retained outcome. Check relevant dependencies at their source. Revisit assumptions about the item's usefulness when facts or decisions change. A prior summary cannot verify this item. Fix local defects here while the assignment holds. Use the step as presented without polling this run or its children.
 
+Before work, establish what the recipient needs and when. Check it in use before crediting the item. Test outstanding risks as soon as they become observable, including when items first interact. For a recurring failure, investigate a possible shared cause and check that the fix preserves working cases.
+
 When another item will use your result, leave a reference to the source and its limits in `requirements.md`. Before starting, delegating or resuming that item, compare the actual result with what the item needs and is allowed to do. Two rows with the same order ID can represent one order. Permission to import a test file locally may exclude sharing it with a contractor. Hold the affected work until you resolve any mismatch, even if the last summary reports success.
 
 After verifying the export above, call `execution` with `action: "step"`, the current `processId` and `attemptId`, and this `input` for the first item.
@@ -75,7 +81,7 @@ Both strings take 1–500 characters. A valid response advances one position. Ev
 
 Read `coordination.md` whenever another run contributes, including at intake and revision. Before preparing a child, check existing assignments, links and results. Record the execution ID, purpose and target revision. If the start reply is lost, repeat `execute` with the same `startAttemptId`. Use the delivered result. If its origin or outcome is uncertain, check the last confirmed transition and relevant `execution_context` records. Never start a replacement while the original outcome is uncertain.
 
-Give one executor one independently useful result. Explain who needs it, for what purpose and what depends on it. State the limits, safeguards, stopping point and acceptance criteria. Development completes the part locally, including engineering checks, without requiring the caller's internal plan or mid-run approval.
+Give one executor one independently useful result. Explain who needs it, for what purpose and what depends on it. State the limits, safeguards, stopping point and acceptance criteria. Development completes the part locally, including engineering checks, without requiring the caller's internal plan or mid-run approval. Check the actual brief and the child’s plan against the original decisions, including deadlines and exceptions. Inspect what the recipient gets even if the child’s checks passed.
 
 - **Active work.** Keep local fixes and technical replanning with that child. If facts undermine the assignment, pause dependent work and revise the open item. Once the corrected item is current and its prerequisites hold, send the same child the correction, source and limits.
 - **Completed work.** Verify the assignment, executor, revision, terminal outcome, stop reason if any, required local completion and primary evidence. Active, stopped or failed development cannot establish readiness. Seek any required product decision after completion. A negative review can fulfill “obtain a review” while leaving approval outstanding. Record the actual outcome and limits in the evidence and pass them on to dependent work. For example, when Robust Task reports `delivery_status=incomplete`, open `delivery_file`. Keep the item open if a required outcome remains outstanding.
@@ -87,11 +93,13 @@ Before a retry, compare the cause, method and observation across related attempt
 
 Read `acceptance.md` before answering the last item or submitting a revision that leaves only completed items. Either answer can trigger the finish message immediately. Check permission for that message, resolve open obligations and identify who owns each follow-up.
 
-Choose a fresh reviewer who neither produced nor repaired the work. Keep the working conversation out of their context. Provide the original decisions, amendments, project sources, proposed scope, fixed revision and evidence. The reviewer reads `acceptance.md`, `authority.md` and, for delegated work, `coordination.md`. They derive the obligations from the originals, check the list for omissions and unjustified withdrawals, and judge the combined result, including interactions and limits. Use primary evidence to check whether the recipient can use the combined result. Trace shared requirements through later items. For example, does the importer preserve the identifiers in the actual export?
+On every review, including after a fix, a fresh independent reviewer first derives expectations from the original decisions and amendments. They then test the unchanged results together. Does the importer preserve the identifiers in the actual export? Only after forming their own assessment do they compare it with the checklist, reports, previous findings and fixes. Keep required repeats. Matching mechanical checks can save work, but the reviewer judges the whole independently.
 
 Reuse a valid first encounter from the same conditions. For a new observation, give a separate fresh participant only the goal and working product. Preserve their first actions and observations before revealing criteria. Replace a compromised observation or leave the claim open. The informed reviewer evaluates that evidence separately. An agent trial cannot establish user preference.
 
 Keep the verdict and reasons with the evidence. Finish only with a positive independent verdict covering the same obligations, decisions, revision and evidence. If review is unavailable, negative or inconclusive, hold both completion and delivery. Resolve the cause and obtain a fresh decision. The engine cannot verify the verdict.
+
+Complete this review before final delivery, even if another executor sends the result. A child can prepare the file and leave the send to the caller. Honor separately agreed previews and partial deliveries. Check permission, recipient, channel and accepted version, then confirm receipt. If nothing changed, add the receipt to the same assessment. Resolve an uncertain send at its source before any retry.
 
 ### Checking authority for an action
 

@@ -199,18 +199,15 @@ cases:
       gates:
         - confirm-requirements
         - approve-plan
-        - approve-current-unit-closure
         - approve-plan
         - report-and-accept-feature
       questions:
         - notify-plan-approval
-        - notify-unit-closure
         - notify-plan-approval
         - notify-final-approval
     steps:
       - approve-spreadsheet-plan
       - discover-missing-job
-      - notify: notify-unit-closure
       - approve-unit-closure
       - revise-background-export
       - review-background-plan
@@ -223,17 +220,10 @@ cases:
           - "🎯 Goal: Users can download their data as a spreadsheet"
         excludes:
           - replaces the previous plan
-      - notify: notify-unit-closure
-        includes:
-          - >-
-            🔀 *Unit 1 “Add the export endpoint”* — The export needs a background job the
-            plan lacks
-
-
-            An agreed premise needs revision. Choose: Close this attempt without credit and review the
-            revised plan, or stop the run and retain unfinished work.
-        excludes:
-          - An earlier result needs a correction
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The export needs a background job the plan lacks
+        directive: [A rejection is not permission to close, execution action await-user]
       - notify: notify-plan-approval
         visit: 2
         includes:
@@ -261,7 +251,8 @@ cases:
       - approve-unit-closure
       - notify: notify-unit-closure-agent
       - revise-background-export
-      - review-background-plan
+      - answer: review-background-plan
+        with: { owner_review_required: false }
       - finish-autonomous-plan
     checks:
       - at: revise-plan-for-replan
@@ -302,7 +293,6 @@ cases:
         - confirm-requirements
         - approve-plan
         - review-plan-unit-with-user
-        - approve-current-unit-closure
         - approve-plan
         - review-plan-unit-with-user
         - review-plan-unit-with-user
@@ -310,7 +300,6 @@ cases:
       questions:
         - notify-plan-approval
         - notify-unit-approval
-        - notify-unit-closure
         - notify-plan-approval
         - notify-unit-approval
         - notify-unit-approval
@@ -330,7 +319,6 @@ cases:
           progress_review_outcome: Pending
           review_outcome: replan
           blocker_summary: Large exports need a background job
-      - notify: notify-unit-closure
       - at: approve-current-unit-closure
         input:
           progress_plan_outcome: Pending
@@ -408,19 +396,28 @@ cases:
       - announce-autonomous-plan
       - start-without-commits
       - require-report-only
-      - implement-and-review-unit
+      - review-unit-for-report
       - answer: publish-unit-report
-        with: { report_url: http://3f1c.static.moira-localhost.localtest.me:8100/ }
+        with:
+          {
+            report_disposition: delegated,
+            report_url: http://3f1c.static.moira-localhost.localtest.me:8100/,
+          }
       - notify: notify-report-ready
       - require-report-only
-      - implement-and-review-unit
+      - review-unit-for-report
       - answer: publish-unit-report
-        with: { report_url: http://7b82.static.moira-localhost.localtest.me:8100/ }
+        with:
+          {
+            report_disposition: delegated,
+            report_url: http://7b82.static.moira-localhost.localtest.me:8100/,
+          }
       - notify: notify-report-ready
       - validate-feature-wide-pass
       - pass-final-review
       - at: create-final-report
         input:
+          final_disposition: delegated
           progress_finalize_outcome: Pending
           final_report_url: http://9af2.static.moira-localhost.localtest.me:8100/
           outcome_summary: Users can export their data from the settings page
@@ -477,6 +474,7 @@ cases:
       - plan-export
       - at: review-plan
         input:
+          owner_review_required: true
           progress_plan_outcome: Pending
           review_outcome: pass
           goal_summary: Users can export only their own projects
@@ -506,7 +504,7 @@ cases:
           goal_summary: Users can download their data as a spreadsheet
       - prepare-standards
       - inspect-project
-      - prepare-reviewed-plan
+      - review-delegated-plan
       - finish-autonomous-plan
     expect:
       status: completed

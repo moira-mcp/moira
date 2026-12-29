@@ -219,4 +219,4 @@ sequences:
     - answer: choose-register
       with:
         decision_file: steps/1/decisions/001.md
-        decision_summary: Use register receipt numbers to resolve ambiguous matches.
+        decision_summary: You chose the register because its receipt numbers distinguish the refunds.

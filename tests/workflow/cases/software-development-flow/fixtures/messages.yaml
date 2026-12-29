@@ -31,6 +31,7 @@ answers:
   review-export-plan:
     at: review-plan
     input:
+      owner_review_required: true
       progress_plan_outcome: Pending
       review_outcome: pass
       goal_summary: Users can download their data as a spreadsheet
@@ -51,7 +52,6 @@ answers:
       progress_implementation_outcome: Pending
       preparation_outcome: ready
       visual_mode: disabled
-      approval_required: true
   implement-unit:
     at: implement-plan-unit
     input:
@@ -80,6 +80,7 @@ answers:
   confirm-unit-result:
     at: review-unit-completeness
     input:
+      approval_required: false
       progress_checkpoint_outcome: Pending
       progress_review_outcome: Pending
       review_outcome: pass
@@ -95,10 +96,10 @@ answers:
       progress_implementation_outcome: Pending
       preparation_outcome: ready
       visual_mode: html_report
-      approval_required: true
   publish-unit-report:
     at: create-and-upload-step-report
     input:
+      report_disposition: owner
       progress_review_outcome: Pending
       report_url: https://moira.example/artifacts/unit-report.html
   pass-final-review:
@@ -111,6 +112,7 @@ answers:
   publish-final-report:
     at: create-final-report
     input:
+      final_disposition: owner
       progress_finalize_outcome: Pending
       final_report_url: https://5bd31ded.static.moira.example/
       outcome_summary: Users can export their data from the settings page
@@ -152,7 +154,6 @@ answers:
       progress_implementation_outcome: Pending
       preparation_outcome: ready
       visual_mode: disabled
-      approval_required: false
   record-checkpoint:
     at: checkpoint-plan-unit
     input:
@@ -262,6 +263,7 @@ answers:
   review-background-plan:
     at: review-plan
     input:
+      owner_review_required: true
       progress_plan_outcome: Pending
       review_outcome: pass
       goal_summary: Users can queue large exports and keep working
@@ -271,13 +273,19 @@ answers:
       progress_implementation_outcome: Pending
       preparation_outcome: ready
       visual_mode: html_report
-      approval_required: false
 sequences:
   revise-background-export:
     - revise-plan-for-replan
     - review-design
     - plan-background-export
   implement-and-review-unit:
+    - implement-through-documentation
+    - confirm-unit-result
+  review-unit-for-report:
+    - implement-through-documentation
+    - answer: confirm-unit-result
+      with: { approval_required: null }
+  implement-through-documentation:
     - design-plan-unit
     - critique-ready
     - implement-unit
@@ -288,7 +296,6 @@ sequences:
     - pass-architecture-review
     - validate-expensive-not-applicable
     - document-unit
-    - confirm-unit-result
   approve-spreadsheet-plan:
     - request-export
     - prepare-standards
@@ -327,7 +334,8 @@ sequences:
     - pass-health-check
     - review-design
     - plan-export
-    - review-export-plan
+    - answer: review-export-plan
+      with: { owner_review_required: false }
     - notify: notify-implementation-started
   complete-both-without-commits:
     - start-without-commits
@@ -349,7 +357,9 @@ sequences:
     - publish-final-report
   review-and-accept-unit:
     - require-unit-approval
-    - implement-and-review-unit
+    - implement-through-documentation
+    - answer: confirm-unit-result
+      with: { approval_required: true }
     - notify: notify-unit-approval
     - accept-unit
   ask-about-locked-repository:
@@ -396,10 +406,21 @@ sequences:
     - review-design
     - plan-export
     - review-export-plan
+  review-delegated-plan:
+    - pass-health-check
+    - review-design
+    - plan-export
+    - answer: review-export-plan
+      with: { owner_review_required: false }
+  publish-delegated-result:
+    - validate-feature-wide-pass
+    - pass-final-review
+    - answer: publish-final-report
+      with: { final_disposition: delegated }
   finish-autonomous-plan:
     - notify: notify-implementation-started
     - complete-both-without-commits
-    - verify-and-report-export
+    - publish-delegated-result
     - hand-off-uncommitted-changes
     - notify: notify-workflow-complete
   block-first-broad-check:
@@ -430,7 +451,7 @@ sequences:
     - review-and-accept-unit
   prepare-unit-report:
     - require-report-and-approval
-    - implement-and-review-unit
+    - review-unit-for-report
     - publish-unit-report
   ask-about-registry-outage:
     - confirm-export-request

@@ -4,7 +4,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
-      result_summary: The requested change works
+      result_summary: The requested change works and acceptance completes the task
       issues_count: 0
       progress_review_outcome: Independent result review is clean with zero blocking findings
   present-autonomous-result:
@@ -40,7 +40,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
-      result_summary: The requested change works
+      result_summary: The requested change still needs correction before acceptance
       issues_count: 1
       progress_review_outcome: Independent result review found one blocking defect
   final-review-3:
@@ -48,7 +48,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
-      result_summary: The requested change works
+      result_summary: The requested change works and acceptance completes the task
       issues_count: 0
       progress_review_outcome: Corrected result independently reviewed clean
   present-to-user-rework:
@@ -62,7 +62,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-3.md
-      result_summary: The requested change works
+      result_summary: The reworked result is ready and acceptance completes the task
       issues_count: 0
       progress_review_outcome: Reworked result independently reviewed clean
   present-to-user-accept-2:
@@ -94,7 +94,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-1.md
-      result_summary: Monthly totals
+      result_summary: The monthly totals reconcile and acceptance completes the task
       issues_count: 0
       progress_review_outcome: Independent result review is clean with zero blocking findings
   present-to-user-rework-2:
@@ -108,7 +108,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-2.md
-      result_summary: Monthly totals
+      result_summary: The monthly report has the corrected label and acceptance completes the task
       issues_count: 0
       progress_review_outcome: Independent result review is clean with zero blocking findings
   present-to-user-rework-3:
@@ -128,7 +128,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/003/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-3.md
-      result_summary: Weekly totals
+      result_summary: The weekly report still needs a label correction before acceptance
       issues_count: 1
       progress_review_outcome: The last week has an incorrect label
   final-review-weekly-totals-2:
@@ -136,7 +136,7 @@ answers:
     input:
       review_file: ./moira-ws/quick-task-${executionId}/result-reviews/004/review.md
       result_ref: ./moira-ws/quick-task-${executionId}/answer-4.md
-      result_summary: Weekly totals
+      result_summary: The weekly report includes partial weeks and acceptance completes the task
       issues_count: 0
       progress_review_outcome: Independent result review is clean with zero blocking findings
   present-to-user-accept-3:
