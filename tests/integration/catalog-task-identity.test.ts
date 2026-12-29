@@ -686,7 +686,12 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     const diagnosis = await session({ action: "diagnose", executionId });
     expect(diagnosis.data).toMatchObject(
       changedQuickStep(
-        ["node.completionCondition", "node.directive", "node.inputSchema"],
+        [
+          "node.completionCondition",
+          "node.directive",
+          "node.inputSchema",
+          "registry.result_summary",
+        ],
         ["node.expressions", "registry.result_ref"],
       ),
     );
@@ -727,7 +732,11 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     );
     const next = await run.engine.executor.executeStep(
       executionId,
-      { ...answer, result_ref: result },
+      {
+        ...answer,
+        result_ref: result,
+        result_summary: "Accepting the revised CSV export announcement for v1.0 finishes the task",
+      },
       undefined,
       { userId: USER_ID, attemptId: attemptId(presentation) },
     );
@@ -2833,6 +2842,11 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       "Review fixture: captured outcomes, explicit authority, policies and direct evidence are covered; completed origin is preserved and release effects excluded. No blockers. This durable fixture verdict exercises consumer behavior rather than claiming an independent agent judgment.\n";
     if (version === "current") {
       addSection(reviewPath, "Plan review", verdict);
+      addSection(
+        reviewPath,
+        "Plan acceptance",
+        `The lead accepts revision ${revision} under autonomous authority. The ordered assignments cover the agreed scope and exclude publication.`,
+      );
       expect(readFileSync(reviewPath, "utf8")).toContain("Solution review fixture r" + revision);
     } else {
       record(dirname(reviewPath), basename(reviewPath), verdict);
@@ -2842,6 +2856,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       ...(version === "16"
         ? {}
         : { goal_summary: revision === 1 ? intake().goal_summary : revisedGoal }),
+      ...(version === "current" ? { owner_review_required: false } : {}),
     });
     const resume = revision === 1 ? 1 : 2;
     const preparation = await step("activate-reviewed-plan", {
@@ -2879,7 +2894,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const proposal = await step("prepare-plan-unit-implementation", {
       preparation_outcome: "ready",
       visual_mode: "disabled",
-      approval_required: false,
+      ...(version === "current" ? {} : { approval_required: false }),
     });
     if (version === "current") {
       await critique(
@@ -3065,9 +3080,17 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     const beforeClosure = (await run.repository.getExecution(run.executionId))!;
     expect(beforeClosure.globalContext.variables.completed_units).toBe(0);
+    if (!earlier) {
+      addSection(
+        reportPath,
+        "Unit acceptance",
+        "The lead accepts the encoder under autonomous authority. The native checks cover all requested quoting cases.",
+      );
+    }
     await step("review-unit-completeness", {
       review_outcome: "pass",
       unit_result_summary: "CSV export correctly quotes punctuation-containing values",
+      ...(earlier ? {} : { approval_required: false }),
     });
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("prepare-plan-unit-implementation");
@@ -3077,10 +3100,11 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       plan_revision: 1,
       vcs_commits_authorized: false,
     });
-    expect(paused.globalContext.variables["prepare-plan-unit-implementation"]).toMatchObject({
-      visual_mode: "disabled",
-      approval_required: false,
-    });
+    const preparation = paused.globalContext.variables["prepare-plan-unit-implementation"];
+    expect(preparation).toMatchObject({ visual_mode: "disabled" });
+    const review = paused.globalContext.variables["review-unit-completeness"];
+    expect(earlier ? preparation : review).toHaveProperty("approval_required", false);
+    expect(earlier ? review : preparation).not.toHaveProperty("approval_required");
     return snapshot([...sources, docPath, completeness]);
   }
 
@@ -3522,8 +3546,11 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       expect(originalDraft).toContain(assignment);
     }
     const revisedFiles = snapshot(split);
-    // A fresh attempt must still require the revised goal before notifying the user.
-    await next("review-plan", { review_outcome: "pass" });
+    // Neither the revised goal nor the decision about owner review can replace the other.
+    await next("review-plan", { review_outcome: "pass", owner_review_required: false });
+    expect((await repository.getExecution(executionId))?.currentNodeId).toBe("review-plan");
+    expect(notifications).toHaveLength(1);
+    await next("review-plan", { review_outcome: "pass", goal_summary: revisedGoal });
     expect((await repository.getExecution(executionId))?.currentNodeId).toBe("review-plan");
     expect(notifications).toHaveLength(1);
     await reviewAndActivate(run, next, 2);
@@ -3583,7 +3610,6 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const proposal = await step("prepare-plan-unit-implementation", {
       preparation_outcome: "ready",
       visual_mode: "disabled",
-      approval_required: false,
     });
     await critique(
       run,
@@ -3645,9 +3671,15 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       iteration + "completeness-review.md",
       "The quoted feature matches the approved sample. See " + report,
     );
+    addSection(
+      reportPath,
+      "Unit acceptance",
+      "The lead accepts the sample under autonomous authority. The consumer receives the feature as one field.",
+    );
     await step("review-unit-completeness", {
       review_outcome: "pass",
       unit_result_summary: "The consumer receives the quoted feature name",
+      approval_required: false,
     });
     expect(readFileSync(join(run.callerRoot, "csv-project/README.md"), "utf8")).toContain(sample);
     const feature = planRoot + "feature-validation.md";
@@ -3682,7 +3714,13 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     });
     expect(reporting).toContain(feature);
     expect(reporting).toContain(finalReview);
+    record(
+      run.callerRoot,
+      workspace + "finalization.md",
+      "The lead accepts the local CSV result under autonomous authority. The reviewed encoder and consumer agree with the documented sample. No release is authorized.\n",
+    );
     return step("create-final-report", {
+      final_disposition: "delegated",
       final_report_url: "https://moira.example/reports/csv-v1",
       outcome_summary: "CSV quoting and the consumer sample passed",
       limitations_summary: "The checks cover the local sample only",

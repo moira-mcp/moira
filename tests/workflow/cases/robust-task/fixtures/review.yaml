@@ -41,5 +41,5 @@ answers:
     at: ask-final-review-limit
     input:
       decision: accept_incomplete
-      decision_summary: The bank cannot issue another copy of the receipt.
+      decision_summary: You accepted the gap because the bank cannot replace the receipt.
       progress_final_review_outcome: Disclose the outstanding receipt.

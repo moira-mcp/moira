@@ -107,6 +107,15 @@ cases:
       - at: design-product
         visit: 2
         directive: [The branch register now lists weekend closures.]
+      - at: frame-product
+        visit: last
+        directive: [requirements/002.md#pickup, required order and separate acceptances]
+      - at: link-work
+        visit: 2
+        directive: [requirements/002.md, pickup-selector, original terms and amendments]
+      - at: collect-result
+        visit: 2
+        directive: [pre-work expectations for Branch confirmation, at the required moment]
       - final: { end: { product_status: accepted } }
     expect:
       status: completed
@@ -289,6 +298,10 @@ cases:
         visit: 2
         directive: [Confirmation silently resets the branch.]
         variables: { program_parts: [], release_state: held }
+      - at: review-product-design
+        visit: 2
+        directive: [requirements/002.md#pickup, before disclosing prior conclusions]
+        notDirective: [Confirmation silently resets the branch.]
       - at: frame-product
         directive: [requirements/002.md#pickup, The revised choice preserves the branch]
         notDirective: [Confirmation silently resets the branch.]

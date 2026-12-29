@@ -169,6 +169,7 @@ cases:
       - at: get-task
         directive:
           - ./moira-ws/quick-task-${executionId}
+          - restore the agreement from history
       - at: plan-review
         visit: all
         directive:
@@ -176,6 +177,8 @@ cases:
           - &journal ./moira-ws/quick-task-${executionId}/execution.md
           - alone with guides/units.md → Outcome
           - only the original request and amendments in a fresh context
+          - assess the actual plan without author accounts, changes or prior verdicts
+          - Verify any separate handoff stays after review and required decisions
           - Block lost distinctions even if task and plan agree
       - at: plan-review
         directive:
@@ -191,13 +194,20 @@ cases:
         directive:
           - Before choosing a method, delegating or acting
           - For each expectation set before action, check what actually happened
+          - withhold any separate final delivery, including from delegates
+          - Link deferred risks to their first real check
         notDirective: [Monthly totals reconciled]
       - at: execute-step
         directive: [*monthly, zero-based position 0]
         variables: { current_step: 0, current_plan_file: *monthly }
       - at: final-review
         visit: all
-        directive: [*task, *journal]
+        directive:
+          - *task
+          - *journal
+          - Follow the staged access order there, even on a return
+          - Settle deferred risks and challenge apparent success
+          - Check readiness without making a separate final delivery
       - at: final-review
         directive: [*monthly]
         absent: [present-to-user]
@@ -215,6 +225,7 @@ cases:
           - *firstReview
           - *firstReport
           - &firstDecision ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+          - Withhold any final send during correction
       - at: final-review
         visit: 2
         directive: [*monthly, *firstReview]
@@ -275,6 +286,7 @@ cases:
         directive:
           - ./moira-ws/quick-task-${executionId}/answer-3.md
           - *thirdReview
+          - Withhold any final send during correction
         variables: { present-to-user: *changeRequest }
       - at: final-review
         visit: 4

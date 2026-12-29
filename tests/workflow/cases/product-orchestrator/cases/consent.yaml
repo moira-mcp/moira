@@ -1,0 +1,187 @@
+cases:
+  - id: picker-approved-at-showing
+    title: Approval at the showing covers the finished picker alone and leaves the whole decision open
+    delivery:
+      gates: [confirm-use]
+      private: [&pickerSource showing/picker-approval]
+    steps:
+      - answer: autonomous
+        with: { operating_mode: interactive }
+      - prepare
+      - picker-first
+      - announce
+      - build-picker
+      - answer: accept-picker
+        with: { choice: confirmed }
+        reject:
+          rule: enum
+          field: verdict
+          because: Only a whole decision can carry forward a confirmation after verification.
+      - answer: accept-picker
+        with: { choice: answered, owner_answer_ref: *pickerSource }
+      - advance
+      - assign-engineer
+      - answer: selector-ready
+        with: { for_part: 2 }
+      - answer: accept-selector
+        with: { choice: answered }
+        reject:
+          rule: required
+          field: owner_answer_ref
+          because: A previous reference cannot supply the source of a new answer.
+      - answer: accept-selector
+        with: { owner_answer_ref: *pickerSource }
+        reject:
+          rule: not
+          because: A routine decision cannot cite an outside approval.
+      - accept-selector
+      - seek-consent
+      - approve-selector
+      - confirm-result
+    checks:
+      - at: review-product
+        directive:
+          - explicit approval outside confirm-use
+          - Permission to create or show a prototype cannot authorize use.
+      - at: choose-work
+        visit: 2
+        variables:
+          accepted_parts: 1
+          review-product: { choice: answered, owner_answer_ref: *pickerSource }
+          use_decision_assignment: ""
+      - at: confirm-use
+        directive: [selector-v2, without asking again]
+        notDirective: [*pickerSource]
+      - notify: notify-use
+        includes: [The confirmation names the branch selected in this booking.]
+        excludes: [*pickerSource]
+    expect:
+      status: completed
+      at: end
+      variables:
+        { accepted_parts: 2, product_status: accepted, release_state: eligible_for_caller_check }
+
+  - id: approval-after-observation
+    title: A fresh assessment of the unchanged whole needs no second approval
+    delivery: { gates: [confirm-use] }
+    steps:
+      - approved-selection-in-dispute
+      - observe
+      - answer: accept-selector
+        with: &reassessment
+          choice: confirmed
+          review_ref: first-booking-review
+          basis_summary: A fresh reviewer verified that the first booking retains the chosen branch through confirmation.
+      - confirm-result
+    checks:
+      - at: return-work
+        directive: [The first booking appears to lose the branch before confirmation.]
+      - at: review-product
+        visit: 2
+        directive:
+          - The reader chose North unaided
+          - before sharing findings or prior work reports
+          - only on an evidence return from verify-outcome
+        variables: { use_decision_assignment: pickup-selector, release_state: held }
+      - at: verify-outcome
+        visit: 2
+        directive: [first-booking-review, original terms and withdrawals]
+        notDirective: [assessment-2]
+    expect: eligible
+
+  - id: limited-approval-after-observation
+    title: Prior consent to close engineering leaves the weekend limitation in force after reassessment
+    steps:
+      - review-selector
+      - answer: pilot-only
+        with: { choice: reserved, basis_summary: The weekend trial remains unavailable. }
+      - seek-consent
+      - answer: approve-selector
+        with: { response: Close engineering only until the weekend trial. }
+      - disputed-selection
+      - observe
+      - answer: pilot-only
+        with: &limitedReview
+          choice: confirmed
+          review_ref: limited-review
+          basis_summary: The first booking worked but the weekend trial remains unavailable.
+      - answer: verify-branch
+        with: { state: hold, reason: The weekend trial remains unavailable. }
+      - finish
+    checks:
+      - changes: { product_status: [limited], release_state: [] }
+      - final: { end: { product_status: limited, release_state: held } }
+    expect: limited
+
+  - id: outside-answer-is-not-a-gate
+    title: An explicit answer outside the gate cannot serve as a gate confirmation on return
+    steps:
+      - interactive-review
+      - answer: accept-selector
+        with: { choice: answered, owner_answer_ref: showing/confirmation-approval }
+      - disputed-selection
+      - observe
+      - answer: pilot-only
+        with: *limitedReview
+      - hold
+    checks:
+      - no-acceptance
+      - exits: { review-product: [success, stop] }
+    expect: blocked
+
+  - id: objection-after-approval
+    title: A later objection supersedes approval even if the same branch is observed again
+    steps:
+      - approved-selection-in-dispute
+      - observe
+      - answer: accept-selector
+        with:
+          choice: reserved
+          review_ref: weekend-review
+          basis_summary: The owner reserved the decision on weekend bookings.
+      - seek-consent
+      - answer: revise-choice
+        with: { response: Check the Saturday booking before I approve this use. }
+      - answer: observe
+        with: { disposition: A reader chose North on Saturday and saw North on confirmation. }
+      - answer: accept-selector
+        with:
+          choice: confirmed
+          review_ref: saturday-review
+          basis_summary: The reviewer confirmed that the Saturday booking kept the selected branch.
+      - hold
+    checks:
+      - at: review-product
+        visit: 3
+        directive: [North on Saturday]
+        variables: { use_decision_assignment: pickup-selector, confirm-use: { answer: revise } }
+      - no-acceptance
+    expect: blocked
+
+  - id: recollected-selection
+    title: Collecting the same candidate again invalidates the earlier confirmation even after an evidence return
+    steps:
+      - approved-selection-in-dispute
+      - repair-handoff
+      - assign-engineer
+      - answer: selector-ready
+        with:
+          finding: The engineer returned the unchanged selector because the reported loss could not be reproduced.
+      - request-evidence
+      - observe
+      - answer: accept-selector
+        with: *reassessment
+      - hold
+    checks:
+      - changes: { use_decision_assignment: [pickup-selector, ""] }
+      - at: review-product
+        visit: 3
+        variables:
+          assignment_ref: pickup-selector
+          confirm-use: { answer: approve, confirmed_ref: selector-v2 }
+          verify-outcome: { state: repair, verified_ref: selector-v2 }
+          return-work: { route: evidence }
+      - at: hold-work
+        directive: [first-booking-review, without using the result or repeating the question]
+      - no-acceptance
+    expect: blocked

@@ -81,7 +81,6 @@ sequences:
     - notify: notify-final-approval
     - report-and-accept-feature-accepted
   ask-to-adjust:
-    - notify: notify-unit-closure
     - answer: approve-current-unit-closure-approved
       with: { closure_summary: The accepted export needs a correction before the guide ships. }
 outcomes:

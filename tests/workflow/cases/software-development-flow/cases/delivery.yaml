@@ -6,7 +6,6 @@ cases:
       - start-approved-unit
       - check-implementation
       - review-architecture-replan
-      - notify: notify-unit-closure
       - approve-current-unit-closure-end-workflow
       - answer: reconcile-stop-stopped
         with:
@@ -46,7 +45,8 @@ cases:
       - review-architecture-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
-      - review-unit-completeness-pass
+      - answer: review-unit-completeness-pass
+        with: { approval_required: null }
       - create-and-upload-step-report
       - notify: notify-unit-approval-report
       - review-plan-unit-with-user-accepted
@@ -83,7 +83,6 @@ cases:
       - activate-reviewed-plan
       - implement-and-accept-unit
       - prepare-plan-unit-implementation-replan
-      - notify: notify-unit-closure
       - approve-current-unit-closure-approved
       - revise-plan-for-replan
       - review-design
@@ -115,3 +114,116 @@ cases:
           technical_status: passed
           local_closure: settled
     expect: carried
+
+  - id: personal-decisions-in-autonomous-work
+    title: Keep a reserved plan and report decision, then accept a delegated clarification without another prompt
+    steps:
+      - request-autonomous-export
+      - prepare-standards
+      - inspect-project
+      - pass-health-check
+      - review-design
+      - plan-export
+      - review-export-plan
+      - notify: notify-plan-approval
+      - approve-export-plan
+      - start-without-commits
+      - prepare-unit-report
+      - notify: notify-unit-approval-report
+      - answer: review-plan-unit-with-user-rejected
+        with: { user_feedback: user-feedback.md#selected-rows }
+      - diagnose-unit-feedback
+      - at: repair-user-feedback
+        input:
+          resolution: delegated
+          unit_result_summary: The report covers selected rows only.
+          progress_implementation_outcome: Clarified the selection without changing the export.
+          progress_review_outcome: Accepted the clarified selection under the current delegation.
+      - review-and-accept-unit
+      - verify-and-report-export
+      - notify: notify-final-approval
+      - accept-export
+      - hand-off-uncommitted-changes
+      - notify: notify-workflow-complete
+    checks:
+      - at: prepare-plan-unit-implementation
+        visit: 2
+        variables:
+          completed_units: 1
+      - at: review-plan-unit-with-user
+        visit: 2
+        variables: { current_step_index: 2 }
+    expect:
+      status: completed
+      at: end
+      variables:
+        completed_units: 2
+        vcs_commits_authorized: false
+        end:
+          workspace_path: ./moira-ws/sdf-notifications
+          technical_status: passed
+          local_closure: settled
+          checked_scope: Spreadsheet export from settings
+          next_owner: Maintainer
+          handoff_summary: The export changes remain uncommitted in the working tree for maintainer review.
+          result_ref: ./moira-ws/sdf-notifications/final-reviews/001/review.md#export-build-2
+
+  - id: report-exposes-a-missing-observation
+    title: Reopen verification without sending the earlier HTML or crediting the unit
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - prepare-plan-unit-implementation-ready-3
+      - design-plan-unit
+      - critique-ready
+      - implement-plan-unit
+      - check-through-tests
+      - validate-runtime-pass-2
+      - review-architecture-pass
+      - verify-and-document
+      - answer: review-unit-completeness-pass
+        with: { approval_required: null }
+      - create-and-upload-step-report
+      - notify: notify-unit-approval-report
+      - review-plan-unit-with-user-rejected
+      - diagnose-unit-feedback
+      - answer: unit-explanation
+        with: { replace_report: true }
+      - at: create-and-upload-step-report
+        input:
+          report_disposition: recheck
+          progress_review_outcome: The replacement capture shows a different selection.
+    expect:
+      status: waiting
+      at: complete-plan-unit
+      variables: { completed_units: 0, current_iteration: 2 }
+
+  - id: incomplete-proof-before-commit
+    title: New missing evidence blocks local finalization even with commit permission
+    steps:
+      - first-through-checkpoint
+      - checkpoint-plan-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - at: create-final-report
+        input:
+          final_disposition: recheck
+          progress_finalize_outcome: The second client was never checked with a saved selection.
+    expect:
+      status: waiting
+      at: validate-feature-wide
+      variables: { vcs_commits_authorized: true, completed_units: 1 }
+
+  - id: delegated-after-refusal
+    title: Refresh the decision on the same report and keep commit authority separate
+    steps:
+      - final-refusal
+      - at: resolve-final-feedback
+        input:
+          resolution: presentation
+          progress_finalize_outcome: The owner delegated acceptance after the export scope was clarified.
+      - answer: create-final-report
+        with: { final_disposition: delegated }
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    expect: closed

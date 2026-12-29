@@ -74,7 +74,7 @@ answers:
     at: ask-plan-review-limit
     input:
       decision: finish_incomplete
-      decision_summary: No bank record establishes the exact cutoff.
+      decision_summary: You stopped planning because no bank record establishes the exact cutoff.
       progress_plan_outcome: Leave the September closing rule open.
 
   new-statement:
@@ -125,7 +125,7 @@ answers:
     input:
       decision: retry
       decision_file: steps/1/decisions/001.md
-      decision_summary: New receipt numbers distinguish the purchases.
+      decision_summary: You allowed another check because new receipt numbers distinguish the purchases.
       progress_step_review_outcome: One further comparison by receipt number is authorized.
 
   stop-matching:
@@ -133,7 +133,7 @@ answers:
     input:
       decision: finish_incomplete
       decision_file: steps/1/decisions/002.md
-      decision_summary: The bank cannot recover the last receipt.
+      decision_summary: You stopped because the bank cannot recover the last receipt.
       progress_step_review_outcome: Stop and disclose the missing receipt.
 
   matches-ambiguous:
@@ -163,7 +163,7 @@ answers:
     input:
       decision: replan
       decision_file: steps/2/decisions/001.md
-      decision_summary: Only the posting register can resolve the disputed dates.
+      decision_summary: You chose the register because only it can resolve the disputed dates.
       progress_step_review_outcome: The bookkeeper requested a comparison with the register.
 
   switch-to-register:

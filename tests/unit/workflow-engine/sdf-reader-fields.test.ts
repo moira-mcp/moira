@@ -21,7 +21,8 @@ type JsonSchema = {
   required?: string[];
   allOf?: Array<{
     if: { properties: Record<string, { const?: unknown; enum?: unknown[] }> };
-    then: { required: string[] };
+    then: { required?: string[] };
+    else?: { required?: string[] };
   }>;
 };
 
@@ -58,7 +59,7 @@ function answer(nodeId: string, chosen: Record<string, unknown>): Record<string,
         ? result[name] === condition.const
         : condition.enum?.includes(result[name]),
     );
-    if (holds) fill(rule.then.required);
+    fill((holds ? rule.then : rule.else)?.required ?? []);
   }
   return result;
 }
@@ -106,10 +107,19 @@ describe("SDF's reader fields are required where a message reads them", () => {
   });
 
   test.each([
-    ["review-unit-completeness", { review_outcome: "pass" }, "unit_result_summary"],
-    ["create-final-report", {}, "final_report_url"],
-    ["create-final-report", {}, "outcome_summary"],
-    ["create-final-report", {}, "limitations_summary"],
+    [
+      "review-unit-completeness",
+      { review_outcome: "pass", approval_required: true },
+      "unit_result_summary",
+    ],
+    [
+      "review-unit-completeness",
+      { review_outcome: "pass", approval_required: false },
+      "approval_required",
+    ],
+    ["create-final-report", { final_disposition: "owner" }, "final_report_url"],
+    ["create-final-report", { final_disposition: "owner" }, "outcome_summary"],
+    ["create-final-report", { final_disposition: "owner" }, "limitations_summary"],
     ["capture-task-and-context", {}, "goal_summary"],
     ["revise-requirements", {}, "goal_summary"],
     ["assemble-revised-plan", {}, "goal_summary"],
@@ -122,6 +132,18 @@ describe("SDF's reader fields are required where a message reads them", () => {
     const complete = answer(nodeId, { ...chosen });
     expect(accepts(nodeId, complete)).toBe(true);
     expect(accepts(nodeId, without(complete, field))).toBe(false);
+  });
+
+  test("a disputed handoff cannot include a report link or claim a previous approval", () => {
+    const nodeId = "create-final-report";
+    const recheck = answer(nodeId, { final_disposition: "recheck" });
+    expect(accepts(nodeId, recheck)).toBe(true);
+    expect(accepts(nodeId, { ...recheck, final_report_url: "https://report.example/" })).toBe(
+      false,
+    );
+    expect(accepts(nodeId, { ...recheck, retained_approval_ref: "finalization.md#accepted" })).toBe(
+      false,
+    );
   });
 
   test.each([

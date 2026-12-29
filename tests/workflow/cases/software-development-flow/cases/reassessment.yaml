@@ -14,6 +14,7 @@ cases:
           - step-1/iteration-1/architecture-review.md
           - step-1/iteration-2/architecture-review.md
           - independent reviewer
+          - Resume the same thread only for same within the critic’s bounds
       - at: review-unit-completeness
         directive:
           [step-1/iteration-2/architecture-review.md, step-1/iteration-2/completeness-review.md]
@@ -53,7 +54,9 @@ cases:
       - at: review-architecture
         visit: 2
         variables: { product_review_iteration: 0, current_iteration: 2 }
-        directive: [step-1/iteration-2/architecture-review.md]
+        directive:
+          - step-1/iteration-2/architecture-review.md
+          - Use a fresh reviewer on expansion or uncertainty
       - final: { product_review_iteration: 2 }
     expect: product-repaired
 

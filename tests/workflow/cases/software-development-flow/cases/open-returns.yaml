@@ -18,13 +18,13 @@ cases:
         with:
           decision: replan
           assessment: The guide assumes a shared Back button but the mobile client uses gestures.
-      - notify: notify-unit-closure
       - answer: approve-current-unit-closure-approved
         with: { closure_summary: The guide must cover two navigation patterns. }
     checks:
-      - notify: notify-unit-closure
-        includes: [The guide assumes a shared Back button, An agreed premise needs revision.]
-        excludes: [Keep the selection with the table]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The guide assumes a shared Back button but the mobile client uses gestures.
+        directive: [A rejection is not permission to close, execution action await-user]
       - at: revise-plan-for-replan
         variables: { revision_basis: unit closure, current_step_index: 2 }
         directive: [step-2/iteration-1/closure-feedback.md]
@@ -161,7 +161,8 @@ cases:
       - check-implementation
       - review-architecture-pass
       - verify-and-document
-      - review-unit-completeness-pass
+      - answer: review-unit-completeness-pass
+        with: { approval_required: null }
       - create-and-upload-step-report
       - notify: notify-unit-approval-report
       - answer: review-plan-unit-with-user-rejected
@@ -282,13 +283,12 @@ cases:
           checkpoint_outcome: replan
           progress_checkpoint_outcome: The recorded server accepts filters only.
           blocker_summary: The server cannot accept selected row identifiers.
-      - notify: notify-unit-closure
       - approve-current-unit-closure-approved
     checks:
-      - notify: notify-unit-closure
-        includes:
-          [The server cannot accept selected row identifiers., An agreed premise needs revision.]
-        excludes: [An earlier result needs a correction]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The server cannot accept selected row identifiers.
+        directive: [A rejection is not permission to close, execution action await-user]
     expect:
       status: waiting
       at: revise-plan-for-replan
@@ -307,9 +307,10 @@ cases:
           progress_tests_outcome: The guide example exposed a filter error in the export.
       - ask-to-adjust
     checks:
-      - notify: notify-unit-closure
-        includes: [The accepted export includes hidden rows., An earlier result needs a correction]
-        excludes: [An agreed premise needs revision.]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The accepted export includes hidden rows.
+        directive: [A rejection is not permission to close, execution action await-user]
       - at: revise-plan-for-replan
         variables: { revision_basis: unit closure, current_step_index: 2 }
         directive: [step-2/iteration-1/closure-feedback.md]
@@ -401,7 +402,8 @@ cases:
       - assess-project-health-pass
       - review-design
       - create-plan-2
-      - review-plan-pass
+      - answer: review-plan-pass
+        with: { owner_review_required: false }
       - notify: notify-implementation-started
       - activate-reviewed-plan
       - implement-autonomous-unit
@@ -497,9 +499,10 @@ cases:
           [user-feedback.md#export-after-back, step-2/user-feedback.md, iteration-1/repair.md]
       - at: diagnose-unit-feedback
         directive: [user-feedback.md#export-after-back, step-2/iteration-1/repair.md]
-      - notify: notify-unit-closure
-        includes: [The export misses rows selected before returning to the table.]
-        excludes: [user-feedback.md#export-after-back]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The export misses rows selected before returning to the table.
+        directive: [A rejection is not permission to close, execution action await-user]
       - at: revise-plan-for-replan
         variables: { revision_basis: unit closure }
     expect: open-correction

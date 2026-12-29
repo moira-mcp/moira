@@ -2,6 +2,7 @@ answers:
   review-plan-pass:
     at: review-plan
     input:
+      owner_review_required: true
       progress_plan_outcome: "plan: review-plan completed"
       goal_summary: Users can export their data
       review_outcome: pass
@@ -29,6 +30,7 @@ answers:
   review-unit-completeness-pass:
     at: review-unit-completeness
     input:
+      approval_required: true
       progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
       progress_review_outcome: "completeness: review-unit-completeness completed"
       unit_result_summary: The unit is implemented and verified
@@ -322,6 +324,7 @@ answers:
   review-plan-pass-2:
     at: review-plan
     input:
+      owner_review_required: true
       progress_plan_outcome: "plan: review-plan completed"
       goal_summary: Export with a guide
       review_outcome: pass

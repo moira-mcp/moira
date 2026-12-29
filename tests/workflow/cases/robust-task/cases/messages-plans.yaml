@@ -83,6 +83,10 @@ cases:
       - owner-approves-plan
       - complete-revised-date-matching
     checks:
+      - at: review-plan
+        visit: all
+        directive: [Leave approval to the upcoming plan gate]
+        notDirective: [use await-user]
       - notify: notify-plan-approval
         includes:
           - Every September ledger entry matches the bank statement
@@ -110,16 +114,32 @@ cases:
         delivery_status: complete
 
   - id: notice-revise-autonomous
-    title: Autonomous announces the goal of the newly reviewed plan
+    title: Autonomous work announces the revised goal after the user approves the replacement
     delivery: *delegatedDecisions
     steps:
-      - prepare-plan-under-delegated-authority
+      - answer: delegate-ledger-decisions
+        with:
+          progress_intake_outcome: The bookkeeper reserved approval of replacement plans.
+      - read-guide
+      - plan-parsing-and-reconciliation
       - verify-original-goal
       - notify: notify-work-started
-      - revise-and-review-date-matching
+      - parse-ledger
+      - require-date-matching
+      - plan-date-matching
+      - answer: verify-goal-including-refunds
+        with:
+          progress_plan_outcome: The bookkeeper approved the reviewed date comparison including refunds.
       - notify: notify-work-started
       - complete-revised-date-matching
     checks:
+      - at: review-plan
+        visit: 2
+        directive:
+          - plans/002/plan.md
+          - Require explicit approval of this exact edition
+          - Hold pass while pending or refused
+        notDirective: [plans/001/plan.md, Leave approval to the upcoming plan gate]
       - notify: notify-work-started
         includes:
           - Every September ledger entry matches the bank statement
@@ -254,7 +274,7 @@ cases:
         delivery_status: incomplete
 
   - id: notice-exhausted-decision
-    title: "Autonomous: exactly one message about the exhausted step, sent after the decision"
+    title: Autonomous work reports the user's reserved stop once after the step decision
     delivery: *delegatedDecisions
     steps:
       - parse-with-delegated-authority
@@ -265,10 +285,9 @@ cases:
       - notify: notify-completion
     checks:
       - notify: notify-retry-decided
-        includes:
-          - Decided for you
-          - finishing with this step incomplete
-          - The bank statement itself is missing two entries.
+        firstLine: >-
+          🔁 *Step decision* — step 1 “Parse the ledger”: finishing with this step incomplete.
+          You stopped here because the bank statement itself is missing two entries.
       - announce-unmatched-entry
     expect:
       status: completed
@@ -305,7 +324,7 @@ cases:
         delivery_status: incomplete
 
   - id: notice-plan-limit-decision
-    title: "Autonomous: the plan review bound"
+    title: The plan limit notice credits the user who reserved the decision to stop
     delivery: *delegatedDecisions
     steps:
       - delegate-ledger-decisions
@@ -316,9 +335,9 @@ cases:
       - notify: notify-completion
     checks:
       - notify: notify-plan-limit-decided
-        includes:
-          - finishing with the plan incomplete
-          - The refunds data is not available to plan against.
+        firstLine: >-
+          🔁 *Plan decision* — finishing with the plan incomplete.
+          You stopped planning because the refund data is unavailable.
         excludes:
           - waiting for you
       - announce-unmatched-entry-with-no-steps-complete
@@ -358,7 +377,7 @@ cases:
         delivery_status: incomplete
 
   - id: notice-final-limit-decision
-    title: "Autonomous: the final review bound"
+    title: The final review notice credits the user who accepted the open item
     delivery: *delegatedDecisions
     steps:
       - parse-with-delegated-authority
@@ -369,8 +388,9 @@ cases:
       - notify: notify-completion
     checks:
       - notify: notify-final-limit-decided
-        includes:
-          - finishing with open items
+        firstLine: >-
+          🔁 *Final review decision* — finishing with open items.
+          You left the duplicate open because it comes from the bank's own export.
         excludes:
           - waiting for you
       - announce-unmatched-entry

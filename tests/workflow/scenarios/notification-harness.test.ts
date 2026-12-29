@@ -68,7 +68,9 @@ test.each(deliveries)("$slug delivers $id", async ({ slug, example }) => {
   expect(deliveryProblems(workflow, example, run)).toEqual([]);
   const marked = run.notifications.filter((m) => /🙋 waiting for you: [^\n]+$/u.test(m.text));
   const questions = run.notifications.filter((m) =>
-    /\b(?:choose|approve|reject)\b|accept it to finish|ask for rework|\?/iu.test(m.text),
+    /\b(?:choose|approve|reject)\b|accept it to finish|accept if this meets your goal|ask for rework|\?/iu.test(
+      m.text,
+    ),
   );
   expect({
     notices: run.notifications.map((m) => m.nodeId),

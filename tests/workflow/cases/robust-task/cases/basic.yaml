@@ -72,7 +72,7 @@ cases:
         summary: September cannot be reconciled without the missing bank records.
 
   - id: late-discrepancy
-    title: A reversal arriving after sign-off still appears in the ordinary handoff
+    title: A reversal reported after confirmed delivery remains open without resending the list
     steps:
       - start-approved-work
       - match-entries
@@ -82,16 +82,56 @@ cases:
         with:
           delivery_status: incomplete
           summary: A new reversal needs a fresh comparison.
-          progress_delivery_outcome: Sent the matching list with the reversal flagged.
+          progress_delivery_outcome: The bookkeeper received the reviewed list before reporting a new reversal.
           result_summary: The original list matches but a late reversal is still open.
       - notify: notify-completion
+    checks:
+      - at: deliver-result
+        directive: [Reconcile any earlier operation without repeating it]
+      - notify: notify-completion
+        includes: [Completed with open items, a late reversal is still open]
     expect:
       status: completed
       variables:
         workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
         delivery_file: final/delivery.md
         summary: A new reversal needs a fresh comparison.
-        progress_delivery_outcome: Sent the matching list with the reversal flagged.
+        progress_delivery_outcome: The bookkeeper received the reviewed list before reporting a new reversal.
         step_index: 1
         delivery_status: incomplete
         result_summary: The original list matches but a late reversal is still open.
+
+  - id: delivery-refused
+    title: A clean review cannot close delivery when the destination rejected the accepted list
+    steps:
+      - start-approved-work
+      - match-entries
+      - accept-matches
+      - sign-off
+      - answer: deliver
+        with:
+          delivery_status: incomplete
+          summary: The list passed review but the bookkeeper did not receive it.
+          progress_delivery_outcome: The mailbox rejected the list and the bookkeeper must confirm a new address.
+          result_summary: The matches are verified but delivery failed.
+      - notify: notify-completion
+    checks:
+      - at: execute-step
+        directive: [Neither you nor a delegate may send the final result here]
+      - at: final-review
+        directive: [Do not send here, Acceptance does not grant permission or establish receipt]
+      - at: deliver-result
+        directive:
+          - Verify the accepted edition and current permission
+          - including any required receipt
+      - notify: notify-completion
+        firstLine: 🏁 *Completed with open items* — The matches are verified but delivery failed.
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          workspace_path: ./moira-ws/robust-task-ledger-20261001-0900/
+          delivery_file: final/delivery.md
+          delivery_status: incomplete
+          summary: The list passed review but the bookkeeper did not receive it.

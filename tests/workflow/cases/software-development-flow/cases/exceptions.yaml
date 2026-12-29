@@ -193,8 +193,10 @@ cases:
       - review-architecture-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
-      - review-unit-completeness-pass
-      - create-and-upload-step-report
+      - answer: review-unit-completeness-pass
+        with: { approval_required: null }
+      - answer: create-and-upload-step-report
+        with: { report_disposition: delegated }
       - notify: notify-report-ready
       - accept-and-close-feature
     checks:
@@ -459,7 +461,8 @@ cases:
       - assess-project-health-pass
       - review-design
       - create-plan
-      - review-plan-pass
+      - answer: review-plan-pass
+        with: { owner_review_required: false }
       - notify: notify-implementation-started
       - activate-reviewed-plan-2
       - prepare-plan-unit-implementation-ready-4
@@ -477,14 +480,16 @@ cases:
       - notify: notify-expensive-retry
       - validate-expensive-pass
       - update-unit-documentation-ready
-      - review-unit-completeness-pass
+      - answer: review-unit-completeness-pass
+        with: { approval_required: false }
       - checkpoint-plan-unit
       - validate-feature-wide-external-blocker
       - wait-for-feature-state-change-retry
       - notify: notify-feature-retry
       - validate-feature-wide-pass
       - review-final-semantics-pass
-      - create-final-report
+      - answer: create-final-report
+        with: { final_disposition: delegated }
       - finalize-feature-external-blocker
       - resolve-finalization-blocker-retry
       - notify: notify-finalization-retry
@@ -657,12 +662,17 @@ cases:
           progress_finalize_outcome: Final acceptance withdrawn, local closure pending
       - at: create-final-report
         visit: all
-        directiveOnce: [/feature-validation.md]
+        directiveOnce:
+          [
+            "/feature-validation.md, actual diff",
+            "/feature-validation.md. Preserve the independent verdict.",
+          ]
       - at: create-final-report
         directive: [final-reviews/001/review.md, plans/1/feature-validation.md]
       - at: create-final-report
         visit: 2
         directive: [final-reviews/002/review.md, plans/2/feature-validation.md]
+        notDirective: [plans/1/feature-validation.md]
       - at: reconcile-completion
         directive: [final-reviews/002/review.md]
       - final:

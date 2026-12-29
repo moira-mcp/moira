@@ -122,7 +122,11 @@ describe("software-development-flow", () => {
         continue;
       }
       expect(outcomes.length).toBeGreaterThan(0);
-      for (const name of outcomes) expect(schema.required).toContain(name);
+      // A corrected explanation replaces the review outcome only on delegated acceptance.
+      const requiredOutcomes = outcomes.filter(
+        (name) => node.id !== "repair-user-feedback" || name !== "progress_review_outcome",
+      );
+      for (const name of requiredOutcomes) expect(schema.required).toContain(name);
       const set = written.get(node.progressNodeId!) ?? new Set<string>();
       outcomes.forEach((name) => set.add(name));
       written.set(node.progressNodeId!, set);
@@ -136,6 +140,12 @@ describe("software-development-flow", () => {
       inputSchemaOf(presentingNode(workflow, "review-unit-completeness")).globalInputs,
     ).toContain("progress_checkpoint_outcome");
 
+    const planReview = presentingNode(workflow, "review-plan");
+    expect(inputSchemaOf(planReview).properties?.owner_review_required.type).toBe("boolean");
+    expect(planReview.connections).toMatchObject({
+      owner: "notify-plan-approval",
+      success: "notify-implementation-started",
+    });
     const approval = inputSchemaOf(presentingNode(workflow, "approve-plan"));
     expect(approval.globalInputs).toEqual(["progress_plan_outcome"]);
     expect(Object.keys(approval.properties ?? {})).toEqual(["plan_approval", "user_feedback"]);
@@ -155,7 +165,7 @@ describe("software-development-flow", () => {
       "screenshots",
       "html_report",
     ]);
-    expect(preparation.properties?.approval_required.type).toBe("boolean");
+    expect(preparation.properties).not.toHaveProperty("approval_required");
     const critique = presentingNode(workflow, "critique-plan-unit");
     expect(critique.inputSchema).toMatchObject({
       additionalProperties: false,
@@ -171,8 +181,11 @@ describe("software-development-flow", () => {
     ]);
     expect(critique.connections).toEqual({
       success: "implement-plan-unit",
-      replan: "route-closure-mode",
+      replan: "approve-current-unit-closure",
     });
+    expect(presentingNode(workflow, "approve-current-unit-closure")).not.toHaveProperty(
+      "humanGate",
+    );
 
     const sharedReplan = presentingNode(workflow, "revise-plan-for-replan");
     const teleportReplan = presentingNode(workflow, "revise-plan-for-teleport");
@@ -213,7 +226,7 @@ describe("software-development-flow", () => {
     expect(completion.connections).toEqual({
       "validate-cheap": "validate-cheap",
       repair: "implement-plan-unit",
-      success: "route-closure-mode",
+      success: "approve-current-unit-closure",
       systemic_repair: "diagnose-systemic-defect",
     });
     const implementation = presentingNode(workflow, "implement-plan-unit");
@@ -258,9 +271,24 @@ describe("software-development-flow", () => {
     );
     expect(implementation.directive).toContain("standards/contracts.md");
     expect(implementation.directive).not.toContain("standards/closure.md");
-    expect(presentingNode(workflow, "repair-user-feedback").directive).toContain(
-      "standards/repair.md",
-    );
+    const feedback = presentingNode(workflow, "repair-user-feedback");
+    expect(feedback.directive).toContain("standards/repair.md");
+    expect(inputSchemaOf(feedback).globalInputs).toContain("progress_review_outcome");
+    expect(inputSchemaOf(feedback).required).not.toContain("progress_review_outcome");
+    expect(feedback.inputSchema).toMatchObject({
+      allOf: expect.arrayContaining([
+        {
+          if: { properties: { resolution: { const: "delegated" } }, required: ["resolution"] },
+          then: { required: ["progress_review_outcome"] },
+          else: { not: { required: ["progress_review_outcome"] } },
+        },
+      ]),
+    });
+    expect(feedback.connections).toMatchObject({
+      delegated: "route-checkpoint-authority",
+      presentation: "review-plan-unit-with-user",
+      replace: "create-and-upload-step-report",
+    });
     for (const id of ["reconcile-completion", "reconcile-partial", "reconcile-stop"]) {
       const directive = presentingNode(workflow, id).directive;
       expect(directive).toContain("standards/closure.md");
@@ -376,6 +404,26 @@ describe("software-development-flow", () => {
       "iteration-{{current_iteration}}/architecture-review.md",
     );
     const completeness = presentingNode(workflow, "review-unit-completeness");
+    expect(completeness.inputSchema).toMatchObject({
+      properties: { approval_required: { type: ["boolean", "null"] } },
+      allOf: expect.arrayContaining([
+        expect.objectContaining({
+          if: { properties: { review_outcome: { enum: ["pass"] } }, required: ["review_outcome"] },
+          then: { required: ["unit_result_summary", "approval_required"] },
+        }),
+      ]),
+    });
+    expect(completeness.directive).toContain(
+      "Return approval_required=null. The report step determines who decides.",
+    );
+    expect(completeness.connections.success).toBe("route-unit-html-report");
+    expect(
+      workflow.nodes.find((node) => node.id === "route-unit-html-report")?.connections,
+    ).toEqual({
+      true: "create-and-upload-step-report",
+      personal: "notify-unit-approval",
+      default: "route-checkpoint-authority",
+    });
     // The two counters coincide on ordinary runs. The review belongs to the independent verdict.
     expect(completeness.directive).toContain(
       "iteration-{{product_review_iteration}}/architecture-review.md",
@@ -398,7 +446,18 @@ describe("software-development-flow", () => {
     expect(localReview.directive).toContain(
       "iteration-{{current_iteration}}/architecture-review.md",
     );
-    expect(review).toContain("Fresh independent completeness still covers the whole unit");
+    expect(review).toContain("Independent completeness still covers the whole unit");
+    expect(review).toContain("The lead cannot downgrade it");
+    expect(review).toContain("a lost thread");
+    expect(presentingNode(workflow, "validate-expensive").directive).toContain(
+      "Keep the architecture reviewer available for completeness",
+    );
+    expect(presentingNode(workflow, "update-unit-documentation").directive).toContain(
+      "Keep the reviewer available for completeness",
+    );
+    const firstUse = String(workflow.variableRegistry?.first_use_standards?.default);
+    expect(firstUse).toContain("prefer a lighter available model");
+    expect(firstUse).toContain("A visual trial needs image input and interface control");
     expect(presentingNode(workflow, "repair-feature-validation").directive).toContain(
       "Repeat architecture review",
     );
@@ -427,7 +486,7 @@ describe("software-development-flow", () => {
       success: "route-plan-complete",
       repair: "advance-implementation-iteration",
       revalidate: "advance-evidence-iteration",
-      replan: "route-closure-mode",
+      replan: "approve-current-unit-closure",
       correction: "mark-unit-correction",
       systemic_repair: "diagnose-systemic-defect",
     });
@@ -459,6 +518,11 @@ describe("software-development-flow", () => {
       "Do not repeat alerts, capture, produce reports, repair, change policy or modify version control",
     );
     const reportProducer = presentingNode(workflow, "create-and-upload-step-report");
+    expect(reportProducer.connections).toEqual({
+      approval: "notify-unit-approval-report",
+      success: "notify-report-ready",
+      recheck: "advance-evidence-iteration",
+    });
     expect(reportProducer.directive).toContain("agentic-report@latest");
     expect(reportProducer.directive).toContain(
       "Reuse the exact inspected Runtime screenshots without recapturing",
@@ -468,7 +532,10 @@ describe("software-development-flow", () => {
     );
     const finalSemanticReview = presentingNode(workflow, "review-final-semantics");
     expect(finalSemanticReview.directive).toContain(
-      "decisions, primary evidence and report links at the accepted iterations",
+      "all unit assignments, revisions and binding decisions",
+    );
+    expect(finalSemanticReview.directive).toContain(
+      "their own assessment of actual use before sharing reports, findings and evidence at the accepted iterations",
     );
     expect(finalSemanticReview.directive).toContain(
       "Obtain fresh independent judgment of the whole",
@@ -500,6 +567,15 @@ describe("software-development-flow", () => {
     ]);
     const finalReport = presentingNode(workflow, "create-final-report");
     expect(finalReport.directive).toContain("{{review-final-semantics.review_file}}");
+    expect(finalReport.directive).toContain(
+      "Check original observations and report links against the accepted iteration",
+    );
+    expect(finalReport.connections).toEqual({
+      owner: "notify-final-approval",
+      success: "route-vcs-authority",
+      retained: "route-vcs-authority",
+      recheck: "validate-feature-wide",
+    });
     const closure = String(workflow.variableRegistry?.closure_standards?.default);
     expect(closure).toContain(
       "Technical readiness grants neither product acceptance nor permission to deliver",
@@ -666,7 +742,7 @@ describe("software-development-flow", () => {
       ["review-unit-completeness", "completeness", "Independent review · 2/5 · i4"],
       ["repair-unit-completeness", "completeness", "Repair completeness · 2/5 · i4"],
       ["checkpoint-plan-unit", "checkpoint", "Checkpoint · 2/5"],
-      ["approve-current-unit-closure", "replan", "Replan decision"],
+      ["approve-current-unit-closure", "replan", "Check the basis for closing this attempt"],
       ["revise-plan-for-replan", "replan", "Replan r3"],
       ["teleport-replan", "replan", "Replan · r3"],
       ["revise-plan-for-teleport", "replan", "Replan · r3"],

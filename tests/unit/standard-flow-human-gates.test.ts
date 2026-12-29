@@ -69,7 +69,6 @@ const APPROVED: Record<string, Gate[]> = {
     ["confirm-requirements", "auto", "always"],
     ["approve-plan", "off", "always"],
     ["review-plan-unit-with-user", "off", "always"],
-    ["approve-current-unit-closure", "off", INTERACTIVE],
     ["report-and-accept-feature", "off", "always"],
     ["resolve-finalization-blocker", "off", INTERACTIVE],
     ["wait-for-health-state-change", "off", INTERACTIVE],
@@ -111,6 +110,15 @@ describe("the standard flows' human gates", () => {
   test.each(Object.keys(APPROVED))("%s marks exactly the approved steps", (slug) => {
     const byId = (gates: Gate[]) => [...gates].sort(([a], [b]) => a.localeCompare(b));
     expect(byId(gatesOf(systemCatalogGraph(slug)))).toEqual(byId(APPROVED[slug]));
+  });
+
+  test("SDF checks existing closure authority before raising an unanswered question", () => {
+    const closure = systemCatalogGraph("software-development-flow").nodes.find(
+      (node) => node.id === "approve-current-unit-closure",
+    ) as AgentDirectiveNode;
+    expect(closure.humanGate).toBeUndefined();
+    expect(closure.directive).toContain("Apply a prior decision only if the same attempt");
+    expect(closure.directive).toContain("Use execution action await-user once");
   });
 
   test("the audit asks about repairs only after its own work and a check of contact authority", () => {

@@ -184,8 +184,10 @@ cases:
     checks:
       - at: diagnose-systemic-defect
         variables: { review_origin: repair-architecture }
-      - notify: notify-unit-closure
-        includes: [Table state cannot retain the selection between pages.]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: Table state cannot retain the selection between pages.
+        directive: [A rejection is not permission to close, execution action await-user]
     expect:
       status: waiting
       at: assemble-revised-plan
@@ -204,14 +206,15 @@ cases:
           repair_outcome: systemic_repair
           progress_review_outcome: Both requests use identifiers from the previous page.
       - revisit-selection-contract
-      - notify: notify-unit-closure
       - approve-current-unit-closure-approved
       - revise-plan-for-replan
     checks:
       - at: diagnose-systemic-defect
         variables: { review_origin: repair-runtime }
-      - notify: notify-unit-closure
-        includes: [The approved plan assumes stable identifiers., An agreed premise needs revision.]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The approved plan assumes stable identifiers.
+        directive: [A rejection is not permission to close, execution action await-user]
     expect:
       status: waiting
       at: map-plan-scope
@@ -275,9 +278,10 @@ cases:
     checks:
       - at: diagnose-systemic-defect
         variables: { review_origin: repair-unit-completeness, current_step_index: 2 }
-      - notify: notify-unit-closure
-        includes:
-          [The accepted export drops hidden selections., An earlier result needs a correction]
+      - at: approve-current-unit-closure
+        variables:
+          blocker_summary: The accepted export drops hidden selections.
+        directive: [A rejection is not permission to close, execution action await-user]
     expect: open-correction
 
   - id: refusal-exposes-shared-cause

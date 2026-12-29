@@ -67,6 +67,13 @@ cases:
       - notify: notify-unit-approval
       - review-plan-unit-with-user-accepted
       - accept-and-close-feature
+    checks:
+      - at: repair-unit-completeness
+        directive: [Never downgrade fresh]
+      - at: review-unit-completeness
+        visit: 2
+        directive:
+          [On a repair return use the latest same/fresh decision, Keep the thread open for same]
     expect: verification-repaired
   - id: a-contained-test-repair-goes-back-to-the-gate-that-raised-it
     title: A contained test repair goes back to the gate that raised it

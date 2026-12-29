@@ -20,6 +20,27 @@ cases:
       - at: implement-plan-unit
         visit: 2
         directive: [plans/1/plan.md, plans/1/step-2/plan.md]
+      - at: review-architecture
+        visit: 1
+        directive:
+          ["Start a fresh reviewer for plan 1, unit 1", Do not close the reviewer thread on pass]
+      - at: review-unit-completeness
+        visit: 1
+        directive: ["For plan 1, unit 1, resume the same architecture reviewer"]
+      - at: review-architecture
+        visit: 2
+        variables: { architecture_basis_iteration: 0, product_review_iteration: 0 }
+        directive: ["Start a fresh reviewer for plan 1, unit 2"]
+        notDirective:
+          [Apply the latest same/fresh decision, step-1/iteration-1/architecture-review.md]
+      - at: review-unit-completeness
+        visit: 2
+        directive:
+          [
+            "For plan 1, unit 2, resume the same architecture reviewer",
+            step-2/iteration-1/architecture-review.md,
+          ]
+        notDirective: [step-1/iteration-1/architecture-review.md]
       - final:
           current_step_index: 2
           completed_units: 2
@@ -113,7 +134,8 @@ cases:
       - assess-project-health-pass
       - review-design
       - create-plan-2
-      - review-plan-pass
+      - answer: review-plan-pass
+        with: { owner_review_required: false }
       - notify: notify-implementation-started
       - activate-reviewed-plan-2
       - implement-autonomous-unit
@@ -122,7 +144,8 @@ cases:
       - checkpoint-plan-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass
-      - create-final-report
+      - answer: create-final-report
+        with: { final_disposition: delegated }
       - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
@@ -141,7 +164,8 @@ cases:
       - answer: create-plan
         with:
           plan_units: [{ title: Demonstrate desktop export on one dataset }]
-      - review-plan-pass
+      - answer: review-plan-pass
+        with: { owner_review_required: false }
       - notify: notify-implementation-started
       - activate-reviewed-plan
       - implement-autonomous-unit
@@ -149,6 +173,7 @@ cases:
       - review-final-semantics-pass
       - answer: create-final-report
         with:
+          final_disposition: delegated
           outcome_summary: The demonstration exports the requested dataset on desktop
           limitations_summary: The product lead still needs to assess touch use before any delivery.
       - answer: reconcile-completion-passed
@@ -190,7 +215,8 @@ cases:
       - review-architecture-pass
       - validate-expensive-not-applicable
       - update-unit-documentation-ready
-      - review-unit-completeness-pass
+      - answer: review-unit-completeness-pass
+        with: { approval_required: false }
       - accept-and-close-feature
     expect: closed
 
@@ -256,7 +282,6 @@ cases:
       - start-approved-unit
       - check-implementation
       - review-architecture-replan
-      - notify: notify-unit-closure
       - approve-current-unit-closure-approved
       - add-column-selection
       - approve-reviewed-plan

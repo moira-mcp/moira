@@ -42,7 +42,6 @@ answers:
       progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
       preparation_outcome: ready
       visual_mode: disabled
-      approval_required: true
   implement-plan-unit:
     at: implement-plan-unit
     input:
@@ -86,6 +85,7 @@ answers:
   create-final-report:
     at: create-final-report
     input:
+      final_disposition: owner
       progress_finalize_outcome: "final-review: create-final-report completed"
       final_report_url: https://final.static.report.example/
       outcome_summary: The requested change is delivered
@@ -161,7 +161,6 @@ answers:
       progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
       preparation_outcome: ready
       visual_mode: html_report
-      approval_required: false
   validate-runtime-pass-2:
     at: validate-runtime
     input:
@@ -170,6 +169,7 @@ answers:
   create-and-upload-step-report:
     at: create-and-upload-step-report
     input:
+      report_disposition: owner
       progress_review_outcome: "user-review: create-and-upload-step-report completed"
       report_url: https://report.example/unit.html
   prepare-plan-unit-implementation-ready-3:
@@ -178,7 +178,6 @@ answers:
       progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
       preparation_outcome: ready
       visual_mode: html_report
-      approval_required: true
   validate-cheap-2:
     at: validate-cheap
     input:
@@ -266,7 +265,6 @@ answers:
       progress_implementation_outcome: "implement: prepare-plan-unit-implementation completed"
       preparation_outcome: ready
       visual_mode: disabled
-      approval_required: false
   update-unit-documentation-product-repair:
     at: update-unit-documentation
     input:
@@ -275,6 +273,7 @@ answers:
   create-final-report-2:
     at: create-final-report
     input:
+      final_disposition: owner
       progress_finalize_outcome: "final-review: create-final-report completed"
       final_report_url: https://report.example/final-1.html
       outcome_summary: The requested change is delivered
@@ -287,6 +286,7 @@ answers:
   create-final-report-3:
     at: create-final-report
     input:
+      final_disposition: owner
       progress_finalize_outcome: "final-review: create-final-report completed"
       final_report_url: https://report.example/final-2.html
       outcome_summary: The requested change is delivered
