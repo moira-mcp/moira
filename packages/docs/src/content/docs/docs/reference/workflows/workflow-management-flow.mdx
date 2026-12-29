@@ -18,6 +18,8 @@ mcp__moira__execution({ action: "execute", startAttemptId: "<Start attempt ID fr
 
 ## Authoring lifecycle
 
+If context was condensed, work moved to another session or intervening tasks may have displaced decisions, the agent rereads the authorized discussion from the request through its amendments, including the original thread. A summary can omit a timing constraint. For example, showing a cost after confirmation cannot inform the decision to accept it. The agent resolves material gaps before relying on the requirement.
+
 The agent identifies the requested workflow, operating mode and permitted sources. It creates a workspace for the run and reads the relevant guides. For an edit, it compares complete candidates, records their origins and differences in `source-provenance.md` and selects one. Offline work uses only local sources. The agent resolves uncertainty about the target before editing and never merges definitions mechanically.
 
 The guides arrive together under `reference/` after intake. Read the sections named for the decision at hand. Reuse current guidance you have already read. Independent reviewers read the sources themselves. Check `authority.md` before triggering an action and `delivery.md` for writes and recovery. Keep the step open if a required source is unavailable. Give the workflow you create its own instructions and references so it can run without the author's workspace.
@@ -119,7 +121,9 @@ When designing a workflow, ask what a reviewer could catch before a decision tak
 
 For a confirmed omission, the author repairs the definition against the agreed plan or, at the simple level, the requirements. A faulty criterion goes back to whoever set it. At any level the author can contest a finding with new evidence on the unchanged edition. An independent reviewer decides which findings to withdraw. If the author fixes one issue and disputes another, the reviewer checks both on the corrected edition.
 
-Without new evidence or a relevant change, the step stays open even after a pause. Record what remains, who can resolve it and what would allow work to resume. The same reviewer can verify a specific fix. Acceptance of the whole requires a fresh independent assessment. Only a point shown to have no effect on acceptance may remain open.
+Each review, including a return, uses one fresh reviewer. The lead first supplies original decisions and constraints. After the reviewer states what to expect, they examine the work and choose their own permitted checks. Only then does the lead share reports, previous findings and replies for comparison. Applicable mechanical results can stand. The reviewer judges the whole independently and checks for consequences of a correction. If the material cannot be separated, the review stays open.
+
+Without new evidence or a relevant change, the step stays open even after a pause. Record what remains, who can resolve it and what would allow work to resume. Only a point shown to have no effect on acceptance may remain open.
 
 Apply the rules for the current level and all lower levels. The standard and complex levels use `reference/state.md` for execution and repair state and `reference/handoffs.md` for dependencies and delegation. Complex work adds `reference/evidence.md` for planning and validation. A full audit covers every applicable entry.
 

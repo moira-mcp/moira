@@ -102,6 +102,31 @@ describe("the conversation reference", () => {
 });
 
 describe("the starting templates", () => {
+  test("a retry keeps the finding with the worker and gives the lead the revised subject", async () => {
+    const files = await materialized();
+    const template: WorkflowGraph = JSON.parse(
+      files.get("reference/templates/do-check-redo.json")!,
+    );
+    const renderVisit = (id: string) => {
+      const node = template.nodes.find((candidate) => candidate.id === id) as AgentDirectiveNode;
+      return new GraphTemplateProcessor().processDirective(node.directive, {
+        executionId: "revision",
+        workflowId: "redo",
+        userId: "author",
+        variables: {
+          "check-work": { verdict: "redo", findings: "review/previous" },
+          "do-work": { result: "edition/revised" },
+        },
+        nodeStates: {},
+      });
+    };
+
+    expect(renderVisit("do-work")).toContain("review/previous");
+    const handoff = renderVisit("check-work");
+    expect(handoff).toContain("edition/revised");
+    expect(handoff).not.toContain("review/previous");
+  });
+
   test("the conversation recommends exactly the templates the bootstrap delivers", async () => {
     const files = await materialized();
     const conversation = files.get("reference/conversation.md")!;
