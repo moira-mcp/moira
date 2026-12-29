@@ -89,7 +89,7 @@ At `complete-plan-unit`, use actual behavior to answer any question raised durin
 - `systemic_repair` sends a shared or recurring cause to diagnosis before further edits.
 - `replan` identifies a failed premise, boundary, dependency or criterion. Preserve the original expectation.
 
-After deterministic checks, assess test adequacy against the current assignment, even on a repeat. A passing test can miss a wrong result. **Check the running result before independent architecture review.** If the environment blocks that check, resume there once it is available. After architecture review, run broader checks according to the change and project rules, update permanent documentation and obtain independent review of the complete unit. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
+After deterministic checks, assess test adequacy against the current assignment, even on a repeat. A passing test can miss a wrong result. **Check the running result before independent architecture review.** If the environment blocks that check, resume there once it is available. After architecture review, run broader checks according to the change and project rules, update permanent documentation and ask the same reviewer to assess completeness. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
 
 When a step edits code, tests, configuration or documentation, use the project's formatter and static checks on your changes before leaving that step. Inspect automatic edits and repeat affected checks. Keep the step open if a required check cannot run. Preserve unrelated work and exact restorations.
 
@@ -151,7 +151,7 @@ Before editing, verify the source of the expectation and reproduce the reported 
 - Read `unit-report.md` for an outstanding defect from self-check, documentation or a unit commit. Returns to implementation from documentation or a unit commit start a new iteration. An unchecked substantive change at a unit commit goes to self-check first.
 - After a specialist has already repaired the product, read that decision in the preceding iteration’s `repair.md` and return directly to self-check. Keep each diagnosis and outcome, even if no edit followed. If a shared or recurring cause emerges during a local investigation, return to diagnosis before editing.
 
-Reassess the reach of each product fix during self-check at `complete-plan-unit`. The first architecture review always covers the whole unit. Set `mutation_scope` to `local_product` only if independent review still covers the rest and shared mechanisms, contracts and criteria are unchanged. After self-check, repeat deterministic checks, test assessment and runtime checks of affected paths. A fresh independent reviewer checks the fix and its dependencies. Wider impact, new risk or uncertain coverage requires a fresh full architecture review.
+Reassess the reach of each product fix during self-check at `complete-plan-unit`. The first architecture review always covers the whole unit. Set `mutation_scope` to `local_product` only if independent review still covers the rest and shared mechanisms, contracts and criteria are unchanged. After self-check, repeat deterministic checks, test assessment and runtime checks of affected paths. Apply the reviewer’s return decision to the actual correction and its dependencies. Wider impact, new risk or uncertain coverage requires a fresh full architecture review.
 
 For verification-only changes, repeat deterministic checks, test assessment and runtime validation. Reuse an architecture verdict only if it applies to this unit and iteration and still covers the product, guarantees and test intent.
 
@@ -193,9 +193,11 @@ If the old step was `decide-sample`, verify the plan revision and current unit b
 
 ## Architecture and behavior review
 
-Each independent review uses one fresh reviewer, even for a local fix or a return to the same work. The lead keeps the work unchanged and waits for the reviewer’s own assessment before sharing earlier conclusions.
+Start a fresh independent reviewer for each new unit, even if its number repeats in a revised plan. Keep the thread reference in the existing private review. After architecture passes, leave the thread open through broader checks and documentation. Resume that conversation for a separate judgment of completeness against the original assignment.
 
-Use this order for the design, plan, architecture, complete unit and combined result. Wait for each reply.
+For findings at either step, the reviewer chooses `same` for a bounded fix and specifies the limits and what to recheck. Otherwise use `fresh`. The lead compares the actual changes, including dependencies, with those limits. Wider or uncertain impact, a missing thread or either party requiring a fresh review means a new critic. The lead cannot override `fresh`. This choice never reduces the checks due.
+
+Use this order with each fresh reviewer, including for the design, plan and final result. Wait for each reply. When resuming, keep established expectations and obtain the reviewer’s assessment of the new question before sharing new conclusions.
 
 1. Give the original request, decisions, project rules and consumer sources. Obtain the reviewer’s expectations. Ask what could go wrong even if existing tests pass.
 2. Give the actual proposal or implementation, baseline and dependencies. The reviewer chooses how to test the criteria and the result in use, within the agreed permissions.
@@ -211,7 +213,7 @@ For example, if a booking already contains its date, the first response could sa
 
 A behavioral test must distinguish a correct result from a plausible failure. If two clients must apply one rule, the test should fail when either applies it incorrectly. The final independent reviewer checks the acceptance questions themselves against the request, then answers each for the integrated result, including interactions and documentation across units. The final report gives separate verdicts on functionality and architecture. Any unresolved gap blocks completion.
 
-For a claim about first use or discoverability, give a fresh participant only the goal and working interface. Preserve their first attempt before offering hints. A different reviewer checks the original request, actual behavior and transitions against that observation. A guided success cannot establish unaided discovery. An agent trial cannot establish audience preference.
+For first use or discoverability, give a fresh participant only the goal and working interface. For an agent trial, prefer a lighter model that can still see and operate the interface. Distinguish model limitations from product defects. Preserve their first attempt before offering hints. A different reviewer checks the original request, actual behavior and transitions against that observation. A guided success cannot establish unaided discovery. An agent trial cannot establish audience preference.
 
 For a disputed test, establish how the state could arise. A mock may create a combination the actual source excludes. Losing a reply after a successful write is a credible failure even when rare. Preserve the guarantee against a duplicate write.
 

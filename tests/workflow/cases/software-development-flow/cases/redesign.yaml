@@ -33,6 +33,10 @@ cases:
       - at: design-solution
         visit: 2
         variables: { plan_revision: 2, previous_plan_revision: 1 }
+      - at: review-architecture
+        visit: 2
+        directive: ["Start a fresh reviewer for plan 2, unit 1"]
+        notDirective: [Apply the latest same/fresh decision]
       - at: prepare-plan-unit-implementation
         visit: 2
         variables:

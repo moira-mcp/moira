@@ -446,7 +446,18 @@ describe("software-development-flow", () => {
     expect(localReview.directive).toContain(
       "iteration-{{current_iteration}}/architecture-review.md",
     );
-    expect(review).toContain("Fresh independent completeness still covers the whole unit");
+    expect(review).toContain("Independent completeness still covers the whole unit");
+    expect(review).toContain("The lead cannot downgrade it");
+    expect(review).toContain("a lost thread");
+    expect(presentingNode(workflow, "validate-expensive").directive).toContain(
+      "Keep the architecture reviewer available for completeness",
+    );
+    expect(presentingNode(workflow, "update-unit-documentation").directive).toContain(
+      "Keep the reviewer available for completeness",
+    );
+    const firstUse = String(workflow.variableRegistry?.first_use_standards?.default);
+    expect(firstUse).toContain("prefer a lighter available model");
+    expect(firstUse).toContain("A visual trial needs image input and interface control");
     expect(presentingNode(workflow, "repair-feature-validation").directive).toContain(
       "Repeat architecture review",
     );

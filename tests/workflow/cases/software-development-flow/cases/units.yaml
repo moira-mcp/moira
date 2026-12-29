@@ -20,6 +20,27 @@ cases:
       - at: implement-plan-unit
         visit: 2
         directive: [plans/1/plan.md, plans/1/step-2/plan.md]
+      - at: review-architecture
+        visit: 1
+        directive:
+          ["Start a fresh reviewer for plan 1, unit 1", Do not close the reviewer thread on pass]
+      - at: review-unit-completeness
+        visit: 1
+        directive: ["For plan 1, unit 1, resume the same architecture reviewer"]
+      - at: review-architecture
+        visit: 2
+        variables: { architecture_basis_iteration: 0, product_review_iteration: 0 }
+        directive: ["Start a fresh reviewer for plan 1, unit 2"]
+        notDirective:
+          [Apply the latest same/fresh decision, step-1/iteration-1/architecture-review.md]
+      - at: review-unit-completeness
+        visit: 2
+        directive:
+          [
+            "For plan 1, unit 2, resume the same architecture reviewer",
+            step-2/iteration-1/architecture-review.md,
+          ]
+        notDirective: [step-1/iteration-1/architecture-review.md]
       - final:
           current_step_index: 2
           completed_units: 2
