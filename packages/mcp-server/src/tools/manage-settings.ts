@@ -3,7 +3,7 @@
  * Manage user settings with action-based routing
  */
 
-import { MCPEngine } from "../core/mcp-engine.js";
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { settingsSchema } from "./tool-schemas.js";
 import type { z } from "zod";
@@ -35,10 +35,13 @@ interface SettingsReadRepository {
   getSettingsForApi(userId: string, category?: string): Promise<Record<string, unknown>>;
 }
 
-async function isAdminUser(userId: string): Promise<boolean> {
-  const { getDatabase, user } = await import("@mcp-moira/shared");
+async function isAdminUser(
+  userId: string,
+  db: ToolContext["workflow"]["bindings"]["services"]["db"],
+): Promise<boolean> {
+  const { user } = await import("@mcp-moira/shared");
   const { eq } = await import("drizzle-orm");
-  const [userRecord] = await getDatabase()
+  const [userRecord] = await db
     .select({ isAdmin: user.isAdmin })
     .from(user)
     .where(eq(user.id, userId))
@@ -77,10 +80,11 @@ export async function readSettingsForMcp(
 
 export async function manageSettings(
   params: ManageSettingsParams,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<SettingsData>> {
   try {
     const { userId } = getUserContext();
-    const repository = MCPEngine.getInstance().repository;
+    const repository = tools.engine.repository;
     const { action } = params;
 
     switch (action) {
@@ -101,7 +105,10 @@ export async function manageSettings(
           if (!definition) {
             return { success: false, error: ERRORS.setting_not_found(key) };
           }
-          if (definition.adminOnly && !(await isAdminUser(userId))) {
+          if (
+            definition.adminOnly &&
+            !(await isAdminUser(userId, tools.workflow.bindings.services.db))
+          ) {
             return { success: false, error: ERRORS.admin_only_setting(key) };
           }
           return readSettingsForMcp(repository, userId, definition.category, key);
@@ -116,7 +123,8 @@ export async function manageSettings(
         const definitions = await repository.getSettingDefinitions(category);
         const adminOnlyKeys = definitions.filter((definition) => definition.adminOnly);
         const hiddenKeys =
-          adminOnlyKeys.length > 0 && !(await isAdminUser(userId))
+          adminOnlyKeys.length > 0 &&
+          !(await isAdminUser(userId, tools.workflow.bindings.services.db))
             ? adminOnlyKeys.map((definition) => definition.key)
             : [];
         return readSettingsForMcp(repository, userId, category, undefined, hiddenKeys);
@@ -135,7 +143,10 @@ export async function manageSettings(
         }
 
         // Check admin-only settings
-        if (definition.adminOnly && !(await isAdminUser(userId))) {
+        if (
+          definition.adminOnly &&
+          !(await isAdminUser(userId, tools.workflow.bindings.services.db))
+        ) {
           return { success: false, error: ERRORS.admin_only_setting(params.key) };
         }
 
@@ -143,19 +154,17 @@ export async function manageSettings(
         await repository.setSetting(userId, params.key, params.value);
 
         // Register Telegram webhook when bot token is saved via MCP
-        if (params.key === "telegram.bot_token" && params.value) {
-          const { getBaseUrl, createLogger, Component } = await import("@mcp-moira/shared");
+        if (params.key === "telegram.bot_token" && params.value && tools.adapters.registerWebhook) {
+          const { createLogger, Component } = await import("@mcp-moira/shared");
           const settingsLogger = createLogger({ component: Component.Settings });
           try {
-            const { TelegramClient } = await import("@mcp-moira/workflow-engine");
             const { randomBytes } = await import("node:crypto");
-            const baseUrl = getBaseUrl();
+            const baseUrl = tools.workflow.bindings.baseUrl();
             const webhookUrl = `${baseUrl}/api/telegram/webhook`;
             // Generate and store a webhook secret for origin validation
             const webhookSecret = randomBytes(32).toString("hex");
             await repository.setSetting(userId, "telegram.webhook_secret", webhookSecret);
-            const client = new TelegramClient({ botToken: params.value as string });
-            await client.setWebhook(webhookUrl, ["callback_query"], webhookSecret);
+            await tools.adapters.registerWebhook(params.value as string, webhookUrl, webhookSecret);
           } catch (webhookError) {
             settingsLogger.warn("Failed to register Telegram webhook via MCP", {
               error: String(webhookError),
@@ -188,7 +197,7 @@ export async function manageSettings(
         let definitions = await repository.getSettingDefinitions(params.category);
         if (
           definitions.some((definition) => definition.adminOnly) &&
-          !(await isAdminUser(userId))
+          !(await isAdminUser(userId, tools.workflow.bindings.services.db))
         ) {
           definitions = definitions.filter((definition) => !definition.adminOnly);
         }

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
 import {
   ExecutionNotificationRepository,
   getDatabase,
@@ -243,6 +243,39 @@ describe("waiting-for-you notifications", () => {
     // A second pass sends nothing more.
     await sender().tick();
     expect(deliveredFor(executionId)).toHaveLength(1);
+  });
+
+  test("shutdown waits for the receipt of a delivery already sent", async () => {
+    const { executionId } = await runAtGate("shutdown");
+    at(0);
+    const jobs = queue();
+    const record = jobs.markSent.bind(jobs);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    jest.spyOn(jobs, "markSent").mockImplementation(async (...args) => {
+      if (args[0] === rows(executionId)[0].id) await pending;
+      return record(...args);
+    });
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    const stop = new WaitingNotificationSender(new DatabaseRepository(), jobs, {
+      now: () => clock,
+      communication,
+      intervalMs: 10,
+    }).start();
+    try {
+      await jest.advanceTimersByTimeAsync(10);
+      expect(deliveredFor(executionId)).toHaveLength(1);
+      const atShutdown = Promise.resolve(stop()).then(() => rows(executionId)[0].state);
+      await jest.advanceTimersByTimeAsync(10);
+      release();
+      expect(await atShutdown).toBe("sent");
+    } finally {
+      release();
+      await stop();
+      jest.useRealTimers();
+    }
   });
 
   test("a write refused by the revision guard queues nothing", async () => {

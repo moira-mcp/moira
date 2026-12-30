@@ -42,6 +42,9 @@ export interface CloudDelivery {
 }
 
 let active: CloudDelivery | undefined;
+export function configuredCloudDelivery(): CloudDelivery | undefined {
+  return active;
+}
 export function getActiveCloudDelivery(): CloudDelivery {
   if (!active) throw new Error("Cloud delivery is not initialized");
   return active;

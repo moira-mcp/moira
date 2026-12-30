@@ -1,13 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Request, Response } from "express";
-import {
-  createLogger,
-  getMcpServerVersion,
-  updateContext,
-  type McpPromptContext,
-} from "@mcp-moira/shared";
-import { runWithMCPContext } from "./core/request-context.js";
+import { createLogger, getMcpServerVersion, updateContext } from "@mcp-moira/shared";
+import { runWithMCPContext, type MCPRequestContext } from "./core/request-context.js";
 import {
   getCatalogInitializeRequest,
   isCatalogDiscoveryRequest,
@@ -38,7 +33,7 @@ export async function handleAuthenticatedMcpRequest(
   res: Response,
   identity: { userId: string; email: string },
   credential: AuthenticatedCatalogCredential,
-  createMcpServerWithTools: (context?: McpPromptContext) => Promise<McpServer>,
+  createMcpServerWithTools: (context: MCPRequestContext) => Promise<McpServer>,
 ): Promise<void> {
   const revisionGate = evaluateMcpToolsRevision(credential.toolsVersion, MCP_SERVER_VERSION);
   const initializeRequest = getCatalogInitializeRequest(req.body);
@@ -96,7 +91,7 @@ export async function handleAuthenticatedMcpRequest(
     ...(promptContext.model && { model: promptContext.model }),
   });
 
-  const mcpServer = await createMcpServerWithTools(promptContext);
+  const mcpServer = await createMcpServerWithTools(userContext);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   if (!revisionGate.accepted && initializeRequest) {
     requireRevisionStampBeforeInitializeResult(

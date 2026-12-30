@@ -129,8 +129,7 @@ export function setStaticArtifactsDomain(domain: string): void {
  *   http://{uuid}.{domain}/   (localhost — subdomains resolve to loopback, no cert)
  *   https://{uuid}.{domain}/  (deployed — requires the *.{domain} wildcard cert)
  */
-export function getArtifactUrl(uuid: string): string {
-  const domain = getStaticArtifactsDomain();
+export function getArtifactUrl(uuid: string, domain = getStaticArtifactsDomain()): string {
   const protocol = domain.includes("localhost") ? "http" : "https";
   return `${protocol}://${uuid}.${domain}/`;
 }

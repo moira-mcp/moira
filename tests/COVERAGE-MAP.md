@@ -31,6 +31,11 @@ execution, grants, locks and attachment availability. [Version statistics](unit/
 checks cache separation when different stores have matching run identifiers and completion times.
 [Progress images](unit/workflow-engine/progress-image-service.test.ts) checks link resolution for
 the current run and completed samples during redemption.
+[Embedded MCP](integration/mcp-application.test.ts) exercises the registered SDK tools against
+separate databases and concurrent users, including a web answer, recovery, receipt collection,
+audit attribution and log suppression in a standalone Node process.
+[Waiting notifications](integration/waiting-notifications.test.ts) verifies that shutdown waits
+for a delivery receipt before its database can close.
 
 [Reminder presentation](workflow/engine/system-reminder-priority.test.ts) exercises the actual
 executor's one-line step heading, teleport placement, reminder precedence and universal language instruction. Ordinary/current/replayed

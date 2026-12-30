@@ -1,6 +1,5 @@
 /**
- * MCP Engine Singleton - Centralized workflow execution engine
- * Single instance for entire application
+ * Workflow operations for one MCP application
  *
  * Architecture: "Throw Early, Catch Late, Log Once at Boundary"
  * - This class does NOT log errors - it only throws typed AppError
@@ -9,6 +8,9 @@
 
 import {
   UniversalGraphExecutor,
+  type WorkflowRuntime,
+  createInstalledWorkflowRuntime,
+  isCurrentInstallation,
   IDataRepository,
   DatabaseRepository,
   ExecutionMutationCoordinator,
@@ -21,12 +23,11 @@ import type {
   StartAttemptRequestPayload,
   WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import path from "path";
+
 import {
   createLogger,
   logAuditEventDirect,
   AuditAction,
-  getDbPath,
   NotFoundError,
   AppError,
   ConflictError,
@@ -57,43 +58,25 @@ const ATTEMPT_AUDIT_OUTCOMES = new Set<AttemptAuditOutcome>([
   "outcome_unknown",
 ]);
 
-/**
- * MCPEngine - Unified workflow execution engine
- * Single instance initialized at module load
- */
 class MCPEngineClass {
   public readonly repository: IDataRepository;
   public readonly executor: UniversalGraphExecutor;
   private readonly mutationCoordinator: ExecutionMutationCoordinator;
   private logger: ServiceLogger;
 
-  constructor(repository?: IDataRepository) {
+  readonly workflow?: WorkflowRuntime;
+
+  constructor(source: IDataRepository | WorkflowRuntime = createInstalledWorkflowRuntime()) {
     this.logger = createLogger({ component: "MCPEngine" });
-
-    this.logger.info("MCPEngine: Starting initialization...");
-
-    try {
-      // Use provided repository (for tests) or create DatabaseRepository
-      if (repository) {
-        this.repository = repository;
-        this.logger.info("MCPEngine: Using provided repository (test mode)");
-      } else {
-        this.repository = new DatabaseRepository();
-        const dbPath = getDbPath();
-        this.logger.info("MCPEngine: Database repository created", {
-          dbPath: path.resolve(dbPath),
-        });
-      }
-
-      this.executor = new UniversalGraphExecutor(this.repository);
-      this.mutationCoordinator = new ExecutionMutationCoordinator(this.repository);
-      this.logger.info("MCPEngine: Executor created");
-
-      this.logger.info("MCP Engine initialized successfully");
-    } catch (error) {
-      this.logger.error("CRITICAL: MCPEngine initialization failed", error);
-      throw error;
+    if ("bindings" in source) {
+      this.workflow = source;
+      this.repository = source.repository;
+      this.executor = source.executor;
+    } else {
+      this.repository = source;
+      this.executor = new UniversalGraphExecutor(source);
     }
+    this.mutationCoordinator = new ExecutionMutationCoordinator(this.repository);
   }
 
   /**
@@ -372,7 +355,10 @@ class MCPEngineClass {
       // Only the waiting gate can accept an answer to its own approval request.
       // A separate lock may name the same node, and a teleport skips its handler.
       if (!completedAttempt && executionBefore?.status === "running") {
-        const activeLock = await LockHandler.activeRequest(executionBefore.globalContext);
+        const activeLock = await LockHandler.activeRequest(
+          executionBefore.globalContext,
+          this.workflow?.bindings,
+        );
         if (activeLock) {
           const answeringGate =
             !teleportTo &&
@@ -782,12 +768,12 @@ class MCPEngineClass {
   }
 }
 
-// Lazy singleton instance
+// Direct library clients can still supply their own repository. Servers bind a runtime explicitly.
 let instance: MCPEngineClass | null = null;
 
 export const MCPEngine = {
   getInstance(repository?: IDataRepository): MCPEngineClass {
-    if (!instance) {
+    if (!instance || (instance.workflow && !isCurrentInstallation(instance.workflow))) {
       instance = new MCPEngineClass(repository);
     }
     return instance;

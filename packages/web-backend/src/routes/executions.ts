@@ -4,25 +4,21 @@
  */
 
 import { Router, Request, Response } from "express";
+import { executionAnswer, mayReachExecution } from "./execution-answer.js";
+import { webWorkflow } from "../services/web-workflow.js";
 import { z } from "zod";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import {
   DatabaseRepository,
-  UniversalGraphExecutor,
   adjustmentVisit,
-  projectExecutionRun,
   projectExecutionProgress,
-  ProgressImageService,
   prepareExecutionVariablePathWrite,
   prepareExecutionVariableWrite,
   queryExecutionVariables,
-  ProgressStatisticsService,
-  ExecutionStopService,
   readExecutionManagement,
 } from "@mcp-moira/workflow-engine";
 import { AuthenticatedRequest } from "../types/express-types.js";
 import {
-  ConflictError,
   getLockService,
   workflow,
   getDatabase,
@@ -33,8 +29,6 @@ import {
   metadataRevision,
   getAuthorizationService,
   RESOURCE_TYPES,
-  countRefusals,
-  latestRefusal,
   ExecutionOverviewRepository,
   ExecutionChangeRepository,
   ExecutionRepository,
@@ -74,38 +68,10 @@ async function mayActOnExecution(
   });
 }
 
-/**
- * Whether this user may reach the execution at all: its owner acts, an operator of the installation
- * inspects. Used only by the routes that already served both, so that the decision is one policy
- * question instead of an `isAdmin` branch beside every check.
- */
-async function mayReachExecution(
-  userId: string,
-  execution: { executionId: string; userId: string },
-): Promise<boolean> {
-  return getAuthorizationService().canAny(userId, ["view", "use", "administer"], {
-    type: RESOURCE_TYPES.execution,
-    id: execution.executionId,
-    ownerId: execution.userId,
-  });
-}
-
 const router = Router();
 
 // Create repository instance (uses shared database singleton)
 const repository = new DatabaseRepository();
-const progressImages = new ProgressImageService(repository);
-// The engine the run page answers a waiting step through: the same executor the MCP server runs
-// agent steps with, over the same repository, so an answer is an ordinary engine step. It is
-// built on first use, not at module load: the executor captures the process's extension
-// registry when constructed, and this process activates its extensions during start, after the
-// route modules are imported. An executor built earlier would refuse every custom node the
-// validator accepts.
-let executor: UniversalGraphExecutor | undefined;
-function getExecutor(): UniversalGraphExecutor {
-  executor ??= new UniversalGraphExecutor(repository);
-  return executor;
-}
 
 /** The optional route cursor of a projection request: a non-negative integer, or nothing. */
 function parseCursor(raw: unknown): number | undefined {
@@ -147,7 +113,7 @@ router.post(
     }
     const deviceId = z.string().uuid().optional().safeParse(req.body?.deviceId);
     if (!deviceId.success) throw createApiError.validationFailed("deviceId must be a device UUID");
-    const grant = await progressImages.mint(
+    const grant = await webWorkflow().progressImages.mint(
       execution.executionId,
       execution.userId,
       {
@@ -182,7 +148,7 @@ router.get(
     // Typical durations of the version this run started on over its owner's completed runs,
     // without the run itself.
     const statistics = progress.executionWorkflowVersion
-      ? await new ProgressStatisticsService(repository).forVersion(
+      ? await webWorkflow().statistics.forVersion(
           execution.workflowId,
           graph,
           progress.executionWorkflowVersion,
@@ -197,111 +163,7 @@ router.get(
   }),
 );
 
-/**
- * POST /api/executions/:id/answer
- * Answer the step a running execution is waiting for, from the run page: the body carries the
- * step's input and the execution revision the answer was written against. The execution's owner
- * or an administrator may answer; the execution must be running, unlocked, waiting on its current
- * node and at the expected revision. The answer runs as an ordinary engine step, so the input is
- * validated against the step's schema and the route continues; the accepted answer is recorded as
- * an adjustment visit with the acting user. An agent still holding the previous step attempt is
- * told it is stale and reads `session current_step`.
- */
-router.post(
-  "/:id/answer",
-  asyncHandler(async (req: Request, res: Response) => {
-    const { id: executionId } = req.params;
-    const authenticatedRequest = req as AuthenticatedRequest;
-    const userId = authenticatedRequest.userId;
-    const isAdmin = authenticatedRequest.userInfo?.isAdmin ?? false;
-    const { input, expectedRevision } = req.body ?? {};
-    if (!Number.isInteger(expectedRevision))
-      throw createApiError.validationFailed("integer expectedRevision is required", {
-        executionId,
-      });
-    if (input === undefined || input === null || typeof input !== "object" || Array.isArray(input))
-      throw createApiError.validationFailed("input must be an object", { executionId });
-
-    const execution = await repository.getExecution(executionId);
-    if (!execution) throw createApiError.notFound(`Execution '${executionId}' not found`);
-    if (!(await mayReachExecution(userId, execution)))
-      throw createApiError.forbidden("Access denied - not your execution", { executionId });
-    if (execution.status !== "running")
-      throw createApiError.badRequest(
-        `Cannot answer - execution is ${execution.status}. Only running executions accept an answer.`,
-        { executionId, status: execution.status },
-      );
-    if (!execution.currentNodeId || execution.waitingForInputNodeId !== execution.currentNodeId)
-      throw createApiError.badRequest("The execution is not waiting for input", {
-        executionId,
-      });
-    if (execution.revision !== expectedRevision)
-      throw new ConflictError("The execution has advanced; reload and answer again", {
-        executionId,
-        expectedRevision,
-        currentRevision: execution.revision,
-      });
-    const activeLock = await getLockService().getActiveLock(executionId);
-    if (activeLock)
-      throw createApiError.badRequest(
-        `Execution is locked (reason: "${activeLock.reason}"); unlock it before answering`,
-        { executionId, lockId: activeLock.id },
-      );
-    const agentAttempt = await repository.getCurrentExecutionAttempt(executionId, execution.userId);
-    if (agentAttempt && agentAttempt.state !== "presented")
-      throw new ConflictError(
-        "An agent step is in progress on this execution; wait for it to finish before answering",
-        { executionId, attemptId: agentAttempt.attemptId, state: agentAttempt.state },
-      );
-
-    const nodeId = execution.currentNodeId;
-    // A degradation entry says the step ran without something it names; it is not a refusal, so it
-    // must not make an accepted answer look rejected.
-    const errorsBefore = countRefusals(execution.errors);
-    // The next step is presented as an agent step would present it, so the agent's outstanding
-    // attempt is stale and `session current_step` hands out the attempt for the new node.
-    await getExecutor().executeStep(executionId, input, undefined, {
-      userId: execution.userId,
-      answeredBy: { role: "user", userId },
-      createPresentation: true,
-    });
-    const after = (await repository.getExecution(executionId))!;
-    const rejected =
-      after.currentNodeId === nodeId &&
-      after.waitingForInputNodeId === nodeId &&
-      countRefusals(after.errors) > errorsBefore;
-    await logAuditEventDirect(repository, {
-      userId,
-      action: rejected ? AuditAction.EXECUTION_STEP_FAIL : AuditAction.EXECUTION_STEP,
-      resource: "execution",
-      resourceId: executionId,
-      source: "api",
-      metadata: {
-        action: "answer-wait",
-        nodeId,
-        revision: after.revision,
-        ...(isAdmin && execution.userId !== userId ? { onBehalfOf: execution.userId } : {}),
-      },
-    });
-    if (rejected) {
-      const last = latestRefusal(after.errors)!;
-      throw createApiError.validationFailed(last.message, { executionId, nodeId });
-    }
-    const graph = await repository.getWorkflowGraph(after.workflowId, after.userId);
-    res.json({
-      success: true,
-      data: {
-        executionId,
-        revision: after.revision,
-        status: after.status,
-        currentNodeId: after.currentNodeId,
-        waitingForInputNodeId: after.waitingForInputNodeId,
-        progress: graph ? projectExecutionRun(graph, after) : null,
-      },
-      timestamp: new Date().toISOString(),
-    });
-  }),
-);
+router.post("/:id/answer", executionAnswer(webWorkflow));
 
 /** Repeated tag parameters preserve commas inside a tag. Reject array syntax instead of ignoring it. */
 function executionTagFilter(query: Request["query"]): string[] | undefined {
@@ -611,7 +473,7 @@ router.post(
     )
       throw createApiError.validationFailed("expectedRevision and reason are required");
     const { expectedRevision, reason } = body as { expectedRevision: number; reason: string };
-    const result = await new ExecutionStopService(repository).stop(
+    const result = await webWorkflow().stop.stop(
       req.params.id,
       (req as AuthenticatedRequest).userId,
       { expectedRevision, reason },

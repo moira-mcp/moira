@@ -11,6 +11,7 @@
  * by the writer.) Time comes from the injected clock, so tests drive it.
  */
 
+import { startPeriodicTask } from "./periodic-task.js";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { personWaitKeys } from "@mcp-moira/shared/database/execution-notification";
 import type {
@@ -68,18 +69,21 @@ export class WaitingNotificationSender {
     this.communication = options.communication ?? getActiveUserCommunicationService();
   }
 
-  start(): () => void {
-    const timer = setInterval(() => {
-      void this.tick().catch((error) =>
-        this.logger.error("Waiting notification delivery failed", error),
-      );
-    }, this.intervalMs);
-    timer.unref?.();
-    return () => clearInterval(timer);
+  start(): () => Promise<void> {
+    const controller = new AbortController();
+    const stop = startPeriodicTask(
+      this.intervalMs,
+      () => this.tick(controller.signal),
+      (error) => this.logger.error("Waiting notification delivery failed", error),
+    );
+    return () => {
+      controller.abort();
+      return stop();
+    };
   }
 
   /** One pass: deliver what is due. Overlapping passes are skipped. */
-  async tick(): Promise<void> {
+  async tick(stop?: AbortSignal): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
@@ -88,6 +92,7 @@ export class WaitingNotificationSender {
       for (let batch = 0; batch < MAX_BATCHES_PER_TICK; batch++) {
         const due = this.queue.due(this.now(), BATCH_SIZE);
         for (const row of due) {
+          if (stop?.aborted) return;
           try {
             await this.deliver(row);
           } catch (error) {

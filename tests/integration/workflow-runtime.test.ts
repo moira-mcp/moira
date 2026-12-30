@@ -1,25 +1,17 @@
 import { expect, test } from "@jest/globals";
 import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { resolve } from "node:path";
+import { makeInstance, userId } from "../fixtures/runtime.js";
 import {
   createSettingsEncryption,
   generateEncryptionKey,
 } from "@mcp-moira/shared/settings-encryption";
-import { MCP_TEXT_KEYS } from "@mcp-moira/shared";
-import * as schema from "../../packages/shared/src/database/schema.js";
 import {
-  createWorkflowRuntime,
-  CommunicationChannelRegistry,
   type WorkflowGraph,
   type WorkflowRuntime,
-  type WorkflowRuntimeOptions,
   ExtensionRegistry,
   EXTENSION_API_VERSION,
 } from "@mcp-moira/workflow-engine";
 
-const userId = "same-owner";
 const executionId = "same-run";
 const graph: WorkflowGraph = {
   metadata: { name: "Instance", version: "1.0.0", description: "Isolated workflow" },
@@ -55,52 +47,6 @@ const graph: WorkflowGraph = {
     { type: "end", id: "end" },
   ],
 };
-
-function makeInstance(
-  sqlite: Database.Database,
-  name: string,
-  messages?: string[],
-  extra: Partial<
-    Pick<WorkflowRuntimeOptions, "runner" | "registry" | "telegram" | "encryption">
-  > = {},
-) {
-  const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: resolve("packages/web-backend/drizzle") });
-  const now = new Date().toISOString();
-  db.insert(schema.user)
-    .values({
-      id: userId,
-      email: "owner@example.test",
-      handle: userId,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
-  sqlite
-    .prepare(
-      "INSERT OR REPLACE INTO globalSetting (key,value,type,label,category,sortOrder,updatedAt) VALUES (?,?,'text','Reminder','mcp',0,?)",
-    )
-    .run(MCP_TEXT_KEYS.systemReminder, "Only " + name, Date.now());
-  const channels = new CommunicationChannelRegistry();
-  if (messages)
-    channels.register({
-      id: "capture",
-      provider: "capture",
-      capabilities: { text: true, image: false, document: false, trusted: false },
-      metadata: { title: "Capture", origin: "extension", settingKeys: [] },
-      isConfigured: async () => true,
-      deliver: async ({ text }) => {
-        messages.push(text);
-      },
-    });
-  return createWorkflowRuntime({
-    db,
-    baseUrl: "https://" + name + ".test",
-    appPrefix: "/run",
-    channels,
-    ...extra,
-  });
-}
 
 async function start(runtime: WorkflowRuntime, name: string, definition = graph) {
   const { bindings, executor, repository } = runtime;

@@ -4,26 +4,21 @@
  * Actions: status, list, unlock, lock (create)
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageLocksSchema } from "./tool-schemas.js";
 export { manageLocksSchema };
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import {
-  getLockService,
   logAuditEventDirect,
   AuditAction,
   createLogger,
   normalizeError,
   isOperationalError,
-  getAuthorizationService,
   RESOURCE_TYPES,
 } from "@mcp-moira/shared";
-import {
-  createTrustedExecutionLock,
-  DatabaseRepository,
-  LockHandler,
-} from "@mcp-moira/workflow-engine";
+import { createTrustedExecutionLock, LockHandler } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "ManageLocks" });
 
@@ -45,11 +40,14 @@ type LockData =
   | { unlocked: boolean; lockId: string }
   | { lockId: string; locked: true };
 
-export async function manageLocks(params: ManageLocksParams): Promise<ToolResult<LockData>> {
+export async function manageLocks(
+  params: ManageLocksParams,
+  tools: ToolContext = installedTools(),
+): Promise<ToolResult<LockData>> {
   try {
     const { userId } = getUserContext();
-    const lockService = getLockService();
-    const repository = new DatabaseRepository();
+    const lockService = tools.workflow.bindings.services.lock;
+    const repository = tools.workflow.repository;
     const { action, executionId } = params;
 
     if (!executionId) {
@@ -67,7 +65,7 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
         error: `Execution '${executionId}' not found`,
       };
     }
-    const mayUse = await getAuthorizationService().can(userId, "use", {
+    const mayUse = await tools.workflow.bindings.services.authorization.can(userId, "use", {
       type: RESOURCE_TYPES.execution,
       id: execution.executionId,
       ownerId: execution.userId,
@@ -81,9 +79,12 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
 
     switch (action) {
       case "status": {
-        const activeLock = await LockHandler.activeRequest(execution.globalContext);
+        const activeLock = await LockHandler.activeRequest(
+          execution.globalContext,
+          tools.workflow.bindings,
+        );
 
-        await logAuditEventDirect(repository, {
+        await logAuditEventDirect(tools.workflow.audit, {
           userId,
           action: AuditAction.MCP_SESSION_INFO,
           resource: "lock",
@@ -119,7 +120,7 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
       case "list": {
         const locks = await lockService.listLocks(executionId);
 
-        await logAuditEventDirect(repository, {
+        await logAuditEventDirect(tools.workflow.audit, {
           userId,
           action: AuditAction.MCP_SESSION_INFO,
           resource: "lock",
@@ -153,7 +154,10 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
           };
         }
 
-        const activeLock = await LockHandler.activeRequest(execution.globalContext);
+        const activeLock = await LockHandler.activeRequest(
+          execution.globalContext,
+          tools.workflow.bindings,
+        );
         if (!activeLock) {
           return {
             success: false,
@@ -194,7 +198,10 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
         }
 
         // Check if already locked
-        const existingLock = await LockHandler.activeRequest(execution.globalContext);
+        const existingLock = await LockHandler.activeRequest(
+          execution.globalContext,
+          tools.workflow.bindings,
+        );
         if (existingLock) {
           return {
             success: false,
@@ -204,13 +211,17 @@ export async function manageLocks(params: ManageLocksParams): Promise<ToolResult
 
         const nodeId = execution.currentNodeId ?? "agent-lock";
 
-        const lockResult = await createTrustedExecutionLock(repository, {
-          executionId,
-          workflowId: execution.workflowId,
-          nodeId,
-          reason: params.reason,
-          userId,
-        });
+        const lockResult = await createTrustedExecutionLock(
+          repository,
+          {
+            executionId,
+            workflowId: execution.workflowId,
+            nodeId,
+            reason: params.reason,
+            userId,
+          },
+          tools.workflow.bindings.locks,
+        );
 
         return {
           success: true,

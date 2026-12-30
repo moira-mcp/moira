@@ -30,7 +30,7 @@ export function getUserContext(): MCPRequestContext {
  * Run MCP request with both user context and logging context
  * Provides requestId and userId for all logs within the request
  * Also propagates agent/model for hierarchical prompt override resolution
- * Note: service is taken from global variable (set at process startup)
+ * An embedded application can share the host with a non-MCP service.
  */
 export async function runWithMCPContext<T>(
   userContext: MCPRequestContext,
@@ -43,6 +43,7 @@ export async function runWithMCPContext<T>(
     {
       requestId,
       userId: userContext.userId,
+      auditSource: "mcp",
       startTime: Date.now(),
       // Propagate agent/model for hierarchical prompt resolution in workflow-engine
       agent: userContext.agent,

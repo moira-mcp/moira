@@ -11,14 +11,14 @@
  * - stats: Get usage statistics (quota)
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageNotesSchema } from "./tool-schemas.js";
 export { manageNotesSchema };
 import { ToolResult, WorkflowSpecificParams } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatDomainError } from "../messages/index.js";
-import { getNoteService, AuditAction, logAuditEventDirect, isDomainError } from "@mcp-moira/shared";
-import { MCPEngine } from "../core/mcp-engine.js";
+import { AuditAction, logAuditEventDirect, isDomainError } from "@mcp-moira/shared";
 import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 // ============================================
@@ -107,11 +107,14 @@ type NotesData =
 // Main Tool Function
 // ============================================
 
-export async function manageNotes(params: ManageNotesParams): Promise<ToolResult<NotesData>> {
+export async function manageNotes(
+  params: ManageNotesParams,
+  tools: ToolContext = installedTools(),
+): Promise<ToolResult<NotesData>> {
   try {
     const { userId } = getUserContext();
-    const noteService = getNoteService();
-    const repository = MCPEngine.getInstance().repository;
+    const noteService = tools.workflow.bindings.services.note;
+    const repository = tools.engine.repository;
     const { action } = params;
 
     switch (action) {

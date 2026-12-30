@@ -1,9 +1,26 @@
 import { diagnoseContinuation } from "../services/continuation-diagnosis.js";
 import { recoverContinuation } from "../services/continuation-recovery.js";
+import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { WorkflowExecution } from "../types/base-types.js";
 import type { ExecutionAttempt } from "../types/execution-attempt.js";
 import { ValidationError } from "@mcp-moira/shared/errors";
-import { createApplicationServices, type ApplicationServices } from "@mcp-moira/shared/services";
+import { getBaseUrl } from "@mcp-moira/shared/urls";
+import { getAppPrefix } from "@mcp-moira/shared/config/env";
+import {
+  getActiveExtensionRegistry,
+  getActiveExtensionRunnerClient,
+} from "../extensions/extension-registry-provider.js";
+import { getTelegramClient } from "../services/telegram-client-factory.js";
+import {
+  getActiveCommunicationChannelRegistry,
+  configuredCommunicationFileOwner,
+  configuredCloudDelivery,
+} from "../services/user-communication-provider.js";
+import {
+  createApplicationServices,
+  getApplicationServices,
+  type ApplicationServices,
+} from "@mcp-moira/shared/services";
 import { AuditRepository } from "@mcp-moira/shared/database/repositories/audit-repository";
 import { logAuditEventDirect } from "@mcp-moira/shared/logging/audit-logger";
 import { ExecutionNotificationRepository } from "@mcp-moira/shared/database/repositories/execution-notification-repository";
@@ -48,7 +65,7 @@ export interface WorkflowRuntimeOptions {
 }
 
 /** No installed adapter is consulted when an optional integration is absent. */
-function bindExecution(options: WorkflowRuntimeOptions) {
+function bindExecution(options: WorkflowRuntimeOptions, installed?: ApplicationServices) {
   const {
     db,
     appPrefix,
@@ -60,7 +77,7 @@ function bindExecution(options: WorkflowRuntimeOptions) {
   } = options;
   const baseUrl = options.baseUrl.replace(/\/$/, "");
   const validator = new GraphValidator(undefined, { extensionRegistry: registry });
-  const services = createApplicationServices(db, { baseUrl, validator, encryption });
+  const services = installed ?? createApplicationServices(db, { baseUrl, validator, encryption });
   const channels = options.channels ?? new CommunicationChannelRegistry();
   const communication = new UserCommunicationService(channels);
   const telegram = options.telegram ?? (() => null);
@@ -92,10 +109,62 @@ export type ExecutionBindings = ReturnType<typeof bindExecution>;
 
 /** The caller owns the database and external adapters. Nothing is scheduled on construction. */
 export function createWorkflowRuntime(options: WorkflowRuntimeOptions) {
-  const bindings = bindExecution(options);
-  const { services, registry, communication, baseUrl, runUrl } = bindings;
-  const repository = new DatabaseRepository(services, registry);
-  const executor = new UniversalGraphExecutor(repository, { bindings });
+  return assembleWorkflowRuntime(bindExecution(options));
+}
+
+/** Only for installed entry points caching a runtime between requests. */
+export function isCurrentInstallation({ bindings }: WorkflowRuntime): boolean {
+  return (
+    bindings.services === getApplicationServices() &&
+    bindings.registry === getActiveExtensionRegistry() &&
+    bindings.runner === getActiveExtensionRunnerClient() &&
+    bindings.fileOwner === configuredCommunicationFileOwner() &&
+    bindings.delivery === configuredCloudDelivery()
+  );
+}
+
+/** Call at the application edge after extension and channel activation. */
+export function createInstalledWorkflowRuntime(): WorkflowRuntime;
+export function createInstalledWorkflowRuntime(
+  existing: InstalledExecutor,
+): ReturnType<typeof compose<IDataRepository>>;
+export function createInstalledWorkflowRuntime(existing?: InstalledExecutor) {
+  const services = getApplicationServices();
+  const bindings = bindExecution(
+    {
+      db: services.db,
+      baseUrl: getBaseUrl(),
+      appPrefix: getAppPrefix(),
+      registry: getActiveExtensionRegistry(),
+      runner: getActiveExtensionRunnerClient(),
+      channels: getActiveCommunicationChannelRegistry(),
+      telegram: getTelegramClient,
+      delivery: configuredCloudDelivery(),
+      fileOwner: configuredCommunicationFileOwner(),
+    },
+    services,
+  );
+  return existing
+    ? compose(bindings, existing.repository, existing.executor)
+    : assembleWorkflowRuntime(bindings);
+}
+
+interface InstalledExecutor {
+  repository: IDataRepository;
+  executor: UniversalGraphExecutor;
+}
+
+function assembleWorkflowRuntime(bindings: ExecutionBindings) {
+  const repository = new DatabaseRepository(bindings.services, bindings.registry);
+  return compose(bindings, repository, new UniversalGraphExecutor(repository, { bindings }));
+}
+
+function compose<R extends IDataRepository>(
+  bindings: ExecutionBindings,
+  repository: R,
+  executor: UniversalGraphExecutor,
+) {
+  const { services, communication, baseUrl, runUrl } = bindings;
   const audit = new AuditRepository(services.db);
   const stop = new ExecutionStopService(
     repository,
@@ -138,6 +207,7 @@ export function createWorkflowRuntime(options: WorkflowRuntimeOptions) {
       bindings,
     );
   return {
+    audit,
     bindings,
     repository,
     executor,

@@ -3,9 +3,9 @@
  * Pure library function - no CLI behavior
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { listWorkflowsSchema } from "./tool-schemas.js";
 export { listWorkflowsSchema };
-import { MCPEngine } from "../core/mcp-engine.js";
 import {
   ToolResult,
   ListWorkflowsParams,
@@ -26,15 +26,15 @@ const logger = createLogger({ component: "ListWorkflows" });
 
 export async function listWorkflows(
   params: ListWorkflowsParams = {},
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<ListWorkflowsResult>> {
   try {
     // Get authenticated user context
     const { userId } = getUserContext();
-    const engine = MCPEngine.getInstance();
+    const engine = tools.engine;
     const offset = params.offset ?? 0;
     const limit = params.limit ?? 20;
 
-    // Use singleton MCPEngine for shared state management
     const result = await engine.listWorkflows({
       search: params.search,
       visibility: params.visibility,

@@ -11,13 +11,14 @@
  * - token: Generate one-time upload token for HTTP API
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageArtifactsSchema } from "./tool-schemas.js";
 export { manageArtifactsSchema };
 import { ToolResult, WorkflowSpecificParams } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatDomainError } from "../messages/index.js";
-import { getArtifactService, isDomainError, getArtifactUrl, getBaseUrl } from "@mcp-moira/shared";
+import { isDomainError, getArtifactUrl } from "@mcp-moira/shared";
 
 // ============================================
 // Types
@@ -111,8 +112,8 @@ type ArtifactsData =
  * Generate upload URL for token-based uploads
  * Format: {BASE_URL}/api/public/artifacts/upload/{token}
  */
-function getUploadUrl(token: string): string {
-  return `${getBaseUrl()}/api/public/artifacts/upload/${token}`;
+function getUploadUrl(token: string, baseUrl: string): string {
+  return `${baseUrl}/api/public/artifacts/upload/${token}`;
 }
 
 // ============================================
@@ -121,10 +122,11 @@ function getUploadUrl(token: string): string {
 
 export async function manageArtifacts(
   params: ManageArtifactsParams,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<ArtifactsData>> {
   try {
     const { userId } = getUserContext();
-    const artifactService = getArtifactService();
+    const artifactService = tools.workflow.bindings.services.artifact;
     const { action } = params;
 
     switch (action) {
@@ -146,7 +148,7 @@ export async function manageArtifacts(
           success: true,
           data: {
             uuid: artifact.uuid,
-            url: getArtifactUrl(artifact.uuid),
+            url: getArtifactUrl(artifact.uuid, tools.adapters.staticDomain),
             name: artifact.name,
             size: artifact.size,
             expiresAt: new Date(artifact.expiresAt).toISOString(),
@@ -200,7 +202,7 @@ export async function manageArtifacts(
 
         const artifacts: ArtifactListItem[] = result.artifacts.map((a) => ({
           uuid: a.uuid,
-          url: getArtifactUrl(a.uuid),
+          url: getArtifactUrl(a.uuid, tools.adapters.staticDomain),
           name: a.name,
           size: a.size,
           mimeType: a.mimeType,
@@ -248,7 +250,7 @@ export async function manageArtifacts(
           data: {
             token,
             expiresAt: expiresAt.toISOString(),
-            uploadUrl: getUploadUrl(token),
+            uploadUrl: getUploadUrl(token, tools.workflow.bindings.baseUrl()),
           },
         };
       }

@@ -27,6 +27,8 @@ export interface ResourceIds {
  * Only per-request data - service is global
  */
 export interface RequestContext {
+  /** A trusted entry point may run in a process belonging to another service. */
+  auditSource?: "mcp" | "web";
   /** Internal opt-out for local work whose inputs must not enter service logs. */
   suppressServiceLogs?: true;
   requestId: string;
@@ -66,10 +68,11 @@ export function getGlobalService(): Service | undefined {
 }
 
 /**
- * Get audit source from global service
- * Maps service to audit source value
+ * Prefer the authenticated request, falling back to the host for background work.
  */
 export function getAuditSource(): "mcp" | "web" | undefined {
+  const source = getRequestContext()?.auditSource;
+  if (source) return source;
   if (globalService === "mcp-server") return "mcp";
   if (globalService === "web-backend") return "web";
   return undefined;
@@ -89,6 +92,13 @@ export function withoutServiceLogs<T>(work: () => T): T {
   return asyncLocalStorage.run({ ...context, suppressServiceLogs: true }, work);
 }
 
+/** Retain only the log policy for callbacks invoked later by a transport. */
+export function captureServiceLogPolicy() {
+  return getRequestContext()?.suppressServiceLogs
+    ? withoutServiceLogs
+    : <T>(work: () => T) => work();
+}
+
 /**
  * Run a function within a request context
  * All code executed within the callback will have access to the context
@@ -97,6 +107,8 @@ export function runWithContext<T>(context: Partial<RequestContext>, fn: () => T)
   const fullContext: RequestContext = {
     requestId: context.requestId || randomUUID(),
     userId: context.userId,
+    ...(getRequestContext()?.suppressServiceLogs && { suppressServiceLogs: true }),
+    ...(context.auditSource && { auditSource: context.auditSource }),
     startTime: context.startTime || Date.now(),
     // Include agent/model for hierarchical prompt override resolution
     agent: context.agent,
@@ -113,16 +125,7 @@ export async function runWithContextAsync<T>(
   context: Partial<RequestContext>,
   fn: () => Promise<T>,
 ): Promise<T> {
-  const fullContext: RequestContext = {
-    requestId: context.requestId || randomUUID(),
-    userId: context.userId,
-    startTime: context.startTime || Date.now(),
-    // Include agent/model for hierarchical prompt override resolution
-    agent: context.agent,
-    model: context.model,
-  };
-
-  return asyncLocalStorage.run(fullContext, fn);
+  return runWithContext(context, fn);
 }
 
 /**

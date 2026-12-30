@@ -1,3 +1,4 @@
+import { startPeriodicTask } from "./periodic-task.js";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { executionMutationAttemptsTotal } from "@mcp-moira/shared/metrics";
 import type { IDataRepository } from "../interfaces/data-repository.js";
@@ -23,24 +24,21 @@ export class ExecutionAttemptMaintenance {
     this.cleanupIntervalMs = options.cleanupIntervalMs ?? 10 * 60_000;
   }
 
-  async start(): Promise<() => void> {
+  async start(): Promise<() => Promise<void>> {
     await this.reconcile();
     await this.cleanup();
-    const reconcileTimer = setInterval(() => {
-      void this.reconcile().catch((error) =>
-        this.logger.error("Attempt reconciliation failed", error),
-      );
-    }, this.reconcileIntervalMs);
-    const cleanupTimer = setInterval(() => {
-      void this.cleanup().catch((error) =>
-        this.logger.error("Attempt receipt cleanup failed", error),
-      );
-    }, this.cleanupIntervalMs);
-    reconcileTimer.unref?.();
-    cleanupTimer.unref?.();
-    return () => {
-      clearInterval(reconcileTimer);
-      clearInterval(cleanupTimer);
+    const stopReconcile = startPeriodicTask(
+      this.reconcileIntervalMs,
+      () => this.reconcile(),
+      (error) => this.logger.error("Attempt reconciliation failed", error),
+    );
+    const stopCleanup = startPeriodicTask(
+      this.cleanupIntervalMs,
+      () => this.cleanup(),
+      (error) => this.logger.error("Attempt receipt cleanup failed", error),
+    );
+    return async () => {
+      await Promise.all([stopReconcile(), stopCleanup()]);
     };
   }
 

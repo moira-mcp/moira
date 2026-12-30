@@ -1,11 +1,9 @@
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageReconciliationSchema } from "./tool-schemas.js";
 export { manageReconciliationSchema };
 import { eq } from "drizzle-orm";
 import {
-  getDatabase,
-  getSqliteInstance,
-  getWorkflowMutationService,
   getWorkflowReconciliationStatus,
   getWorkflowReconciliationStatusSummary,
   WorkflowReconciliationRepository,
@@ -21,11 +19,14 @@ import { sanitizeMcpError } from "../utils/error-sanitizer.js";
 
 const logger = createLogger({ component: "MCPTools" });
 
-export async function manageReconciliation(params: z.infer<typeof manageReconciliationSchema>) {
+export async function manageReconciliation(
+  params: z.infer<typeof manageReconciliationSchema>,
+  tools: ToolContext = installedTools(),
+) {
   try {
-    const sqlite = getSqliteInstance();
+    const sqlite = tools.workflow.bindings.services.sqlite;
     const { userId } = getUserContext();
-    const db = getDatabase();
+    const db = tools.workflow.bindings.services.db;
     const [actor] = await db
       .select({ isAdmin: user.isAdmin })
       .from(user)
@@ -89,7 +90,7 @@ export async function manageReconciliation(params: z.infer<typeof manageReconcil
     await resolveWorkflowReconciliation(
       params.reference,
       params.selection,
-      { sqlite, mutationService: getWorkflowMutationService() },
+      { sqlite, mutationService: tools.workflow.bindings.services.workflowMutation },
       merged,
       {
         actorId: userId,

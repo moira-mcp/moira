@@ -66,6 +66,7 @@ function fixture(available = true) {
     audit: async () => {},
   };
   return {
+    services,
     execute: createWorkspaceToolHandler(services, dependencies),
     submissions: () => submissions,
     collections: () => collections,
@@ -91,6 +92,27 @@ test("an unavailable selected controller refuses before a new delivery identity 
   expect(value.submissions()).toBe(0);
   expect(JSON.stringify(result)).not.toContain("private");
 });
+test("controller sends require the same recovery service as collection and search", async () => {
+  const value = fixture();
+  const execute = createWorkspaceToolHandler(undefined, value.dependencies);
+  const owner = encodeReference("controller", { deviceId, connectionId });
+  const file = {
+    file_id: "file_Example",
+    download_url: "https://files.oaiusercontent.com/private",
+  };
+  const publication = "owner-file://controller/" + deviceId + "/" + "a".repeat(43);
+  const direct = await execute("communication_deliver", { owner, file, kind: "document" }, "owner");
+  const published = await execute(
+    "communication_deliver_publication",
+    { publication, kind: "document" },
+    "owner",
+  );
+  expect(value.submissions()).toBe(0);
+  for (const result of [direct, published]) {
+    expect(result.structuredContent).toMatchObject({ error: { code: "WORKSPACE_UNAVAILABLE" } });
+    expect(result.structuredContent).not.toHaveProperty("operation");
+  }
+});
 test("lost delivery reply keeps one internally minted operation and collection cannot submit again", async () => {
   const value = fixture();
   const result = await value.execute(
@@ -109,6 +131,18 @@ test("lost delivery reply keeps one internally minted operation and collection c
   expect(collected.isError).toBe(true);
   expect(value.submissions()).toBe(1);
   expect(value.collections()).toBe(1);
+  value.services.invoke = async (actor, purpose) => {
+    expect(actor).toBe("owner");
+    expect(purpose).toBe("operation_find");
+    return { operations: [{ operation }] };
+  };
+  const found = await value.execute(
+    "communication_find",
+    { owner: encodeReference("controller", { deviceId, connectionId }), kind: "delivery" },
+    "owner",
+  );
+  expect(found.structuredContent).toMatchObject({ operations: [{ operation }] });
+  expect(value.submissions()).toBe(1);
   expect(JSON.stringify(collected)).not.toMatch(
     /never delivered|no delivery was admitted|state.*absent/,
   );

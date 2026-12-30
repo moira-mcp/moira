@@ -1,3 +1,6 @@
+import { installedTools, type ToolContext } from "../core/tool-context.js";
+import { logAuditEventDirect } from "@mcp-moira/shared";
+import { CommunicationChannelOwnerUnavailableError } from "@mcp-moira/workflow-engine";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { createWorkspaceRequestId } from "@mcp-moira/shared/workspace-request-id";
 import {
@@ -18,7 +21,6 @@ import {
   communicationReceipt,
   executeCommunicationPurpose,
   type CommunicationPurposeDependencies,
-  getCommunicationPurposeDependencies,
 } from "./workspace-communication.js";
 
 export interface SemanticWorkspaceClient {
@@ -84,7 +86,7 @@ export function workspacePurposeLogContext(name: WorkspaceToolName) {
   return { inputData: { workspace_tool: name }, resourceIds: {} };
 }
 export function createWorkspaceToolHandler(
-  services: WorkspaceSemanticServices,
+  services: WorkspaceSemanticServices | undefined,
   communication: CommunicationPurposeDependencies,
 ) {
   return async (name: WorkspaceToolName, raw: unknown, userId: string): Promise<CallToolResult> => {
@@ -94,6 +96,7 @@ export function createWorkspaceToolHandler(
     if (name === "communication_find" && request.owner !== undefined) name = "operation_find";
     if (name.startsWith("communication_"))
       return executeCommunicationPurpose(name, request, userId, services, communication);
+    if (!services) return semanticFailure(new Error("Workspace unavailable"));
     let operation: string | undefined;
     try {
       if (name === "operation_resume") operation = String(request.reference);
@@ -152,10 +155,17 @@ export function createWorkspaceToolHandler(
 export async function executeWorkspaceTool(
   name: WorkspaceToolName,
   request: unknown,
+  tools: ToolContext = installedTools(),
 ): Promise<CallToolResult> {
-  const { getWorkspaceSemanticServices } = await import("@mcp-moira/web-backend/services");
-  return createWorkspaceToolHandler(
-    getWorkspaceSemanticServices(),
-    await getCommunicationPurposeDependencies(),
-  )(name, request, getUserContext().userId);
+  const { repository, bindings } = tools.workflow;
+  return createWorkspaceToolHandler(await tools.adapters.workspace?.(), {
+    communicationService: bindings.communication,
+    get owner() {
+      if (!bindings.fileOwner) throw new CommunicationChannelOwnerUnavailableError();
+      return bindings.fileOwner;
+    },
+    cloudDelivery: bindings.delivery,
+    repository,
+    audit: (context) => logAuditEventDirect(tools.workflow.audit, context),
+  })(name, request, getUserContext().userId);
 }

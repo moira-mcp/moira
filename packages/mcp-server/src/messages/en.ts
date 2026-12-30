@@ -12,7 +12,6 @@ import {
   isNotFoundError,
   isConflictError,
   isValidationError,
-  getHost,
 } from "@mcp-moira/shared";
 
 // ============================================
@@ -204,11 +203,11 @@ export const VALIDATION_HELP = {
   auth_troubleshooting: [
     "Re-authorize MCP server in client settings",
     "Token may have expired - re-authenticate",
-    `Check account status at ${getHost()}`,
+    "Check account status on the connected Moira server",
   ],
   // Connection/server errors
   connection_troubleshooting: [
-    `Check MCP server status at ${getHost()}`,
+    "Check the connected Moira server’s status",
     "Verify network connectivity",
     "Try reconnecting MCP server in client settings",
   ],
@@ -216,7 +215,7 @@ export const VALIDATION_HELP = {
   tool_update_troubleshooting: [
     "MCP server may have been updated",
     "Reconnect MCP server to get latest tool definitions",
-    `Check ${getHost()} for release notes`,
+    "Check the release notes for the installed Moira version",
   ],
   // Settings permission errors
   settings_troubleshooting: [

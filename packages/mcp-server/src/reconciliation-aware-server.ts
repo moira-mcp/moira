@@ -1,3 +1,4 @@
+import { captureServiceLogPolicy } from "@mcp-moira/shared/logging/context";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { formatWorkflowReconciliationNotice, getSqliteInstance } from "@mcp-moira/shared";
 
@@ -17,6 +18,7 @@ export function createReconciliationAwareRegisterTool(
   getNotice: ReconciliationNoticeProvider = () =>
     formatWorkflowReconciliationNotice(getSqliteInstance()),
 ): typeof mcpServer.registerTool {
+  const withLogs = captureServiceLogPolicy();
   const sdkRegisterTool = mcpServer.registerTool.bind(mcpServer);
   return ((
     name: string,
@@ -30,14 +32,15 @@ export function createReconciliationAwareRegisterTool(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       config as any,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      async (...args: any[]) => {
-        const result = await handler(...args);
-        const notice = getNotice();
-        if (!notice || !result || !Array.isArray(result.content)) return result;
-        return {
-          ...result,
-          content: [{ type: "text" as const, text: notice }, ...result.content],
-        };
-      },
+      (...args: any[]) =>
+        withLogs(async () => {
+          const result = await handler(...args);
+          const notice = getNotice();
+          if (!notice || !result || !Array.isArray(result.content)) return result;
+          return {
+            ...result,
+            content: [{ type: "text" as const, text: notice }, ...result.content],
+          };
+        }),
     )) as typeof mcpServer.registerTool;
 }

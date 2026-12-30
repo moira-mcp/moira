@@ -506,7 +506,7 @@ function mcpResourceSession(): BetterAuthPlugin {
 
 // Base configuration (shared between services)
 // Note: baseURL must include basePath for correct URL generation in emails
-const baseConfig = {
+const buildBaseConfig = () => ({
   secret: getBetterAuthSecret(),
 
   baseURL: getAuthUrl(),
@@ -1189,12 +1189,13 @@ const baseConfig = {
       }
     }),
   },
-};
+});
 
 /**
  * Create Better Auth instance with service-specific error logging
  */
 export function createAuth(logger: ServiceLogger, registration: AuthRegistrationOptions = {}) {
+  const baseConfig = buildBaseConfig();
   const connection = getAuthConnection();
   const ownership: BetterAuthPlugin = {
     id: "moira-auth-transaction-owner",

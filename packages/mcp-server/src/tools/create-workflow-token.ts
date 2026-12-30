@@ -3,12 +3,11 @@
  * Generate tokens for workflow upload/download with action-based routing
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { ToolResult } from "./interfaces/tool-interface.js";
-import { MCPEngine } from "../core/mcp-engine.js";
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatError, formatErrorWithAgentInstructions } from "../messages/index.js";
 import {
-  getBaseUrl,
   logAuditEventDirect,
   AuditAction,
   createLogger,
@@ -44,16 +43,17 @@ interface TokenData {
 
 export async function createWorkflowToken(
   params: CreateWorkflowTokenParams,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<TokenData>> {
   try {
     const { userId } = getUserContext();
     const { TokenManager } = await import("@mcp-moira/shared");
-    const tokenManager = TokenManager.getInstance();
+    const tokenManager = tools.workflow.bindings.services.tokens;
 
     const ttlMinutes = params.ttlMinutes || 60;
     const ttlMs = ttlMinutes * 60 * 1000;
     const expiresAt = new Date(Date.now() + ttlMs).toISOString();
-    const baseUrl = getBaseUrl();
+    const baseUrl = tools.workflow.bindings.baseUrl();
 
     const { action } = params;
 
@@ -66,7 +66,7 @@ export async function createWorkflowToken(
         const uploadUrl = `${baseUrl}/api/public/workflows/upload/${token}`;
 
         // Audit log for token creation
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         await logAuditEventDirect(repository as DatabaseRepository, {
           userId,
           action: AuditAction.MCP_TOKEN_CREATE,
@@ -104,7 +104,7 @@ export async function createWorkflowToken(
         }
 
         // Resolve workflow identifier (supports UUID, slug, or handle/slug format)
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const resolved = await repository.resolveWorkflow(params.workflowId, userId);
         if (!resolved) {
           return {

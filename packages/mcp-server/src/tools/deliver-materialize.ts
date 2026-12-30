@@ -1,4 +1,4 @@
-import { materializeDownloadsTotal, TokenManager, ValidationError } from "@mcp-moira/shared";
+import { materializeDownloadsTotal, ValidationError } from "@mcp-moira/shared";
 import {
   assertMaterializeContextBudget,
   resolveMaterializeDelivery,
@@ -6,7 +6,6 @@ import {
   type MaterializeGrantStore,
 } from "@mcp-moira/workflow-engine";
 import { ERRORS } from "../messages/index.js";
-import { MCPEngine } from "../core/mcp-engine.js";
 import type { ToolResult } from "./interfaces/tool-interface.js";
 
 /** Materialize files delivered into the caller's context instead of onto a filesystem. */
@@ -19,6 +18,7 @@ export interface MaterializeGrantResolver extends MaterializeGrantStore {
 }
 
 export interface MaterializeDeliveryDependencies {
+  templates?: Parameters<typeof resolveMaterializeDelivery>[3];
   tokens: MaterializeGrantResolver;
   repository: MaterializeExecutionSource;
 }
@@ -37,10 +37,9 @@ export interface MaterializeDeliveryDependencies {
 export async function deliverMaterializeToContext(
   executionId: string,
   userId: string,
-  dependencies?: Partial<MaterializeDeliveryDependencies>,
+  dependencies: MaterializeDeliveryDependencies,
 ): Promise<ToolResult<MaterializeDeliveryData>> {
-  const tokens = dependencies?.tokens ?? TokenManager.getInstance();
-  const repository = dependencies?.repository ?? MCPEngine.getInstance().repository;
+  const { tokens, repository } = dependencies;
 
   const grant = tokens.getCurrentMaterializeGrant(executionId, userId);
   if (!grant) {
@@ -49,7 +48,12 @@ export async function deliverMaterializeToContext(
   }
 
   try {
-    const delivery = await resolveMaterializeDelivery(grant.token, tokens, repository);
+    const delivery = await resolveMaterializeDelivery(
+      grant.token,
+      tokens,
+      repository,
+      dependencies.templates,
+    );
     if (!delivery.authorized) {
       materializeDownloadsTotal.inc({ outcome: "denied", reason: delivery.reason });
       return { success: false, error: ERRORS.materialize_unavailable };

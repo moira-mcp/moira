@@ -212,6 +212,47 @@ safe. A definition edit also has to respect
 Use the [bundled catalog reference](../reference/bundled-catalog.md) for installation/reconciliation
 actions and [workflow CLI](../reference/workflow-cli.md) for local authored files.
 
+## Embedding the MCP server
+
+Import [`createMcpApplication`](../../packages/mcp-server/src/application.ts) from
+`@mcp-moira/mcp-server/application`. The package root starts the HTTP server.
+Build a separate workflow runtime for each store. Supply the artifact domain used in help
+and public URLs, plus the [adapters](../../packages/mcp-server/src/core/tool-context.ts)
+available to this application. For example, with a migrated database and an SDK transport
+for a caller you have authenticated:
+
+```ts
+import { createWorkflowRuntime } from "@mcp-moira/workflow-engine";
+import { createMcpApplication } from "@mcp-moira/mcp-server/application";
+
+const runtime = createWorkflowRuntime({ db, baseUrl, appPrefix });
+const app = createMcpApplication(runtime, { staticDomain });
+const server = await app.createServer({ userId, agent, model });
+await server.connect(transport);
+```
+
+Create a server for each authenticated session. The host supplies identity and client context.
+Initialization reads the current prompt. Tool calls use the shared registry and check permissions
+against the instance's data. Pass the tool context through each binding when adding a handler.
+Calling a handler directly without that context selects the installed application.
+
+For controller or workspace file delivery, provide both the runtime's `fileOwner` and the
+application's `workspace` adapter so the caller can recover an interrupted operation.
+Cloud delivery uses the runtime's `delivery` adapter. Setting a bot token can register a webhook
+only when the application supplies `registerWebhook`.
+
+To keep service logs off a protocol stream, construct the runtime and application inside
+[`withoutServiceLogs`](../../packages/shared/src/logging/context.ts). The policy follows
+deferred SDK calls. Audit records still go to the instance's database. Process metrics remain
+shared. Close the transport and await `app.close()` before closing the database. The application
+rejects new work and waits for pending calls and token cleanup. The host owns periodic jobs
+and must await their stop functions before releasing storage.
+
+Installed servers activate extensions before constructing the executor. The
+[web answer handler](../../packages/web-backend/src/routes/execution-answer.ts) checks access,
+revision and locks using the selected runtime. The engine records who answered, retires the
+previous presentation and provides the next attempt through `execution current_step`.
+
 ## Transport and presentation boundaries
 
 MCP and HTTP are separate process entry points sharing domain services and persisted state. MCP

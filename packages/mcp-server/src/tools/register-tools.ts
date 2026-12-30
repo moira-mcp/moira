@@ -43,6 +43,7 @@ export function registerTools(
   mcpServer: McpServer,
   context?: McpPromptContext,
   getReconciliationNotice?: ReconciliationNoticeProvider,
+  invoke = invokeToolDefinition,
 ): void {
   const registerTool = createReconciliationAwareRegisterTool(mcpServer, getReconciliationNotice);
 
@@ -56,7 +57,7 @@ export function registerTools(
       },
       async (params: unknown) => {
         try {
-          return await invokeToolDefinition(definition, params);
+          return await invoke(definition, params);
         } catch (error) {
           reportToolFailure(definition.name, error);
           return {
