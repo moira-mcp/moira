@@ -1,11 +1,12 @@
 import Database from "better-sqlite3";
 import { rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { metadataRevision } from "@mcp-moira/shared";
+import { isRefusal, metadataRevision, type ExecutionError } from "@mcp-moira/shared";
 import {
   CommunicationChannelRegistry,
   createWorkflowRuntime,
@@ -25,7 +26,11 @@ const name = z
   .string()
   .min(1)
   .refine((value) => value === value.trim(), "Unexpected surrounding whitespace");
-const position = z.strictObject({ node: name, visit: z.number().int().positive() });
+const position = z.strictObject({
+  node: name,
+  visit: z.number().int().positive(),
+  expectRefusal: z.enum(["validation", "handler", "system"]).optional(),
+});
 const run = z.strictObject({
   id: z.uuid().optional(),
   owner: name.default("owner"),
@@ -124,6 +129,7 @@ function bind(sqlite: Database.Database, project: string, state: Snapshot | Inpu
   let closed = false;
 
   async function connect(userId = "owner", agent = "codex") {
+    checkText(userId);
     if (closed || !sqlite.prepare("SELECT 1 FROM user WHERE id = ?").get(userId))
       throw new Error("Unavailable scenario identity");
     const server = await app.createServer({ userId, agent });
@@ -243,12 +249,29 @@ async function loadRun(env: Scenario, seed: z.output<typeof run>) {
     );
   }
   await executor.executeStep(id, undefined, undefined, { userId, createPresentation: true });
-  async function check(at: z.output<typeof position>) {
+  // A refused input can settle its receipt and leave us on the very same visit.
+  let journal: ExecutionError[] = [];
+  async function check(at?: z.output<typeof position>) {
     const current = await repository.getExecution(id);
-    const visits = current?.visits?.filter((v) => !v.adjusted && v.nodeId === at.node).length;
+    if (!current) throw new Error("Missing scenario run " + id);
+    const errors = current.errors ?? [];
+    if (!isDeepStrictEqual(errors.slice(0, journal.length), journal))
+      throw new Error("Incomplete error history in scenario " + id);
+    const failures = errors.slice(journal.length).filter(isRefusal);
+    journal = errors;
+    if (failures.length > 1 || failures[0]?.errorType !== at?.expectRefusal)
+      throw new Error(
+        "Unexpected scenario outcome at " +
+          current.currentNodeId +
+          ": expected " +
+          (at?.expectRefusal ?? "no refusal") +
+          ", got " +
+          (failures.map((f) => f.errorType).join(", ") || "no refusal"),
+      );
+    if (!at) return;
+    const visits = current.visits?.filter((v) => !v.adjusted && v.nodeId === at.node).length;
     const attempt = await repository.getCurrentExecutionAttempt(id, userId);
     if (
-      !current ||
       current.currentNodeId !== at.node ||
       visits !== at.visit ||
       attempt?.state !== "presented" ||
@@ -259,6 +282,7 @@ async function loadRun(env: Scenario, seed: z.output<typeof run>) {
   }
   for (const item of history) {
     const attempt = await check(item);
+    if (!attempt) throw new Error("Missing attempt at " + item.node);
     const result = await runWithMCPContext({ userId }, () =>
       executeStep({ processId: id, input: item.input, attemptId: attempt }, env.tools),
     );
@@ -267,21 +291,30 @@ async function loadRun(env: Scenario, seed: z.output<typeof run>) {
     const accepted = await repository.getExecutionAttempt(attempt);
     if (accepted?.state !== "completed") throw new Error("History did not settle at " + item.node);
   }
-  if (seed.at) await check(seed.at);
+  await check(seed.at);
   env.runIds.push(id);
 }
 
-// Zod silently drops this own key from records, including nested graph and input data.
-function checkKeys(value: unknown): void {
+// Encoding a lone surrogate for SQLite or the filesystem would alias a literal U+FFFD.
+function checkText(value: string) {
+  if (/\p{Surrogate}/u.test(value)) throw new Error("Invalid Unicode in scenario");
+}
+
+function checkInput(value: unknown): void {
+  if (typeof value === "string") return checkText(value);
   if (!value || typeof value !== "object") return;
+  // Zod silently drops this own key, including in nested graph and input data.
   if (Object.hasOwn(value, "__proto__")) throw new Error("Unsupported scenario key: __proto__");
-  for (const child of Object.values(value)) checkKeys(child);
+  for (const [key, child] of Object.entries(value)) {
+    checkText(key);
+    checkInput(child);
+  }
 }
 
 /** Accept only the declared prefix. A caller supplies sanitized data, never an installed store. */
 export async function openScenario(input: unknown = {}) {
   const data = typeof input === "string" ? parse(input, { stringKeys: true }) : input;
-  checkKeys(data);
+  checkInput(data);
   const seed = source.parse(data);
   if (seed.gaps.length) throw new Error("Incomplete scenario: " + seed.gaps.join("; "));
   const env = open(seed);

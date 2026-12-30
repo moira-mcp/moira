@@ -3,6 +3,7 @@ import {
   chmodSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   statSync,
   writeFileSync,
   symlinkSync,
@@ -234,6 +235,90 @@ test("preparation refuses missing facts, unselected visits and paths outside the
   expect(await call(await recovered.connect(), { action: "user" })).toContain(
     "owner@scenario.test",
   );
+});
+
+test("an unavailable subgraph is not a normal first wait", async () => {
+  const definition = {
+    metadata: graph.metadata,
+    nodes: [
+      { id: "start", type: "start", connections: { default: "sub" } },
+      {
+        id: "sub",
+        type: "subgraph",
+        graphId: "missing",
+        inputMapping: {},
+        outputMapping: {},
+        connections: { success: "end", error: "end" },
+      },
+      { id: "end", type: "end" },
+    ],
+  };
+  const at = { node: "sub", visit: 1 };
+  for (const target of [at, undefined]) {
+    await expect(openScenario({ runs: [{ graph: definition, at: target }] })).rejects.toThrow(
+      /Unexpected scenario outcome at sub.*handler/,
+    );
+  }
+});
+
+test("a refusal must match the declared wait, including before a corrected answer", async () => {
+  const first = { node: "review", visit: 1 };
+  const retry = { ...first, expectRefusal: "validation" };
+  const invalid = { ...first, input: {} };
+  await expect(openScenario({ runs: [{ graph, history: [invalid], at: first }] })).rejects.toThrow(
+    /expected no refusal, got validation/,
+  );
+  await expect(openScenario({ runs: [{ graph, at: retry }] })).rejects.toThrow(
+    /expected validation, got no refusal/,
+  );
+  const env = use(
+    await openScenario(
+      stringify({
+        runs: [
+          {
+            graph,
+            history: [invalid, { ...retry, input: { ready: true } }],
+            at: { node: "files", visit: 1 },
+          },
+        ],
+      }),
+    ),
+  );
+  const copy = use((await env.snapshot()).copy());
+  expect(copy.prior).toHaveLength(1);
+  expect(
+    await call(await copy.connect(), { action: "current_step", executionId: copy.runIds[0] }),
+  ).toContain("materialize/");
+  expect(copy.messages).toEqual([]);
+});
+
+test("a nonportable name can be corrected before the source is closed", async () => {
+  const env = use(await openScenario({ runs: [{ graph }] }));
+  const initial = await attempt(env, env.runIds[0]);
+  const folder = join(env.project, "src");
+  mkdirSync(folder);
+  const invalid = join(folder, "draft\\copy");
+  writeFileSync(invalid, "draft");
+  await expect(env.snapshot()).rejects.toThrow("relative scenario file path");
+  renameSync(invalid, join(folder, "copy"));
+  const point = await env.snapshot();
+  for (const copy of [use(point.copy()), use(point.copy())]) {
+    expect(readFileSync(join(copy.project, "src", "copy"), "utf8")).toBe("draft");
+    expect((await attempt(copy, copy.runIds[0]))!.attemptId).toBe(initial!.attemptId);
+  }
+});
+
+test("encoding cannot merge project paths or select another scenario user", async () => {
+  await expect(openScenario('files: {"a\\uD800/one": x, "a\\uFFFD/two": y}')).rejects.toThrow(
+    "Invalid Unicode",
+  );
+  await expect(openScenario({ users: { "a\uD800": "admin" } })).rejects.toThrow("Invalid Unicode");
+  const local = use(
+    await openScenario({ users: { "a\uFFFD": "member" }, files: { "📖": "текст" } }),
+  );
+  await expect(local.connect("a\uD800")).rejects.toThrow("Invalid Unicode");
+  expect(await call(await local.connect("a\uFFFD"), { action: "user" })).toContain("a\uFFFD");
+  expect(readFileSync(join(local.project, "📖"), "utf8")).toBe("текст");
 });
 
 test("an ambiguous actor cannot replace a member with an administrator", async () => {

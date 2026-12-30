@@ -24,8 +24,9 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
-[Scenario copies](integration/workflow-scenario.test.ts) checks identical visits in separate
+[Scenario copies](integration/workflow-scenario.test.ts) cover identical visits in separate
 projects and SQLite stores, stale continuation, local delivery and replay across SDK clients.
+They also check declared refusals, distinct identities and recovery from invalid file names.
 It covers the separation of historical receipts, granted access and fresh materialization links.
 [Independent stores](integration/runtime-data.test.ts) covers instance-specific access, settings,
 attempts, token writes and cleanup, and rollback after late extension activation.

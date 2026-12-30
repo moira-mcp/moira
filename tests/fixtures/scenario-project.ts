@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import {
   chmodSync,
   lstatSync,
@@ -13,15 +14,16 @@ import { dirname, join, posix } from "node:path";
 
 type Files = ReadonlyMap<string, string | { data: Buffer; mode: number } | null>;
 
+function checkPath(name: string) {
+  if (name.includes("\\") || name.split("/").some((part) => !part || part === "." || part === ".."))
+    throw new Error("Expected a relative scenario file path: " + name);
+}
+
 export function createProject(files: Files) {
   const root = mkdtempSync(join(tmpdir(), "moira-scenario-"));
   try {
     for (const [name, data] of files) {
-      if (
-        name.includes("\\") ||
-        name.split("/").some((part) => !part || part === "." || part === "..")
-      )
-        throw new Error("Expected a relative scenario file path: " + name);
+      checkPath(name);
       const target = join(root, name);
       if (data === null) {
         mkdirSync(target, { recursive: true });
@@ -46,7 +48,12 @@ export function captureProject(root: string) {
     const stat = lstatSync(path);
     if (stat.isDirectory()) {
       if (relative) files.set(relative, null);
-      for (const entry of readdirSync(path)) visit(posix.join(relative, entry));
+      for (const entry of readdirSync(path, { encoding: "buffer" })) {
+        if (!isUtf8(entry)) throw new Error("Expected a UTF-8 scenario file name");
+        const name = entry.toString();
+        checkPath(name);
+        visit(posix.join(relative, name));
+      }
     } else if (stat.isFile() && stat.nlink === 1 && relative) {
       files.set(relative, { data: readFileSync(path), mode: stat.mode & 0o777 });
     } else {

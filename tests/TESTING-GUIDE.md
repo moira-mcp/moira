@@ -134,6 +134,16 @@ inputs with `reconstructedFrom` and record edits in `changes`. Declared `gaps` p
 An exact local copy preserves the provenance of the original data. It cannot certify an
 external history.
 
+Preparation stops on an unexpected refusal, even if the node and visit still match.
+To start at a rejected answer, use e.g. `at: { node: review, visit: 1, expectRefusal: validation }`.
+To replay a correction, put `expectRefusal` on the history entry **receiving** the refusal,
+alongside the corrected input. It describes the wait before that input. The expected class
+(`validation`, `handler` or `system`) must match the single new refusal. A degradation alone
+does not count. Losing the previously observed journal prefix stops reconstruction.
+
+Use well-formed Unicode and relative paths with forward slashes. If a file name cannot be
+copied, correct it in the source project and retry the snapshot before closing the scenario.
+
 Finish direct service calls and stop project writers before taking a snapshot. The snapshot
 closes SDK admission. Active locks, uncertain mutations and linked or special files prevent
 capture. Copy only from the returned point in the same process. Treat the scenario owner,
