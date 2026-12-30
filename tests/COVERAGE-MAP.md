@@ -26,6 +26,11 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 [Independent stores](integration/runtime-data.test.ts) covers instance-specific access, settings,
 attempts, token writes and cleanup, and rollback after late extension activation.
+[Runtime isolation](integration/workflow-runtime.test.ts) exercises concurrent instances, nested
+execution, grants, locks and attachment availability. [Version statistics](unit/workflow-engine/execution-statistics.test.ts)
+checks cache separation when different stores have matching run identifiers and completion times.
+[Progress images](unit/workflow-engine/progress-image-service.test.ts) checks link resolution for
+the current run and completed samples during redemption.
 
 [Reminder presentation](workflow/engine/system-reminder-priority.test.ts) exercises the actual
 executor's one-line step heading, teleport placement, reminder precedence and universal language instruction. Ordinary/current/replayed

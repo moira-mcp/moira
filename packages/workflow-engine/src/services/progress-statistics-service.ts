@@ -8,6 +8,7 @@
  * never scans the executions twice for the same state.
  */
 
+import type { RunUrl } from "../utils/notification-text.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { WorkflowGraph } from "../interfaces/core-interfaces.js";
 import type { WorkflowExecution } from "../types/base-types.js";
@@ -21,13 +22,24 @@ interface CacheEntry {
   value: WorkflowVersionStatistics;
 }
 
-/** Entries kept per process; the oldest is evicted past this, so memory stays flat under uptime. */
+/** Entries kept per repository; the oldest is evicted past this, so memory stays flat under uptime. */
 const CACHE_LIMIT = 256;
 
 export class ProgressStatisticsService {
-  private static readonly cache = new Map<string, CacheEntry>();
+  private static readonly stores = new WeakMap<IDataRepository, Map<string, CacheEntry>>();
+  private readonly cache: Map<string, CacheEntry>;
 
-  constructor(private readonly repository: IDataRepository) {}
+  constructor(
+    private readonly repository: IDataRepository,
+    private readonly runUrl?: RunUrl,
+  ) {
+    let cache = ProgressStatisticsService.stores.get(repository);
+    if (!cache) {
+      cache = new Map();
+      ProgressStatisticsService.stores.set(repository, cache);
+    }
+    this.cache = cache;
+  }
 
   /**
    * Statistics of one definition version over `userId`'s completed runs; `excludeExecutionId`
@@ -46,11 +58,11 @@ export class ProgressStatisticsService {
     );
     const key = `${workflowId}@${workflowVersion}|${options.userId}|${options.excludeExecutionId ?? ""}`;
     const signature = `${summary.count}:${summary.lastCompletedAt ?? 0}:${summary.unstamped}`;
-    const cached = ProgressStatisticsService.cache.get(key);
+    const cached = this.cache.get(key);
     if (cached && cached.signature === signature) {
       // Re-insert so the entry becomes the newest (insertion order is the eviction order).
-      ProgressStatisticsService.cache.delete(key);
-      ProgressStatisticsService.cache.set(key, cached);
+      this.cache.delete(key);
+      this.cache.set(key, cached);
       return cached.value;
     }
     const executions = await this.repository.listExecutionsByWorkflowVersion(
@@ -61,28 +73,24 @@ export class ProgressStatisticsService {
     const value = computeVersionStatistics(workflow, workflowVersion, executions, {
       excludeExecutionId: options.excludeExecutionId,
       now: options.now,
+      resolveRunUrl: this.runUrl,
       workflowId,
     });
     // The listing holds stamped runs only; the unstamped count comes from the summary.
     value.versionNotRecorded = summary.unstamped;
-    ProgressStatisticsService.cache.delete(key);
-    ProgressStatisticsService.cache.set(key, { signature, value });
-    while (ProgressStatisticsService.cache.size > CACHE_LIMIT) {
-      const oldest = ProgressStatisticsService.cache.keys().next().value;
+    this.cache.delete(key);
+    this.cache.set(key, { signature, value });
+    while (this.cache.size > CACHE_LIMIT) {
+      const oldest = this.cache.keys().next().value;
       if (oldest === undefined) break;
-      ProgressStatisticsService.cache.delete(oldest);
+      this.cache.delete(oldest);
     }
     return value;
   }
 
   /** Test seam: how many aggregates are held. */
-  static cacheSize(): number {
-    return ProgressStatisticsService.cache.size;
-  }
-
-  /** Test seam: forget every cached aggregate. */
-  static resetCache(): void {
-    ProgressStatisticsService.cache.clear();
+  cacheSize(): number {
+    return this.cache.size;
   }
 }
 

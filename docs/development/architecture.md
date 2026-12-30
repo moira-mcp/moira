@@ -80,6 +80,21 @@ and the CLI `migrate` command rather than maintaining another shape converter.
 
 ## Execution pipeline
 
+Use [`createWorkflowRuntime`](../../packages/workflow-engine/src/core/workflow-runtime.ts) to
+execute stored graphs with instance-owned dependencies. Provide a migrated Drizzle connection,
+the server base URL and the application path prefix. Supply the extension registry and its runner
+together for custom nodes. The factory uses that registry for validation and execution.
+Communication channels, trusted Telegram delivery, file ownership and cloud delivery must be
+provided by the caller when needed. Missing adapters do not select the installed server's clients.
+An unavailable optional picture permits text delivery. A lost reply after submission requires
+collecting the original operation before considering any further action.
+
+Use the returned executor and its companion operations for diagnosis, recovery and materialization.
+The caller authorizes each request and supplies the current owned execution. Reuse the returned
+`statistics` service across requests. It shares the repository cache and resolves run links in
+historical samples with the same address as `progressImages`. The factory starts no timers.
+The host owns shutdown and process-wide telemetry.
+
 [`GraphExecutionEngine`](../../packages/workflow-engine/src/core/graph-execution-engine.ts) runs one
 cycle from a node until pause or completion. It selects a built-in handler or a live extension
 handler, passes input once, merges declared results and follows the returned connection. It emits

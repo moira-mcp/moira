@@ -114,11 +114,11 @@ export async function renderMaterializeFilesWithReport(
   node: MaterializeNode,
   registry: VariableRegistry | undefined,
   executionContext: ExecutionContext,
+  processor = new GraphTemplateProcessor(),
 ): Promise<{
   files: RenderedMaterializeFile[];
   unresolvedPlaybooks: UnresolvedPlaybookReference[];
 }> {
-  const processor = new GraphTemplateProcessor();
   const unresolvedPlaybooks: UnresolvedPlaybookReference[] = [];
   const files = await renderMaterializeFilesWith(
     processor,

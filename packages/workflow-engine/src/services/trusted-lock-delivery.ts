@@ -35,6 +35,7 @@ interface TrustedLockService {
 }
 
 export interface TrustedLockDeliveryDependencies {
+  runUrl?: typeof runPageUrl;
   lockService?: TrustedLockService;
   clientFactory?: (botToken?: string, chatId?: string) => TrustedLockDeliveryClient | null;
   logger?: {
@@ -157,14 +158,15 @@ export async function createTrustedExecutionLock(
         }
         try {
           const run = await currentNotificationRun(repository, options, options.liveRun);
-          if (run) taskTitle = resolveExecutionTaskTitle(graph ?? undefined, run);
+          if (run)
+            taskTitle = resolveExecutionTaskTitle(graph ?? undefined, run, dependencies.runUrl);
         } catch {
           // Presentation lookup failure leaves the trusted message's flow identity intact.
         }
         const heading = notificationHeading(
           workflowName,
           taskTitle,
-          runPageUrl({
+          (dependencies.runUrl ?? runPageUrl)({
             executionId: options.executionId,
             _rootExecutionId: options.rootExecutionId,
           }),

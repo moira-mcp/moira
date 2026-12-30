@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 import { LockHandler } from "../handlers/lock-handler.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { ExecutionContext, WorkflowExecution } from "../types/base-types.js";
@@ -127,6 +128,7 @@ export async function recoverContinuation(
   nodeId: string,
   variables: Record<string, unknown>,
   presentCurrentNode: (executionId: string, presentationOnly: boolean) => Promise<string>,
+  bindings?: ExecutionBindings,
 ): Promise<ContinuationRecoveryOutcome> {
   if (!LIVE_EXECUTION_STATUSES.has(execution.status)) {
     return {
@@ -145,6 +147,7 @@ export async function recoverContinuation(
     execution,
     attempt,
     definition?.workflow ?? null,
+    bindings,
   );
   // A changed question blocks the answer but cannot by itself justify moving the run.
   if (!diagnosis.causes.some((cause) => cause.blocks && cause.kind !== "approval_changed")) {
@@ -235,6 +238,7 @@ export async function recoverContinuation(
     target,
     { ...execution, globalContext },
     graph.variableRegistry,
+    bindings,
   );
   if (inputs.unsafeChild !== undefined) {
     return {
@@ -263,7 +267,11 @@ export async function recoverContinuation(
 
   // Moving to a different kind of node must not bypass a lock on the run.
   const locked = inputs.lockGate
-    ? await LockHandler.hasConflictingLock(inputs.lockGate.context, inputs.lockGate.nodeId)
+    ? await LockHandler.hasConflictingLock(
+        inputs.lockGate.context,
+        inputs.lockGate.nodeId,
+        bindings,
+      )
     : (await repository.getExecutionManagementHeaders([execution.executionId]))[0]?.hasActiveLock;
   if (locked) {
     return { outcome: "refused", refusal: { kind: "active_lock_conflict" } };

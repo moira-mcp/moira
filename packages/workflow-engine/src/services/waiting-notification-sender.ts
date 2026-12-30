@@ -36,6 +36,7 @@ export interface WaitingNotificationSenderOptions {
   /** Minimum time between two notifications about the agent's questions on one run. */
   questionPauseMs?: number;
   communication?: UserCommunicationService;
+  runUrl?: typeof runPageUrl;
 }
 
 const BATCH_SIZE = 50;
@@ -53,12 +54,14 @@ export class WaitingNotificationSender {
   private readonly questionPauseMs: number;
   private readonly communication: UserCommunicationService;
   private running = false;
+  private readonly runUrl: typeof runPageUrl;
 
   constructor(
     private readonly repository: IDataRepository,
     private readonly queue: ExecutionNotificationRepository,
     options: WaitingNotificationSenderOptions = {},
   ) {
+    this.runUrl = options.runUrl ?? runPageUrl;
     this.now = options.now ?? Date.now;
     this.intervalMs = options.intervalMs ?? 5_000;
     this.questionPauseMs = options.questionPauseMs ?? AGENT_QUESTION_NOTIFICATION_PAUSE_MS;
@@ -122,7 +125,7 @@ export class WaitingNotificationSender {
       await this.queue.markSuperseded(row.id);
       return;
     }
-    const text = waitingNotificationText(loaded.graph, loaded.execution, row);
+    const text = waitingNotificationText(loaded.graph, loaded.execution, row, this.runUrl);
     if (text === null) {
       await this.queue.markSuperseded(row.id);
       return;
@@ -149,7 +152,7 @@ export class WaitingNotificationSender {
             await this.queue.markSuperseded(row.id);
             return null;
           }
-          const currentText = waitingNotificationText(loaded.graph, current, row);
+          const currentText = waitingNotificationText(loaded.graph, current, row, this.runUrl);
           if (currentText === null) {
             await this.queue.markSuperseded(row.id);
             return null;
@@ -218,6 +221,7 @@ export function waitingNotificationText(
   graph: WorkflowGraph,
   execution: WorkflowExecution,
   row: Pick<ExecutionNotificationRow, "waitKey" | "kind">,
+  resolveRunUrl = runPageUrl,
 ): string | null {
   if (
     !personWaitKeys({
@@ -231,8 +235,8 @@ export function waitingNotificationText(
     return null;
   const heading = notificationHeading(
     graph.metadata.name,
-    resolveExecutionTaskTitle(graph, execution),
-    runPageUrl({ executionId: execution.executionId }),
+    resolveExecutionTaskTitle(graph, execution, resolveRunUrl),
+    resolveRunUrl({ executionId: execution.executionId }),
     "plain",
   );
   const reminder = row.kind === "remind" ? "Reminder — " : "";
@@ -248,7 +252,9 @@ export function waitingNotificationText(
   if (!gate) return null;
   let label = gate.humanGate.label?.trim();
   if (!label) {
-    const progress = graph.progress ? projectExecutionRun(graph, execution) : null;
+    const progress = graph.progress
+      ? projectExecutionRun(graph, execution, { resolveRunUrl })
+      : null;
     label =
       progress?.waitingForUser?.source === "gate"
         ? progress.waitingForUser.label

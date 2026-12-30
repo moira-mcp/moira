@@ -1,3 +1,4 @@
+import type { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
 import type { ExecutionError } from "@mcp-moira/shared/execution-error";
 import type { WorkflowToken } from "@mcp-moira/shared/services/token-manager";
@@ -135,6 +136,7 @@ export async function resolveMaterializeDelivery(
   token: string,
   tokens: MaterializeGrantStore,
   source: MaterializeExecutionSource,
+  templates?: GraphTemplateProcessor,
 ): Promise<MaterializeDelivery> {
   const initial = await authorizeMaterializeDelivery(token, tokens, source);
   if (initial.authorized === false) return initial;
@@ -143,6 +145,7 @@ export async function resolveMaterializeDelivery(
     node,
     graph.variableRegistry,
     execution.globalContext,
+    templates,
   );
 
   const current = await authorizeMaterializeDelivery(token, tokens, source);
