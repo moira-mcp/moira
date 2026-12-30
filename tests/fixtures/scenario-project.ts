@@ -1,0 +1,58 @@
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, posix } from "node:path";
+
+type Files = ReadonlyMap<string, string | { data: Buffer; mode: number } | null>;
+
+export function createProject(files: Files) {
+  const root = mkdtempSync(join(tmpdir(), "moira-scenario-"));
+  try {
+    for (const [name, data] of files) {
+      if (
+        name.includes("\\") ||
+        name.split("/").some((part) => !part || part === "." || part === "..")
+      )
+        throw new Error("Expected a relative scenario file path: " + name);
+      const target = join(root, name);
+      if (data === null) {
+        mkdirSync(target, { recursive: true });
+        continue;
+      }
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, typeof data === "string" ? data : data.data, { flag: "wx" });
+      if (typeof data !== "string") chmodSync(target, data.mode);
+    }
+    return root;
+  } catch (error) {
+    rmSync(root, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Read only the scenario's private tree while its owner has stopped all writers. */
+export function captureProject(root: string) {
+  const files = new Map<string, { data: Buffer; mode: number } | null>();
+  function visit(relative: string) {
+    const path = join(root, relative);
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) {
+      if (relative) files.set(relative, null);
+      for (const entry of readdirSync(path)) visit(posix.join(relative, entry));
+    } else if (stat.isFile() && stat.nlink === 1 && relative) {
+      files.set(relative, { data: readFileSync(path), mode: stat.mode & 0o777 });
+    } else {
+      throw new Error("Unsupported link or special file in scenario: " + relative);
+    }
+  }
+  visit("");
+  return files;
+}

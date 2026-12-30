@@ -77,6 +77,75 @@ does not isolate algorithm cost. Use controlled clocks for deadline behavior. Di
 of a timeout before changing its limit. Test failures caused by shared state need isolation, not
 repeated runs until green.
 
+## Start two clients at the same visit
+
+Use [openScenario](fixtures/workflow-scenario.ts) for local tests of permissions, attempts,
+delivery or recovery. It runs on Node with the real application and an in-memory SQLite database.
+For graph decisions alone use the [workflow scenarios](docs/workflow-scenarios.md).
+
+Supply an object or YAML containing only authorized inputs available at the selected point.
+Keep later files, grading rules, credentials and expected outcomes outside the project.
+The caller selects and sanitizes that prefix. The fixture cannot infer when a file was written.
+
+```ts
+import assert from "node:assert/strict";
+import { openScenario } from "../fixtures/workflow-scenario.js";
+
+const source = await openScenario(`
+files:
+  draft.txt: Ready for review
+runs:
+  - graph:
+      metadata: { name: Draft, version: 1.0.0, description: Review the draft }
+      nodes:
+        - { id: start, type: start, connections: { default: review } }
+        - id: review
+          type: agent-directive
+          directive: Read draft.txt
+          completionCondition: Reviewed
+          connections: { success: end }
+        - { id: end, type: end }
+    at: { node: review, visit: 1 }
+`);
+const owned = [source];
+try {
+  const point = await source.snapshot();
+  const a = point.copy();
+  owned.push(a);
+  const b = point.copy();
+  owned.push(b);
+  const client = await a.connect();
+  const [executionId] = a.runIds;
+  const step = await client.callTool({
+    name: "execution",
+    arguments: { action: "current_step", executionId },
+  });
+  const attempt = await b.runtime.repository.getCurrentExecutionAttempt(executionId, "owner");
+  assert.ok(attempt && JSON.stringify(step.content).includes(attempt.attemptId));
+} finally {
+  await Promise.all(owned.map((instance) => instance.close()));
+}
+```
+
+The [integration examples](integration/workflow-scenario.test.ts) exercise repeat visits,
+roles, failures and parent links. Declare parents first. Each historical input identifies the
+node and its one-based visit. Supply the destination `at` after history. Mark reconstructed
+inputs with `reconstructedFrom` and record edits in `changes`. Declared `gaps` prevent startup.
+An exact local copy preserves the provenance of the original data. It cannot certify an
+external history.
+
+Finish direct service calls and stop project writers before taking a snapshot. The snapshot
+closes SDK admission. Active locks, uncertain mutations and linked or special files prevent
+capture. Copy only from the returned point in the same process. Treat the scenario owner,
+database, prior messages and application APIs as trusted test infrastructure. Give a participant
+only its project directory and a server bound to its assigned identity. Provide isolation for
+any process you launch yourself.
+
+Copies keep receipts and grants already accepted. Use `current_step` for a fresh link at a
+materialization wait. Historical links, pending invitations and upload tokens grant no access
+to another copy. Compare `prior` with `messages` for new delivery outcomes. Captured delivery
+is a local observation only. A failed or unavailable channel does not prove receipt.
+
 ## Focused guides
 
 - [Infrastructure](docs/test-infrastructure.md): discovery, setups, target routing, artifacts and result guards.
