@@ -311,6 +311,106 @@ describe("local graph simulation", () => {
     });
   });
 
+  test("a materialize path collision after rendering reaches the recovery question", async () => {
+    const graph = workflow(
+      {
+        id: "prepare",
+        type: "materialize",
+        basePath: "work",
+        files: [
+          { path: "{{name}}.md", content: "" },
+          { path: "same.md", content: "" },
+        ],
+        connections: { success: "end", error: "ask" },
+      },
+      ask,
+    );
+    const result = await new GraphSimulation(graph).start({ name: "same" });
+    expect(result).toMatchObject({
+      status: "waiting",
+      nodeId: "ask",
+      variables: { prepare: { error: expect.stringContaining("collision") } },
+    });
+    expect(result.visits[1]).toMatchObject({ nodeId: "prepare", exitKey: "error" });
+  });
+
+  test.each([
+    { type: "read-note", filter: { tag: "{{topic}}" }, outputVariable: "items" },
+    { type: "write-note", key: "{{topic}}", source: "draft" },
+    { type: "upsert-note", keyTemplate: "{{topic}}", value: "draft", search: { tag: "draft" } },
+  ] as const)(
+    "$type cannot take the service error exit on an unresolved input",
+    async (operation) => {
+      const graph = workflow(
+        { ...operation, id: "notes", connections: { default: "end", error: "ask" } },
+        ask,
+      );
+      const fixtures = { notes: { fail: operation.type } };
+      expect(await new GraphSimulation(graph, { fixtures }).start()).toMatchObject({
+        status: "stopped",
+        nodeId: "notes",
+        reason: expect.stringContaining("topic"),
+      });
+      const failure = await new GraphSimulation(graph, { fixtures }).start({ topic: "draft" });
+      expect(failure).toMatchObject({ status: "waiting", nodeId: "ask" });
+      expect(failure.visits[1]).toMatchObject({ nodeId: "notes", exitKey: "error" });
+    },
+  );
+
+  test("a declared workspace failure takes the error exit but an incomplete fixture stops", async () => {
+    const graph = workflow(
+      {
+        id: "prepare",
+        type: "materialize",
+        basePath: "work",
+        files: [{ path: "guide.md", from: "missing" }],
+        connections: { success: "end", error: "ask" },
+      },
+      ask,
+    );
+    expect(await new GraphSimulation(graph).start()).toMatchObject({
+      status: "stopped",
+      nodeId: "prepare",
+      reason: expect.stringContaining("missing"),
+    });
+    const result = await new GraphSimulation(graph, {
+      fixtures: { materializeError: true },
+    }).start();
+    expect(result).toMatchObject({
+      status: "waiting",
+      nodeId: "ask",
+      visits: [{ nodeId: "start" }, { nodeId: "prepare", exitKey: "error" }, { nodeId: "ask" }],
+    });
+  });
+
+  test.each([
+    ["partial", "default", "ask", { deliveredChannels: 1 }],
+    ["no_configured_channels", "default", "ask", { deliveredChannels: 0 }],
+    ["all_failed", "error", "retry", { reason: "delivery_failed" }],
+  ] as const)(
+    "a %s delivery keeps the authored text and routes by outcome",
+    async (notification, exitKey, next, data) => {
+      const graph = workflow(
+        {
+          type: "user-notification",
+          id: "notice",
+          message: "Saved a draft",
+          connections: { default: "ask", error: "retry" },
+        },
+        ask,
+        { ...ask, id: "retry" },
+      );
+      const result = await new GraphSimulation(graph, { fixtures: { notification } }).start();
+      expect(result).toMatchObject({
+        status: "waiting",
+        nodeId: next,
+        variables: { notice: { userNotificationStatus: notification, ...data } },
+        notifications: [{ nodeId: "notice", text: "Saved a draft" }],
+      });
+      expect(result.visits[1]).toMatchObject({ nodeId: "notice", exitKey });
+    },
+  );
+
   test("a second Telegram visit needs its own virtual result", async () => {
     const graph = workflow({
       type: "telegram-notification",

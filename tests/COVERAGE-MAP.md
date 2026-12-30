@@ -106,7 +106,9 @@ edits to older runs and checks the public list's sort options independently.
 ## Engine execution and scenarios
 
 [Local simulation](workflow/engine/graph-simulation.test.ts) covers isolated handler execution,
-refusals, jumps, distinct exits, virtual actions and bounded loops.
+refusals, jumps, distinct exits, virtual actions and bounded loops. It distinguishes unresolved
+inputs from failures of a configured service and checks the next wait after partial delivery,
+missing channels or complete failure.
 [Catalog simulation](workflow/scenarios/catalog-simulation.test.ts) exercises the
 [external cases](workflow/cases/) for every bundled graph and checks outcomes separately
 from observed nodes and exits. The same runner checks the separate

@@ -13,6 +13,9 @@ import { ValidationError } from "@mcp-moira/shared/errors";
  */
 export const MATERIALIZE_CONTEXT_MAX_TOTAL_BYTES = 256 * 1024;
 
+/** Detected during download, after the node has already presented its paths. */
+export class MaterializeContentError extends ValidationError {}
+
 export interface RenderedMaterializeFile {
   path: string;
   content: string;
@@ -156,7 +159,9 @@ async function renderMaterializeFilesWith(
     if (hasFrom) {
       const currentDefault = registry?.[file.from!]?.default;
       if (typeof currentDefault !== "string") {
-        throw new ValidationError(`Registry variable '${file.from}' must have a string default`);
+        throw new MaterializeContentError(
+          `Registry variable '${file.from}' must have a string default`,
+        );
       }
       source = currentDefault;
     }
@@ -172,7 +177,7 @@ async function renderMaterializeFilesWith(
   // archive grant can acquire an immutable original operation assignment.
   const validated = materializeTextFilesSchema.safeParse(rendered);
   if (!validated.success) {
-    throw new ValidationError("Materialize files do not satisfy the owner source contract");
+    throw new MaterializeContentError("Materialize files do not satisfy the owner source contract");
   }
   // renderMaterializePaths already performs the contract's slash normalization.
   return rendered;

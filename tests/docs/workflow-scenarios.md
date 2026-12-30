@@ -303,6 +303,15 @@ selected cases, including those two. A passing example can therefore fail this t
 [GraphSimulation](../../packages/workflow-engine/src/core/graph-simulation.ts) runs trusted local
 graphs through the engine with a separate repository and a bounded number of visits. It renders
 materialized paths and content in memory and records the authored body of user notifications.
+The engine selects the notification exit from the supplied outcome. With no user-notification
+outcome the trace only shows the authored text. Use [delivery checks](#check-user-messages-and-gates)
+to verify the rendered heading and progress.
+
+With `materializeError: true`, the simulated workspace handoff fails before rendering files.
+Otherwise a path collision follows the node's error connection when one exists, and a missing
+file source stops simulation. An unresolved template in a note operation stops the case before
+the corresponding service call. Supply the template values to exercise the failure route.
+
 No delivery, attachment processing or file installation takes place. External template reads,
 unsupported handlers and exhausted budgets stop with a reason. The command does not exercise
 live permissions, delivery providers, agent judgment or every possible combination of inputs.

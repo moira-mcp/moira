@@ -2,23 +2,28 @@ import { randomUUID } from "node:crypto";
 import { collectPlaybookReferences } from "@mcp-moira/shared/services/playbook-references";
 import { withoutServiceLogs } from "@mcp-moira/shared/logging/context";
 import { IsolatedValidation } from "../utils/schema-validator.js";
-import { GraphExecutionEngine } from "./graph-execution-engine.js";
+import { ConfigurationError } from "@mcp-moira/shared/errors";
+import { graphHandlers, GraphExecutionEngine } from "./graph-execution-engine.js";
 import { simulationNotes, type NoteFixtures } from "./simulation-notes.js";
 import type { INodeHandler, WorkflowGraph } from "../interfaces/core-interfaces.js";
-import { AgentDirectiveHandler } from "../handlers/agent-directive-handler.js";
-import { ConditionHandler } from "../handlers/condition-handler.js";
-import { EndNodeHandler } from "../handlers/end-handler.js";
-import { ExpressionHandler } from "../handlers/expression-handler.js";
-import { completeMaterialize, EMPTY_COMPLETION_SCHEMA } from "../handlers/materialize-handler.js";
-import { StartNodeHandler } from "../handlers/start-handler.js";
-import { TeleportHandler, teleportTarget } from "../handlers/teleport-handler.js";
+import { runMaterialize } from "../handlers/materialize-handler.js";
+import {
+  telegramFormat,
+  telegramNotificationResult,
+} from "../handlers/telegram-notification-handler.js";
+import { userNotificationResult } from "../handlers/user-notification-handler.js";
+import type { UserCommunicationStatus } from "../services/user-communication.js";
+import { teleportTarget } from "../handlers/teleport-handler.js";
 import {
   renderMaterializeBasePath,
   renderMaterializeFiles,
 } from "../materialize/materialize-service.js";
 import { AgentMessageQueue, AgentMessageType } from "../services/agent-message-queue.js";
 import { InMemoryRepository } from "../storage/in-memory-repository.js";
-import { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
+import {
+  GraphTemplateProcessor,
+  UnresolvedTemplateError,
+} from "../templates/graph-template-processor.js";
 import {
   isMaterializeNode,
   isStartNode,
@@ -26,7 +31,6 @@ import {
   isUserNotificationNode,
   type ExecutionContext,
 } from "../types/index.js";
-import { NodeResultBuilder } from "../types/node-execution.js";
 import type { EngineVisit } from "../utils/execution-visits.js";
 import { textEscaper } from "../utils/notification-text.js";
 
@@ -47,7 +51,7 @@ export interface SimulationFixtures {
   playbooks?: Record<string, string>;
   notes?: NoteFixtures;
   telegram?: Array<"sent" | "skipped" | "error">;
-  notification?: "delivered" | "partial" | "no_configured_channels" | "all_failed";
+  notification?: UserCommunicationStatus;
   materializeError?: boolean;
 }
 
@@ -61,6 +65,16 @@ class LocalTemplates extends GraphTemplateProcessor {
     private readonly noteValue?: (key: string) => string,
   ) {
     super(undefined, undefined, encode, () => "{{runUrl}}");
+  }
+
+  override processDirective(text: string, context: ExecutionContext) {
+    try {
+      return super.processDirective(text, context);
+    } catch (cause) {
+      throw new UnresolvedTemplateError(cause instanceof Error ? cause.message : String(cause), {
+        cause,
+      });
+    }
   }
 
   protected override processDirectiveInternal(text: string, context: ExecutionContext) {
@@ -113,34 +127,24 @@ function localHandlers(fixtures: SimulationFixtures = {}): INodeHandler[] {
   const templates = new LocalTemplates(undefined, fixtures.playbooks, notes?.value);
   let telegramIndex = 0;
   return [
-    new StartNodeHandler(),
-    new EndNodeHandler(),
-    new ConditionHandler(),
-    new ExpressionHandler(),
-    new AgentDirectiveHandler(templates),
-    new TeleportHandler(templates),
+    ...graphHandlers(templates),
     ...(notes?.handlers ?? []),
     {
       getNodeType: () => "materialize",
       async execute(node, context, queue, _repository, _engine, input, registry) {
         if (!isMaterializeNode(node)) throw new Error("Expected a materialize node");
-        if (input !== undefined) return completeMaterialize(node.id, input);
-        if (fixtures.materializeError) {
-          if (!node.connections.error) throw new Error("Simulated workspace failure");
-          return NodeResultBuilder.continue(node.id, "error", {
-            error: "Simulated workspace failure",
-          });
-        }
-        const base = await renderMaterializeBasePath(node, registry, context, templates);
-        const files = await renderMaterializeFiles(node, registry, context, templates);
-        queue.addMessage(
-          node.id,
-          `Simulated materialization into ${JSON.stringify(base)} (in memory only).\n` +
-            files.map((file) => `- ${JSON.stringify(file.path)}`).join("\n"),
-          "Complete with null or {}.",
-          EMPTY_COMPLETION_SCHEMA,
-        );
-        return NodeResultBuilder.pause(node.id);
+        return runMaterialize(node, input, queue, async () => {
+          if (fixtures.materializeError)
+            throw new ConfigurationError("Simulated workspace failure");
+          const base = await renderMaterializeBasePath(node, registry, context, templates);
+          const files = await renderMaterializeFiles(node, registry, context, templates);
+          return {
+            directive:
+              `Simulated materialization into ${JSON.stringify(base)} (in memory only).\n` +
+              files.map((file) => `- ${JSON.stringify(file.path)}`).join("\n"),
+            completionCondition: "Complete with null or {}.",
+          };
+        });
       },
     },
     {
@@ -151,21 +155,16 @@ function localHandlers(fixtures: SimulationFixtures = {}): INodeHandler[] {
           throw new Error("Only plain Telegram test messages can be simulated");
         const mode = fixtures.telegram?.[telegramIndex++];
         if (!mode) throw new Error("Missing Telegram fixture for this visit");
-        const format =
-          node.parseMode === "Markdown" ? "markdown" : node.parseMode === "HTML" ? "html" : "plain";
+        const format = telegramFormat(node.parseMode);
         const body = new LocalTemplates(textEscaper(format)).processDirective(
           node.message,
           context,
         );
         queue.addNotification(node.id, body, "simulated");
-        return mode === "error"
-          ? NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
-              telegramNotificationFailed: true,
-              errorMessage: "Simulated Telegram failure",
-            })
-          : NodeResultBuilder.continue(node.id, "default", {
-              telegramNotificationSent: mode === "sent",
-            });
+        return telegramNotificationResult(
+          node,
+          mode === "error" ? { errorMessage: "Simulated Telegram failure" } : mode === "sent",
+        );
       },
     },
     {
@@ -181,20 +180,11 @@ function localHandlers(fixtures: SimulationFixtures = {}): INodeHandler[] {
         );
         queue.addNotification(node.id, body, "simulated");
         const status = fixtures.notification;
-        if (status === "all_failed")
-          return NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
-            userNotificationStatus: status,
-            reason: "delivery_failed",
-          });
-        return NodeResultBuilder.continue(
-          node.id,
-          "default",
-          status
-            ? {
-                userNotificationStatus: status,
-                deliveredChannels: status === "no_configured_channels" ? 0 : 1,
-              }
-            : {},
+        const deliveredChannels = status === "no_configured_channels" ? 0 : 1;
+        return userNotificationResult(
+          node,
+          status,
+          status && status !== "all_failed" ? { deliveredChannels } : {},
         );
       },
     },

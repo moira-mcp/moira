@@ -42,7 +42,26 @@ import {
   notificationDeliveryRequestId,
 } from "../services/notification-frame.js";
 
-function formatOf(parseMode: TelegramNotificationNode["parseMode"]): NotificationFormat {
+export function telegramNotificationResult(
+  node: TelegramNotificationNode,
+  outcome: boolean | { errorMessage: string },
+  details: Record<string, unknown> = {},
+) {
+  return typeof outcome === "boolean"
+    ? NodeResultBuilder.continue(node.id, "default", {
+        telegramNotificationSent: outcome,
+        ...details,
+      })
+    : NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
+        telegramNotificationFailed: true,
+        errorMessage: outcome.errorMessage,
+        ...details,
+      });
+}
+
+export function telegramFormat(
+  parseMode: TelegramNotificationNode["parseMode"],
+): NotificationFormat {
   return parseMode === "Markdown" ? "markdown" : parseMode === "HTML" ? "html" : "plain";
 }
 
@@ -134,8 +153,7 @@ export class TelegramNotificationHandler implements INodeHandler {
       }
 
       // IMMEDIATELY continue to next node - no agent interaction needed
-      return NodeResultBuilder.continue(telegramNode.id, "default", {
-        telegramNotificationSent: notificationSent,
+      return telegramNotificationResult(telegramNode, notificationSent, {
         ...attachment,
         notificationTimestamp: Date.now(),
         executionTime,
@@ -214,7 +232,7 @@ export class TelegramNotificationHandler implements INodeHandler {
     }
 
     // The message with its values written for the parse mode, framed like every notification.
-    const format = formatOf(node.parseMode);
+    const format = telegramFormat(node.parseMode);
     const body = (
       format === "plain"
         ? this.templateProcessor
@@ -374,21 +392,15 @@ export class TelegramNotificationHandler implements INodeHandler {
     );
     messageQueue.addNotification(node.id, actionableMessage, telegramError.type);
 
-    const errorData = {
-      telegramNotificationFailed: true,
-      errorType: telegramError.type,
-      errorMessage: actionableMessage,
-      timestamp: Date.now(),
-      executionTime,
-    };
-
-    if (node.connections.error) {
-      // Use error connection if provided
-      return NodeResultBuilder.continue(node.id, "error", errorData);
-    } else {
-      // Use default connection (graceful degradation)
-      return NodeResultBuilder.continue(node.id, "default", errorData);
-    }
+    return telegramNotificationResult(
+      node,
+      { errorMessage: actionableMessage },
+      {
+        errorType: telegramError.type,
+        timestamp: Date.now(),
+        executionTime,
+      },
+    );
   }
 
   /**

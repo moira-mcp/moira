@@ -19,6 +19,9 @@ import { NoteNotFoundError } from "@mcp-moira/shared/errors";
 import type { NoteService } from "@mcp-moira/shared/services/note-service";
 import type { PlaybookService } from "@mcp-moira/shared/services/playbook-service";
 
+/** An input a strict renderer could not resolve, before any service action. */
+export class UnresolvedTemplateError extends Error {}
+
 export interface GraphTemplateContext {
   variables: Record<string, unknown>;
   nodeStates: Record<string, unknown>;
