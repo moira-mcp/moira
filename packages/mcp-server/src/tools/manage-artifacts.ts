@@ -11,7 +11,7 @@
  * - token: Generate one-time upload token for HTTP API
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import { installedTools, requireStaticDomain, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageArtifactsSchema } from "./tool-schemas.js";
 export { manageArtifactsSchema };
@@ -138,6 +138,7 @@ export async function manageArtifacts(
           return { success: false, error: ERRORS.missing_required_field("content") };
         }
 
+        const domain = requireStaticDomain(tools.adapters);
         const artifact = await artifactService.create(userId, {
           name: params.name,
           content: params.content,
@@ -148,7 +149,7 @@ export async function manageArtifacts(
           success: true,
           data: {
             uuid: artifact.uuid,
-            url: getArtifactUrl(artifact.uuid, tools.adapters.staticDomain),
+            url: getArtifactUrl(artifact.uuid, domain),
             name: artifact.name,
             size: artifact.size,
             expiresAt: new Date(artifact.expiresAt).toISOString(),
@@ -195,6 +196,7 @@ export async function manageArtifacts(
       }
 
       case "list": {
+        const domain = requireStaticDomain(tools.adapters);
         const result = await artifactService.list(userId, {
           limit: params.limit || 50,
           offset: params.offset || 0,
@@ -202,7 +204,7 @@ export async function manageArtifacts(
 
         const artifacts: ArtifactListItem[] = result.artifacts.map((a) => ({
           uuid: a.uuid,
-          url: getArtifactUrl(a.uuid, tools.adapters.staticDomain),
+          url: getArtifactUrl(a.uuid, domain),
           name: a.name,
           size: a.size,
           mimeType: a.mimeType,

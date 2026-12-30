@@ -26,7 +26,7 @@ import {
 } from "@mcp-moira/shared";
 import { renderPortableHelpTokens } from "@mcp-moira/shared/portable-help";
 import { ERRORS, formatErrorWithAgentInstructions } from "../messages/index.js";
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import { installedTools, requireStaticDomain, type ToolContext } from "../core/tool-context.js";
 import type { PortableHelpTokenOptions } from "@mcp-moira/shared/portable-help";
 import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { renderClientSetupMarkdown } from "../help/client-presentation.js";
@@ -121,7 +121,11 @@ export async function getHelp(
 
     const moiraUrl = tools.workflow.bindings.baseUrl();
     const paths = {
-      urls: { moiraUrl, mcpUrl: moiraUrl + "/mcp", staticDomain: tools.adapters.staticDomain },
+      urls: {
+        moiraUrl,
+        mcpUrl: moiraUrl + "/mcp",
+        staticDomain: requireStaticDomain(tools.adapters),
+      },
     };
     // Handle JSON string array from MCP (e.g., '["topic1","topic2"]')
     if (typeof topic === "string" && topic.startsWith("[")) {

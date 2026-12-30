@@ -26,6 +26,7 @@ import {
 import type { ExecutionVisit } from "../types/base-types.js";
 import {
   IGraphExecutor,
+  type StepMutation,
   WorkflowGraph,
   IGraphExecutionEngine,
 } from "../interfaces/core-interfaces.js";
@@ -184,9 +185,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     executionId: string,
     userInput?: unknown,
     teleportTo?: string,
-    mutation?: {
-      userId: string;
-      attemptId?: string;
+    mutation?: StepMutation & {
       preclaimedAttempt?: {
         attemptId: string;
         ownerId: string;
@@ -195,13 +194,11 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         operation: "start";
         lease: ExecutionAttemptLease;
       };
-      createPresentation?: boolean;
       /**
        * The input was supplied from outside the flow (a person answering the waiting step on
        * the run page); an accepted answer is recorded as an adjustment visit with this actor.
        */
       answeredBy?: NonNullable<ExecutionVisit["actor"]>;
-      onAttemptOutcome?: (outcome: "original" | "safe_replay") => void;
     },
   ): Promise<string> {
     // Store sanitized input in context for error diagnostics
@@ -237,6 +234,18 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         mutation.onAttemptOutcome?.("safe_replay");
         return withAgentLanguageReminder(replay);
       }
+    }
+
+    // Bind the caller's precondition to the exact snapshot claimStep will check atomically.
+    if (
+      mutation?.expectedRevision !== undefined &&
+      mutation.expectedRevision !== execution.revision
+    ) {
+      throw new ConflictError("The execution has advanced; reload and answer again", {
+        executionId,
+        expectedRevision: mutation.expectedRevision,
+        currentRevision: execution.revision,
+      });
     }
 
     // Check if workflow is already completed - return operational error with child info
@@ -565,10 +574,14 @@ export class UniversalGraphExecutor implements IGraphExecutor {
           );
         }
         executionMutationAttemptsTotal.inc({ operation: claimed.operation, outcome: "original" });
-        mutation?.onAttemptOutcome?.("original");
       } else {
         await this.repository.saveExecution(execution);
       }
+      mutation?.onAttemptOutcome?.("original", {
+        execution,
+        graph,
+        refusal: executionResult.refusal,
+      });
       if (executionResult.action === "complete") {
         activeExecutionsGauge.dec();
         workflowExecutionsTotal.inc({ status: "completed", workflow_id: execution.workflowId });

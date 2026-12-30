@@ -353,10 +353,15 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       visitedNodes.push(currentNodeId);
       const variablesBefore = snapshotVariables(updatedContext.variables);
       const enteredAt = Date.now();
-      const recordVisit = (exitKey: string | null, waited: boolean): void => {
+      const recordVisit = (
+        exitKey: string | null,
+        waited: boolean,
+        answeredInline = false,
+      ): void => {
         const visit: EngineVisit = {
           nodeId: currentNode.id,
           exitKey,
+          ...(answeredInline ? { answeredInline: true } : {}),
           changes: diffVariables(variablesBefore, updatedContext.variables, nodeIds),
           waited,
           enteredAt,
@@ -591,6 +596,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           nextNodeId: currentNode.id,
           visitedNodes,
           visits,
+          ...(visits.length === 1 ? { refusal: executionError } : {}),
         };
       }
 
@@ -713,9 +719,15 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       if (actionResult) {
         // A pause (input wait, or an error the agent must retry) leaves the visit open; a
         // completion closes it without an exit.
-        recordVisit(null, actionResult.action === "pause");
+        recordVisit(null, actionResult.action === "pause", nodeResult.answeredInline);
         // Add visitedNodes to result before returning
-        return { ...actionResult, visitedNodes, visits };
+        const { refusal, ...result } = actionResult;
+        return {
+          ...result,
+          visitedNodes,
+          visits,
+          ...(visits.length === 1 && refusal ? { refusal } : {}),
+        };
       }
 
       // Continue case - find next node
@@ -765,6 +777,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           action: "pause",
           context,
           nextNodeId: currentNode.id,
+          refusal: nodeResult.refusal,
         };
 
       case "continue":
@@ -813,7 +826,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
         );
 
         // Return pause instead of error - execution stays running
-        return { action: "pause", context, nextNodeId: currentNode.id };
+        return { action: "pause", context, nextNodeId: currentNode.id, refusal: executionError };
       }
 
       default: {

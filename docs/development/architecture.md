@@ -233,6 +233,9 @@ const server = await app.createServer({ userId, agent, model });
 await server.connect(transport);
 ```
 
+Supply a nonempty `staticDomain` for the application's artifact links and help. A getter
+must keep returning a domain when those tools run. Upload resolves it before creating the artifact.
+
 Create a server for each authenticated session. The host supplies identity and client context.
 Initialization reads the current prompt. Tool calls use the shared registry and check permissions
 against the instance's data. Pass the tool context through each binding when adding a handler.

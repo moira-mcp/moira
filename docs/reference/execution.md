@@ -271,9 +271,15 @@ the explicit owner/admin unlock surfaces, not redisclosure.
 
 The HTTP run-page answer uses the ordinary engine under a durable internal attempt fence. It requires
 the expected revision, a running unlocked run and its current input wait, with no agent operation
-already executing or unknown. An accepted answer records an actor adjustment and supersedes the
-agent's old presentation. A rejected answer can still append diagnostics and advance persisted
-revision; a validation error is not a promise of no mutation.
+already executing or unknown. If another client advances the run between checking the web
+answer and claiming the step, the stale answer gets HTTP 409. Reload the current step before
+deciding how to proceed.
+
+An accepted answer records an actor adjustment and supersedes the agent's old presentation.
+A refused answer can append diagnostics and advance the persisted revision. The engine reports
+the outcome of the submitted answer, including a refusal in an inline child. Web responses
+and audit records use that outcome even if the journal is trimmed or another step finishes
+before the HTTP response arrives.
 
 ## Metadata and deliberate stop
 

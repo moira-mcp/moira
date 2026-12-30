@@ -9,6 +9,7 @@ import {
   type ProgressContentTemplate,
   type ProgressFactTone,
 } from "../types/base-types.js";
+import type { ExecutionError } from "@mcp-moira/shared/execution-error";
 import { NodeExecutionResult } from "../types/node-execution.js";
 import { GraphNode, VariableRegistry } from "../types/graph-nodes.js";
 import { AgentMessageQueue } from "../services/agent-message-queue.js";
@@ -125,6 +126,21 @@ export interface WorkflowListItem {
   updatedAt: number;
 }
 
+/** The result of this write, before a later request can advance the run again. */
+export interface StepCommit {
+  refusal?: ExecutionError;
+  execution: WorkflowExecution;
+  graph: WorkflowGraph;
+}
+
+export interface StepMutation {
+  userId: string;
+  attemptId?: string;
+  expectedRevision?: number;
+  createPresentation?: boolean;
+  onAttemptOutcome?: (outcome: "original" | "safe_replay", commit?: StepCommit) => void;
+}
+
 // Main execution interface - simplified for graph traversal
 export interface IGraphExecutor {
   /**
@@ -149,12 +165,7 @@ export interface IGraphExecutor {
     executionId: string,
     userInput?: unknown,
     teleportTo?: string,
-    mutation?: {
-      userId: string;
-      attemptId?: string;
-      createPresentation?: boolean;
-      onAttemptOutcome?: (outcome: "original" | "safe_replay") => void;
-    },
+    mutation?: StepMutation,
   ): Promise<string>;
 
   /**

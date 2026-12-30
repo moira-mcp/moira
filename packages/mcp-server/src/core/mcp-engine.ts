@@ -20,6 +20,7 @@ import {
 } from "@mcp-moira/workflow-engine";
 import type {
   ExecutionAttempt,
+  StepCommit,
   StartAttemptRequestPayload,
   WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -36,8 +37,6 @@ import {
   executionMutationAttemptsTotal,
   activeExecutionsGauge,
   workflowExecutionsTotal,
-  countRefusals,
-  latestRefusal,
 } from "@mcp-moira/shared";
 import type { ServiceLogger } from "@mcp-moira/shared";
 import { getUserContext } from "./request-context.js";
@@ -326,9 +325,6 @@ class MCPEngineClass {
       const nodeIdBefore = executionBefore?.currentNodeId ?? null;
       const statusBefore = executionBefore?.status ?? null;
       const workflowId = executionBefore?.workflowId;
-      // Only a refusal says the step did not happen; a degradation entry appears on a step that
-      // ran, and counting it would audit an accepted answer as a failed attempt.
-      const refusalsBefore = countRefusals(executionBefore?.errors);
 
       // Refuse a foreign or unavailable capability before reading lock or workflow details. The
       // executor repeats the full revision/node/digest binding check atomically at claim time.
@@ -377,23 +373,24 @@ class MCPEngineClass {
       }
 
       let attemptOutcome: "original" | "safe_replay" | undefined;
+      let commit: StepCommit | undefined;
       const formattedText = await this.executor.executeStep(processId, input, teleportTo, {
         userId,
         ...(attemptId ? { attemptId } : {}),
-        onAttemptOutcome: (outcome) => {
+        onAttemptOutcome: (outcome, result) => {
           attemptOutcome = outcome;
+          commit = result;
         },
       });
 
-      if (attemptOutcome) {
+      if (attemptId && attemptOutcome) {
         await this.logExecutionAttemptOutcome(processId, userId, attemptOutcome);
+        if (attemptOutcome === "safe_replay") return formattedText;
       }
 
-      // Capture state AFTER step execution
-      const executionAfter = await this.executor.getExecutionState(processId);
+      const executionAfter = commit?.execution;
       const nodeIdAfter = executionAfter?.currentNodeId ?? null;
       const statusAfter = executionAfter?.status ?? null;
-      const refusalsAfter = countRefusals(executionAfter?.errors);
 
       // Determine what happened and log appropriately
       // ARCHITECTURE: Log EVERY user action, not just successful ones
@@ -407,15 +404,13 @@ class MCPEngineClass {
           toNodeId: nodeIdAfter,
           input,
         });
-      } else if (refusalsAfter > refusalsBefore) {
-        // New error appeared but no exception thrown (validation error case)
-        // This is the key fix for Step 11: validation errors are now logged to audit
-        const latestError = latestRefusal(executionAfter?.errors);
+      } else if (commit?.refusal) {
+        const latestError = commit.refusal;
         await this.logStepAttempt(processId, userId, {
           workflowId,
           nodeId: nodeIdBefore,
-          errorMessage: latestError?.message ?? "Unknown validation error",
-          errorType: latestError?.errorType ?? "validation",
+          errorMessage: latestError.message,
+          errorType: latestError.errorType,
           input,
         });
       }

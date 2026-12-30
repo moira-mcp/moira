@@ -18,12 +18,19 @@ export interface EngineVisit {
   exitKey: string | null;
   /** Global variables and node-local outputs (`nodeId.field`) this visit changed. */
   changes: Record<string, unknown>;
+  /** An inline child accepted input but the parent is waiting for another child step. */
+  answeredInline?: boolean;
   /** The visit paused for input. */
   waited: boolean;
   /** Epoch ms when the node was entered in this cycle. */
   enteredAt: number;
   /** Epoch ms when the node was left; absent while it waits. */
   leftAt?: number;
+}
+
+/** A child can advance without closing its parent's visit. */
+export function advancedOnAnswer(visit: EngineVisit | undefined): boolean {
+  return Boolean(visit && (visit.exitKey !== null || visit.answeredInline));
 }
 
 /** Exit key recorded on the visit a teleport jumped away from. */
@@ -116,31 +123,32 @@ export function appendEngineVisits(
       // The wait keeps the moment its directive was presented; the resume closes it.
       if (last.enteredAt === undefined) last.enteredAt = visit.enteredAt;
       if (visit.leftAt !== undefined) last.leftAt = Math.max(last.enteredAt, visit.leftAt);
-      // An answer that left the node was accepted; one that paused again was rejected as
-      // invalid and is not an adjustment of the run.
-      if (answeredBy && visit.exitKey !== null) {
-        log.push({
-          seq: log.length,
-          nodeId: visit.nodeId,
-          exitKey: null,
-          changes: { ...visit.changes },
-          adjusted: true,
-          actor: answeredBy,
-          enteredAt: visit.leftAt ?? visit.enteredAt,
-          leftAt: visit.leftAt ?? visit.enteredAt,
-        });
-      }
-      return;
+    } else {
+      log.push({
+        seq: log.length,
+        nodeId: visit.nodeId,
+        exitKey: visit.exitKey,
+        changes: visit.changes,
+        ...(visit.waited ? { waited: true } : {}),
+        enteredAt: visit.enteredAt,
+        ...(visit.leftAt !== undefined ? { leftAt: visit.leftAt } : {}),
+      });
     }
-    log.push({
-      seq: log.length,
-      nodeId: visit.nodeId,
-      exitKey: visit.exitKey,
-      changes: visit.changes,
-      ...(visit.waited ? { waited: true } : {}),
-      enteredAt: visit.enteredAt,
-      ...(visit.leftAt !== undefined ? { leftAt: visit.leftAt } : {}),
-    });
+
+    // Only the entry visit received the answer. An older run may lack its opening visit.
+    if (index === 0 && answeredBy && advancedOnAnswer(visit)) {
+      log.push({
+        seq: log.length,
+        nodeId: visit.nodeId,
+        exitKey: null,
+        // Inline variables belong to the child. Do not copy its entire state into an adjustment.
+        changes: visit.answeredInline ? {} : { ...visit.changes },
+        adjusted: true,
+        actor: answeredBy,
+        enteredAt: visit.leftAt ?? visit.enteredAt,
+        leftAt: visit.leftAt ?? visit.enteredAt,
+      });
+    }
   });
 }
 

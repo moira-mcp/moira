@@ -13,13 +13,14 @@ import {
   runWithMCPContext,
   type MCPRequestContext,
 } from "./core/request-context.js";
-import type { McpAdapters, ToolContext } from "./core/tool-context.js";
+import { requireStaticDomain, type McpAdapters, type ToolContext } from "./core/tool-context.js";
 import { buildReconciliationAwareInstructions } from "./reconciliation-aware-server.js";
 import { registerTools } from "./tools/register-tools.js";
 import { invokeToolDefinition } from "./tools/tool-bindings.js";
 
 /** One application, many authenticated requests. The caller owns transports and storage. */
 export function createMcpApplication(workflow: WorkflowRuntime, adapters: McpAdapters) {
+  requireStaticDomain(adapters);
   const withLogs = captureServiceLogPolicy();
   const tools: ToolContext = { adapters, workflow, engine: new MCPEngineClass(workflow) };
   const { services } = workflow.bindings;

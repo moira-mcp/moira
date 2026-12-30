@@ -1,11 +1,13 @@
 import type { Request, Response } from "express";
-import { projectExecutionRun, type WorkflowRuntime } from "@mcp-moira/workflow-engine";
+import {
+  projectExecutionRun,
+  type StepCommit,
+  type WorkflowRuntime,
+} from "@mcp-moira/workflow-engine";
 import {
   AuditAction,
   ConflictError,
-  countRefusals,
   getAuthorizationService,
-  latestRefusal,
   logAuditEventDirect,
   RESOURCE_TYPES,
 } from "@mcp-moira/shared";
@@ -87,24 +89,23 @@ export function executionAnswer(getRuntime: () => WorkflowRuntime) {
       );
 
     const nodeId = execution.currentNodeId;
-    // A degradation entry says the step ran without something it names; it is not a refusal, so it
-    // must not make an accepted answer look rejected.
-    const errorsBefore = countRefusals(execution.errors);
     // The next step is presented as an agent step would present it, so the agent's outstanding
     // attempt is stale and `execution current_step` hands out the attempt for the new node.
+    let commit: StepCommit | undefined;
     await executor.executeStep(executionId, input, undefined, {
       userId: execution.userId,
       answeredBy: { role: "user", userId },
       createPresentation: true,
+      expectedRevision,
+      onAttemptOutcome: (_, result) => {
+        commit = result;
+      },
     });
-    const after = (await repository.getExecution(executionId))!;
-    const rejected =
-      after.currentNodeId === nodeId &&
-      after.waitingForInputNodeId === nodeId &&
-      countRefusals(after.errors) > errorsBefore;
+    if (!commit) throw new Error("Missing committed step result");
+    const { execution: after, graph, refusal } = commit;
     await logAuditEventDirect(repository, {
       userId,
-      action: rejected ? AuditAction.EXECUTION_STEP_FAIL : AuditAction.EXECUTION_STEP,
+      action: refusal ? AuditAction.EXECUTION_STEP_FAIL : AuditAction.EXECUTION_STEP,
       resource: "execution",
       resourceId: executionId,
       source: "api",
@@ -115,11 +116,9 @@ export function executionAnswer(getRuntime: () => WorkflowRuntime) {
         ...(isAdmin && execution.userId !== userId ? { onBehalfOf: execution.userId } : {}),
       },
     });
-    if (rejected) {
-      const last = latestRefusal(after.errors)!;
-      throw createApiError.validationFailed(last.message, { executionId, nodeId });
+    if (refusal) {
+      throw createApiError.validationFailed(refusal.message, { executionId, nodeId });
     }
-    const graph = await repository.getWorkflowGraph(after.workflowId, after.userId);
     res.json({
       success: true,
       data: {
@@ -128,9 +127,7 @@ export function executionAnswer(getRuntime: () => WorkflowRuntime) {
         status: after.status,
         currentNodeId: after.currentNodeId,
         waitingForInputNodeId: after.waitingForInputNodeId,
-        progress: graph
-          ? projectExecutionRun(graph, after, { resolveRunUrl: bindings.runUrl })
-          : null,
+        progress: projectExecutionRun(graph, after, { resolveRunUrl: bindings.runUrl }),
       },
       timestamp: new Date().toISOString(),
     });

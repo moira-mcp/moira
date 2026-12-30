@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "@jest/globals";
+import { afterEach, expect, jest, test } from "@jest/globals";
 import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
 import express from "express";
@@ -44,10 +44,8 @@ function instance(
   const sqlite = new Database(":memory:");
   const messages: string[] = [];
   const runtime = makeInstance(sqlite, name, messages, { fileOwner });
-  const app = createMcpApplication(
-    runtime,
-    new Adapters(name, workspace ? async () => workspace : undefined),
-  );
+  const adapters = new Adapters(name, workspace ? async () => workspace : undefined);
+  const app = createMcpApplication(runtime, adapters);
   const {
     repository,
     bindings: { services },
@@ -87,7 +85,7 @@ function instance(
         call("execution", { action, ...args }),
     };
   }
-  function answer(actor: string, expectedRevision: number) {
+  function answer(actor: string, expectedRevision: number, input: Record<string, unknown> = {}) {
     const web = express();
     web.use(express.json());
     web.post(
@@ -101,9 +99,20 @@ function instance(
     web.use(setupErrorMiddleware());
     return request(web)
       .post("/" + executionId + "/answer")
-      .send({ expectedRevision, input: {} });
+      .send({ expectedRevision, input });
   }
-  return { app, sqlite, services, runtime, repository, connect, prompt, answer, messages };
+  return {
+    app,
+    adapters,
+    sqlite,
+    services,
+    runtime,
+    repository,
+    connect,
+    prompt,
+    answer,
+    messages,
+  };
 }
 
 type Instance = ReturnType<typeof instance>;
@@ -295,6 +304,158 @@ test("web and MCP share one execution and one receipt without affecting another 
   expect(b.messages).toHaveLength(1);
   expect(a.messages).toHaveLength(0);
   expect((await b.repository.getExecution(executionId))?.status).toBe("completed");
+});
+
+test("a web answer cannot consume the next step when MCP advances during admission", async () => {
+  const env = instance("admission");
+  const { saved, attempt } = await pause(env);
+  const { execution } = await env.connect();
+  const read = env.repository.getCurrentExecutionAttempt.bind(env.repository);
+  jest
+    .spyOn(env.repository, "getCurrentExecutionAttempt")
+    .mockImplementationOnce(async (...args) => {
+      const result = await execution("step", {
+        processId: executionId,
+        attemptId: attempt.attemptId,
+        input: {},
+      });
+      expect(result).toContain("Confirm at");
+      return read(...args);
+    });
+  await env.answer(userId, saved.revision).expect(409);
+  expect(await execution("current_step", { executionId })).toContain("Confirm at");
+  expect(env.messages).toHaveLength(0);
+  expect(
+    env.sqlite
+      .prepare("SELECT action FROM auditLog WHERE source='api' AND action='execution:step'")
+      .get(),
+  ).toBeUndefined();
+});
+
+test("a later MCP step cannot turn a rejected web answer into a success", async () => {
+  const env = instance("refusal");
+  const { saved } = await pause(env);
+  const { execution } = await env.connect();
+  const complete = env.repository.completeExecutionAttempt.bind(env.repository);
+  jest.spyOn(env.repository, "completeExecutionAttempt").mockImplementationOnce(async (input) => {
+    const result = await complete(input);
+    const current = await execution("current_step", { executionId });
+    const next = current.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
+    expect(
+      await execution("step", { processId: executionId, attemptId: next, input: {} }),
+    ).toContain("Confirm at");
+    return result;
+  });
+  await env.answer(userId, saved.revision, { unexpected: 1 }).expect(400);
+  expect(await execution("current_step", { executionId })).toContain("Confirm at");
+  expect(
+    env.sqlite
+      .prepare("SELECT action FROM auditLog WHERE source='api' AND action LIKE 'execution:step%'")
+      .all(),
+  ).toEqual([{ action: "execution:step_fail" }]);
+});
+
+test("a rejected inline answer reaches web and MCP audit even without a parent journal entry", async () => {
+  const env = instance("nested");
+  const { id } = await env.services.workflow.save({ graph: structuredClone(graph), userId });
+  const { saved, attempt } = await pause(env, {
+    metadata: { name: "Parent", version: "1.0.0", description: "Inline approval" },
+    nodes: [
+      { type: "start", id: "start", connections: { default: "child" } },
+      {
+        type: "subgraph",
+        id: "child",
+        graphId: id,
+        inputMapping: {},
+        outputMapping: {},
+        connections: { success: "end" },
+      },
+      { type: "end", id: "end" },
+    ],
+  });
+  const { execution } = await env.connect();
+  const invalid = { unexpected: 1 };
+  const step = { processId: executionId, attemptId: attempt.attemptId, input: invalid };
+  const receipt = await execution("step", step);
+  expect(receipt).toContain("VALIDATION ERROR");
+  expect(await execution("step", step)).toBe(receipt);
+  const paused = (await env.repository.getExecution(executionId))!;
+  expect(paused.revision).toBeGreaterThan(saved.revision);
+  await env.answer(userId, paused.revision, invalid).expect(400);
+  expect(
+    env.sqlite
+      .prepare(
+        "SELECT action FROM auditLog WHERE resource='execution' AND action IN ('execution:step_attempt','execution:step_fail') ORDER BY rowid",
+      )
+      .all(),
+  ).toEqual([{ action: "execution:step_attempt" }, { action: "execution:step_fail" }]);
+  const retry = (await env.repository.getExecution(executionId))!;
+  expect(retry.visits?.some((v) => v.adjusted)).toBe(false);
+  await env.answer(userId, retry.revision).expect(200);
+  const presented = await execution("current_step", { executionId });
+  expect(presented).toContain("Confirm at");
+  const accepted = (await env.repository.getExecution(executionId))!;
+  expect(accepted.visits?.filter((v) => v.adjusted)).toEqual([
+    expect.objectContaining({ nodeId: "child", actor: { role: "user", userId }, changes: {} }),
+  ]);
+  const next = presented.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
+  await execution("step", { processId: executionId, attemptId: next, input: {} });
+  const done = (await env.repository.getExecution(executionId))!;
+  expect(done.status).toBe("completed");
+  expect(done.visits?.filter((v) => v.adjusted)).toEqual(
+    accepted.visits?.filter((v) => v.adjusted),
+  );
+});
+
+test("a stored wait without a visit log records its first web answer exactly once", async () => {
+  const env = instance("older");
+  const { saved } = await pause(env);
+  env.sqlite
+    .prepare("UPDATE workflowExecution SET visits='[]' WHERE executionId=?")
+    .run(executionId);
+  await env.answer(userId, saved.revision).expect(200);
+  const after = await env.repository.getExecution(executionId);
+  expect(after?.visits?.map((v) => [v.nodeId, v.exitKey, v.actor?.userId])).toEqual([
+    ["first", "success", undefined],
+    ["first", null, userId],
+    ["second", null, undefined],
+  ]);
+});
+
+test("trimming a full error journal cannot turn a refused answer into success", async () => {
+  const env = instance("bounded");
+  const { saved } = await pause(env);
+  // Seed the retained tail of a journal above the SQLite repository's one MiB cutoff.
+  const errors = Array.from({ length: 100 }, (_, timestamp) => ({
+    timestamp,
+    nodeId: "first",
+    errorType: "validation",
+    message: "x".repeat(11000),
+  }));
+  env.sqlite
+    .prepare("UPDATE workflowExecution SET errors=? WHERE executionId=?")
+    .run(JSON.stringify(errors), executionId);
+  await env.answer(userId, saved.revision, { unexpected: 1 }).expect(400);
+  const result = await env.repository.getExecution(executionId);
+  expect(result?.errors).toHaveLength(100);
+  expect(result?.errors?.at(-1)?.message).toContain("unexpected");
+});
+
+test("embedded links require an explicit domain before any upload", async () => {
+  const env = instance("links");
+  // JavaScript clients also enter through the exported factory.
+  expect(() => Reflect.apply(createMcpApplication, null, [env.runtime, {}])).toThrow(
+    /staticDomain/,
+  );
+  expect(() => createMcpApplication(env.runtime, { staticDomain: " " })).toThrow(/staticDomain/);
+  const { call } = await env.connect();
+  const upload = { action: "upload", name: "preview", content: "<p>Preview</p>" };
+  const domain = jest.spyOn(env.adapters, "staticDomain", "get").mockReturnValue("");
+  await call("artifacts", upload);
+  expect((await env.services.artifact.list(userId, { limit: 10, offset: 0 })).total).toBe(0);
+  domain.mockRestore();
+  expect(await call("artifacts", upload)).toContain(".links.static.test/");
+  expect(await call("artifacts", { action: "list" })).toContain(".links.static.test/");
 });
 
 function approvalWithSchemas(): WorkflowGraph {

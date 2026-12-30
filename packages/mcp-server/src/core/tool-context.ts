@@ -9,6 +9,15 @@ export interface McpAdapters {
   registerWebhook?: (token: string, url: string, secret: string) => Promise<void>;
 }
 
+/** Resolve once per operation, before writing any artifact. Never fall back to host configuration. */
+export function requireStaticDomain(adapters: McpAdapters): string {
+  const domain = adapters?.staticDomain;
+  if (typeof domain !== "string" || !domain.trim()) {
+    throw new Error("MCP staticDomain is required");
+  }
+  return domain;
+}
+
 export interface ToolContext {
   adapters: McpAdapters;
   engine: MCPEngineClass;
