@@ -387,7 +387,7 @@ describe("software-development-flow", () => {
       "on either pass update the basis once in Deterministic, preserving the run result",
     );
     expect(adequacy.directive).toContain(
-      "Only for a finding keep the cause, scope, reproducer and owner",
+      "Only for a blocking finding keep the cause, scope, reproducer and owner",
     );
     expect(adequacy.directive).toContain("Judge tests locally");
     expect(adequacy.directive).toContain(
