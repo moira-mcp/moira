@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "@jest/globals";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -290,6 +292,35 @@ test("a refusal must match the declared wait, including before a corrected answe
     await call(await copy.connect(), { action: "current_step", executionId: copy.runIds[0] }),
   ).toContain("materialize/");
   expect(copy.messages).toEqual([]);
+});
+
+test("a scenario never silently merges distinct plugin directories", async () => {
+  const common = { "plugins/Foo/manifest.json": "{}", "plugins/Foo/readme": "text" };
+  const local = use(await openScenario({ files: common }));
+  const aliases = existsSync(join(local.project, "plugins/foo"));
+  mkdirSync(join(local.project, "plugins/empty"));
+  const snapshot = await local.snapshot();
+  for (const copy of [use(snapshot.copy()), use(snapshot.copy())]) {
+    expect(readdirSync(join(copy.project, "plugins/Foo")).sort()).toEqual([
+      "manifest.json",
+      "readme",
+    ]);
+    expect(readdirSync(join(copy.project, "plugins/empty"))).toEqual([]);
+  }
+  const input = { files: { ...common, "plugins/foo/index.js": "start()" } };
+  for (const declaration of [input, stringify(input)]) {
+    if (aliases) {
+      await expect(openScenario(declaration)).rejects.toMatchObject({ code: "EEXIST" });
+    } else {
+      const source = use(await openScenario(declaration));
+      const point = await source.snapshot();
+      const copy = use(point.copy());
+      for (const { project } of [source, copy]) {
+        expect(readdirSync(join(project, "plugins")).sort()).toEqual(["Foo", "foo"]);
+        expect(readdirSync(join(project, "plugins/foo"))).toEqual(["index.js"]);
+      }
+    }
+  }
 });
 
 test("a nonportable name can be corrected before the source is closed", async () => {

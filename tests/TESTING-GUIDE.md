@@ -141,8 +141,11 @@ alongside the corrected input. It describes the wait before that input. The expe
 (`validation`, `handler` or `system`) must match the single new refusal. A degradation alone
 does not count. Losing the previously observed journal prefix stops reconstruction.
 
-Use well-formed Unicode and relative paths with forward slashes. If a file name cannot be
-copied, correct it in the source project and retry the snapshot before closing the scenario.
+Use well-formed Unicode and relative paths with forward slashes. Use the same spelling
+for a shared directory. For example, declaring both `Src/a` and `src/b` gives `EEXIST` on a
+case-insensitive volume. Correct the declaration or run it on a volume that distinguishes
+the two directories. If a file name prevents a snapshot, correct it in the source project
+and retry the snapshot before closing the scenario.
 
 Finish direct service calls and stop project writers before taking a snapshot. The snapshot
 closes SDK admission. Active locks, uncertain mutations and linked or special files prevent

@@ -21,15 +21,23 @@ function checkPath(name: string) {
 
 export function createProject(files: Files) {
   const root = mkdtempSync(join(tmpdir(), "moira-scenario-"));
+  // Reuse only the exact spelling. Let the volume reject aliases at any depth.
+  const directories = new Set([root]);
+  function ensureDirectory(path: string) {
+    if (directories.has(path)) return;
+    ensureDirectory(dirname(path));
+    mkdirSync(path);
+    directories.add(path);
+  }
   try {
     for (const [name, data] of files) {
       checkPath(name);
       const target = join(root, name);
       if (data === null) {
-        mkdirSync(target, { recursive: true });
+        ensureDirectory(target);
         continue;
       }
-      mkdirSync(dirname(target), { recursive: true });
+      ensureDirectory(dirname(target));
       writeFileSync(target, typeof data === "string" ? data : data.data, { flag: "wx" });
       if (typeof data !== "string") chmodSync(target, data.mode);
     }
