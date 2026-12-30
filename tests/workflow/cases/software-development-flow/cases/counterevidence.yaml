@@ -1,0 +1,81 @@
+cases:
+  - id: preserve-plan-after-counterexample
+    title: A previously missed acceptance example supports the same plan without replacing its units
+    steps:
+      - confirm-interactive-scope
+      - assess-project-health-pass
+      - review-design
+      - create-plan
+      - review-plan-repair
+      - at: repair-plan
+        input:
+          repair_outcome: counterevidence
+          progress_plan_outcome: The linked export assignment already covers the second page.
+      - approve-reviewed-plan
+    checks:
+      - at: review-plan
+        visit: 2
+        variables:
+          plan_units: [{ title: Export selected rows }]
+        directive: [findings.md, third exchange]
+    expect:
+      status: waiting
+      at: activate-reviewed-plan
+      variables: { plan_revision: 1, completed_units: 0 }
+
+  - id: recheck-unchanged-unit
+    title: New evidence on a common cause requires fresh coverage on the same implementation
+    steps:
+      - before-first-architecture
+      - answer: review-architecture-repair
+        with:
+          review_outcome: systemic_repair
+          progress_review_outcome: Both clients appear to drop rows on a filter change.
+      - at: diagnose-systemic-defect
+        input:
+          diagnosis_outcome: counterevidence
+          progress_review_outcome: Both exports contain the selected hidden rows in the original files.
+      - check-implementation
+      - review-architecture-pass
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: complete-plan-unit
+        visit: 2
+        variables:
+          { current_iteration: 1, architecture_basis_iteration: 0, product_review_iteration: 0 }
+        directive: [repair.md, unit-report.md]
+      - at: review-architecture
+        visit: 2
+        directive: [findings.md, counterevidence]
+      - exits: { diagnose-systemic-defect: [recheck_unit] }
+    expect: closed
+
+  - id: recheck-closed-export
+    title: Contrary evidence survives an intervening validation failure and requires a new final judgment
+    steps:
+      - shared-final-defect
+      - at: diagnose-systemic-defect
+        input:
+          diagnosis_outcome: counterevidence
+          progress_review_outcome: Stored selections and both exports match after navigating back.
+      - validate-feature-wide-repository-failure
+      - repair-feature-validation-gate-local
+      - validate-feature-wide-pass
+      - review-final-semantics-pass-2
+    checks:
+      - exits: { diagnose-systemic-defect: [recheck_final] }
+      - at: validate-feature-wide
+        visit: 2
+        directive: [final-reviews/001/review.md, feature-validation.md]
+      - at: validate-feature-wide
+        visit: 3
+        directive: [feature-validation.md, counterevidence]
+      - at: review-final-semantics
+        visit: 2
+        variables: { plan_revision: 1, completed_units: 1 }
+        directive: [feature-validation.md, findings.md, counterevidence]
+    expect:
+      status: waiting
+      at: create-final-report
+      variables: { plan_revision: 1, completed_units: 1 }

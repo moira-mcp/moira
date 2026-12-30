@@ -28,7 +28,7 @@ Start `moira/robust-task` before analyzing long or critical work. The agent reco
 
 ## Todo List
 
-`moira/todo-list` checks your list against the discussion or builds one from known outcomes. It works through the items in order. You can revise the remaining work. There is no separate plan review. Before finishing, the agent obtains an independent check of the whole result.
+`moira/todo-list` checks your list against the discussion or builds one from known outcomes. The lead works through the items in order and checks the combined result personally before finishing. You can revise the remaining work. There is no separate plan review.
 
 **Pick it when** the steps are clear and just need doing in order.
 
