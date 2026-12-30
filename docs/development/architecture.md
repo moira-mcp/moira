@@ -138,8 +138,10 @@ Use the existing validation and authoring owners when adding a field or node beh
 
 - [GraphValidator](../../packages/workflow-engine/src/validation/graph-validator.ts) combines graph
   structure, schemas, references, node semantics and process diagnostics into located issues.
-- [SchemaValidator](../../packages/workflow-engine/src/utils/schema-validator.ts) validates responses;
-  shape validation does not prove the truth of an agent's evidence.
+- [SchemaValidator](../../packages/workflow-engine/src/utils/schema-validator.ts) validates responses
+  and declared variables. Each schema resolves its own names and local references, including
+  during simulation and recovery. A previous request cannot supply a missing definition.
+  Shape validation does not prove the truth of an agent's evidence.
 - [VariableResolver](../../packages/workflow-engine/src/templates/variable-resolver.ts) and the
   [template processor](../../packages/workflow-engine/src/templates/graph-template-core.ts) define
   scope, serialization and fragment trust.

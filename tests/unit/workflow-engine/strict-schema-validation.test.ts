@@ -10,7 +10,42 @@
  * 6. Existing additionalProperties settings are respected
  */
 
-import { SchemaValidator } from "../../../packages/workflow-engine/src/utils/schema-validator.js";
+import {
+  IsolatedValidation,
+  SchemaValidator,
+  validateSchema,
+} from "../../../packages/workflow-engine/src/utils/schema-validator.js";
+
+describe("schema identity is local to the current validation", () => {
+  const named = { $id: "https://example.org/answer", type: "object" };
+  const number = {
+    ...named,
+    definitions: { text: { type: "string" }, number: { type: "number" } },
+    properties: { value: { $ref: "#/definitions/number" } },
+  };
+  const text = {
+    ...named,
+    definitions: { text: { $id: "#/definitions/number", type: "string" } },
+    properties: { value: { $ref: "#/definitions/text" } },
+  };
+
+  it("keeps local references intact across different schemas with the same name", () => {
+    const check = () => {
+      expect(validateSchema({ value: 4 }, number)).toBe(true);
+      expect(SchemaValidator.validate({ value: "a" }, text).isValid).toBe(true);
+      expect(validateSchema({ value: 4 }, structuredClone(number))).toBe(true);
+      expect(SchemaValidator.validate({ value: "a" }, structuredClone(number)).isValid).toBe(false);
+    };
+    check();
+    new IsolatedValidation().run(check);
+  });
+
+  it("leaves no aliases behind when compilation fails", () => {
+    const broken = { ...text, $id: "https://example.org/broken", $ref: "#/missing" };
+    expect(validateSchema({}, broken)).toBe(false);
+    expect(validateSchema({ value: 4 }, { ...number, $id: broken.$id })).toBe(true);
+  });
+});
 
 describe("SchemaValidator.enforceStrictSchema", () => {
   describe("top-level object schemas", () => {

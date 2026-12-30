@@ -33,7 +33,9 @@ checks cache separation when different stores have matching run identifiers and 
 the current run and completed samples during redemption.
 [Embedded MCP](integration/mcp-application.test.ts) exercises the registered SDK tools against
 separate databases and concurrent users, including a web answer, recovery, receipt collection,
-audit attribution and log suppression in a standalone Node process.
+schema reuse across installations and jumps, audit attribution and log suppression in a
+standalone Node process. [Schema validation](unit/workflow-engine/strict-schema-validation.test.ts)
+checks local reference resolution across repeated names and compilation failures.
 [Waiting notifications](integration/waiting-notifications.test.ts) verifies that shutdown waits
 for a delivery receipt before its database can close.
 

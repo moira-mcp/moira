@@ -134,8 +134,8 @@ const graph: WorkflowGraph = {
     { type: "end", id: "end" },
   ],
 };
-async function pause(env: Instance) {
-  const { id } = await env.services.workflow.save({ graph: structuredClone(graph), userId });
+async function pause(env: Instance, definition = graph) {
+  const { id } = await env.services.workflow.save({ graph: structuredClone(definition), userId });
   const stored = (await env.repository.getWorkflowGraph(id, userId))!;
   const { executor } = env.runtime;
   await env.repository.saveExecution(
@@ -297,9 +297,72 @@ test("web and MCP share one execution and one receipt without affecting another 
   expect((await b.repository.getExecution(executionId))?.status).toBe("completed");
 });
 
+function approvalWithSchemas(): WorkflowGraph {
+  const answer = { $id: "https://example.org/approval", type: "object", properties: {} };
+  return {
+    ...graph,
+    variableRegistry: {
+      colour: { $id: "https://example.org/colour", type: "string", description: "Colour" },
+    },
+    nodes: [
+      {
+        type: "start",
+        id: "start",
+        initialData: { variables: { colour: { value: "red", description: "Colour" } } },
+        connections: { default: "first" },
+      },
+      ...graph.nodes
+        .slice(1)
+        .map((node) => (node.type === "agent-directive" ? { ...node, inputSchema: answer } : node)),
+      {
+        type: "teleport",
+        id: "revisit",
+        hint: "Revisit",
+        directive: "Reconsider approval",
+        completionCondition: "Done",
+        inputSchema: answer,
+        connections: { success: "second" },
+      },
+    ],
+  };
+}
+
+test("stored steps, registry values and jumps can reuse schema names across MCP and web", async () => {
+  const definition = approvalWithSchemas();
+  const a = instance("alpha"),
+    b = instance("beta");
+  const left = await pause(a, definition);
+  const right = await pause(b, definition);
+  const one = await a.connect();
+  const two = await b.connect();
+  expect(
+    await one.execution("step", {
+      processId: executionId,
+      attemptId: left.attempt.attemptId,
+      input: {},
+    }),
+  ).toContain("Confirm at https://alpha.test/");
+  await b.answer(userId, right.saved.revision).expect(200);
+  const current = await two.execution("current_step", { executionId });
+  expect(current).toContain("Confirm at https://beta.test/");
+  const jump = await two.execution("step", {
+    processId: executionId,
+    attemptId: current.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
+    teleportTo: "revisit",
+  });
+  expect(jump).toContain("Reconsider approval");
+  expect(
+    await two.execution("step", {
+      processId: executionId,
+      attemptId: jump.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
+      input: {},
+    }),
+  ).toContain("Confirm at https://beta.test/");
+});
+
 test("recovery through the registered tool presents a usable replacement attempt", async () => {
   const env = instance("repair");
-  const { stored, attempt } = await pause(env);
+  const { stored, attempt } = await pause(env, approvalWithSchemas());
   await env.repository.saveWorkflow(
     {
       ...stored,
@@ -309,7 +372,10 @@ test("recovery through the registered tool presents a usable replacement attempt
   );
   const { execution } = await env.connect();
   expect(await execution("diagnose", { executionId })).toContain("continuation_changed");
-  const result = await execution("recover", { executionId, nodeId: "second" });
+  const recover = (colour: unknown) =>
+    execution("recover", { executionId, nodeId: "second", variableValues: { colour } });
+  expect(await recover(4)).toContain("Invalid declared variable");
+  const result = await recover("blue");
   expect(result).toContain("Confirm at https://repair.test/");
   const current = await execution("current_step", { executionId });
   const next = current.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
