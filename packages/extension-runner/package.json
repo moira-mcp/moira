@@ -16,8 +16,8 @@
     "esbuild": "^0.28.2",
     "@mcp-moira/extension-sdk": "*",
     "@mcp-moira/workflow-engine": "*",
-    "ajv": "^8.17.1",
-    "tsx": "^4.23.15"
+    "ajv": "^8.21.0",
+    "tsx": "^4.23.16"
   },
   "private": true
 }
