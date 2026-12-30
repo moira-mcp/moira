@@ -48,7 +48,11 @@ import {
   type ExecutionTagsMutationResult,
 } from "@mcp-moira/shared/execution-tags";
 import { executionStopCapability } from "@mcp-moira/shared/execution-management";
-import { encryptValue, decryptValue } from "@mcp-moira/shared/settings-encryption";
+import {
+  installedSettingsEncryption,
+  type SettingsEncryption,
+} from "@mcp-moira/shared/settings-encryption";
+import type { ExtensionRegistry } from "../extensions/extension-registry.js";
 import { humanGateChanged, humanGateWaiting } from "../utils/human-gate.js";
 import { awaitingUserAfterMove } from "../utils/awaiting-user.js";
 import type {
@@ -116,7 +120,11 @@ export class InMemoryRepository implements IDataRepository {
   private settingValues = new Map<string, Map<string, { value: string; encrypted: boolean }>>();
   private logger = createLogger({ component: "InMemoryRepository" });
 
-  constructor() {
+  // Omitted dependencies follow the installation. Explicit null disables extensions.
+  constructor(
+    private readonly registry?: ExtensionRegistry | null,
+    private readonly encryption: SettingsEncryption = installedSettingsEncryption,
+  ) {
     this.logger.info("InMemoryRepository initialized");
   }
 
@@ -1624,7 +1632,8 @@ export class InMemoryRepository implements IDataRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async getSetting<T = any>(userId: string, key: string): Promise<T | null> {
-    const definition = extensionSettingDefinition(key) ?? this.settingDefinitions.get(key);
+    const definition =
+      extensionSettingDefinition(key, this.registry) ?? this.settingDefinitions.get(key);
     if (!definition) {
       return null;
     }
@@ -1643,7 +1652,7 @@ export class InMemoryRepository implements IDataRepository {
       rawValue = userValue.value;
 
       if (userValue.encrypted && definition.type === "encrypted") {
-        rawValue = decryptValue(rawValue);
+        rawValue = this.encryption.decryptValue(rawValue);
       }
     }
 
@@ -1658,7 +1667,7 @@ export class InMemoryRepository implements IDataRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async setSetting(userId: string, key: string, value: any): Promise<void> {
-    const declared = extensionSettingDefinition(key);
+    const declared = extensionSettingDefinition(key, this.registry);
     const definition = declared ?? this.settingDefinitions.get(key);
     if (!definition) {
       throw new Error(`Setting definition not found: ${key}`);
@@ -1688,7 +1697,7 @@ export class InMemoryRepository implements IDataRepository {
     const shouldEncrypt = definition.type === "encrypted";
 
     if (shouldEncrypt) {
-      stringValue = encryptValue(stringValue);
+      stringValue = this.encryption.encryptValue(stringValue);
     }
 
     if (!this.settingValues.has(userId)) {
@@ -1752,17 +1761,17 @@ export class InMemoryRepository implements IDataRepository {
     // the database repository: two implementations of the same interface that disagree about which
     // settings exist would make a test green while the product refuses the very same key. The
     // declaration wins over a stored row of the same key, as it does there.
-    return extensionSettingDefinition(key) ?? this.settingDefinitions.get(key) ?? null;
+    return (
+      extensionSettingDefinition(key, this.registry) ?? this.settingDefinitions.get(key) ?? null
+    );
   }
 
   async getSettingDefinitions(category?: string): Promise<SettingDefinition[]> {
-    const all = mergeSettingDefinitions(Array.from(this.settingDefinitions.values()));
-
-    if (category) {
-      return all.filter((d) => d.category === category);
-    }
-
-    return all;
+    const all = mergeSettingDefinitions(
+      Array.from(this.settingDefinitions.values()),
+      this.registry,
+    );
+    return category ? all.filter((d) => d.category === category) : all;
   }
 
   async createSettingDefinition(

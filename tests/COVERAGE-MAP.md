@@ -27,11 +27,15 @@ verifies that even an authenticated administrator cannot perform this operation 
 [Scenario copies](integration/workflow-scenario.test.ts) cover identical visits in separate
 projects and SQLite stores, stale continuation, local delivery and replay across SDK clients.
 They also check declared refusals, distinct identities and recovery from invalid file names.
-It covers the separation of historical receipts, granted access and fresh materialization links.
+They check that direct and registered calls agree on the current attempt, and separate
+historical receipts, granted access and fresh materialization links.
 [Independent stores](integration/runtime-data.test.ts) covers instance-specific access, settings,
 attempts, token writes and cleanup, and rollback after late extension activation.
 [Runtime isolation](integration/workflow-runtime.test.ts) exercises concurrent instances, nested
-execution, grants, locks and attachment availability. [Version statistics](unit/workflow-engine/execution-statistics.test.ts)
+execution, grants, locks, attachment availability and per-instance settings in memory.
+[Direct MCP calls](integration/replay-safe-step-mcp-boundary.test.ts) check the journal
+for a run in memory across start, reading, replay and completion.
+[Version statistics](unit/workflow-engine/execution-statistics.test.ts)
 checks cache separation when different stores have matching run identifiers and completion times.
 [Progress images](unit/workflow-engine/progress-image-service.test.ts) checks link resolution for
 the current run and completed samples during redemption.

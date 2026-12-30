@@ -7,12 +7,12 @@
  * - Session tool returns workflow slug info
  */
 
+import { bindTool, integrationTools } from "../fixtures/runtime.js";
 import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
-import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
-import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
-import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { manageWorkflow as callManageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
+import { startWorkflow as callStartWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
+import { getSessionInfo as callGetSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { getDatabase, user } from "@mcp-moira/shared";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 
@@ -21,6 +21,11 @@ import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
  * it asked for. These two read the members these tests use and fail loudly when the response is not
  * that member — which is the failure a plain cast would hide.
  */
+const tools = integrationTools();
+const manageWorkflow = bindTool(tools, callManageWorkflow);
+const startWorkflow = bindTool(tools, callStartWorkflow);
+const getSessionInfo = bindTool(tools, callGetSessionInfo);
+
 interface ListedExecution {
   executionId: string;
   note?: string | null;
@@ -75,13 +80,11 @@ const testWorkflow: WorkflowGraph = {
 };
 
 describe("MCP Slug Operations Integration Tests", () => {
-  let repository: DatabaseRepository;
+  const { repository } = tools.workflow;
   let workflowId: string;
   let workflowSlug: string;
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
-
     // Create test user with handle
     const db = getDatabase();
     const now = new Date().toISOString();

@@ -16,7 +16,6 @@ import { ToolResult, WorkflowSpecificParams } from "./interfaces/tool-interface.
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatDomainError } from "../messages/index.js";
 import { AuditAction, isDomainError, logAuditEventDirect } from "@mcp-moira/shared";
-import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 export type ManagePlaybooksSchemaType = z.infer<typeof managePlaybooksSchema>;
 
@@ -44,7 +43,7 @@ export async function managePlaybooks(
           offset: params.offset ?? 0,
         });
 
-        await logAuditEventDirect(tools.engine.repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_PLAYBOOKS_LIST,
           resource: "playbooks",

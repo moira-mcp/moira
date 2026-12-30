@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 import Database from "better-sqlite3";
-import { makeInstance, userId } from "../fixtures/runtime.js";
+import { makeInstance, memoryTools, runtimeDatabase, userId } from "../fixtures/runtime.js";
 import {
   createSettingsEncryption,
   generateEncryptionKey,
@@ -121,6 +121,52 @@ test("overlapping executions render their own notes, deliver once and reissue on
   } finally {
     first.close();
     second.close();
+  }
+});
+
+test("memory tools use only the declared registry and settings provider for each instance", async () => {
+  const sqlite = new Database(":memory:");
+  try {
+    const db = runtimeDatabase(sqlite);
+    function instance(label: string) {
+      const registry = new ExtensionRegistry();
+      registry.register({
+        apiVersion: EXTENSION_API_VERSION,
+        name: "sample",
+        version: "1.0.0",
+        entrypoint: "index.js",
+        nodes: [
+          {
+            type: "sample.send",
+            title: "Send",
+            configSchema: { type: "object" },
+            outputSchema: { type: "object" },
+          },
+        ],
+        settings: [
+          { key: "sample.label", label: "Label", type: "string", defaultValue: label },
+          { key: "sample.token", label: "Token", type: "encrypted" },
+        ],
+      });
+      const key = generateEncryptionKey();
+      return memoryTools({ db, registry, encryption: createSettingsEncryption(() => key) })
+        .workflow;
+    }
+    const a = instance("left");
+    const b = instance("right");
+    expect(await a.repository.getSetting(userId, "sample.label")).toBe("left");
+    expect(await b.repository.getSetting(userId, "sample.label")).toBe("right");
+    await a.repository.setSetting(userId, "sample.token", "test-only");
+    const stored = await a.repository.getRawSettingValue(userId, "sample.token");
+    expect(a.bindings.services.encryption.decryptValue(stored!)).toBe("test-only");
+    expect(await a.repository.getSetting(userId, "sample.token")).toBe("test-only");
+    expect(await b.repository.getSetting(userId, "sample.token")).toBeNull();
+    expect(await a.repository.getSettingsForApi(userId, "extension:sample")).toMatchObject({
+      "sample.token": "[encrypted]",
+      "sample.label": "left",
+    });
+  } finally {
+    sqlite.close();
   }
 });
 

@@ -32,7 +32,7 @@ import {
 } from "@mcp-moira/shared";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
@@ -574,52 +574,47 @@ describe("WorkflowSharingService", () => {
         visibility: "public",
       });
       const recipient = { userId: RECIPIENT_ID };
-      const engine = MCPEngine.getInstance();
-      try {
-        const executionId = await requestContext.run(recipient, async () => {
-          const initial = await engine.startWorkflow(workflowId);
-          const id = initial.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
-          const attempt = initial.match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
-          if (!id || !attempt) throw new Error("Missing materialize attempt");
-          const files = await getSessionInfo({ action: "materialize", executionId: id });
-          expect(files.data).toEqual({
-            files: [{ path: "checks.md", content: "Check the version" }],
-          });
-          const review = await engine.executeStep(id, {}, undefined, attempt);
-          expect(review).toContain("Review the release");
-          return id;
+      const tools = integrationTools({ db });
+      const { engine } = tools;
+      const executionId = await requestContext.run(recipient, async () => {
+        const initial = await engine.startWorkflow(workflowId);
+        const id = initial.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
+        const attempt = initial.match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
+        if (!id || !attempt) throw new Error("Missing materialize attempt");
+        const files = await getSessionInfo({ action: "materialize", executionId: id }, tools);
+        expect(files.data).toEqual({
+          files: [{ path: "checks.md", content: "Check the version" }],
         });
-        await workflowRepo.save({
-          userId: OWNER_ID,
-          graph: definition("2.0.0", "Check the version and release notes"),
-          visibility: "private",
-        });
-        const { invite } = await service.createInvite({ workflowId, userId: OWNER_ID });
-        await service.acceptInvite({ token: invite.token, userId: RECIPIENT_ID });
-        const notice = await requestContext.run(recipient, () =>
-          engine.getCurrentStep(executionId),
+        const review = await engine.executeStep(id, {}, undefined, attempt);
+        expect(review).toContain("Review the release");
+        return id;
+      });
+      await workflowRepo.save({
+        userId: OWNER_ID,
+        graph: definition("2.0.0", "Check the version and release notes"),
+        visibility: "private",
+      });
+      const { invite } = await service.createInvite({ workflowId, userId: OWNER_ID });
+      await service.acceptInvite({ token: invite.token, userId: RECIPIENT_ID });
+      const notice = await requestContext.run(recipient, () => engine.getCurrentStep(executionId));
+      expect(notice).toMatch(/^GUIDANCE_UPDATE_REQUIRED:/m);
+      const readGuidance = () =>
+        requestContext.run(recipient, () =>
+          Promise.all([
+            manageWorkflow({ action: "list-nodes", workflowId, typeFilter: "materialize" }, tools),
+            manageWorkflow({ action: "get-node", workflowId, nodeId: "guides" }, tools),
+            manageWorkflow({ action: "get-variable", workflowId, variableName: "guide" }, tools),
+          ]),
         );
-        expect(notice).toMatch(/^GUIDANCE_UPDATE_REQUIRED:/m);
-        const readGuidance = () =>
-          requestContext.run(recipient, () =>
-            Promise.all([
-              manageWorkflow({ action: "list-nodes", workflowId, typeFilter: "materialize" }),
-              manageWorkflow({ action: "get-node", workflowId, nodeId: "guides" }),
-              manageWorkflow({ action: "get-variable", workflowId, variableName: "guide" }),
-            ]),
-          );
-        expect(await readGuidance()).toMatchObject([
-          { success: true, data: { nodes: [{ id: "guides", type: "materialize" }] } },
-          { success: true, data: { node: { files: [{ path: "checks.md", from: "guide" }] } } },
-          { success: true, data: { value: "Check the version and release notes" } },
-        ]);
-        await service.revokeAccess({ workflowId, targetUserId: RECIPIENT_ID, userId: OWNER_ID });
-        for (const result of await readGuidance()) {
-          expect(result.success).toBe(false);
-          expect(result.data).toBeUndefined();
-        }
-      } finally {
-        MCPEngine.resetInstance();
+      expect(await readGuidance()).toMatchObject([
+        { success: true, data: { nodes: [{ id: "guides", type: "materialize" }] } },
+        { success: true, data: { node: { files: [{ path: "checks.md", from: "guide" }] } } },
+        { success: true, data: { value: "Check the version and release notes" } },
+      ]);
+      await service.revokeAccess({ workflowId, targetUserId: RECIPIENT_ID, userId: OWNER_ID });
+      for (const result of await readGuidance()) {
+        expect(result.success).toBe(false);
+        expect(result.data).toBeUndefined();
       }
     });
 

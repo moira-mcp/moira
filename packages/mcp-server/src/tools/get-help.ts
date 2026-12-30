@@ -28,7 +28,6 @@ import { renderPortableHelpTokens } from "@mcp-moira/shared/portable-help";
 import { ERRORS, formatErrorWithAgentInstructions } from "../messages/index.js";
 import { installedTools, requireStaticDomain, type ToolContext } from "../core/tool-context.js";
 import type { PortableHelpTokenOptions } from "@mcp-moira/shared/portable-help";
-import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { renderClientSetupMarkdown } from "../help/client-presentation.js";
 
 const logger = createLogger({ component: "GetHelp" });
@@ -101,8 +100,7 @@ export async function getHelp(
     let { topic } = params;
 
     // Audit log for help request
-    const repository = tools.engine.repository;
-    await logAuditEventDirect(repository as DatabaseRepository, {
+    await logAuditEventDirect(tools.engine.audit, {
       userId,
       action: AuditAction.MCP_HELP_REQUEST,
       resource: "help",

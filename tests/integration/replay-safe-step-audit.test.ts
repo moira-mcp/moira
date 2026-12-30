@@ -1,20 +1,13 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
-import {
-  AuditAction,
-  getDatabase,
-  getWorkflowService,
-  metricsRegistry,
-  user,
-} from "@mcp-moira/shared";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { AuditAction, getDatabase, metricsRegistry, user } from "@mcp-moira/shared";
 import {
   continuationSurfaceDigest,
-  DatabaseRepository,
   ExecutionMutationCoordinator,
   stepMutationFingerprint,
   workflowGraphDigest,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
@@ -36,10 +29,9 @@ describe("replay-safe step audit classification", () => {
       .onConflictDoNothing();
   });
 
-  afterEach(() => MCPEngine.resetInstance());
-
   test("records bounded outcomes without request, fingerprint, or receipt content", async () => {
-    const repository = new DatabaseRepository();
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
     const graph: WorkflowGraph = {
       metadata: { name: "Replay audit", version: "1.0.0", description: "Audit test" },
       nodes: [
@@ -54,13 +46,13 @@ describe("replay-safe step audit classification", () => {
         { type: "end", id: "end" },
       ],
     };
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph,
       userId: USER_ID,
       visibility: "private",
     });
     const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
     const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -184,7 +176,8 @@ describe("replay-safe step audit classification", () => {
   });
 
   test("records start originals and replays without attempt payload or receipt content", async () => {
-    const repository = new DatabaseRepository();
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
     const graph: WorkflowGraph = {
       metadata: { name: "Start replay audit", version: "1.0.0", description: "Start audit" },
       nodes: [
@@ -199,41 +192,47 @@ describe("replay-safe step audit classification", () => {
         { type: "end", id: "end" },
       ],
     };
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph,
       userId: USER_ID,
       visibility: "private",
     });
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     let executionId: string | undefined;
     try {
       const prepared = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({
-          action: "prepare",
-          workflowId: saved.id,
-          parentExecutionId: "none",
-          skipNotificationCheck: true,
-          note: "Private note must not enter attempt audit",
-        }),
+        startWorkflow(
+          {
+            action: "prepare",
+            workflowId: saved.id,
+            parentExecutionId: "none",
+            skipNotificationCheck: true,
+            note: "Private note must not enter attempt audit",
+          },
+          tools,
+        ),
       );
       const startAttemptId = prepared.data?.match(/Start attempt ID:\s*([a-f0-9-]+)/i)?.[1];
       expect(startAttemptId).toBeDefined();
       const original = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }),
+        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }, tools),
       );
       const replay = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }),
+        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }, tools),
       );
       expect(replay).toEqual(original);
       executionId = original.data?.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
 
       const rejectedPreparation = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({
-          action: "prepare",
-          workflowId: saved.id,
-          parentExecutionId: "none",
-          skipNotificationCheck: true,
-        }),
+        startWorkflow(
+          {
+            action: "prepare",
+            workflowId: saved.id,
+            parentExecutionId: "none",
+            skipNotificationCheck: true,
+          },
+          tools,
+        ),
       );
       const rejectedAttemptId = rejectedPreparation.data?.match(
         /Start attempt ID:\s*([a-f0-9-]+)/i,
@@ -287,7 +286,8 @@ describe("replay-safe step audit classification", () => {
   });
 
   test("records bounded start processing, unknown, and stale outcomes without payload content", async () => {
-    const repository = new DatabaseRepository();
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
     const graph: WorkflowGraph = {
       metadata: { name: "Start bounded audit", version: "1.0.0", description: "Start outcomes" },
       nodes: [
@@ -302,22 +302,25 @@ describe("replay-safe step audit classification", () => {
         { type: "end", id: "end" },
       ],
     };
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph,
       userId: USER_ID,
       visibility: "private",
     });
     const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     let executionId: string | undefined;
     try {
       const preparation = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({
-          action: "prepare",
-          workflowId: saved.id,
-          parentExecutionId: "none",
-          skipNotificationCheck: true,
-        }),
+        startWorkflow(
+          {
+            action: "prepare",
+            workflowId: saved.id,
+            parentExecutionId: "none",
+            skipNotificationCheck: true,
+          },
+          tools,
+        ),
       );
       const startAttemptId = preparation.data?.match(/Start attempt ID:\s*([a-f0-9-]+)/i)?.[1];
       executionId = preparation.data?.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
@@ -348,7 +351,7 @@ describe("replay-safe step audit classification", () => {
         engine as unknown as { mutationCoordinator: ExecutionMutationCoordinator }
       ).mutationCoordinator = new ExecutionMutationCoordinator(repository, Date.now, 15, 1);
       const processing = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }),
+        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }, tools),
       );
       expect(processing.success).toBe(false);
       expect(processing.error).toContain("ATTEMPT_PROCESSING");
@@ -363,12 +366,12 @@ describe("replay-safe step audit classification", () => {
         ),
       ).toBe(true);
       const unknown = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }),
+        startWorkflow({ action: "execute", startAttemptId: startAttemptId! }, tools),
       );
       expect(unknown.data).toContain("ATTEMPT_OUTCOME_UNKNOWN");
       const invalidId = "00000000-0000-4000-8000-000000000099";
       const stale = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({ action: "execute", startAttemptId: invalidId }),
+        startWorkflow({ action: "execute", startAttemptId: invalidId }, tools),
       );
       expect(stale.success).toBe(false);
 
@@ -396,7 +399,7 @@ describe("replay-safe step audit classification", () => {
         expect(metrics).toContain(`operation="start",outcome="${outcome}"`);
       }
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "cancel-execution", executionId, expectedRevision: 0 }),
+        getSessionInfo({ action: "cancel-execution", executionId, expectedRevision: 0 }, tools),
       );
     } finally {
       if (executionId) await repository.deleteExecution(executionId);

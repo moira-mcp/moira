@@ -20,7 +20,6 @@ import {
   normalizeError,
   isOperationalError,
 } from "@mcp-moira/shared";
-import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "ListWorkflows" });
 
@@ -55,7 +54,7 @@ export async function listWorkflows(
     };
 
     // Audit log for workflow list
-    await logAuditEventDirect(engine.repository as DatabaseRepository, {
+    await logAuditEventDirect(engine.audit, {
       userId,
       action: AuditAction.MCP_WORKFLOW_LIST,
       resource: "workflow",

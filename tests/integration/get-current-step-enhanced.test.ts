@@ -3,30 +3,28 @@
  * Tests idempotency and JSON schema formatting
  */
 
-import { describe, test, expect, beforeAll, afterEach } from "@jest/globals";
+import { describe, test, expect, beforeAll } from "@jest/globals";
 import {
-  DatabaseRepository,
   ExecutionMutationCoordinator,
   type PresentedExecutionAttempt,
   WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 
+const tools = integrationTools();
+
 const TEST_USER_ID = "test-user-enhanced-step";
 
 describe("get_current_step Enhanced", () => {
-  let repository: DatabaseRepository;
-  let getWorkflowService: typeof import("@mcp-moira/shared").getWorkflowService;
+  const { repository } = tools.workflow;
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
-
     // Create test user
     const shared = await import("@mcp-moira/shared");
-    getWorkflowService = shared.getWorkflowService;
+
     const { getDatabase, user } = shared;
     const db = getDatabase();
     const now = new Date().toISOString();
@@ -44,10 +42,6 @@ describe("get_current_step Enhanced", () => {
     } catch (error) {
       // User might already exist
     }
-  });
-
-  afterEach(() => {
-    MCPEngine.resetInstance();
   });
 
   test("current_step adopts a legacy agent-directive attempt without advancing it", async () => {
@@ -87,7 +81,7 @@ describe("get_current_step Enhanced", () => {
     };
 
     // Use WorkflowService to get the generated UUID
-    const workflowService = getWorkflowService();
+    const workflowService = tools.workflow.bindings.services.workflow;
     const saveResult = await workflowService.save({
       graph: workflow,
       userId: TEST_USER_ID,
@@ -99,9 +93,7 @@ describe("get_current_step Enhanced", () => {
     const savedWorkflow = await repository.getWorkflowGraph(savedWorkflowId, TEST_USER_ID);
 
     // Start execution
-    const universalExecutor = new (
-      await import("@mcp-moira/workflow-engine")
-    ).UniversalGraphExecutor(repository);
+    const universalExecutor = tools.workflow.executor;
     const executionId = await universalExecutor.startWorkflow(
       savedWorkflow!,
       undefined,
@@ -114,11 +106,10 @@ describe("get_current_step Enhanced", () => {
     expect(firstCall).toContain("Input Schema:");
     expect(firstCall).toContain("```json");
     const beforeRecovery = await repository.getExecution(executionId);
-    MCPEngine.getInstance(repository);
     const [left, right] = await Promise.all(
       [0, 1].map(() =>
         requestContext.run({ userId: TEST_USER_ID }, () =>
-          getSessionInfo({ action: "current_step", executionId }),
+          getSessionInfo({ action: "current_step", executionId }, tools),
         ),
       ),
     );
@@ -134,7 +125,10 @@ describe("get_current_step Enhanced", () => {
     ).toBe(leftAttempt);
 
     const completion = await requestContext.run({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId: leftAttempt!, input: { field: "done" } }),
+      executeStep(
+        { processId: executionId, attemptId: leftAttempt!, input: { field: "done" } },
+        tools,
+      ),
     );
     expect(completion.success).toBe(true);
     expect(completion.data).toContain("Workflow completed successfully");
@@ -172,14 +166,14 @@ describe("get_current_step Enhanced", () => {
       ],
     };
 
-    const saveResult = await getWorkflowService().save({
+    const saveResult = await tools.workflow.bindings.services.workflow.save({
       graph: workflow,
       userId: TEST_USER_ID,
       visibility: "private",
     });
     const savedWorkflowId = saveResult.id;
     const savedWorkflow = await repository.getWorkflowGraph(savedWorkflowId, TEST_USER_ID);
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const executionId = await engine.executor.startWorkflow(
       savedWorkflow!,
       undefined,
@@ -197,7 +191,7 @@ describe("get_current_step Enhanced", () => {
       });
 
       const sessionResult = await requestContext.run({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "current_step", executionId }),
+        getSessionInfo({ action: "current_step", executionId }, tools),
       );
       expect(sessionResult.success).toBe(true);
       expect(sessionResult.data).toEqual(expect.stringContaining("Materialize 1 file into"));
@@ -210,7 +204,7 @@ describe("get_current_step Enhanced", () => {
       )?.[1];
       expect(currentAttempt).toBeDefined();
       const completion = await requestContext.run({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId: currentAttempt! }),
+        executeStep({ processId: executionId, attemptId: currentAttempt! }, tools),
       );
       expect(completion.success).toBe(true);
       expect(completion.data).toContain("Workflow completed successfully");
@@ -240,15 +234,13 @@ describe("get_current_step Enhanced", () => {
         { type: "end", id: "end" },
       ],
     };
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: workflow,
       userId: TEST_USER_ID,
       visibility: "private",
     });
     const graph = (await repository.getWorkflowGraph(saved.id, TEST_USER_ID))!;
-    const executor = new (await import("@mcp-moira/workflow-engine")).UniversalGraphExecutor(
-      repository,
-    );
+    const executor = tools.workflow.executor;
     const executionId = await executor.startWorkflow(graph, undefined, TEST_USER_ID);
     await executor.executeStep(executionId);
     const execution = (await repository.getExecution(executionId))!;
@@ -311,15 +303,13 @@ describe("get_current_step Enhanced", () => {
           { type: "end", id: "end" },
         ],
       };
-      const saved = await getWorkflowService().save({
+      const saved = await tools.workflow.bindings.services.workflow.save({
         graph: workflow,
         userId: TEST_USER_ID,
         visibility: "private",
       });
       const graph = (await repository.getWorkflowGraph(saved.id, TEST_USER_ID))!;
-      const executor = new (await import("@mcp-moira/workflow-engine")).UniversalGraphExecutor(
-        repository,
-      );
+      const executor = tools.workflow.executor;
       const executionId = await executor.startWorkflow(graph, undefined, TEST_USER_ID);
       await executor.executeStep(executionId);
       const execution = (await repository.getExecution(executionId))!;
@@ -330,10 +320,9 @@ describe("get_current_step Enhanced", () => {
       );
       Object.assign(stale, patch);
       await repository.createPresentedExecutionAttempt(stale);
-      MCPEngine.getInstance(repository);
 
       const result = await requestContext.run({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "current_step", executionId }),
+        getSessionInfo({ action: "current_step", executionId }, tools),
       );
       expect(result.success).toBe(false);
       expect(result.error).toContain("CURRENT_PRESENTATION_STALE");
@@ -366,13 +355,13 @@ describe("get_current_step Enhanced", () => {
         { type: "end", id: "end" },
       ],
     };
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: workflow,
       userId: TEST_USER_ID,
       visibility: "private",
     });
     const graph = (await repository.getWorkflowGraph(saved.id, TEST_USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const executionId = await engine.executor.startWorkflow(graph, undefined, TEST_USER_ID);
     const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: TEST_USER_ID,
@@ -382,18 +371,21 @@ describe("get_current_step Enhanced", () => {
     const before = (await repository.getExecution(executionId))!;
 
     const variables = await requestContext.run({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "variables", executionId }),
+      getSessionInfo({ action: "variables", executionId }, tools),
     );
     const queried = variables.data as { revision: number; contextRevision: string };
     const changed = await requestContext.run({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({
-        action: "set-variable",
-        executionId,
-        variableName: "editable",
-        variableValue: "new",
-        expectedRevision: queried.revision,
-        expectedContextRevision: queried.contextRevision,
-      }),
+      getSessionInfo(
+        {
+          action: "set-variable",
+          executionId,
+          variableName: "editable",
+          variableValue: "new",
+          expectedRevision: queried.revision,
+          expectedContextRevision: queried.contextRevision,
+        },
+        tools,
+      ),
     );
     expect(changed).toMatchObject({
       success: true,
@@ -406,7 +398,7 @@ describe("get_current_step Enhanced", () => {
 
     await expect(
       requestContext.run({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId: attemptId!, input: {} }),
+        executeStep({ processId: executionId, attemptId: attemptId!, input: {} }, tools),
       ),
     ).resolves.toMatchObject({ success: true, data: expect.stringContaining("completed") });
 
@@ -474,7 +466,7 @@ describe("get_current_step Enhanced", () => {
     };
 
     // Use WorkflowService to get the generated UUID
-    const workflowService = getWorkflowService();
+    const workflowService = tools.workflow.bindings.services.workflow;
     const saveResult = await workflowService.save({
       graph: workflow,
       userId: TEST_USER_ID,
@@ -485,9 +477,7 @@ describe("get_current_step Enhanced", () => {
     // Get the saved workflow with the correct ID
     const savedWorkflow = await repository.getWorkflowGraph(savedWorkflowId, TEST_USER_ID);
 
-    const universalExecutor = new (
-      await import("@mcp-moira/workflow-engine")
-    ).UniversalGraphExecutor(repository);
+    const universalExecutor = tools.workflow.executor;
     const executionId = await universalExecutor.startWorkflow(
       savedWorkflow!,
       undefined,

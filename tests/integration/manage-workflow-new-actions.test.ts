@@ -3,12 +3,15 @@
  * Tests copy, clone-node, move-node, and removeConnections actions (Step 1 features)
  */
 
+import { bindTool, integrationTools } from "../fixtures/runtime.js";
 import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
-import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
+import { manageWorkflow as callManageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { getDatabase, user } from "@mcp-moira/shared";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+
+const tools = integrationTools();
+const manageWorkflow = bindTool(tools, callManageWorkflow);
 
 const TEST_USER_ID = "test-manage-new-actions";
 
@@ -52,14 +55,12 @@ const testWorkflow: WorkflowGraph = {
 };
 
 describe("Manage Workflow New Actions Integration Tests", () => {
-  let repository: DatabaseRepository;
+  const { repository } = tools.workflow;
   const createdWorkflows: string[] = [];
   // Track actual workflow IDs (UUIDs) for workflows created
   let testWorkflowId: string;
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
-
     // Create test user
     const db = getDatabase();
     const now = new Date().toISOString();

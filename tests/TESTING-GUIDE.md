@@ -77,6 +77,19 @@ does not isolate algorithm cost. Use controlled clocks for deadline behavior. Di
 of a timeout before changing its limit. Test failures caused by shared state need isolation, not
 repeated runs until green.
 
+## Exercise a tool with the integration database
+
+Use [integrationTools](fixtures/runtime.ts) when a direct call must share data with a web
+handler or SQL query. Prepare the data through `tools.workflow`. Inside the authenticated
+request pass `tools` last to the handler or `invokeToolDefinition`. For repeated calls,
+`bindTool(tools, manageWorkflow)` keeps the same services while the caller can change.
+Provide an instance encryption key for encrypted test settings.
+
+For [attempts held in memory](integration/replay-safe-step-mcp-boundary.test.ts), use
+`memoryTools()`. Seed the actor in the integration database first. The journal still writes
+there. Use separate databases for independent audit histories. Exercise real transactions
+and recovery after reopening with the database implementation.
+
 ## Start two clients at the same visit
 
 Use [openScenario](fixtures/workflow-scenario.ts) for local tests of permissions, attempts,

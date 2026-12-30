@@ -6,10 +6,12 @@
 import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
-import { getDatabase, getWorkflowService, user } from "@mcp-moira/shared";
-import { DatabaseRepository, type WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { MCPEngine, type MCPEngineClass } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { getDatabase, user } from "@mcp-moira/shared";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { integrationTools } from "../fixtures/runtime.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
+
+const tools = integrationTools();
 
 const TEST_USER_ID = `agent-message-${Date.now()}`;
 const FIXTURE_PATH = "./tests/workflows/simple-linear-test.json";
@@ -34,8 +36,8 @@ function parseCompletionCondition(response: string): string | null {
 }
 
 describe("Agent Message Enhancement Integration Tests", () => {
-  const repository = new DatabaseRepository();
-  let engine: MCPEngineClass;
+  const { repository } = tools.workflow;
+  const { engine } = tools;
   let workflowId: string;
   const executionIds: string[] = [];
 
@@ -55,13 +57,12 @@ describe("Agent Message Enhancement Integration Tests", () => {
       .onConflictDoNothing();
 
     const graph = JSON.parse(readFileSync(FIXTURE_PATH, "utf-8")) as WorkflowGraph;
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph,
       userId: TEST_USER_ID,
       visibility: "private",
     });
     workflowId = saved.id;
-    engine = MCPEngine.getInstance(repository);
   });
 
   afterAll(async () => {
@@ -70,7 +71,6 @@ describe("Agent Message Enhancement Integration Tests", () => {
     }
     await repository.deleteWorkflow(workflowId, TEST_USER_ID);
     await getDatabase().delete(user).where(eq(user.id, TEST_USER_ID));
-    MCPEngine.resetInstance();
   });
 
   async function startExecution(): Promise<string> {

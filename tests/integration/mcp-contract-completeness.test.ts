@@ -1,12 +1,19 @@
 import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
-import { getDatabase, getWorkflowService, user } from "@mcp-moira/shared";
-import { DatabaseRepository, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { getDatabase, user } from "@mcp-moira/shared";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
 
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import {
+  createSettingsEncryption,
+  generateEncryptionKey,
+} from "@mcp-moira/shared/settings-encryption";
+import { integrationTools } from "../fixtures/runtime.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { listWorkflows } from "../../packages/mcp-server/src/tools/list-workflows.js";
 import { manageSettings } from "../../packages/mcp-server/src/tools/manage-settings.js";
 import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
+
+const key = generateEncryptionKey();
+const tools = integrationTools({ encryption: createSettingsEncryption(() => key) });
 
 const suffix = `${Date.now()}`;
 /**
@@ -69,7 +76,7 @@ function workflow(name: string, complete = false): WorkflowGraph {
 }
 
 describe("complete MCP manage, settings, and list contracts", () => {
-  const repository = new DatabaseRepository();
+  const { repository } = tools.workflow;
   const workflowIds: string[] = [];
   let completeWorkflowId = "";
   let emptyReminderWorkflowId = "";
@@ -78,7 +85,6 @@ describe("complete MCP manage, settings, and list contracts", () => {
     "Bring the original and translation. The workflow identifies obligations and checks omissions.";
 
   beforeAll(async () => {
-    MCPEngine.resetInstance();
     const db = getDatabase();
     const now = new Date().toISOString();
     await db
@@ -107,7 +113,7 @@ describe("complete MCP manage, settings, and list contracts", () => {
       ])
       .onConflictDoNothing();
 
-    const service = getWorkflowService();
+    const service = tools.workflow.bindings.services.workflow;
     const graphs = [
       workflow(`${SEARCH_PREFIX} A`, true),
       { ...workflow(`${SEARCH_PREFIX} B`), systemReminder: "" },
@@ -136,13 +142,12 @@ describe("complete MCP manage, settings, and list contracts", () => {
     await repository.deleteUserSettingValue(TEST_USER_ID, "telegram.bot_token");
     await repository.deleteUserSettingValue(TEST_USER_ID, "mcp.systemReminder");
     await repository.deleteUserSettingValue(ADMIN_USER_ID, "mcp.systemReminder");
-    MCPEngine.resetInstance();
   });
 
   test("manage get returns authored workflow facts and each inclusion flag removes only its field", async () => {
     const get = (params: Record<string, unknown>) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        manageWorkflow({ action: "get", workflowId: completeWorkflowId, ...params }),
+        manageWorkflow({ action: "get", workflowId: completeWorkflowId, ...params }, tools),
       );
 
     const full = await get({});
@@ -181,7 +186,7 @@ describe("complete MCP manage, settings, and list contracts", () => {
     expect(withoutValidation.data.systemReminder).toBe(full.data.systemReminder);
 
     const emptyReminder = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageWorkflow({ action: "get", workflowId: emptyReminderWorkflowId }),
+      manageWorkflow({ action: "get", workflowId: emptyReminderWorkflowId }, tools),
     );
     expect(emptyReminder.success).toBe(true);
     expect(emptyReminder.data.systemReminder).toBe("");
@@ -190,7 +195,7 @@ describe("complete MCP manage, settings, and list contracts", () => {
   test("settings get distinguishes exact key, category, all, and invalid selectors", async () => {
     const get = (params: Record<string, unknown>) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        manageSettings({ action: "get", ...params }),
+        manageSettings({ action: "get", ...params }, tools),
       );
 
     await expect(get({ key: "profile.display_name" })).resolves.toEqual({
@@ -247,12 +252,12 @@ describe("complete MCP manage, settings, and list contracts", () => {
     expect(adminOnly.error).toContain("admin-only");
 
     const listedAdminOnly = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageSettings({ action: "list", category: "mcp" }),
+      manageSettings({ action: "list", category: "mcp" }, tools),
     );
     expect(listedAdminOnly).toEqual({ success: true, data: [] });
 
     const adminExact = await runWithMCPContext({ userId: ADMIN_USER_ID }, () =>
-      manageSettings({ action: "get", key: "mcp.systemReminder" }),
+      manageSettings({ action: "get", key: "mcp.systemReminder" }, tools),
     );
     expect(adminExact).toEqual({
       success: true,
@@ -260,7 +265,7 @@ describe("complete MCP manage, settings, and list contracts", () => {
     });
 
     const adminDefinitions = await runWithMCPContext({ userId: ADMIN_USER_ID }, () =>
-      manageSettings({ action: "list", category: "mcp" }),
+      manageSettings({ action: "list", category: "mcp" }, tools),
     );
     expect(adminDefinitions.success).toBe(true);
     expect(adminDefinitions.data).toContainEqual(
@@ -271,11 +276,14 @@ describe("complete MCP manage, settings, and list contracts", () => {
   test("list carries the qualified identity and preparation guidance through the last page", async () => {
     const list = (offset: number) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        listWorkflows({ search: SEARCH_PREFIX, sort: "name", sortOrder: "asc", limit: 2, offset }),
+        listWorkflows(
+          { search: SEARCH_PREFIX, sort: "name", sortOrder: "asc", limit: 2, offset },
+          tools,
+        ),
       );
 
     const defaults = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      listWorkflows({ search: SEARCH_PREFIX, sort: "name", sortOrder: "asc" }),
+      listWorkflows({ search: SEARCH_PREFIX, sort: "name", sortOrder: "asc" }, tools),
     );
     expect(defaults.success).toBe(true);
     expect(defaults.data).toEqual(

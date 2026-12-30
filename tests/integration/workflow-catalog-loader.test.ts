@@ -10,6 +10,7 @@
  *  - non-destructive: a flow owned by user A is not affected when loading user B's flow.
  */
 
+import { bindTool, integrationTools } from "../fixtures/runtime.js";
 import { describe, test, expect, beforeAll, beforeEach, afterEach } from "@jest/globals";
 import fs from "fs";
 import path from "path";
@@ -17,7 +18,7 @@ import os from "os";
 import { createHash } from "crypto";
 import { spawnSync } from "child_process";
 import Database from "better-sqlite3";
-import { manageReconciliation } from "../../packages/mcp-server/src/tools/manage-reconciliation.js";
+import { manageReconciliation as callManageReconciliation } from "../../packages/mcp-server/src/tools/manage-reconciliation.js";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import express from "express";
@@ -28,7 +29,6 @@ import {
   user,
   WorkflowRepository,
   UserRepository,
-  getWorkflowMutationService,
   installCatalogEntries,
   installCatalogEntry,
   readWorkflowCatalog,
@@ -50,6 +50,9 @@ import {
   type CatalogEntry,
 } from "@mcp-moira/shared";
 import { migrateWorkflowGraph } from "@mcp-moira/workflow-engine/migration";
+
+const tools = integrationTools();
+const manageReconciliation = bindTool(tools, callManageReconciliation);
 
 const OWNER_A = "catalog-loader-owner-a";
 const OWNER_B = "catalog-loader-owner-b";
@@ -117,7 +120,7 @@ describe("Workflow Catalog Loader Integration", () => {
   let deps: {
     workflowRepo: WorkflowRepository;
     userRepo: UserRepository;
-    mutationService: ReturnType<typeof getWorkflowMutationService>;
+    mutationService: typeof tools.workflow.bindings.services.workflowMutation;
   };
 
   beforeAll(async () => {
@@ -141,7 +144,7 @@ describe("Workflow Catalog Loader Integration", () => {
     deps = {
       workflowRepo: new WorkflowRepository(db),
       userRepo: new UserRepository(db),
-      mutationService: getWorkflowMutationService(),
+      mutationService: tools.workflow.bindings.services.workflowMutation,
     };
   });
 

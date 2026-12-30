@@ -2,13 +2,44 @@ import type Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { fileURLToPath } from "node:url";
-import { MCP_TEXT_KEYS } from "@mcp-moira/shared";
+import type { ToolContext } from "../../packages/mcp-server/src/core/tool-context.js";
+import { MCPEngineClass } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { getDatabase, MCP_TEXT_KEYS } from "@mcp-moira/shared";
 import * as schema from "../../packages/shared/src/database/schema.js";
 import {
   createWorkflowRuntime,
   CommunicationChannelRegistry,
   type WorkflowRuntimeOptions,
 } from "@mcp-moira/workflow-engine";
+
+/** Borrow the integration database seen by the web and SQL fixtures. No installed adapters. */
+export function integrationTools(options: Partial<WorkflowRuntimeOptions> = {}) {
+  const workflow = createWorkflowRuntime(integrationOptions(options));
+  return { workflow, engine: new MCPEngineClass(workflow), adapters: testAdapters() };
+}
+
+export function memoryTools(options: Partial<WorkflowRuntimeOptions> = {}) {
+  const workflow = createWorkflowRuntime(integrationOptions(options), "memory");
+  return { workflow, engine: new MCPEngineClass(workflow), adapters: testAdapters() };
+}
+
+/** Bind a direct tool once when a suite uses it repeatedly. */
+export function bindTool<P, R>(tools: ToolContext, call: (params: P, tools: ToolContext) => R) {
+  return (params: P) => call(params, tools);
+}
+
+function testAdapters() {
+  return { staticDomain: "static.integration.test" };
+}
+
+function integrationOptions(options: Partial<WorkflowRuntimeOptions>) {
+  return {
+    baseUrl: "https://integration.test",
+    appPrefix: "",
+    ...options,
+    db: options.db ?? getDatabase(),
+  };
+}
 
 export const userId = "same-owner";
 

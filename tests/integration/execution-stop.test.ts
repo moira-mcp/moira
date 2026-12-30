@@ -4,12 +4,9 @@ import {
   ExecutionOverviewRepository,
   getDatabase,
   getSqliteInstance,
-  getWorkflowService,
-  getLockService,
   user,
 } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   ExecutionStopService,
   InMemoryRepository,
   projectExecutionRun,
@@ -17,9 +14,11 @@ import {
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+
+const tools = integrationTools();
 
 const USER = "execution-stop-user";
 const graph: WorkflowGraph = {
@@ -45,7 +44,7 @@ const graph: WorkflowGraph = {
 };
 
 describe("explicit execution stop", () => {
-  let repository: DatabaseRepository;
+  const { repository } = tools.workflow;
   let workflow: WorkflowGraph;
   beforeAll(async () => {
     const now = new Date().toISOString();
@@ -59,17 +58,19 @@ describe("explicit execution stop", () => {
         updatedAt: now,
       })
       .onConflictDoNothing();
-    repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({ graph, userId: USER, visibility: "private" });
+    const saved = await tools.workflow.bindings.services.workflow.save({
+      graph,
+      userId: USER,
+      visibility: "private",
+    });
     workflow = (await repository.getWorkflowGraph(saved.id, USER))!;
   });
   afterEach(() => {
     jest.restoreAllMocks();
-    MCPEngine.resetInstance();
   });
 
   async function start(parentExecutionId?: string, definition = workflow) {
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const id = await engine.executor.startWorkflow(
       definition,
       {},
@@ -91,12 +92,15 @@ describe("explicit execution stop", () => {
 
   function stop(run: WorkflowExecution, reason = "User changed the task") {
     return requestContext.run({ userId: USER }, () =>
-      getSessionInfo({
-        action: "stop-execution",
-        executionId: run.executionId,
-        expectedRevision: run.revision,
-        reason,
-      }),
+      getSessionInfo(
+        {
+          action: "stop-execution",
+          executionId: run.executionId,
+          expectedRevision: run.revision,
+          reason,
+        },
+        tools,
+      ),
     );
   }
 
@@ -143,7 +147,7 @@ describe("explicit execution stop", () => {
       .prepare("UPDATE workflowExecution SET stopReason=? WHERE executionId=?")
       .run("", id);
     const listed = await requestContext.run({ userId: USER }, () =>
-      getSessionInfo({ action: "executions", workflowId: workflow.id, limit: 100 }),
+      getSessionInfo({ action: "executions", workflowId: workflow.id, limit: 100 }, tools),
     );
     expect(listed.success).toBe(true);
     const data = listed.data as { executions: Array<{ executionId: string }> };
@@ -309,7 +313,7 @@ describe("explicit execution stop", () => {
         const work = gated.nodes.find((node) => node.id === "work")!;
         if (work.type !== "agent-directive") throw new Error("Expected directive fixture");
         work.humanGate = { label: "Approve the work" };
-        const saved = await getWorkflowService().save({
+        const saved = await tools.workflow.bindings.services.workflow.save({
           graph: gated,
           userId: USER,
           visibility: "private",
@@ -325,7 +329,7 @@ describe("explicit execution stop", () => {
         });
       const lock =
         kind === "lock"
-          ? await getLockService().createLock({
+          ? await tools.workflow.bindings.services.lock.createLock({
               executionId: id,
               nodeId: "work",
               reason: "Confirm the work",
@@ -337,7 +341,7 @@ describe("explicit execution stop", () => {
         expect(current.status).toBe("running");
         const memory = new InMemoryRepository();
         await memory.saveExecution(current);
-        const lockedIds = await getLockService().getActiveExecutionIds();
+        const lockedIds = await tools.workflow.bindings.services.lock.getActiveExecutionIds();
         const stored = await readExecutionManagement(repository, [current], USER, lockedIds);
         const inMemory = await readExecutionManagement(
           memory,
@@ -354,7 +358,7 @@ describe("explicit execution stop", () => {
         expect(stored.get(id)).toEqual(expected);
         expect(inMemory.get(id)).toEqual(expected);
       } finally {
-        if (lock) await getLockService().ownerUnlock(lock.lockId, USER);
+        if (lock) await tools.workflow.bindings.services.lock.ownerUnlock(lock.lockId, USER);
       }
     },
   );
@@ -364,7 +368,7 @@ describe("explicit execution stop", () => {
     expect((await stop(run)).success).toBe(true);
     const stopped = (await repository.getExecution(id))!;
     const progress = await requestContext.run({ userId: USER }, () =>
-      getSessionInfo({ action: "progress", executionId: id }),
+      getSessionInfo({ action: "progress", executionId: id }, tools),
     );
     expect(progress.success).toBe(true);
     expect(progress.data).toMatchObject({
@@ -389,7 +393,7 @@ describe("explicit execution stop", () => {
     plain.metadata.name = "Stopped metadata";
     delete plain.progress;
     for (const node of plain.nodes) delete node.progressNodeId;
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: plain,
       userId: USER,
       visibility: "private",
@@ -398,7 +402,7 @@ describe("explicit execution stop", () => {
     const { id, run } = await start(undefined, definition);
     expect((await stop(run, "Scope replaced")).success).toBe(true);
     const result = await requestContext.run({ userId: USER }, () =>
-      getSessionInfo({ action: "progress", executionId: id }),
+      getSessionInfo({ action: "progress", executionId: id }, tools),
     );
     expect(result.success).toBe(true);
     expect(result.data).toMatchObject({

@@ -37,11 +37,7 @@ import {
   probeCommunicationChannelConfiguration,
   workflowGraphDigest,
 } from "@mcp-moira/workflow-engine";
-import type {
-  CommunicationChannelRegistry,
-  DatabaseRepository,
-  IDataRepository,
-} from "@mcp-moira/workflow-engine";
+import type { CommunicationChannelRegistry, IDataRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "StartWorkflow" });
 
@@ -146,7 +142,7 @@ async function logStartAttempt(
     }
 
     const engine = tools.engine;
-    await logAuditEventDirect(engine.repository as DatabaseRepository, {
+    await logAuditEventDirect(engine.audit, {
       userId,
       action: AuditAction.WORKFLOW_START_ATTEMPT,
       resource: "workflow",

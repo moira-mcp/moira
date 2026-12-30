@@ -11,20 +11,15 @@
  * from, so the audit path cannot separate the two by node identity and falls back to the journal.
  */
 
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
-import {
-  AuditAction,
-  auditLog,
-  getDatabase,
-  getPlaybookService,
-  getWorkflowService,
-  user,
-} from "@mcp-moira/shared";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { AuditAction, auditLog, getDatabase, user } from "@mcp-moira/shared";
 import { eq, and } from "drizzle-orm";
-import { DatabaseRepository, type WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { integrationTools } from "../fixtures/runtime.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
+
+const tools = integrationTools();
 
 const USER_ID = "degradation-audit-user";
 const SLUG = "degradation-audit-standard";
@@ -83,20 +78,18 @@ describe("a degraded step is not a failed attempt", () => {
       .onConflictDoNothing();
   });
 
-  afterEach(() => MCPEngine.resetInstance());
-
   test("an unreadable playbook leaves the run degraded without an audited failure", async () => {
-    const playbooks = getPlaybookService();
+    const playbooks = tools.workflow.bindings.services.playbook;
     await playbooks.save(USER_ID, { slug: SLUG, content: "Read the whole diff." });
 
-    const repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const { repository } = tools.workflow;
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: loopingGraph(),
       userId: USER_ID,
       visibility: "private",
     });
     const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
     const first = await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -125,7 +118,7 @@ describe("a degraded step is not a failed attempt", () => {
     // The agent's own listing agrees: the run carries no errors, the same answer the web list
     // gives for the same run. Two surfaces reading one journal must not disagree about it.
     const listed = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "executions", status: ["running"] }),
+      getSessionInfo({ action: "executions", status: ["running"] }, tools),
     );
     const entry = (
       listed.data as { executions: { executionId: string; errorCount?: number }[] }

@@ -36,6 +36,7 @@ import {
   type CommunicationFileOwner,
   type CloudDelivery,
 } from "../services/user-communication-provider.js";
+import { InMemoryRepository } from "../storage/in-memory-repository.js";
 import { DatabaseRepository } from "../storage/database-repository.js";
 import { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
 import { runUrlFor } from "../utils/notification-text.js";
@@ -52,7 +53,7 @@ export type TelegramFactory = (
 ) => Pick<TelegramClient, "sendMessage" | "getDefaultChatId"> | null;
 
 export interface WorkflowRuntimeOptions {
-  db: ApplicationServices["db"];
+  db: Parameters<typeof createApplicationServices>[0];
   baseUrl: string;
   appPrefix: string;
   encryption?: ApplicationServices["encryption"];
@@ -108,12 +109,22 @@ function bindExecution(options: WorkflowRuntimeOptions, installed?: ApplicationS
 export type ExecutionBindings = ReturnType<typeof bindExecution>;
 
 /** The caller owns the database and external adapters. Nothing is scheduled on construction. */
-export function createWorkflowRuntime(options: WorkflowRuntimeOptions) {
-  return assembleWorkflowRuntime(bindExecution(options));
+export function createWorkflowRuntime(
+  options: WorkflowRuntimeOptions,
+  storage: "memory",
+): WorkflowRuntime<InMemoryRepository>;
+export function createWorkflowRuntime(options: WorkflowRuntimeOptions): WorkflowRuntime;
+export function createWorkflowRuntime(options: WorkflowRuntimeOptions, storage?: "memory") {
+  const bindings = bindExecution(options);
+  if (storage === "memory") {
+    const repository = new InMemoryRepository(bindings.registry, bindings.services.encryption);
+    return assembleWorkflowRuntime(bindings, repository);
+  }
+  return databaseRuntime(bindings);
 }
 
 /** Only for installed entry points caching a runtime between requests. */
-export function isCurrentInstallation({ bindings }: WorkflowRuntime): boolean {
+export function isCurrentInstallation({ bindings }: Pick<WorkflowRuntime, "bindings">): boolean {
   return (
     bindings.services === getApplicationServices() &&
     bindings.registry === getActiveExtensionRegistry() &&
@@ -146,7 +157,7 @@ export function createInstalledWorkflowRuntime(existing?: InstalledExecutor) {
   );
   return existing
     ? compose(bindings, existing.repository, existing.executor)
-    : assembleWorkflowRuntime(bindings);
+    : databaseRuntime(bindings);
 }
 
 interface InstalledExecutor {
@@ -154,8 +165,17 @@ interface InstalledExecutor {
   executor: UniversalGraphExecutor;
 }
 
-function assembleWorkflowRuntime(bindings: ExecutionBindings) {
-  const repository = new DatabaseRepository(bindings.services, bindings.registry);
+function databaseRuntime(bindings: ExecutionBindings) {
+  return assembleWorkflowRuntime(
+    bindings,
+    new DatabaseRepository(bindings.services, bindings.registry),
+  );
+}
+
+function assembleWorkflowRuntime<R extends IDataRepository>(
+  bindings: ExecutionBindings,
+  repository: R,
+) {
   return compose(bindings, repository, new UniversalGraphExecutor(repository, { bindings }));
 }
 
@@ -221,4 +241,6 @@ function compose<R extends IDataRepository>(
   };
 }
 
-export type WorkflowRuntime = ReturnType<typeof createWorkflowRuntime>;
+export type WorkflowRuntime<R extends IDataRepository = DatabaseRepository> = ReturnType<
+  typeof compose<R>
+>;

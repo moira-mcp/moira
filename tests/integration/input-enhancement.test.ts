@@ -7,9 +7,9 @@
 import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
-import { getDatabase, getWorkflowService, user } from "@mcp-moira/shared";
-import { DatabaseRepository, type WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { getDatabase, user } from "@mcp-moira/shared";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { integrationTools } from "../fixtures/runtime.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
@@ -24,7 +24,8 @@ function requiredId(response: string, label: "Process" | "Step attempt"): string
 }
 
 describe("Input Enhancement Integration Tests", () => {
-  const repository = new DatabaseRepository();
+  const tools = integrationTools();
+  const { repository } = tools.workflow;
   let workflowId: string;
   const executionIds: string[] = [];
 
@@ -44,13 +45,12 @@ describe("Input Enhancement Integration Tests", () => {
       .onConflictDoNothing();
 
     const graph = JSON.parse(readFileSync(FIXTURE_PATH, "utf-8")) as WorkflowGraph;
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph,
       userId: TEST_USER_ID,
       visibility: "private",
     });
     workflowId = saved.id;
-    MCPEngine.getInstance(repository);
   });
 
   afterAll(async () => {
@@ -59,13 +59,12 @@ describe("Input Enhancement Integration Tests", () => {
     }
     await repository.deleteWorkflow(workflowId, TEST_USER_ID);
     await getDatabase().delete(user).where(eq(user.id, TEST_USER_ID));
-    MCPEngine.resetInstance();
   });
 
   /** Start a fresh execution paused at step1 (requires { name }) and return its ids */
   async function startAtStep1(): Promise<{ processId: string; attemptId: string }> {
     const started = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      startWorkflow({ workflowId, parentExecutionId: "none" }),
+      startWorkflow({ workflowId, parentExecutionId: "none" }, tools),
     );
     expect(started.success).toBe(true);
     const processId = requiredId(String(started.data), "Process");
@@ -75,7 +74,7 @@ describe("Input Enhancement Integration Tests", () => {
 
   function step(processId: string, attemptId: string, input: unknown) {
     return runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId, attemptId, input }),
+      executeStep({ processId, attemptId, input }, tools),
     );
   }
 

@@ -40,7 +40,6 @@ import {
   type ExecutionTaskIdentity,
 } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   LockHandler,
   adjustmentVisit,
   projectExecutionProgress,
@@ -389,7 +388,7 @@ export async function getSessionInfo(
         );
 
         // Audit log for executions list
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_SESSION_INFO,
           resource: "execution",
@@ -445,7 +444,7 @@ export async function getSessionInfo(
         }
 
         const auditRead = () =>
-          logAuditEventDirect(repository as DatabaseRepository, {
+          logAuditEventDirect(tools.engine.audit, {
             userId,
             action: AuditAction.MCP_SESSION_INFO,
             resource: "execution",
@@ -617,7 +616,7 @@ export async function getSessionInfo(
             : formattedText;
 
         // Audit log for current step read
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_SESSION_INFO,
           resource: "execution",
@@ -674,7 +673,7 @@ export async function getSessionInfo(
         const attempt = await repository.getCurrentExecutionAttempt(executionId, userId);
         const diagnosis = await tools.workflow.diagnose(execution, attempt);
 
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_SESSION_INFO,
           resource: "execution",
@@ -718,7 +717,7 @@ export async function getSessionInfo(
           // the attempt is worth having in the trail: repeated refusals on one execution are what a
           // reader looking for misuse of this action would go looking for, and a trail that holds
           // only the successes cannot show them.
-          await logAuditEventDirect(repository as DatabaseRepository, {
+          await logAuditEventDirect(tools.engine.audit, {
             userId,
             action: AuditAction.EXECUTION_RECOVER,
             resource: "execution",
@@ -743,7 +742,7 @@ export async function getSessionInfo(
           return { success: false, error: formatError(message, undefined, "recovery_refused") };
         }
 
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.EXECUTION_RECOVER,
           resource: "execution",
@@ -824,7 +823,7 @@ export async function getSessionInfo(
         }
         activeExecutionsGauge.dec();
         workflowExecutionsTotal.inc({ status: "cancelled", workflow_id: execution.workflowId });
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.EXECUTION_CANCEL,
           resource: "execution",
@@ -922,7 +921,7 @@ export async function getSessionInfo(
         await repository.updateExecutionNote(executionId, params.note);
 
         // Audit log for note update
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.EXECUTION_UPDATE_CONTEXT,
           resource: "execution",
@@ -1158,7 +1157,7 @@ export async function getSessionInfo(
             { role: "agent", userId },
           ),
         );
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.EXECUTION_UPDATE_CONTEXT,
           resource: "execution",
@@ -1221,7 +1220,7 @@ export async function getSessionInfo(
                 since: Date.now(),
               },
         );
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.EXECUTION_UPDATE_CONTEXT,
           resource: "execution",

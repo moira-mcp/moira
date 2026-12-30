@@ -89,6 +89,11 @@ provided by the caller when needed. Missing adapters do not select the installed
 An unavailable optional picture permits text delivery. A lost reply after submission requires
 collecting the original operation before considering any further action.
 
+For direct tool tests, `createWorkflowRuntime(options, "memory")` keeps the workflow repository
+in memory. It uses the supplied registry and settings encryption. Application services and the
+MCP audit log still use the caller's migrated database. A test user must exist there before
+an audited call. Use the default database runtime for embedded servers and durable operations.
+
 Use the returned executor and its companion operations for diagnosis, recovery and materialization.
 The caller authorizes each request and supplies the current owned execution. Reuse the returned
 `statistics` service across requests. It shares the repository cache and resolves run links in

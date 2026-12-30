@@ -55,6 +55,7 @@ export async function readSettingsForMcp(
   category?: string,
   key?: string,
   hiddenKeys: readonly string[] = [],
+  audit: ToolContext["engine"]["audit"] = repository as unknown as DatabaseRepository,
 ): Promise<ToolResult<SettingsData>> {
   const settings = await repository.getSettingsForApi(userId, category);
   const visibleSettings = Object.fromEntries(
@@ -66,7 +67,7 @@ export async function readSettingsForMcp(
       : {}
     : visibleSettings;
 
-  await logAuditEventDirect(repository as unknown as DatabaseRepository, {
+  await logAuditEventDirect(audit, {
     userId,
     action: AuditAction.MCP_SETTINGS_READ,
     resource: "settings",
@@ -111,7 +112,14 @@ export async function manageSettings(
           ) {
             return { success: false, error: ERRORS.admin_only_setting(key) };
           }
-          return readSettingsForMcp(repository, userId, definition.category, key);
+          return readSettingsForMcp(
+            repository,
+            userId,
+            definition.category,
+            key,
+            [],
+            tools.engine.audit,
+          );
         }
 
         if (hasCategory && category.trim().length === 0) {
@@ -127,7 +135,14 @@ export async function manageSettings(
           !(await isAdminUser(userId, tools.workflow.bindings.services.db))
             ? adminOnlyKeys.map((definition) => definition.key)
             : [];
-        return readSettingsForMcp(repository, userId, category, undefined, hiddenKeys);
+        return readSettingsForMcp(
+          repository,
+          userId,
+          category,
+          undefined,
+          hiddenKeys,
+          tools.engine.audit,
+        );
       }
 
       case "set": {
@@ -174,7 +189,7 @@ export async function manageSettings(
         }
 
         // Audit log for settings update
-        await logAuditEventDirect(repository as unknown as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.SETTINGS_SET,
           resource: "settings",
@@ -207,7 +222,7 @@ export async function manageSettings(
         }));
 
         // Audit log for settings list
-        await logAuditEventDirect(repository as unknown as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_SETTINGS_READ,
           resource: "settings",
