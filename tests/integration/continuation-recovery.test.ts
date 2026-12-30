@@ -1,18 +1,12 @@
-import { beforeAll, afterEach, describe, expect, test } from "@jest/globals";
+import { beforeEach, afterEach, describe, expect, test } from "@jest/globals";
+import { AuditAction } from "@mcp-moira/shared";
+import { openScenario, type Scenario } from "../fixtures/workflow-scenario.js";
 import {
-  AuditAction,
-  AuditRepository,
-  getDatabase,
-  getWorkflowService,
-  user,
-} from "@mcp-moira/shared";
-import {
-  DatabaseRepository,
+  type DatabaseRepository,
   type ContinuationDiagnosis,
   type ContinuationRecoveryResult,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 
@@ -43,24 +37,18 @@ function workflow(name: string): WorkflowGraph {
   };
 }
 
-async function createUser(id: string): Promise<void> {
-  const now = new Date().toISOString();
-  await getDatabase()
-    .insert(user)
-    .values({ id, email: `${id}@example.test`, handle: id, createdAt: now, updatedAt: now })
-    .onConflictDoNothing();
-}
+let fixture: Scenario;
 
 /** A run paused on `task` with a presented attempt, as an agent would find it. */
 async function pausedRun(name: string) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const repository = fixture.runtime.repository;
+  const saved = await fixture.services.workflow.save({
     graph: workflow(name),
     userId: USER_ID,
     visibility: "private",
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  const engine = MCPEngine.getInstance(repository);
+  const engine = fixture.tools.engine;
   const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
   await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -89,7 +77,7 @@ function recover(
   asUser = USER_ID,
 ) {
   return requestContext.run({ userId: asUser }, () =>
-    getSessionInfo({ action: "recover", executionId, nodeId, variableValues }),
+    getSessionInfo({ action: "recover", executionId, nodeId, variableValues }, fixture.tools),
   );
 }
 
@@ -98,12 +86,10 @@ function attemptIdOf(presentation: string): string {
 }
 
 describe("recovering a run that cannot continue", () => {
-  beforeAll(async () => {
-    await createUser(USER_ID);
-    await createUser(OTHER_USER_ID);
+  beforeEach(async () => {
+    fixture = await openScenario({ users: { [USER_ID]: "member", [OTHER_USER_ID]: "member" } });
   });
-
-  afterEach(() => MCPEngine.resetInstance());
+  afterEach(async () => fixture.close());
 
   test("a broken run is returned to a named step and then actually continues", async () => {
     const { repository, stored, executionId } = await pausedRun("recovery-round-trip");
@@ -121,7 +107,7 @@ describe("recovering a run that cannot continue", () => {
     expect(recovered.presentation).toContain("Review the work in staging");
 
     // The round trip does not stop at the recovery response: the run must actually advance.
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const next = await requestContext.run({ userId: USER_ID }, () =>
       engine.executeStep(executionId, {}, undefined, attemptIdOf(recovered.presentation)),
     );
@@ -174,7 +160,7 @@ describe("recovering a run that cannot continue", () => {
       USER_ID,
     );
 
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const task = await requestContext.run({ userId: USER_ID }, () =>
       engine.getCurrentStep(executionId),
     );
@@ -185,7 +171,7 @@ describe("recovering a run that cannot continue", () => {
     );
     expect(review).toContain("Review the work");
     const resumedStep = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, fixture.tools),
     );
     expect(resumedStep.success).toBe(true);
     expect(resumedStep.data).toContain("RECOVERY REQUIRED");
@@ -205,7 +191,7 @@ describe("recovering a run that cannot continue", () => {
 
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.attempt?.boundToCurrentDefinition).toBe(true);
@@ -292,7 +278,7 @@ describe("recovering a run that cannot continue", () => {
       USER_ID,
     );
 
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const task = await requestContext.run({ userId: USER_ID }, () =>
       engine.getCurrentStep(executionId),
     );
@@ -302,7 +288,7 @@ describe("recovering a run that cannot continue", () => {
     expect(review).toContain("Review the work");
 
     const current = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, fixture.tools),
     );
     expect(current.success).toBe(true);
     expect(current.data).toContain("RECOVERY REQUIRED");
@@ -314,7 +300,7 @@ describe("recovering a run that cannot continue", () => {
     expect(rejected).toContain("plan_units");
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.continuable).toBe(false);
@@ -370,7 +356,7 @@ describe("recovering a run that cannot continue", () => {
       USER_ID,
     );
 
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const task = await requestContext.run({ userId: USER_ID }, () =>
       engine.getCurrentStep(executionId),
     );
@@ -380,7 +366,7 @@ describe("recovering a run that cannot continue", () => {
     expect(review).toContain("Review the work");
 
     const current = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, fixture.tools),
     );
     expect(current.success).toBe(true);
     expect(current.data).toContain("RECOVERY REQUIRED");
@@ -392,7 +378,7 @@ describe("recovering a run that cannot continue", () => {
     expect(rejected).toContain("STEP_BLOCKED");
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.causes).toContainEqual({
@@ -469,7 +455,7 @@ describe("recovering a run that cannot continue", () => {
     },
   ])("a schema that $name still permits same-node recovery", async (scenario) => {
     const base = workflow(`recovery-forbidden-answer-${scenario.name}`);
-    const saved = await getWorkflowService().save({
+    const saved = await fixture.services.workflow.save({
       graph: {
         ...base,
         variableRegistry: {
@@ -493,9 +479,9 @@ describe("recovering a run that cannot continue", () => {
       userId: USER_ID,
       visibility: "private",
     });
-    const repository = new DatabaseRepository();
+    const repository = fixture.runtime.repository;
     const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
     await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -521,7 +507,7 @@ describe("recovering a run that cannot continue", () => {
     expect(rejected).toContain("plan_units");
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.causes).toContainEqual({
@@ -555,7 +541,7 @@ describe("recovering a run that cannot continue", () => {
     },
   ])("an answer fault before $name remains the immediate retry reason", async (scenario) => {
     const base = workflow(`recovery-first-failure-${scenario.name}`);
-    const saved = await getWorkflowService().save({
+    const saved = await fixture.services.workflow.save({
       graph: {
         ...base,
         variableRegistry: {
@@ -583,9 +569,9 @@ describe("recovering a run that cannot continue", () => {
       userId: USER_ID,
       visibility: "private",
     });
-    const repository = new DatabaseRepository();
+    const repository = fixture.runtime.repository;
     const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
     await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -603,7 +589,7 @@ describe("recovering a run that cannot continue", () => {
 
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.causes).toContainEqual({
@@ -629,6 +615,7 @@ describe("recovering a run that cannot continue", () => {
     // It differs from moving elsewhere in the part most likely to break — the guarded move writes
     // the node it already holds while clearing the waiting field.
     const { repository, stored, executionId } = await pausedRun("recovery-same-node");
+    const initial = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
     await breakRun(repository, stored);
 
     const result = await recover(executionId, "task");
@@ -640,8 +627,15 @@ describe("recovering a run that cannot continue", () => {
     });
     expect(recovered.nodeId).toBe("task");
     expect(recovered.presentation).toContain("Do entirely different work");
+    const originalId = initial!.attemptId;
+    expect(attemptIdOf(recovered.presentation)).not.toBe(originalId);
+    await expect(
+      requestContext.run({ userId: USER_ID }, () =>
+        fixture.tools.engine.executeStep(executionId, {}, undefined, originalId),
+      ),
+    ).rejects.toThrow(/STALE|CONFLICT/i);
 
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const next = await requestContext.run({ userId: USER_ID }, () =>
       engine.executeStep(executionId, {}, undefined, attemptIdOf(recovered.presentation)),
     );
@@ -655,7 +649,7 @@ describe("recovering a run that cannot continue", () => {
 
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
 
@@ -698,7 +692,7 @@ describe("recovering a run that cannot continue", () => {
 
   test("an actual malformed answer remains a retry, not a recovery opportunity", async () => {
     const { repository, executionId } = await pausedRun("recovery-invalid-answer-refused");
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const task = await requestContext.run({ userId: USER_ID }, () =>
       engine.getCurrentStep(executionId),
     );
@@ -709,7 +703,7 @@ describe("recovering a run that cannot continue", () => {
 
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.continuable).toBe(true);
@@ -721,7 +715,7 @@ describe("recovering a run that cannot continue", () => {
 
   test("an expression failure the agent can fix in its answer does not unlock recovery", async () => {
     const base = workflow("recovery-answer-fixable");
-    const saved = await getWorkflowService().save({
+    const saved = await fixture.services.workflow.save({
       graph: {
         ...base,
         variableRegistry: {
@@ -745,9 +739,9 @@ describe("recovering a run that cannot continue", () => {
       userId: USER_ID,
       visibility: "private",
     });
-    const repository = new DatabaseRepository();
+    const repository = fixture.runtime.repository;
     const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
     await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -763,7 +757,7 @@ describe("recovering a run that cannot continue", () => {
 
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
     expect(diagnosis.continuable).toBe(true);
@@ -782,7 +776,7 @@ describe("recovering a run that cannot continue", () => {
     // in-progress check cannot see it, and the guarded write matches the stored terminal row. The
     // gate is the only thing standing between a finished run and being reopened at an arbitrary step.
     const { repository, executionId } = await pausedRun("recovery-completed-refused");
-    const engine = MCPEngine.getInstance(repository);
+    const engine = fixture.tools.engine;
     await requestContext.run({ userId: USER_ID }, async () => {
       const task = await engine.getCurrentStep(executionId);
       const review = await engine.executeStep(executionId, {}, undefined, attemptIdOf(task));
@@ -837,7 +831,7 @@ describe("recovering a run that cannot continue", () => {
 
     const diagnosis = (
       await requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, fixture.tools),
       )
     ).data as ContinuationDiagnosis;
 
@@ -889,7 +883,7 @@ describe("recovering a run that cannot continue", () => {
 
     await recover(executionId, "review", { target: "staging" });
 
-    const logs = await new AuditRepository(getDatabase()).list({
+    const logs = await fixture.runtime.audit.list({
       action: AuditAction.EXECUTION_RECOVER,
     });
     const entry = logs.find((log) => log.resourceId === executionId);
@@ -905,7 +899,7 @@ describe("recovering a run that cannot continue", () => {
 
     await recover(executionId, "review", { target: "staging" });
 
-    const logs = await new AuditRepository(getDatabase()).list({
+    const logs = await fixture.runtime.audit.list({
       action: AuditAction.EXECUTION_RECOVER,
     });
     const entry = logs.find((log) => log.resourceId === executionId);

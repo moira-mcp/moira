@@ -121,7 +121,10 @@ See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-tes
 acceptance, repair, missing evidence, changed assignments and delivery holds.
 [Compatibility](workflow/scenarios/product-orchestrator.test.ts) exercises recovery of an old pause.
 [Notification delivery](workflow/scenarios/notification-harness.test.ts) reuses the cases marked
-with `delivery` to check stored gates, named runs and actual messages on an in-memory channel.
+with `delivery` to check stored gates, named runs and messages on a local channel in separate
+[scenario copies](TESTING-GUIDE.md#start-two-clients-at-the-same-visit).
+[Continuation recovery](integration/continuation-recovery.test.ts) uses the same fixture to check
+ownership, audit records and rejection of the old attempt even when the node stays the same.
 
 | Level              | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
