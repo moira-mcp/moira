@@ -193,6 +193,12 @@ If the old step was `decide-sample`, verify the plan revision and current unit b
 
 ## Architecture and behavior review
 
+Record applicable project rules, recurring failures and the caller’s commitments before closing requirements. Then specify their effects and checks in the plan for each affected unit. If a rule changes, revisit accepted dependencies too.
+
+During implementation, keep optional improvements in the private `findings.md` at the workspace root. Reviewers consult it after their own investigation and before their verdict. Check related paths, causes and combined impact. A broken commitment, credible material risk or missing required proof holds the affected decision. Redesign an approach that cannot meet the agreement.
+
+You may discuss a disputed finding with the same reviewer before editing. Record the arguments and reason for any change of severity. If fresh evidence refutes the finding on unchanged work at `repair-plan` or `diagnose-systemic-defect`, return `counterevidence` for independent reassessment. After acceptance, pass remaining suggestions to the caller or offer them together once to the user.
+
 Start a fresh independent reviewer for each new unit, even if its number repeats in a revised plan. Keep the thread reference in the existing private review. After architecture passes, leave the thread open through broader checks and documentation. Resume that conversation for a separate judgment of completeness against the original assignment.
 
 For findings at either step, the reviewer chooses `same` for a bounded fix and specifies the limits and what to recheck. Otherwise use `fresh`. The lead compares the actual changes, including dependencies, with those limits. Wider or uncertain impact, a missing thread or either party requiring a fresh review means a new critic. The lead cannot override `fresh`. This choice never reduces the checks due.

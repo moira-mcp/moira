@@ -101,6 +101,46 @@ describe("the conversation reference", () => {
   });
 });
 
+describe("Guidance available at the decision", () => {
+  test("direct work and returns use the same delivered topics as full authoring", async () => {
+    const files = await materialized();
+    const topic = (file: string, heading: string) => {
+      const path = `reference/${file}.md`;
+      expect(files.get(path)?.split("\n")).toContain(heading);
+      return `./moira-ws/tier-check/${path} → ${heading.replace(/^#+ /u, "")}`;
+    };
+    const terms = topic("conversation", "## Requirements that apply across the work");
+    const authoring = topic("design", "### Apply the rules in the resulting workflow");
+    const findings = topic("review-repair", "### Findings across the run");
+    const closure = topic("reporting", "## Remaining suggestions");
+    for (const action_type of ["create", "edit"]) {
+      const simple = { action_type, complexity_tier: "simple" };
+      const full = { action_type, complexity_tier: "complex" };
+      const build = action_type === "create" ? "create-workflow-json" : "apply-workflow-changes";
+      expect(render(`revise-${action_type}-requirements`, simple)).toContain(terms);
+      for (const context of [simple, full]) {
+        expect(render(build, context)).toContain(authoring);
+        expect(render(build, context)).toContain(findings);
+        expect(render("ask-upload", context)).toContain(closure);
+      }
+      expect(render("review-workflow-minimum", simple)).toContain(findings);
+      expect(render("fix-light-review-findings", simple)).toContain(findings);
+      expect(render("review-workflow-design", full)).toContain(findings);
+      expect(render("review-workflow-quality", full)).toContain(findings);
+      expect(render("user-final-review", full)).toContain(findings);
+    }
+    // Each of these decisions can end the run without another agent turn.
+    for (const id of [
+      "save-workflow-to-target",
+      "handle-upload-error",
+      "reconcile-upload",
+      "sync-local-file",
+    ]) {
+      expect(render(id, { action_type: "edit" })).toContain(closure);
+    }
+  });
+});
+
 describe("the starting templates", () => {
   test("a retry keeps the finding with the worker and gives the lead the revised subject", async () => {
     const files = await materialized();
@@ -947,10 +987,14 @@ describe("the flow's own texts agree with its routes on every level", () => {
     ).toBe(false);
   });
 
-  test("the light repair can leave only justified nonblocking points for the person", () => {
+  test("the light repair reserves justified nonblocking points for one final handoff", async () => {
     expect(directive("fix-light-review-findings")).toContain(
-      "Leave only justified nonblocking open points for the person.",
+      "Preserve justified nonblocking points for the final handoff.",
     );
+    const report = (await materialized()).get("reference/reporting.md")!.replace(/\s+/gu, " ");
+    expect(report).toContain("For a child pass their meaning and authorized source to the caller");
+    expect(report).toContain("Only after all stages and acceptance");
+    expect(report).toContain("remaining optional items together once");
   });
 
   test("the light repair reports a finding it cannot reproduce with its reason, never with a level", () => {

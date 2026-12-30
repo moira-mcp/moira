@@ -90,7 +90,10 @@ describe("todo-list minimal sequential checklist", () => {
     expect(execute?.type).toBe("agent-directive");
     if (execute?.type !== "agent-directive") throw new Error("execute-task missing");
     expect(execute.directive).toContain("execution.md");
-    expect(execute.directive).not.toContain("workflow-guide.md");
+    expect(guide).toContain("## Project and caller requirements");
+    expect(execute.directive).toContain("workflow-guide.md → Project and caller requirements");
+    expect(execute.directive).not.toContain("Build or revise the list");
+    expect(execute.directive).toContain("acceptance.md → Handling findings");
     expect(execute.inputSchema).toEqual({
       type: "object",
       additionalProperties: false,
@@ -138,8 +141,12 @@ describe("todo-list minimal sequential checklist", () => {
     // The last item and a revision that removes the entire tail can both finish the run.
     for (const terminal of [execute, revise]) {
       expect(terminal.directive).toContain("acceptance.md");
-      expect(terminal.completionCondition).toContain("positive independent judgment");
+      expect(terminal.directive).toContain("personally verify the entire assignment as lead");
+      expect(terminal.completionCondition).toContain("the lead’s personal check");
     }
+    expect(JSON.stringify(workflow)).not.toMatch(
+      /fresh critic|independent (?:judgment|acceptance|decision)|separate informed reviewer/i,
+    );
     expect(revise.hint).toContain("Not for a task that is merely hard, blocked, or failing");
     // Older callers can still send a position. The checklist cases check who owns it.
     expect(revise.inputSchema).toMatchObject({

@@ -521,7 +521,7 @@ cases:
       variables: {}
 
   - id: notice-remove-remaining
-    title: "Finishes once after revision: Only the collected changes remain in scope after independent review"
+    title: "Finishes once after revision: The lead verified the collected changes left in scope"
     delivery: *releaseNotes
     steps:
       - announce-list-and-collect-changes
@@ -532,7 +532,7 @@ cases:
           tasks:
             - action: Collect the merged changes
               expected_result: A list of every merged change
-          progress_checklist_outcome: Only the collected changes remain in scope after independent review
+          progress_checklist_outcome: The lead verified the collected changes left in scope
           progress_execution_outcome: First task done
       - notify: notify-finished
     checks:
