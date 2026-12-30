@@ -24,6 +24,10 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
+[Scenario copies](integration/workflow-scenario.test.ts) cover identical visits in separate
+projects and SQLite stores, stale continuation, local delivery and replay across SDK clients.
+They also check declared refusals, distinct identities and recovery from invalid file names.
+It covers the separation of historical receipts, granted access and fresh materialization links.
 [Independent stores](integration/runtime-data.test.ts) covers instance-specific access, settings,
 attempts, token writes and cleanup, and rollback after late extension activation.
 [Runtime isolation](integration/workflow-runtime.test.ts) exercises concurrent instances, nested
@@ -118,7 +122,10 @@ See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-tes
 acceptance, repair, missing evidence, changed assignments and delivery holds.
 [Compatibility](workflow/scenarios/product-orchestrator.test.ts) exercises recovery of an old pause.
 [Notification delivery](workflow/scenarios/notification-harness.test.ts) reuses the cases marked
-with `delivery` to check stored gates, named runs and actual messages on an in-memory channel.
+with `delivery` to check stored gates, named runs and messages on a local channel in separate
+[scenario copies](TESTING-GUIDE.md#start-two-clients-at-the-same-visit).
+[Continuation recovery](integration/continuation-recovery.test.ts) uses the same fixture to check
+ownership, audit records and rejection of the old attempt even when the node stays the same.
 
 | Level              | Boundary and suite                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

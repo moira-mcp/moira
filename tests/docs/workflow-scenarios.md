@@ -222,10 +222,15 @@ npm run test:workflow -- --file tests/workflow/scenarios/notification-harness.te
 
 This adapter reads the production graphs and their matching YAML suites in
 `tests/workflow/cases/`. It ignores standalone copies, standard input and graphs passed to
-`simulate` via `--graph` or `--compare`. It replays accepted replies in an isolated persisted run.
-Only the simulator checks rejected replies. The adapter captures messages in memory. It checks
-delivery-specific text after the heading is composed, including the first body line. The CLI
-reports that this part requires the adapter. No message is sent to a real recipient.
+`simulate` via `--graph` or `--compare`. The adapter validates each definition once and takes a
+[snapshot](../TESTING-GUIDE.md#start-two-clients-at-the-same-visit) before starting a run.
+Each case gets its own SQLite copy and local channel. It submits accepted replies against the
+current attempt and stops on an unexpected refusal. Only the simulator exercises `reject` steps.
+
+The adapter checks the delivered text after the heading is composed. It pairs messages with
+notification nodes by position. To catch swapped messages, check a distinctive phrase or first
+line for each relevant visit. The CLI reports when delivery needs the adapter. No message is
+sent to a real recipient.
 
 - `delivery.gates` lists the pauses that must await a person, in order. Use an empty array for none.
   `questions` checks English requests for decisions and waiting markers. `noRequests: true`

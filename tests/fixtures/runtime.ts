@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
-import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MCP_TEXT_KEYS } from "@mcp-moira/shared";
 import * as schema from "../../packages/shared/src/database/schema.js";
 import {
@@ -11,6 +11,17 @@ import {
 } from "@mcp-moira/workflow-engine";
 
 export const userId = "same-owner";
+
+export function runtimeDatabase(sqlite: Database.Database) {
+  const db = drizzle(sqlite, { schema });
+  migrate(db, {
+    migrationsFolder: fileURLToPath(
+      new URL("../../packages/web-backend/drizzle/", import.meta.url),
+    ),
+  });
+  return db;
+}
+
 export function makeInstance(
   sqlite: Database.Database,
   name: string,
@@ -19,8 +30,7 @@ export function makeInstance(
     Pick<WorkflowRuntimeOptions, "runner" | "registry" | "telegram" | "encryption" | "fileOwner">
   > = {},
 ) {
-  const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: resolve("packages/web-backend/drizzle") });
+  const db = runtimeDatabase(sqlite);
   const now = new Date().toISOString();
   db.insert(schema.user)
     .values({
