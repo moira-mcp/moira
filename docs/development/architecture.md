@@ -30,7 +30,7 @@ erased; it is not evidence of a runtime dependency. Do not route a primitive thr
 barrel to make it reachable.
 
 SQL repositories and `@mcp-moira/shared/services` are application modules, even when imported by a
-narrow subpath. The service factories retain their existing singletons and original implementations.
+narrow subpath. Installed callers share application services by root database connection.
 Catalog loading uses the engine's pure migration entry; gate decisions use its pure human-gate
 entry; live graph validation uses its validation entry. Composition supplies required semantic
 operations where the dependency boundary requires injection. It does not substitute an optional
@@ -136,6 +136,20 @@ Production state is SQLite through the shared connection and repositories.
 implementation. Production workflow and execution state does not live in a graph-storage directory.
 Repository reads still require the appropriate user/resource authorization at their caller or
 domain service; possession of a storage adapter is not authority.
+
+For an independent store, pass a migrated root Drizzle database, a base URL and a validator to
+[`createApplicationServices`](../../packages/shared/src/services/index.ts). Pass those services and
+the same extension registry to `new DatabaseRepository(services, registry)`. Use explicit `null` for
+both registry inputs to disable installed extensions. Omitting the validator's registry selects
+the installation's active registry at validation time, including after late activation.
+
+An independent store needs an `encryption` provider to read or write stored encrypted values.
+Without one the browser receives a mask. Internal readers can still obtain unencrypted defaults
+from declarations when there is no stored value. Use
+[`createSettingsEncryption`](../../packages/shared/src/utils/settings-encryption.ts) with the
+instance's own key source. The caller owns the connection. If it starts periodic grant cleanup
+with `services.tokens.startCleanup()`, use `await services.tokens.stopCleanup()` to drain a pending
+cleanup. Finish other outstanding operations before closing the database.
 
 There are distinct revisions: a workflow's authored `metadata.version` is its semantic version;
 saved definitions have optimistic write revisions and separately numbered immutable content

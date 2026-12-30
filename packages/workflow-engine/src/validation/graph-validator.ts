@@ -118,8 +118,8 @@ export class GraphValidator {
   private nodeAjv: any;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private nodeValidators = new Map<string, any>();
-  /** Custom node types this validator can resolve; null when no registry was supplied. */
-  private extensionRegistry: ExtensionRegistry | null = null;
+  /** Undefined follows server activation. Null explicitly disables installed extensions. */
+  private readonly extensionRegistry?: ExtensionRegistry | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private extensionSchemaValidators = new Map<string, any>();
   private schema: object;
@@ -160,12 +160,8 @@ export class GraphValidator {
     );
   }
 
-  constructor(schemaPath?: string, options: { extensionRegistry?: ExtensionRegistry } = {}) {
-    // Without a registry this validator behaves as before for built-in types and reports custom
-    // types as unresolvable rather than invalid.
-    // An explicitly passed registry always wins; otherwise the process default applies, so a
-    // caller that was never updated still validates custom types the same way as every other.
-    this.extensionRegistry = options.extensionRegistry ?? getActiveExtensionRegistry();
+  constructor(schemaPath?: string, options: { extensionRegistry?: ExtensionRegistry | null } = {}) {
+    this.extensionRegistry = options.extensionRegistry;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     this.ajv = new (AjvModule as any).default({
       allErrors: true,
@@ -2215,13 +2211,16 @@ export class GraphValidator {
    *    resolve custom types at all, which is not evidence that the workflow is wrong.
    */
   private validateExtensionNodes(workflow: WorkflowGraph): UnifiedValidationIssue[] {
+    // Route modules can construct services before the extension runner is ready.
+    const registry =
+      this.extensionRegistry === undefined ? getActiveExtensionRegistry() : this.extensionRegistry;
     const issues: UnifiedValidationIssue[] = [];
     const nodes = Array.isArray(workflow.nodes) ? workflow.nodes : [];
 
     for (const node of nodes) {
       if (!node || typeof node.type !== "string" || !isExtensionNodeType(node.type)) continue;
 
-      const classification = classifyNodeType(node.type, this.extensionRegistry);
+      const classification = classifyNodeType(node.type, registry);
 
       if (classification.kind === "extension-unresolvable") {
         issues.push({
@@ -2243,7 +2242,7 @@ export class GraphValidator {
         continue;
       }
 
-      const registered = this.extensionRegistry!.get(node.type)!;
+      const registered = registry!.get(node.type)!;
 
       const configIssue = this.validateAgainstDeclaredSchema(
         registered.declaration.configSchema,

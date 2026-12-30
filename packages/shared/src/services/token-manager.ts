@@ -105,52 +105,74 @@ function toWorkflowToken(row: TokenRow): WorkflowToken {
 export class TokenManager {
   static readonly MATERIALIZE_TTL_MS = 5 * 60 * 1000;
   static readonly PROGRESS_IMAGE_TTL_MS = 5 * 60 * 1000;
-  private static instance: TokenManager;
+  private static readonly installed = new WeakMap<
+    ReturnType<typeof getSqliteInstance>,
+    TokenManager
+  >();
+  private timer?: ReturnType<typeof setInterval>;
+  private cleaning?: Promise<void>;
 
-  private constructor() {
-    // Ensure table exists (migration should have created it)
-    this.initializeCleanup();
-  }
+  constructor(private readonly sqlite: ReturnType<typeof getSqliteInstance>) {}
 
-  static getInstance(): TokenManager {
-    if (!TokenManager.instance) {
-      TokenManager.instance = new TokenManager();
+  /** Compatibility entry for the installed server. Explicit instances never call this. */
+  static getInstance(sqlite = getSqliteInstance()): TokenManager {
+    let tokens = this.installed.get(sqlite);
+    if (!tokens) {
+      tokens = new TokenManager(sqlite);
+      this.installed.set(sqlite, tokens);
+      tokens.startCleanup();
     }
-    return TokenManager.instance;
+    return tokens;
   }
 
   /** SQLite-backed grants wait for the writer; an injected independent store owns its own storage. */
   static async write<T>(store: object, operation: () => SqliteWriteResult<T>): Promise<T> {
-    return store instanceof TokenManager ? withSqliteWrite<T>(operation) : operation();
+    return store instanceof TokenManager
+      ? withSqliteWrite<T>(operation, store.sqlite)
+      : operation();
   }
 
   /**
    * Start periodic cleanup of expired tokens
    */
-  private initializeCleanup(): void {
+  startCleanup(): void {
+    if (this.timer) return;
     // Clean up expired tokens every 5 minutes
-    setInterval(
+    this.timer = setInterval(
       () => {
-        void withSqliteWrite(() => this.cleanupExpiredTokens()).catch((error) =>
-          logger.error("Could not clean up expired workflow tokens", error),
-        );
+        if (this.cleaning) return;
+        if (!this.sqlite.open) return void this.stopCleanup();
+        this.cleaning = withSqliteWrite(() => this.cleanupExpiredTokens(), this.sqlite)
+          .catch((error) => {
+            logger.error("Could not clean up expired workflow tokens", error);
+          })
+          .finally(() => {
+            this.cleaning = undefined;
+          });
       },
       5 * 60 * 1000,
-    ).unref?.();
+    );
+    this.timer.unref?.();
+  }
+
+  async stopCleanup(): Promise<void> {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    await this.cleaning;
   }
 
   /**
    * Remove expired tokens from database
    */
   private cleanupExpiredTokens(): void {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const now = Date.now();
 
     db.prepare("DELETE FROM workflow_tokens WHERE expires_at < ?").run(now);
   }
 
   createUploadToken(userId: string, ttlMs: number = 3600000): string {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const token = randomUUID();
     const now = Date.now();
 
@@ -165,7 +187,7 @@ export class TokenManager {
   }
 
   createDownloadToken(workflowId: string, userId: string, ttlMs: number = 3600000): string {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const token = randomUUID();
     const now = Date.now();
 
@@ -186,7 +208,7 @@ export class TokenManager {
     contextRevision?: string,
   ): string {
     try {
-      const db = getSqliteInstance();
+      const db = this.sqlite;
       const token = randomUUID();
       const now = Date.now();
       db.prepare(
@@ -224,7 +246,7 @@ export class TokenManager {
    * exist.
    */
   getCurrentMaterializeGrant(executionId: string, userId: string): WorkflowToken | null {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const row = db
       .prepare(
         `${TOKEN_SELECT_COLUMNS}
@@ -248,7 +270,7 @@ export class TokenManager {
     optionsJson: string,
     ttlMs: number = TokenManager.PROGRESS_IMAGE_TTL_MS,
   ): string {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const token = randomUUID();
     const now = Date.now();
     db.prepare(
@@ -274,7 +296,7 @@ export class TokenManager {
     token: string,
     expectedType: "upload" | "download" | "materialize" | "progress-image",
   ): WorkflowToken | null {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const now = Date.now();
 
     logger.debug("Validating token", {
@@ -299,7 +321,7 @@ export class TokenManager {
   }
 
   reserveProgressImageToken(token: string, claimId: string): boolean {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const result = db
       .prepare(
         `UPDATE workflow_tokens SET claim_id = ?, claimed_at = ?
@@ -322,7 +344,7 @@ export class TokenManager {
   }
 
   completeProgressImageToken(token: string, claimId: string): boolean {
-    const result = getSqliteInstance()
+    const result = this.sqlite
       .prepare(
         `UPDATE workflow_tokens SET used = 1, claim_id = NULL, claimed_at = NULL
          WHERE token = ? AND type = 'progress-image' AND used = 0 AND claim_id = ?`,
@@ -332,7 +354,7 @@ export class TokenManager {
   }
 
   releaseProgressImageToken(token: string, claimId: string): boolean {
-    const result = getSqliteInstance()
+    const result = this.sqlite
       .prepare(
         `UPDATE workflow_tokens SET claim_id = NULL, claimed_at = NULL
          WHERE token = ? AND type = 'progress-image' AND used = 0 AND claim_id = ?`,
@@ -356,7 +378,7 @@ export class TokenManager {
     userId: string,
     expectedContextRevision?: string,
   ): boolean {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     const row = db
       .prepare(
         `SELECT execution.context, workflow_tokens.options_json AS optionsJson
@@ -386,7 +408,7 @@ export class TokenManager {
   }
 
   getMaterializeArchive(token: string) {
-    const row = getSqliteInstance()
+    const row = this.sqlite
       .prepare(
         `SELECT options_json AS optionsJson, materialize_tar AS bytes FROM workflow_tokens
                 WHERE token = ? AND type = 'materialize' AND used = 0 AND expires_at > ?`,
@@ -408,7 +430,7 @@ export class TokenManager {
     contextRevision: string,
     bytes: Buffer,
   ) {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     return db
       .transaction(() => {
         if (!this.authorizeMaterializeToken(token, executionId, nodeId, userId, contextRevision))
@@ -427,20 +449,20 @@ export class TokenManager {
   }
 
   markTokenAsUsed(token: string): void {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
 
     db.prepare("UPDATE workflow_tokens SET used = 1 WHERE token = ?").run(token);
   }
 
   deleteToken(token: string): void {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
 
     db.prepare("DELETE FROM workflow_tokens WHERE token = ?").run(token);
   }
 
   // For testing
   getTokenData(token: string): WorkflowToken | undefined {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
 
     interface TokenDataRow {
       token: string;
@@ -495,7 +517,7 @@ export class TokenManager {
   }
 
   clear(): void {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     db.prepare("DELETE FROM workflow_tokens").run();
   }
 }

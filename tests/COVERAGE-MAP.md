@@ -24,6 +24,9 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
+[Independent stores](integration/runtime-data.test.ts) covers instance-specific access, settings,
+attempts, token writes and cleanup, and rollback after late extension activation.
+
 [Reminder presentation](workflow/engine/system-reminder-priority.test.ts) exercises the actual
 executor's one-line step heading, teleport placement, reminder precedence and universal language instruction. Ordinary/current/replayed
 presentations retain durable originals and attempt identity through the

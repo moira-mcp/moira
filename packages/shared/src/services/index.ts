@@ -31,11 +31,18 @@ import { McpTextService } from "./mcp-text-service.js";
 import { WorkflowSharingService } from "./workflow-sharing-service.js";
 import { WorkflowMutationService } from "./workflow-mutation-service.js";
 import { LockService } from "./lock-service.js";
+import {
+  createSettingsEncryption,
+  installedSettingsEncryption,
+  type SettingsEncryption,
+} from "../utils/settings-encryption.js";
 import { getBaseUrl } from "../config/urls.js";
 import { ModeFeatureResolver, type FeatureResolver } from "../config/feature-resolver.js";
 import { ExecutionRetentionService } from "./execution-retention-service.js";
 
-export { TokenManager, type WorkflowToken } from "./token-manager.js";
+import { TokenManager } from "./token-manager.js";
+export { TokenManager };
+export type { WorkflowToken } from "./token-manager.js";
 export {
   WorkflowService,
   type SaveWorkflowOptions,
@@ -274,82 +281,7 @@ export {
 
 export { ExecutionRetentionService } from "./execution-retention-service.js";
 
-// Singleton service instances (lazy initialized)
-let workflowServiceInstance: WorkflowService | null = null;
-let executionServiceInstance: ExecutionService | null = null;
-let settingsServiceInstance: SettingsService | null = null;
-let globalSettingsServiceInstance: GlobalSettingsService | null = null;
-let userServiceInstance: UserService | null = null;
-let mcpTextServiceInstance: McpTextService | null = null;
-let noteServiceInstance: NoteService | null = null;
-let artifactServiceInstance: ArtifactService | null = null;
-let workflowSharingServiceInstance: WorkflowSharingService | null = null;
-let workflowMutationServiceInstance: WorkflowMutationService | null = null;
-let lockServiceInstance: LockService | null = null;
 let featureResolverInstance: FeatureResolver | null = null;
-let executionRetentionServiceInstance: ExecutionRetentionService | null = null;
-let authorizationServiceInstance: AuthorizationService | null = null;
-let playbookServiceInstance: PlaybookService | null = null;
-
-// Shared repository instances for cross-service wiring
-let workflowRepoInstance: WorkflowRepository | null = null;
-let sharingRepoInstance: WorkflowSharingRepository | null = null;
-
-/**
- * The one PlaybookService instance.
- *
- * Playbooks are the reusable behaviour text workflow nodes reference by name.
- */
-export function getPlaybookService(): PlaybookService {
-  if (!playbookServiceInstance) {
-    const db = getDatabase();
-    playbookServiceInstance = new PlaybookService(
-      new PlaybookRepository(db),
-      new AuditRepository(db),
-      getAuthorizationService(),
-      new UserRepository(db),
-    );
-  }
-  return playbookServiceInstance;
-}
-
-/**
- * The one authorization service instance.
- *
- * Every product path that has to decide whether a subject may act on a resource asks this rather
- * than comparing owner ids itself.
- */
-export function getAuthorizationService(): AuthorizationService {
-  if (!authorizationServiceInstance) {
-    authorizationServiceInstance = new AuthorizationService(getDatabase());
-  }
-  return authorizationServiceInstance;
-}
-
-/**
- * Get shared WorkflowRepository instance
- * Internal helper for cross-service wiring
- */
-function getWorkflowRepo(): WorkflowRepository {
-  if (!workflowRepoInstance) {
-    const db = getDatabase();
-    workflowRepoInstance = new WorkflowRepository(db);
-  }
-  return workflowRepoInstance;
-}
-
-/**
- * Get shared WorkflowSharingRepository instance
- * Internal helper for cross-service wiring
- */
-function getSharingRepo(): WorkflowSharingRepository {
-  if (!sharingRepoInstance) {
-    const db = getDatabase();
-    sharingRepoInstance = new WorkflowSharingRepository(db);
-  }
-  return sharingRepoInstance;
-}
-
 /**
  * Get the FeatureResolver singleton.
  *
@@ -377,242 +309,175 @@ export function resetFeatureResolver(): void {
   featureResolverInstance = null;
 }
 
-/**
- * Get the ExecutionRetentionService singleton (periodic cleanup of old
- * completed executions, gated by the `executions.retention_days` setting).
- */
+type Database = ReturnType<typeof getDatabase>;
+type Validator = NonNullable<ConstructorParameters<typeof WorkflowMutationService>[2]>;
+
+/** Borrow a single root connection. Transactions cannot own an application lifetime. */
+export function createApplicationServices(
+  db: Database,
+  options: {
+    baseUrl: string;
+    validator: Validator;
+    /** Omit to disable access to encrypted settings in this instance. */
+    encryption?: SettingsEncryption;
+  },
+) {
+  const { baseUrl, validator } = options;
+  if (!baseUrl?.trim() || !validator)
+    throw new TypeError("An instance needs its own base URL and validator");
+  return assemble(
+    db,
+    () => baseUrl,
+    () => validator,
+    (sqlite) => new TokenManager(sqlite),
+    options.encryption ?? createSettingsEncryption(() => undefined),
+  );
+}
+
+function assemble(
+  db: Database,
+  baseUrl: () => string,
+  validator: () => Validator | undefined,
+  createTokens: (sqlite: ReturnType<typeof getSqliteInstance>) => TokenManager,
+  encryption: SettingsEncryption,
+) {
+  if (!("$client" in db))
+    throw new TypeError("Application services need a root Drizzle connection");
+  const sqlite = db.$client as ReturnType<typeof getSqliteInstance>;
+  const audit = new AuditRepository(db);
+  const users = new UserRepository(db);
+  const workflows = new WorkflowRepository(db);
+  const executions = new ExecutionRepository(db);
+  const globals = new GlobalSettingsRepository(db);
+  const authorization = new AuthorizationService(db);
+  const playbook = new PlaybookService(new PlaybookRepository(db), audit, authorization, users);
+  const globalSettings = new GlobalSettingsService(globals, audit, new RevisionRepository(db));
+  let mutation: WorkflowMutationService | undefined;
+  let workflow: WorkflowService | undefined;
+  let tokens: TokenManager | undefined;
+  let sharing: WorkflowSharingService | undefined;
+  return {
+    db,
+    sqlite,
+    encryption,
+    authorization,
+    playbook,
+    globalSettings,
+    get tokens() {
+      return (tokens ??= createTokens(sqlite));
+    },
+    // The server activates extensions before its first validation, after loading route modules.
+    get workflowMutation() {
+      return (mutation ??= new WorkflowMutationService(workflows, audit, validator(), playbook));
+    },
+    get workflow() {
+      if (!workflow) {
+        const service = new WorkflowService(workflows, audit, users);
+        service.setMutationService(this.workflowMutation);
+        workflow = service;
+      }
+      return workflow;
+    },
+    get workflowSharing() {
+      return (sharing ??= new WorkflowSharingService(
+        new WorkflowSharingRepository(db),
+        workflows,
+        audit,
+        authorization,
+        baseUrl(),
+      ));
+    },
+    execution: new ExecutionService(executions, audit, authorization),
+    executionRetention: new ExecutionRetentionService(executions, globalSettings),
+    settings: new SettingsService(new SettingsRepository(db, encryption), audit),
+    user: new UserService(users, audit, new AccountApprovalRepository(sqlite)),
+    mcpText: new McpTextService(globals),
+    note: new NoteService(new NoteRepository(db), audit, globalSettings),
+    artifact: new ArtifactService(new ArtifactRepository(db), audit, undefined, globalSettings, {
+      getUserQuota: (userId) => users.getArtifactQuota(userId),
+    }),
+    lock: new LockService(new LockRepository(db), audit),
+  };
+}
+
+export type ApplicationServices = ReturnType<typeof createApplicationServices>;
+
+// Installed application entrypoints retain lazy initialization. A new connection owns new services.
+const installed = new WeakMap<Database, ApplicationServices>();
+export function getApplicationServices(): ApplicationServices {
+  const db = getDatabase();
+  let services = installed.get(db);
+  if (!services) {
+    services = assemble(
+      db,
+      getBaseUrl,
+      () => undefined,
+      (sqlite) => TokenManager.getInstance(sqlite),
+      installedSettingsEncryption,
+    );
+    installed.set(db, services);
+  }
+  return services;
+}
+
+export function getPlaybookService(): PlaybookService {
+  return getApplicationServices().playbook;
+}
+
+export function getAuthorizationService(): AuthorizationService {
+  return getApplicationServices().authorization;
+}
+
 export function getExecutionRetentionService(): ExecutionRetentionService {
-  if (!executionRetentionServiceInstance) {
-    const db = getDatabase();
-    const executionRepo = new ExecutionRepository(db);
-    const globalSettingsService = getGlobalSettingsService();
-    executionRetentionServiceInstance = new ExecutionRetentionService(
-      executionRepo,
-      globalSettingsService,
-    );
-  }
-  return executionRetentionServiceInstance;
+  return getApplicationServices().executionRetention;
 }
 
-/**
- * Get WorkflowService singleton instance
- * Uses shared database connection and repositories
- * Includes UserRepository for handle/slug resolution
- * Issue #463: Now wired with WorkflowMutationService for validation caching
- */
 export function getWorkflowService(): WorkflowService {
-  if (!workflowServiceInstance) {
-    const db = getDatabase();
-    const workflowRepo = getWorkflowRepo();
-    const auditRepo = new AuditRepository(db);
-    const userRepo = new UserRepository(db);
-
-    workflowServiceInstance = new WorkflowService(workflowRepo, auditRepo, userRepo);
-
-    // Wire mutation service for validation caching (Issue #463)
-    const mutationService = getWorkflowMutationService();
-    workflowServiceInstance.setMutationService(mutationService);
-  }
-  return workflowServiceInstance;
+  return getApplicationServices().workflow;
 }
 
-/**
- * Get ExecutionService singleton instance
- * Uses shared database connection and repositories
- */
 export function getExecutionService(): ExecutionService {
-  if (!executionServiceInstance) {
-    const db = getDatabase();
-    const executionRepo = new ExecutionRepository(db);
-    const auditRepo = new AuditRepository(db);
-    executionServiceInstance = new ExecutionService(
-      executionRepo,
-      auditRepo,
-      getAuthorizationService(),
-    );
-  }
-  return executionServiceInstance;
+  return getApplicationServices().execution;
 }
 
-/**
- * Get SettingsService singleton instance
- * Uses shared database connection and repositories
- */
 export function getSettingsService(): SettingsService {
-  if (!settingsServiceInstance) {
-    const db = getDatabase();
-    const settingsRepo = new SettingsRepository(db);
-    const auditRepo = new AuditRepository(db);
-    settingsServiceInstance = new SettingsService(settingsRepo, auditRepo);
-  }
-  return settingsServiceInstance;
+  return getApplicationServices().settings;
 }
 
-/**
- * Get GlobalSettingsService singleton instance
- * Uses shared database connection and repositories
- */
 export function getGlobalSettingsService(): GlobalSettingsService {
-  if (!globalSettingsServiceInstance) {
-    const db = getDatabase();
-    const globalSettingsRepo = new GlobalSettingsRepository(db);
-    const auditRepo = new AuditRepository(db);
-    globalSettingsServiceInstance = new GlobalSettingsService(
-      globalSettingsRepo,
-      auditRepo,
-      new RevisionRepository(db),
-    );
-  }
-  return globalSettingsServiceInstance;
+  return getApplicationServices().globalSettings;
 }
 
-/**
- * Get UserService singleton instance
- * Uses shared database connection and repositories
- */
 export function getUserService(): UserService {
-  if (!userServiceInstance) {
-    const db = getDatabase();
-    const userRepo = new UserRepository(db);
-    const auditRepo = new AuditRepository(db);
-    const accountApprovalRepo = new AccountApprovalRepository(getSqliteInstance());
-    userServiceInstance = new UserService(userRepo, auditRepo, accountApprovalRepo);
-  }
-  return userServiceInstance;
+  return getApplicationServices().user;
 }
 
-/**
- * Get McpTextService singleton instance
- * Provides access to runtime-configurable MCP prompts and messages from DB.
- */
 export function getMcpTextService(): McpTextService {
-  if (!mcpTextServiceInstance) {
-    const db = getDatabase();
-    const globalSettingsRepo = new GlobalSettingsRepository(db);
-    mcpTextServiceInstance = new McpTextService(globalSettingsRepo);
-  }
-  return mcpTextServiceInstance;
+  return getApplicationServices().mcpText;
 }
 
-/**
- * Get NoteService singleton instance
- * Uses shared database connection and repositories
- */
 export function getNoteService(): NoteService {
-  if (!noteServiceInstance) {
-    const db = getDatabase();
-    const noteRepo = new NoteRepository(db);
-    const auditRepo = new AuditRepository(db);
-    const globalSettingsService = getGlobalSettingsService();
-    noteServiceInstance = new NoteService(noteRepo, auditRepo, globalSettingsService);
-  }
-  return noteServiceInstance;
+  return getApplicationServices().note;
 }
 
-/**
- * Get ArtifactService singleton instance
- * Uses shared database connection and repositories
- * Wired with GlobalSettingsService and UserQuotaProvider for dynamic quotas
- */
 export function getArtifactService(): ArtifactService {
-  if (!artifactServiceInstance) {
-    const db = getDatabase();
-    const artifactRepo = new ArtifactRepository(db);
-    const auditRepo = new AuditRepository(db);
-    const globalSettingsService = getGlobalSettingsService();
-    const userRepo = new UserRepository(db);
-
-    // Create UserQuotaProvider adapter
-    const userQuotaProvider = {
-      getUserQuota: async (userId: string) => {
-        return userRepo.getArtifactQuota(userId);
-      },
-    };
-
-    artifactServiceInstance = new ArtifactService(
-      artifactRepo,
-      auditRepo,
-      undefined, // No static quota overrides
-      globalSettingsService,
-      userQuotaProvider,
-    );
-  }
-  return artifactServiceInstance;
+  return getApplicationServices().artifact;
 }
 
-/**
- * Get WorkflowSharingService singleton instance
- * Uses shared database connection and repositories
- */
 export function getWorkflowSharingService(): WorkflowSharingService {
-  if (!workflowSharingServiceInstance) {
-    const db = getDatabase();
-    const sharingRepo = getSharingRepo();
-    const workflowRepo = getWorkflowRepo();
-    const auditRepo = new AuditRepository(db);
-
-    // Get base URL from centralized config
-    const baseUrl = getBaseUrl();
-
-    workflowSharingServiceInstance = new WorkflowSharingService(
-      sharingRepo,
-      workflowRepo,
-      auditRepo,
-      getAuthorizationService(),
-      baseUrl,
-    );
-  }
-  return workflowSharingServiceInstance;
+  return getApplicationServices().workflowSharing;
 }
 
-/**
- * Get WorkflowMutationService singleton instance
- * Centralized service for all workflow mutations with validation caching
- * Issue #463: Performance optimization
- */
 export function getWorkflowMutationService(): WorkflowMutationService {
-  if (!workflowMutationServiceInstance) {
-    const db = getDatabase();
-    const workflowRepo = getWorkflowRepo();
-    const auditRepo = new AuditRepository(db);
-
-    workflowMutationServiceInstance = new WorkflowMutationService(
-      workflowRepo,
-      auditRepo,
-      undefined,
-      getPlaybookService(),
-    );
-  }
-  return workflowMutationServiceInstance;
+  return getApplicationServices().workflowMutation;
 }
 
-/**
- * Initialize WorkflowMutationService and run validation migration
- * Issue #463: Call this at application startup to populate validation cache
- * for any workflows that were created before the migration
- *
- * Should be called AFTER workflow migration (migrate-workflows-in-docker.ts)
- * to ensure newly migrated workflows also get validated.
- */
-export async function initializeWorkflowValidationCache(): Promise<void> {
-  // Stored definitions are upgraded to the current schema shape before anything validates or
-  // compares them; a row already at the current version is untouched.
-  const sqlite = getSqliteInstance();
-  await withSqliteWrite(() => upgradeStoredWorkflowDefinitions(sqlite), sqlite);
-  const mutationService = getWorkflowMutationService();
-  await mutationService.initialize();
-}
-
-/**
- * Get LockService singleton instance
- * Uses shared database connection and repositories
- */
 export function getLockService(): LockService {
-  if (!lockServiceInstance) {
-    const db = getDatabase();
-    const lockRepo = new LockRepository(db);
-    const auditRepo = new AuditRepository(db);
-    lockServiceInstance = new LockService(lockRepo, auditRepo);
-  }
-  return lockServiceInstance;
+  return getApplicationServices().lock;
+}
+
+export async function initializeWorkflowValidationCache(): Promise<void> {
+  const { sqlite, workflowMutation } = getApplicationServices();
+  await withSqliteWrite(() => upgradeStoredWorkflowDefinitions(sqlite), sqlite);
+  await workflowMutation.initialize();
 }
