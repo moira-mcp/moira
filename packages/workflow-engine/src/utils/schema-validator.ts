@@ -13,7 +13,6 @@ const options = {
   verbose: true,
   strict: false,
 };
-const ajv = new Ajv(options);
 
 export const ORDERED_UNIQUE_REFERENCES_KEYWORD = "xOrderedUniqueReferences";
 export const EVIDENCE_BOUNDARY_KEYWORD = "xEvidenceBoundary";
@@ -102,19 +101,40 @@ export function registerWorkflowSchemaKeywords(instance: {
   });
 }
 
-registerWorkflowSchemaKeywords(ajv);
+function createCompiler() {
+  const compiler = new Ajv(options);
+  registerWorkflowSchemaKeywords(compiler);
+  return compiler;
+}
+
+const ajv = createCompiler();
+
+// Ajv can retain aliases for nested IDs and anchors even with addUsedSchema disabled.
+// Inspect the whole JSON tree, including schema arrays, before touching a shared compiler.
+function declaresName(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  return (
+    "$id" in value ||
+    "$anchor" in value ||
+    "$dynamicAnchor" in value ||
+    Object.values(value).some(declaresName)
+  );
+}
+
+function compile(schema: Record<string, unknown>) {
+  const compiler = declaresName(schema)
+    ? createCompiler()
+    : (localValidation.getStore()?.compiler ?? ajv);
+  return compiler.compile(schema);
+}
 
 // A simulation must neither register schemas on the live validator nor depend on the
 // order in which other definitions were evaluated. This also covers registry checks.
 const localValidation = new AsyncLocalStorage<IsolatedValidation>();
 
 export class IsolatedValidation {
-  readonly compiler = new Ajv({ ...options, addUsedSchema: false });
+  readonly compiler = createCompiler();
   rejection?: { rule: string; field?: string };
-
-  constructor() {
-    registerWorkflowSchemaKeywords(this.compiler);
-  }
 
   run<T>(work: () => T): T {
     this.rejection = undefined;
@@ -129,7 +149,7 @@ function recordRejection(rule: string, field?: string) {
 
 export function validateSchema(data: unknown, schema: Record<string, unknown>): boolean {
   try {
-    const validate = (localValidation.getStore()?.compiler ?? ajv).compile(schema);
+    const validate = compile(schema);
     return validate(data);
   } catch {
     return false;
@@ -153,7 +173,7 @@ export class SchemaValidator {
     validatedData?: unknown;
   } {
     try {
-      const validate = (localValidation.getStore()?.compiler ?? ajv).compile(schema);
+      const validate = compile(schema);
       const isValid = validate(data);
 
       if (!isValid) {

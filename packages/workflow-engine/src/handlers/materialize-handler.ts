@@ -1,3 +1,4 @@
+import type { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
 import {
   ConfigurationError,
   DatabaseError,
@@ -44,6 +45,7 @@ export class MaterializeHandler implements INodeHandler {
   constructor(
     private readonly grants?: MaterializeGrantIssuer,
     private readonly baseUrl: () => string = getBaseUrl,
+    private readonly templates?: GraphTemplateProcessor,
   ) {}
 
   getNodeType(): string {
@@ -65,8 +67,13 @@ export class MaterializeHandler implements INodeHandler {
 
     if (input === undefined) {
       try {
-        const basePath = await renderMaterializeBasePath(node, variableRegistry, context);
-        const paths = await renderMaterializePaths(node, variableRegistry, context);
+        const basePath = await renderMaterializeBasePath(
+          node,
+          variableRegistry,
+          context,
+          this.templates,
+        );
+        const paths = await renderMaterializePaths(node, variableRegistry, context, this.templates);
         const grants = this.grants ?? TokenManager.getInstance();
         const token = await TokenManager.write(grants, () =>
           grants.createMaterializeToken(

@@ -7,7 +7,7 @@
  * - MCPEngine throws errors, this handler catches, logs, and formats response
  */
 
-import { MCPEngine } from "../core/mcp-engine.js";
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { startRequestSchema } from "./tool-schemas.js";
 import type { z } from "zod";
 import { ToolResult } from "./interfaces/tool-interface.js";
@@ -30,12 +30,10 @@ import {
   AuditAction,
   isExecutionParentReference,
   unresolvedPlaybookReferences,
-  getPlaybookService,
 } from "@mcp-moira/shared";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import {
   checkTrustedLockDeliveryConfiguration,
-  getActiveCommunicationChannelRegistry,
   probeCommunicationChannelConfiguration,
   workflowGraphDigest,
 } from "@mcp-moira/workflow-engine";
@@ -71,6 +69,7 @@ function sanitizeNote(note?: string): string | undefined {
  * - Returns undefined for "none", throws on invalid
  */
 async function validateParentExecutionId(
+  tools: ToolContext,
   parentExecutionId: string,
   userId: string,
 ): Promise<string | undefined> {
@@ -85,7 +84,7 @@ async function validateParentExecutionId(
   }
 
   // Check execution exists
-  const engine = MCPEngine.getInstance();
+  const engine = tools.engine;
   const execution = await engine.repository.getExecution(parentExecutionId);
   if (!execution) {
     throw new Error(ERRORS.parent_execution_not_found(parentExecutionId));
@@ -108,10 +107,15 @@ async function validateParentExecutionId(
  * start with a sentence saying which playbook is missing.
  */
 async function unavailablePlaybookReferences(
+  tools: ToolContext,
   workflow: WorkflowGraph,
   userId: string,
 ): Promise<string[]> {
-  const missing = await unresolvedPlaybookReferences(workflow, userId, getPlaybookService());
+  const missing = await unresolvedPlaybookReferences(
+    workflow,
+    userId,
+    tools.workflow.bindings.services.playbook,
+  );
   return missing.map((reference) => reference.text);
 }
 
@@ -120,6 +124,7 @@ async function unavailablePlaybookReferences(
  * Covers all error types: validation, not found, access denied, etc.
  */
 async function logStartAttempt(
+  tools: ToolContext,
   userId: string,
   workflowId: string,
   error: Error,
@@ -140,7 +145,7 @@ async function logStartAttempt(
       errorCode = "ACCESS_DENIED";
     }
 
-    const engine = MCPEngine.getInstance();
+    const engine = tools.engine;
     await logAuditEventDirect(engine.repository as DatabaseRepository, {
       userId,
       action: AuditAction.WORKFLOW_START_ATTEMPT,
@@ -250,7 +255,10 @@ export function formatLockTelegramPreflightResponse(
   );
 }
 
-export async function startWorkflow(rawParams: unknown): Promise<ToolResult<string>> {
+export async function startWorkflow(
+  rawParams: unknown,
+  tools: ToolContext = installedTools(),
+): Promise<ToolResult<string>> {
   // Internal callers predating the public two-phase schema still use the exported library
   // function. Keep them on the same safe protocol by composing prepare and execute; MCP clients
   // cannot use this shape because the registered public schema requires action.
@@ -268,26 +276,29 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       skipNotificationCheck?: boolean;
       skipTelegramCheck?: boolean;
     };
-    const prepared = await startWorkflow({
-      action: "prepare",
-      workflowId: legacy.workflowId,
-      note: legacy.note,
-      tags: legacy.tags,
-      parentExecutionId: legacy.parentExecutionId ?? "none",
-      skipNotificationCheck: legacy.skipNotificationCheck,
-      skipTelegramCheck: legacy.skipTelegramCheck,
-    });
+    const prepared = await startWorkflow(
+      {
+        action: "prepare",
+        workflowId: legacy.workflowId,
+        note: legacy.note,
+        tags: legacy.tags,
+        parentExecutionId: legacy.parentExecutionId ?? "none",
+        skipNotificationCheck: legacy.skipNotificationCheck,
+        skipTelegramCheck: legacy.skipTelegramCheck,
+      },
+      tools,
+    );
     if (!prepared.success || !prepared.data) return prepared;
     const startAttemptId = prepared.data.match(/Start attempt ID:\s*([a-f0-9-]+)/i)?.[1];
     if (!startAttemptId) return prepared;
-    return startWorkflow({ action: "execute", startAttemptId });
+    return startWorkflow({ action: "execute", startAttemptId }, tools);
   }
   const params: StartWorkflowParams = startRequestSchema.parse(rawParams);
   let userId: string | undefined;
 
   try {
     userId = getUserContext().userId;
-    const engine = MCPEngine.getInstance();
+    const engine = tools.engine;
 
     if (params.action === "prepare") {
       if (
@@ -329,12 +340,12 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
     }
     if (prepared.payload.parentExecutionId) {
       try {
-        await validateParentExecutionId(prepared.payload.parentExecutionId, userId);
+        await validateParentExecutionId(tools, prepared.payload.parentExecutionId, userId);
       } catch {
         return reject("The parent process is unavailable, foreign, or no longer running.");
       }
     }
-    const missingPlaybooks = await unavailablePlaybookReferences(resolved.workflow, userId);
+    const missingPlaybooks = await unavailablePlaybookReferences(tools, resolved.workflow, userId);
     if (missingPlaybooks.length > 0) {
       return reject(
         `The workflow reads ${missingPlaybooks.length === 1 ? "a playbook" : "playbooks"} you cannot read: ` +
@@ -345,6 +356,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       const trustedConfiguration = await checkTrustedLockDeliveryConfiguration(
         engine.repository,
         userId,
+        tools.workflow.bindings.locks,
       );
       if (!trustedConfiguration.configured) {
         return reject(
@@ -359,7 +371,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       if (
         workflowHasTelegramNodes(resolved.workflow.nodes) &&
         !(await hasConfiguredCommunicationChannel(
-          getActiveCommunicationChannelRegistry(),
+          tools.workflow.bindings.channels,
           engine.repository,
           userId,
           "telegram",
@@ -375,7 +387,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
       if (
         workflowHasUserNotificationNodes(resolved.workflow.nodes) &&
         !(await hasConfiguredCommunicationChannel(
-          getActiveCommunicationChannelRegistry(),
+          tools.workflow.bindings.channels,
           engine.repository,
           userId,
         ))
@@ -413,6 +425,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
     // This covers: validation errors, workflow not found, access denied, etc.
     if (userId) {
       await logStartAttempt(
+        tools,
         userId,
         params.action === "prepare" ? params.workflowId : "prepared-start",
         error as Error,
@@ -429,7 +442,7 @@ export async function startWorkflow(rawParams: unknown): Promise<ToolResult<stri
           candidate === "original"
             ? candidate
             : "stale_rejection";
-        await MCPEngine.getInstance().recordRejectedStartAttempt(
+        await tools.engine.recordRejectedStartAttempt(
           outcome,
           appError.context?.attemptMetricRecorded !== true,
         );

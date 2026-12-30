@@ -36,10 +36,17 @@ export function textEscaper(format: NotificationFormat | undefined): TextEscaper
  * The run page of the run a node belongs to. An inline subgraph child has no page of its own, so
  * it links to the top-level run that carries it.
  */
-export function runPageUrl(context: Pick<ExecutionContext, "executionId" | "_rootExecutionId">) {
-  const executionId = context._rootExecutionId ?? context.executionId;
-  return `${getBaseUrl()}${getAppPrefix()}/executions/${executionId}`;
+export type RunUrl = (
+  context: Pick<ExecutionContext, "executionId" | "_rootExecutionId">,
+) => string;
+
+export function runUrlFor(appUrl: string): RunUrl {
+  return (context) => `${appUrl}/executions/${context._rootExecutionId ?? context.executionId}`;
 }
+
+export const runPageUrl: RunUrl = (context) => {
+  return runUrlFor(`${getBaseUrl()}${getAppPrefix()}`)(context);
+};
 
 /**
  * `<flow> · <task>` linked to the run page; the flow name alone, still linked, when the run has no

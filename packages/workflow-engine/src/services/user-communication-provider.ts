@@ -45,6 +45,9 @@ let fileOwner: CommunicationFileOwner | undefined;
 export function setActiveCommunicationFileOwner(owner: CommunicationFileOwner): void {
   fileOwner = owner;
 }
+export function configuredCommunicationFileOwner(): CommunicationFileOwner | undefined {
+  return fileOwner;
+}
 export function getActiveCommunicationFileOwner(): CommunicationFileOwner {
   if (!fileOwner) throw new CommunicationChannelOwnerUnavailableError();
   return fileOwner;

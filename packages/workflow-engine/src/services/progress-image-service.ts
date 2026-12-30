@@ -12,6 +12,7 @@ import {
 import { deriveProcess } from "../utils/process-derivation.js";
 import {
   getActiveCommunicationFileOwner,
+  CommunicationChannelOwnerUnavailableError,
   type CommunicationFileOwner,
 } from "./user-communication-provider.js";
 import { ProgressStatisticsService, statisticsForRun } from "./progress-statistics-service.js";
@@ -49,16 +50,22 @@ export interface ProgressImageTokenStore {
 }
 
 export class ProgressImageService {
+  private readonly statistics: Pick<ProgressStatisticsService, "forVersion">;
   constructor(
     private readonly repository: IDataRepository,
     private readonly tokens: ProgressImageTokenStore = TokenManager.getInstance(),
     private readonly baseUrl: () => string = getBaseUrl,
-    private readonly fileOwner?: CommunicationFileOwner,
-    private readonly statistics: Pick<
-      ProgressStatisticsService,
-      "forVersion"
-    > = new ProgressStatisticsService(repository),
-  ) {}
+    private readonly fileOwner?: CommunicationFileOwner | null,
+    statistics?: Pick<ProgressStatisticsService, "forVersion">,
+    private readonly runUrl = runPageUrl,
+  ) {
+    this.statistics = statistics ?? new ProgressStatisticsService(repository, runUrl);
+  }
+
+  private owner() {
+    if (this.fileOwner === null) throw new CommunicationChannelOwnerUnavailableError();
+    return this.fileOwner ?? getActiveCommunicationFileOwner();
+  }
 
   async mint(
     executionId: string,
@@ -105,8 +112,7 @@ export class ProgressImageService {
     const issuedAt = Date.now();
     const contextRevision = metadataRevision(execution.globalContext);
     const taskIdentityRevision = metadataRevision(execution.taskIdentity ?? null);
-    if (deviceId !== undefined)
-      await (this.fileOwner ?? getActiveCommunicationFileOwner()).select(ownerUserId, deviceId);
+    if (deviceId !== undefined) await this.owner().select(ownerUserId, deviceId);
     const issuedExecution = execution;
     const token = await TokenManager.write(this.tokens, () =>
       this.tokens.createProgressImageToken(
@@ -226,7 +232,7 @@ export class ProgressImageService {
       }
       if (deviceId === undefined) {
         const rendered = await renderExecutionProgressImage(graph, execution, options, statistics, {
-          runUrl: runPageUrl(execution.globalContext),
+          runUrl: this.runUrl(execution.globalContext),
         });
         if (!rendered || !(await isCurrent())) {
           await this.release(token, claimId);
@@ -236,7 +242,7 @@ export class ProgressImageService {
       }
       const digest = metadataRevision(["progress-image", token]);
       const requestId = `ws1-${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
-      const raw = await (this.fileOwner ?? getActiveCommunicationFileOwner()).submit(
+      const raw = await this.owner().submit(
         grant.userId,
         {
           action: "publish",
@@ -249,7 +255,7 @@ export class ProgressImageService {
               run: execution as unknown as Record<string, unknown>,
               options: options as Record<string, unknown>,
               statistics: statistics as unknown as Record<string, unknown> | null,
-              renderContext: { runUrl: runPageUrl(execution.globalContext) },
+              renderContext: { runUrl: this.runUrl(execution.globalContext) },
             },
           },
         },
@@ -281,10 +287,7 @@ export class ProgressImageService {
     redemption: ProgressImageSource,
   ): Promise<{ body: AsyncIterable<Uint8Array> | Uint8Array[] }> {
     if ("png" in redemption) return { body: [redemption.png] };
-    return (this.fileOwner ?? getActiveCommunicationFileOwner()).openPublication(
-      redemption.userId,
-      redemption.referenceId,
-    );
+    return this.owner().openPublication(redemption.userId, redemption.referenceId);
   }
 
   complete(token: string, claimId: string): Promise<boolean> {

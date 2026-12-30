@@ -3,8 +3,12 @@
  * Nodes return action decisions, executor handles message routing
  */
 
-// Universal node execution result - what should executor do next?
+import type { ExecutionError } from "@mcp-moira/shared/execution-error";
+
 export interface NodeExecutionResult {
+  /** An inline child refused the answer while its parent remains paused. */
+  refusal?: ExecutionError;
+  answeredInline?: boolean;
   nodeId: string;
   action: "continue" | "pause" | "error" | "complete";
   outputPath?: string; // Which connection to follow (for continue)

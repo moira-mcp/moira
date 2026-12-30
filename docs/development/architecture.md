@@ -30,7 +30,7 @@ erased; it is not evidence of a runtime dependency. Do not route a primitive thr
 barrel to make it reachable.
 
 SQL repositories and `@mcp-moira/shared/services` are application modules, even when imported by a
-narrow subpath. The service factories retain their existing singletons and original implementations.
+narrow subpath. Installed callers share application services by root database connection.
 Catalog loading uses the engine's pure migration entry; gate decisions use its pure human-gate
 entry; live graph validation uses its validation entry. Composition supplies required semantic
 operations where the dependency boundary requires injection. It does not substitute an optional
@@ -80,6 +80,21 @@ and the CLI `migrate` command rather than maintaining another shape converter.
 
 ## Execution pipeline
 
+Use [`createWorkflowRuntime`](../../packages/workflow-engine/src/core/workflow-runtime.ts) to
+execute stored graphs with instance-owned dependencies. Provide a migrated Drizzle connection,
+the server base URL and the application path prefix. Supply the extension registry and its runner
+together for custom nodes. The factory uses that registry for validation and execution.
+Communication channels, trusted Telegram delivery, file ownership and cloud delivery must be
+provided by the caller when needed. Missing adapters do not select the installed server's clients.
+An unavailable optional picture permits text delivery. A lost reply after submission requires
+collecting the original operation before considering any further action.
+
+Use the returned executor and its companion operations for diagnosis, recovery and materialization.
+The caller authorizes each request and supplies the current owned execution. Reuse the returned
+`statistics` service across requests. It shares the repository cache and resolves run links in
+historical samples with the same address as `progressImages`. The factory starts no timers.
+The host owns shutdown and process-wide telemetry.
+
 [`GraphExecutionEngine`](../../packages/workflow-engine/src/core/graph-execution-engine.ts) runs one
 cycle from a node until pause or completion. It selects a built-in handler or a live extension
 handler, passes input once, merges declared results and follows the returned connection. It emits
@@ -123,8 +138,10 @@ Use the existing validation and authoring owners when adding a field or node beh
 
 - [GraphValidator](../../packages/workflow-engine/src/validation/graph-validator.ts) combines graph
   structure, schemas, references, node semantics and process diagnostics into located issues.
-- [SchemaValidator](../../packages/workflow-engine/src/utils/schema-validator.ts) validates responses;
-  shape validation does not prove the truth of an agent's evidence.
+- [SchemaValidator](../../packages/workflow-engine/src/utils/schema-validator.ts) validates responses
+  and declared variables. Each schema resolves its own names and local references, including
+  during simulation and recovery. A previous request cannot supply a missing definition.
+  Shape validation does not prove the truth of an agent's evidence.
 - [VariableResolver](../../packages/workflow-engine/src/templates/variable-resolver.ts) and the
   [template processor](../../packages/workflow-engine/src/templates/graph-template-core.ts) define
   scope, serialization and fragment trust.
@@ -136,6 +153,20 @@ Production state is SQLite through the shared connection and repositories.
 implementation. Production workflow and execution state does not live in a graph-storage directory.
 Repository reads still require the appropriate user/resource authorization at their caller or
 domain service; possession of a storage adapter is not authority.
+
+For an independent store, pass a migrated root Drizzle database, a base URL and a validator to
+[`createApplicationServices`](../../packages/shared/src/services/index.ts). Pass those services and
+the same extension registry to `new DatabaseRepository(services, registry)`. Use explicit `null` for
+both registry inputs to disable installed extensions. Omitting the validator's registry selects
+the installation's active registry at validation time, including after late activation.
+
+An independent store needs an `encryption` provider to read or write stored encrypted values.
+Without one the browser receives a mask. Internal readers can still obtain unencrypted defaults
+from declarations when there is no stored value. Use
+[`createSettingsEncryption`](../../packages/shared/src/utils/settings-encryption.ts) with the
+instance's own key source. The caller owns the connection. If it starts periodic grant cleanup
+with `services.tokens.startCleanup()`, use `await services.tokens.stopCleanup()` to drain a pending
+cleanup. Finish other outstanding operations before closing the database.
 
 There are distinct revisions: a workflow's authored `metadata.version` is its semantic version;
 saved definitions have optimistic write revisions and separately numbered immutable content
@@ -182,6 +213,50 @@ safe. A definition edit also has to respect
 [running-execution compatibility](../reference/execution.md#running-execution-compatibility).
 Use the [bundled catalog reference](../reference/bundled-catalog.md) for installation/reconciliation
 actions and [workflow CLI](../reference/workflow-cli.md) for local authored files.
+
+## Embedding the MCP server
+
+Import [`createMcpApplication`](../../packages/mcp-server/src/application.ts) from
+`@mcp-moira/mcp-server/application`. The package root starts the HTTP server.
+Build a separate workflow runtime for each store. Supply the artifact domain used in help
+and public URLs, plus the [adapters](../../packages/mcp-server/src/core/tool-context.ts)
+available to this application. For example, with a migrated database and an SDK transport
+for a caller you have authenticated:
+
+```ts
+import { createWorkflowRuntime } from "@mcp-moira/workflow-engine";
+import { createMcpApplication } from "@mcp-moira/mcp-server/application";
+
+const runtime = createWorkflowRuntime({ db, baseUrl, appPrefix });
+const app = createMcpApplication(runtime, { staticDomain });
+const server = await app.createServer({ userId, agent, model });
+await server.connect(transport);
+```
+
+Supply a nonempty `staticDomain` for the application's artifact links and help. A getter
+must keep returning a domain when those tools run. Upload resolves it before creating the artifact.
+
+Create a server for each authenticated session. The host supplies identity and client context.
+Initialization reads the current prompt. Tool calls use the shared registry and check permissions
+against the instance's data. Pass the tool context through each binding when adding a handler.
+Calling a handler directly without that context selects the installed application.
+
+For controller or workspace file delivery, provide both the runtime's `fileOwner` and the
+application's `workspace` adapter so the caller can recover an interrupted operation.
+Cloud delivery uses the runtime's `delivery` adapter. Setting a bot token can register a webhook
+only when the application supplies `registerWebhook`.
+
+To keep service logs off a protocol stream, construct the runtime and application inside
+[`withoutServiceLogs`](../../packages/shared/src/logging/context.ts). The policy follows
+deferred SDK calls. Audit records still go to the instance's database. Process metrics remain
+shared. Close the transport and await `app.close()` before closing the database. The application
+rejects new work and waits for pending calls and token cleanup. The host owns periodic jobs
+and must await their stop functions before releasing storage.
+
+Installed servers activate extensions before constructing the executor. The
+[web answer handler](../../packages/web-backend/src/routes/execution-answer.ts) checks access,
+revision and locks using the selected runtime. The engine records who answered, retires the
+previous presentation and provides the next attempt through `execution current_step`.
 
 ## Transport and presentation boundaries
 

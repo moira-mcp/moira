@@ -347,6 +347,46 @@ describe("the statistics a picture is drawn with", () => {
     expect(asked).toHaveLength(1);
   });
 
+  test("picture and completed samples resolve links with the same instance", async () => {
+    const f = fixture();
+    f.execution.workflowVersion = "2.0.0";
+    f.graph.progress!.facts = [{ label: "Run {{runUrl}}", value: "sample" }];
+    const prior = {
+      ...f.execution,
+      executionId: "prior",
+      globalContext: { ...f.execution.globalContext, executionId: "prior" },
+      status: "completed" as const,
+      completedAt: 2,
+      currentNodeId: null,
+      waitingForInputNodeId: null,
+    };
+    const repository = {
+      ...f.repository,
+      summarizeExecutionsByWorkflowVersion: async () => ({
+        count: 1,
+        lastCompletedAt: 2,
+        unstamped: 0,
+      }),
+      listExecutionsByWorkflowVersion: async () => [prior],
+    } as IDataRepository;
+    const links = new Set<string>();
+    const service = new ProgressImageService(
+      repository,
+      f.tokens,
+      () => "https://a.test",
+      null,
+      undefined,
+      ({ executionId }) => {
+        links.add(executionId);
+        return "https://a.test/executions/" + executionId;
+      },
+    );
+    await service.mint("execution", "owner");
+    const result = await service.redeem("opaque");
+    expect(result && "png" in result && result.png.length).toBeGreaterThan(0);
+    expect(links).toEqual(new Set(["prior", "execution"]));
+  });
+
   test("redeeming a grant hands the run's statistics to the renderer, so the picture carries them", async () => {
     const f = fixture();
     const stamped = { ...f.execution, workflowVersion: "2.0.0" };

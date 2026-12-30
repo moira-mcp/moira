@@ -2,6 +2,7 @@
  * GraphExecutionEngine interface - separated to avoid circular dependencies
  */
 
+import type { ExecutionError } from "@mcp-moira/shared/execution-error";
 import { WorkflowGraph, ExecutionContext } from "../types/index.js";
 import { AgentMessageQueue } from "../services/agent-message-queue.js";
 import type { CycleOrigin, EngineVisit } from "../utils/execution-visits.js";
@@ -35,5 +36,6 @@ export interface GraphExecutionResult {
   nextNodeId?: string;
   visitedNodes?: string[]; // All nodes visited during this execution cycle
   visits?: EngineVisit[]; // Route log entries of this cycle, in order
-  // Errors are logged to execution.errors; a refused step pauses in the active run for retry.
+  /** Only a refusal at the entry visit rejects this answer. Later nodes may fail independently. */
+  refusal?: ExecutionError;
 }

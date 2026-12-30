@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 import { randomUUID } from "node:crypto";
 import { LockHandler } from "../handlers/lock-handler.js";
 import { inlineWait } from "../handlers/subgraph-handler.js";
@@ -175,6 +176,7 @@ export async function inspectContinuationInputs(
   node: GraphNode,
   execution: WorkflowExecution,
   registry: VariableRegistry | undefined,
+  bindings?: ExecutionBindings,
 ) {
   let context = execution.globalContext;
   const child = node.type === "subgraph" ? inlineWait(context, node.id) : undefined;
@@ -193,8 +195,15 @@ export async function inspectContinuationInputs(
     _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(registry),
   };
   const existingLock =
-    node.type === "lock" ? await LockHandler.getExistingLock(presentationContext, node) : null;
-  const references = await new ReferenceProbe().inspect(node, presentationContext);
+    node.type === "lock"
+      ? await LockHandler.getExistingLock(presentationContext, node, bindings)
+      : null;
+  const references = await new ReferenceProbe(
+    bindings?.services.note,
+    bindings?.services.playbook,
+    undefined,
+    bindings?.runUrl,
+  ).inspect(node, presentationContext);
   return {
     references,
     expressionVariables: missingExpressionVariables(node, context.variables, registry),
@@ -524,6 +533,7 @@ export async function diagnoseContinuation(
   execution: WorkflowExecution,
   attempt: ExecutionAttempt | null,
   snapshot?: WorkflowGraph | null,
+  bindings?: ExecutionBindings,
 ): Promise<ContinuationDiagnosis> {
   const causes: ContinuationCause[] = [];
   const graph =
@@ -557,7 +567,7 @@ export async function diagnoseContinuation(
 
   if (node && graph) {
     const { references, expressionVariables, inSubgraph, lockGate } =
-      await inspectContinuationInputs(node, execution, graph.variableRegistry);
+      await inspectContinuationInputs(node, execution, graph.variableRegistry, bindings);
     if (lockGate?.changed) {
       causes.push({
         kind: "approval_changed",

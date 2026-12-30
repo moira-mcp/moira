@@ -16,7 +16,10 @@ import { eq, and, like } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { auditLog, extensionSettingValue } from "../schema.js";
-import { encryptValue, decryptValue } from "../../utils/settings-encryption.js";
+import {
+  installedSettingsEncryption,
+  type SettingsEncryption,
+} from "../../utils/settings-encryption.js";
 import type * as schema from "../schema.js";
 
 export interface ExtensionSettingAuditEntry {
@@ -29,7 +32,10 @@ export interface ExtensionSettingAuditEntry {
 }
 
 export class ExtensionSettingsRepository {
-  constructor(private db: BetterSQLite3Database<typeof schema>) {}
+  constructor(
+    private db: BetterSQLite3Database<typeof schema>,
+    private readonly encryption: SettingsEncryption = installedSettingsEncryption,
+  ) {}
 
   /** Stored value exactly as it sits in the database — ciphertext for an encrypted setting. */
   async getRawValue(userId: string, key: string): Promise<string | null> {
@@ -53,7 +59,7 @@ export class ExtensionSettingsRepository {
       )
       .limit(1);
     if (!row) return null;
-    return row.encrypted ? decryptValue(row.value) : row.value;
+    return row.encrypted ? this.encryption.decryptValue(row.value) : row.value;
   }
 
   /**
@@ -61,7 +67,7 @@ export class ExtensionSettingsRepository {
    * declaration rather than from the caller's guess about the value.
    */
   async setValue(userId: string, key: string, value: string, encrypted: boolean): Promise<void> {
-    const stored = encrypted ? encryptValue(value) : value;
+    const stored = encrypted ? this.encryption.encryptValue(value) : value;
     await executeDrizzleWrite(
       this.db,
       this.db
@@ -88,7 +94,7 @@ export class ExtensionSettingsRepository {
     encrypted: boolean,
     audit: ExtensionSettingAuditEntry,
   ): Promise<void> {
-    const stored = encrypted ? encryptValue(value) : value;
+    const stored = encrypted ? this.encryption.encryptValue(value) : value;
     const now = new Date();
     await withDrizzleWrite(this.db, () =>
       this.db.transaction((tx) => {

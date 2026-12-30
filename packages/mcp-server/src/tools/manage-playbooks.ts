@@ -8,19 +8,14 @@
  * Actions: list, get, save, delete, history, compare, restore, visibility.
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { managePlaybooksSchema } from "./tool-schemas.js";
 export { managePlaybooksSchema };
 import { ToolResult, WorkflowSpecificParams } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatDomainError } from "../messages/index.js";
-import {
-  AuditAction,
-  getPlaybookService,
-  isDomainError,
-  logAuditEventDirect,
-} from "@mcp-moira/shared";
-import { MCPEngine } from "../core/mcp-engine.js";
+import { AuditAction, isDomainError, logAuditEventDirect } from "@mcp-moira/shared";
 import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 export type ManagePlaybooksSchemaType = z.infer<typeof managePlaybooksSchema>;
@@ -34,10 +29,11 @@ type PlaybooksData = Record<string, unknown>;
 
 export async function managePlaybooks(
   params: ManagePlaybooksParams,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<PlaybooksData>> {
   try {
     const { userId } = getUserContext();
-    const playbooks = getPlaybookService();
+    const playbooks = tools.workflow.bindings.services.playbook;
     const { action } = params;
 
     switch (action) {
@@ -48,7 +44,7 @@ export async function managePlaybooks(
           offset: params.offset ?? 0,
         });
 
-        await logAuditEventDirect(MCPEngine.getInstance().repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.repository as DatabaseRepository, {
           userId,
           action: AuditAction.MCP_PLAYBOOKS_LIST,
           resource: "playbooks",

@@ -13,6 +13,7 @@
 
 import type { WorkflowGraph } from "../interfaces/core-interfaces.js";
 import type { WorkflowExecution } from "../types/base-types.js";
+import { runPageUrl, type RunUrl } from "./notification-text.js";
 import { projectExecutionRun } from "./execution-run-projection.js";
 
 export interface DurationSample {
@@ -73,6 +74,7 @@ export function sample(values: readonly number[]): DurationSample {
 }
 
 export interface ComputeStatisticsOptions {
+  resolveRunUrl?: RunUrl;
   excludeExecutionId?: string;
   now?: number;
   /** Reported id; the graph's own id when omitted. */
@@ -107,7 +109,10 @@ export function computeVersionStatistics(
     }
     if (execution.workflowVersion !== workflowVersion) continue;
     if (execution.status !== "completed") continue;
-    const projection = projectExecutionRun(workflow, execution, { now });
+    const projection = projectExecutionRun(workflow, execution, {
+      now,
+      resolveRunUrl: options.resolveRunUrl ?? runPageUrl,
+    });
     if (!projection) continue;
     sampledRuns += 1;
     for (const node of projection.nodes) {

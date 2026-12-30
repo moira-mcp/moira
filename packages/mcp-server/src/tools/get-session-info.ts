@@ -4,6 +4,7 @@
  * Replaces: get_current_user, list_active_executions, get_execution_context, get_current_step
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getSessionInfoHandlerSchema, getSessionInfoSchema } from "./tool-schemas.js";
@@ -21,7 +22,6 @@ import {
 } from "@mcp-moira/shared/execution-tags";
 import { getUserContext } from "../core/request-context.js";
 import {
-  getDatabase,
   ExecutionError,
   executionStatusFilter,
   ExecutionStatusResponse,
@@ -35,7 +35,6 @@ import {
   activeExecutionsGauge,
   workflowExecutionsTotal,
   metadataRevision,
-  getAuthorizationService,
   RESOURCE_TYPES,
   countRefusals,
   type ExecutionTaskIdentity,
@@ -44,18 +43,14 @@ import {
   DatabaseRepository,
   LockHandler,
   adjustmentVisit,
-  diagnoseContinuation,
-  recoverContinuation,
   projectExecutionProgress,
   resolveExecutionTaskTitle,
   type WorkflowGraph,
   prepareExecutionVariableWrite,
   queryExecutionVariables,
-  ExecutionStopService,
   readExecutionManagement,
   CommunicationChannelOwnerUnavailableError,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../core/mcp-engine.js";
 import { ERRORS, formatDomainError, formatError } from "../messages/index.js";
 
 const logger = createLogger({ component: "GetSessionInfo" });
@@ -66,10 +61,11 @@ const logger = createLogger({ component: "GetSessionInfo" });
  * The decision belongs to the central authorization policy, not to each action in this tool.
  */
 async function mayUseExecution(
+  tools: ToolContext,
   userId: string,
   execution: { executionId: string; userId: string },
 ): Promise<boolean> {
-  return getAuthorizationService().can(userId, "use", {
+  return tools.workflow.bindings.services.authorization.can(userId, "use", {
     type: RESOURCE_TYPES.execution,
     id: execution.executionId,
     ownerId: execution.userId,
@@ -260,6 +256,7 @@ function describeRecoveryRefusal(
 
 export async function getSessionInfo(
   params: GetSessionInfoParams,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<SessionInfoData>> {
   try {
     const { action, executionId } = params;
@@ -267,7 +264,7 @@ export async function getSessionInfo(
 
     switch (action) {
       case "user": {
-        const db = getDatabase();
+        const db = tools.workflow.bindings.services.db;
         const user = await db.query.user.findFirst({
           where: (user, { eq }) => eq(user.id, userId),
           columns: {
@@ -285,7 +282,7 @@ export async function getSessionInfo(
         }
 
         // Audit log for session info read
-        const auditRepo = new DatabaseRepository();
+        const auditRepo = tools.workflow.audit;
         await logAuditEventDirect(auditRepo, {
           userId,
           action: AuditAction.MCP_SESSION_INFO,
@@ -305,7 +302,7 @@ export async function getSessionInfo(
       }
 
       case "executions": {
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
 
         const selection = executionStatusFilter(params.status ?? ["running"]);
         const result = await repository.listExecutionsWithFilters({
@@ -367,7 +364,7 @@ export async function getSessionInfo(
               note: exec.note,
               tags: exec.tags ?? [],
               taskTitle: wfInfo
-                ? resolveExecutionTaskTitle(wfInfo.workflow, exec)
+                ? resolveExecutionTaskTitle(wfInfo.workflow, exec, tools.workflow.bindings.runUrl)
                 : (exec.taskIdentity?.title ?? "Workflow unavailable"),
               taskIdentity: exec.taskIdentity ?? null,
               stopReason: exec.stopReason ?? null,
@@ -421,7 +418,7 @@ export async function getSessionInfo(
           };
         }
 
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const { metadataOnly, execution } =
           params.metadataOnly === true
             ? {
@@ -440,7 +437,7 @@ export async function getSessionInfo(
           };
         }
 
-        if (!(await mayUseExecution(userId, execution))) {
+        if (!(await mayUseExecution(tools, userId, execution))) {
           return {
             success: false,
             error: ERRORS.execution_access_denied,
@@ -494,7 +491,10 @@ export async function getSessionInfo(
         const workflowInfo = await repository.getWorkflow(execution.workflowId, userId);
 
         // Check if execution is locked
-        const activeLockCtx = await LockHandler.activeRequest(execution.globalContext);
+        const activeLockCtx = await LockHandler.activeRequest(
+          execution.globalContext,
+          tools.workflow.bindings,
+        );
         const management = await readExecutionManagement(
           repository,
           [execution],
@@ -517,7 +517,11 @@ export async function getSessionInfo(
           note: execution.note,
           tags: execution.tags ?? [],
           taskTitle: workflowInfo
-            ? resolveExecutionTaskTitle(workflowInfo.workflow, execution)
+            ? resolveExecutionTaskTitle(
+                workflowInfo.workflow,
+                execution,
+                tools.workflow.bindings.runUrl,
+              )
             : (execution.taskIdentity?.title ?? "Workflow unavailable"),
           taskIdentity: execution.taskIdentity ?? null,
           stopReason: execution.stopReason ?? null,
@@ -570,7 +574,7 @@ export async function getSessionInfo(
           };
         }
 
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
 
         if (!execution) {
@@ -580,7 +584,7 @@ export async function getSessionInfo(
           };
         }
 
-        if (!(await mayUseExecution(userId, execution))) {
+        if (!(await mayUseExecution(tools, userId, execution))) {
           return {
             success: false,
             error: ERRORS.access_denied_to_execution,
@@ -595,10 +599,10 @@ export async function getSessionInfo(
           };
         }
 
-        const formattedText = await MCPEngine.getInstance().getCurrentStep(executionId);
+        const formattedText = await tools.engine.getCurrentStep(executionId);
         const current = (await repository.getExecution(executionId)) ?? execution;
         const attempt = await repository.getCurrentExecutionAttempt(executionId, userId);
-        const diagnosis = await diagnoseContinuation(repository, current, attempt);
+        const diagnosis = await tools.workflow.diagnose(current, attempt);
         const missingState =
           attempt?.state === "presented"
             ? diagnosis.causes.find((cause) => cause.kind === "missing_expression_variables")
@@ -637,7 +641,7 @@ export async function getSessionInfo(
             error: "executionId and guidanceVersion are required for acknowledge-guidance",
           };
         }
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
         if (!execution || execution.userId !== userId) {
           return { success: false, code: "FORBIDDEN", error: ERRORS.execution_access_denied };
@@ -658,7 +662,7 @@ export async function getSessionInfo(
           return { success: false, error: ERRORS.execution_id_required("diagnose") };
         }
 
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
         if (!execution) {
           return { success: false, error: ERRORS.execution_not_found(executionId) };
@@ -668,7 +672,7 @@ export async function getSessionInfo(
         }
 
         const attempt = await repository.getCurrentExecutionAttempt(executionId, userId);
-        const diagnosis = await diagnoseContinuation(repository, execution, attempt);
+        const diagnosis = await tools.workflow.diagnose(execution, attempt);
 
         await logAuditEventDirect(repository as DatabaseRepository, {
           userId,
@@ -694,7 +698,7 @@ export async function getSessionInfo(
           };
         }
 
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
         if (!execution) {
           return { success: false, error: ERRORS.execution_not_found(executionId) };
@@ -703,24 +707,10 @@ export async function getSessionInfo(
           return { success: false, error: ERRORS.access_denied_to_execution };
         }
 
-        const engine = MCPEngine.getInstance();
-        const recovery = await recoverContinuation(
-          repository,
+        const recovery = await tools.workflow.recover(
           execution,
           params.nodeId,
           (params.variableValues ?? {}) as Record<string, unknown>,
-          async (id, presentationOnly) => {
-            if (presentationOnly) {
-              const presentation = await engine.executor.presentCurrentStep(id);
-              if (presentation === null)
-                throw new ValidationError("Recovered step could not be presented");
-              return presentation;
-            }
-            return engine.executor.executeStep(id, undefined, undefined, {
-              userId,
-              createPresentation: true,
-            });
-          },
         );
 
         if (recovery.outcome === "refused") {
@@ -783,8 +773,7 @@ export async function getSessionInfo(
               "executionId, expectedRevision and reason (1–500 characters) are required for stop-execution",
           };
         }
-        const repository = MCPEngine.getInstance().repository;
-        const result = await new ExecutionStopService(repository).stop(
+        const result = await tools.workflow.stop.stop(
           executionId,
           userId,
           { expectedRevision: params.expectedRevision, reason },
@@ -803,9 +792,9 @@ export async function getSessionInfo(
             error: "executionId and expectedRevision are required for cancel-execution",
           };
         }
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
-        if (!execution || !(await mayUseExecution(userId, execution))) {
+        if (!execution || !(await mayUseExecution(tools, userId, execution))) {
           return { success: false, error: ERRORS.execution_not_found(executionId) };
         }
         const blockingAttempt = await repository.getBlockingStartExecutionAttempt(
@@ -863,7 +852,7 @@ export async function getSessionInfo(
               "executionId, tags, expectedRevision and expectedTagsRevision are required for update-tags",
           };
         }
-        const result = await MCPEngine.getInstance().repository.updateExecutionTags(
+        const result = await tools.engine.repository.updateExecutionTags(
           executionId,
           userId,
           expectedRevision,
@@ -886,7 +875,7 @@ export async function getSessionInfo(
               "executionId, taskTitle, expectedRevision and expectedTaskIdentityRevision are required for update-task-title",
           };
         }
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const result = await repository.updateExecutionTaskTitle(
           executionId,
           userId,
@@ -912,7 +901,7 @@ export async function getSessionInfo(
           };
         }
 
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
 
         if (!execution) {
@@ -922,7 +911,7 @@ export async function getSessionInfo(
           };
         }
 
-        if (!(await mayUseExecution(userId, execution))) {
+        if (!(await mayUseExecution(tools, userId, execution))) {
           return {
             success: false,
             error: ERRORS.execution_access_denied,
@@ -968,7 +957,7 @@ export async function getSessionInfo(
         if (!isExecutionParentReference(params.parentExecutionId)) {
           return { success: false, error: 'parentExecutionId must be a UUID or "none"' };
         }
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const updated = await repository.setExecutionParent(
           executionId,
           params.parentExecutionId === "none" ? null : params.parentExecutionId,
@@ -990,9 +979,9 @@ export async function getSessionInfo(
       case "reminders": {
         if (!executionId)
           return { success: false, error: ERRORS.execution_id_required("reminders") };
-        const execution = await MCPEngine.getInstance().repository.getExecution(executionId);
+        const execution = await tools.engine.repository.getExecution(executionId);
         if (!execution) return { success: false, error: ERRORS.execution_not_found(executionId) };
-        if (!(await mayUseExecution(userId, execution)))
+        if (!(await mayUseExecution(tools, userId, execution)))
           return { success: false, error: ERRORS.execution_access_denied };
         const search = params.search?.toLowerCase();
         const reminders = (execution.reminders ?? []).filter(
@@ -1036,7 +1025,7 @@ export async function getSessionInfo(
                   text: params.reminderText ?? "",
                 }
               : { action: "cancel" as const, reminderId: params.reminderId ?? "" };
-        const result = await MCPEngine.getInstance().repository.mutateExecutionReminder(
+        const result = await tools.engine.repository.mutateExecutionReminder(
           executionId,
           userId,
           params.expectedRevision,
@@ -1049,9 +1038,9 @@ export async function getSessionInfo(
       case "variables": {
         if (!executionId)
           return { success: false, error: ERRORS.execution_id_required("variables") };
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
-        if (!execution || !(await mayUseExecution(userId, execution)))
+        if (!execution || !(await mayUseExecution(tools, userId, execution)))
           return { success: false, error: ERRORS.execution_access_denied };
         const graph = await repository.getWorkflowGraph(execution.workflowId, userId);
         if (!graph) return { success: false, error: "Workflow not found" };
@@ -1065,17 +1054,19 @@ export async function getSessionInfo(
       case "progress": {
         if (!executionId)
           return { success: false, error: ERRORS.execution_id_required("progress") };
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
-        if (!execution || !(await mayUseExecution(userId, execution)))
+        if (!execution || !(await mayUseExecution(tools, userId, execution)))
           return { success: false, error: ERRORS.execution_access_denied };
         const graph = await repository.getWorkflowGraph(execution.workflowId, userId);
         if (!graph) return { success: false, error: "Workflow not found" };
-        const progress = projectExecutionProgress(graph, execution, { at: params.at });
+        const progress = projectExecutionProgress(graph, execution, {
+          at: params.at,
+          resolveRunUrl: tools.workflow.bindings.runUrl,
+        });
         if (progress.source === "metadata") return { success: true, data: progress };
-        const { ProgressStatisticsService } = await import("@mcp-moira/workflow-engine");
         const statistics = progress.executionWorkflowVersion
-          ? await new ProgressStatisticsService(repository).forVersion(
+          ? await tools.workflow.statistics.forVersion(
               execution.workflowId,
               graph,
               progress.executionWorkflowVersion,
@@ -1089,20 +1080,23 @@ export async function getSessionInfo(
         if (!executionId)
           return { success: false, error: ERRORS.execution_id_required("materialize") };
         const { deliverMaterializeToContext } = await import("./deliver-materialize.js");
-        return deliverMaterializeToContext(executionId, userId);
+        return deliverMaterializeToContext(executionId, userId, {
+          tokens: tools.workflow.bindings.services.tokens,
+          repository: tools.engine.repository,
+          templates: tools.workflow.bindings.templates,
+        });
       }
 
       case "progress-image-token": {
         if (!executionId)
           return { success: false, error: ERRORS.execution_id_required("progress-image-token") };
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const imageExecution = await repository.getExecution(executionId);
-        if (!imageExecution || !(await mayUseExecution(userId, imageExecution))) {
+        if (!imageExecution || !(await mayUseExecution(tools, userId, imageExecution))) {
           return { success: false, error: ERRORS.execution_access_denied };
         }
-        const { ProgressImageService } = await import("@mcp-moira/workflow-engine");
         try {
-          const data = await new ProgressImageService(repository).mint(
+          const data = await tools.workflow.progressImages.mint(
             executionId,
             userId,
             {
@@ -1135,9 +1129,9 @@ export async function getSessionInfo(
             error:
               "executionId, variableName, expectedRevision, and expectedContextRevision are required",
           };
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
-        if (!execution || !(await mayUseExecution(userId, execution)))
+        if (!execution || !(await mayUseExecution(tools, userId, execution)))
           return { success: false, error: ERRORS.execution_access_denied };
         const graph = await repository.getWorkflowGraph(execution.workflowId, userId);
         if (!graph) return { success: false, error: "Workflow not found" };
@@ -1204,9 +1198,9 @@ export async function getSessionInfo(
             error: "question is required for await-user (or pass resolve: true to clear it)",
           };
         }
-        const repository = MCPEngine.getInstance().repository;
+        const repository = tools.engine.repository;
         const execution = await repository.getExecution(executionId);
-        if (!execution || !(await mayUseExecution(userId, execution))) {
+        if (!execution || !(await mayUseExecution(tools, userId, execution))) {
           return { success: false, error: ERRORS.execution_not_found(executionId) };
         }
         if (execution.status === "completed" || execution.status === "failed") {

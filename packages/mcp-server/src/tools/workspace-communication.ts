@@ -12,10 +12,9 @@ import {
   type OwnerSelector,
 } from "@mcp-moira/shared/workspace-references";
 import {
-  DatabaseRepository,
-  getActiveCloudDelivery,
-  getActiveCommunicationFileOwner,
-  getActiveUserCommunicationService,
+  type IDataRepository,
+  type CloudDelivery,
+  type UserCommunicationService,
   type CommunicationFileOwner,
 } from "@mcp-moira/workflow-engine";
 import { semanticFailure, semanticResult } from "./workspace-presentation.js";
@@ -24,14 +23,11 @@ import type { WorkspaceToolName } from "./workspace-tool-contract.js";
 import { operationState } from "@mcp-moira/shared/workspace-operation-state";
 
 export interface CommunicationPurposeDependencies {
-  cloudDelivery?: ReturnType<typeof getActiveCloudDelivery>;
-  communicationService: Pick<
-    ReturnType<typeof getActiveUserCommunicationService>,
-    "deliver" | "deliverChannel"
-  >;
+  cloudDelivery?: CloudDelivery;
+  communicationService: Pick<UserCommunicationService, "deliver" | "deliverChannel">;
   owner: CommunicationFileOwner;
-  repository: DatabaseRepository;
-  audit: typeof logAuditEventDirect;
+  repository: IDataRepository;
+  audit: (context: Parameters<typeof logAuditEventDirect>[1]) => Promise<void>;
 }
 /** Public references replace transport identities; journal outcomes remain the owner's original values. */
 export function communicationReceipt(value: Record<string, unknown>, operation: string) {
@@ -42,9 +38,7 @@ export function communicationReceipt(value: Record<string, unknown>, operation: 
   } = communicationOwnerReceiptSchema.strip().parse(value);
   return semanticResult({ ...receipt, state: operationState({ ...receipt, state }), operation });
 }
-function cloudReceipt(
-  value: Awaited<ReturnType<ReturnType<typeof getActiveCloudDelivery>["collect"]>>,
-) {
+function cloudReceipt(value: Awaited<ReturnType<CloudDelivery["collect"]>>) {
   const { requestId, ...receipt } = value;
   return semanticResult({
     ...receipt,
@@ -56,7 +50,7 @@ export async function executeCommunicationPurpose(
   name: WorkspaceToolName,
   request: Record<string, unknown>,
   userId: string,
-  services: WorkspaceSemanticServices,
+  services: WorkspaceSemanticServices | undefined,
   dependencies: CommunicationPurposeDependencies,
 ) {
   let operation: string | undefined;
@@ -87,7 +81,7 @@ export async function executeCommunicationPurpose(
           },
           true,
         );
-      await dependencies.audit(dependencies.repository, {
+      await dependencies.audit({
         userId,
         action: AuditAction.MCP_COMMUNICATION_SEND,
         resource: "communication",
@@ -101,11 +95,13 @@ export async function executeCommunicationPurpose(
     }
     if (name === "communication_collect") {
       const { requestId } = decodeReference(String(request.reference), "cloud-delivery");
-      const service = dependencies.cloudDelivery ?? getActiveCloudDelivery();
+      const service = dependencies.cloudDelivery;
+      if (!service) return semanticFailure(new Error("Delivery unavailable"));
       return cloudReceipt(await service.collect(userId, requestId));
     }
     if (name === "communication_find") {
-      const service = dependencies.cloudDelivery ?? getActiveCloudDelivery();
+      const service = dependencies.cloudDelivery;
+      if (!service) return semanticFailure(new Error("Delivery unavailable"));
       const page = await service.find(userId, {
         kind: request.kind as string | undefined,
         query: request.query as string | undefined,
@@ -155,18 +151,22 @@ export async function executeCommunicationPurpose(
       input.source.type === "native" &&
       request.owner === undefined
     ) {
+      const service = dependencies.cloudDelivery;
+      if (!service) return semanticFailure(new Error("Delivery unavailable"));
       operation = encodeReference("cloud-delivery", { requestId });
-      const service = dependencies.cloudDelivery ?? getActiveCloudDelivery();
       return cloudReceipt(await service.deliver(userId, { ...input, source: input.source }));
     }
+    // Controller and workspace receipts both require owner resolution for collect/find.
+    if (!services) return semanticFailure(new Error("Workspace unavailable"));
+    const owner = dependencies.owner;
     let selected: OwnerSelector;
     let scope: Awaited<ReturnType<CommunicationFileOwner["select"]>> | undefined;
     if (name === "communication_deliver_publication") {
       const source = parseCommunicationOwnerReference(request.publication);
-      if (source.kind === "workspace")
+      if (source.kind === "workspace") {
         selected = (await services.resolveWorkspaceResource(userId, source.id)).owner;
-      else {
-        scope = await dependencies.owner.select(userId, source.id);
+      } else {
+        scope = await owner.select(userId, source.id);
         selected = {
           kind: "controller",
           deviceId: scope.deviceId,
@@ -178,7 +178,7 @@ export async function executeCommunicationPurpose(
         typeof request.owner === "string"
           ? decodeReference(request.owner, "controller")
           : undefined;
-      scope = await dependencies.owner.select(userId, explicit?.deviceId);
+      scope = await owner.select(userId, explicit?.deviceId);
       if (explicit && scope.connectionId !== explicit.connectionId)
         return semanticResult(
           {
@@ -192,7 +192,7 @@ export async function executeCommunicationPurpose(
       selected = { kind: "controller", deviceId: scope.deviceId, connectionId: scope.connectionId };
     }
     operation = encodeReference("operation", { owner: selected, requestId, kind: "delivery" });
-    const receipt = await dependencies.owner.submit(
+    const receipt = await owner.submit(
       userId,
       { ...input, ...(scope ? { expectedScope: scope } : {}) },
       selected.kind === "controller" ? selected.deviceId : undefined,
@@ -201,14 +201,4 @@ export async function executeCommunicationPurpose(
   } catch (error) {
     return semanticFailure(error, operation);
   }
-}
-export async function getCommunicationPurposeDependencies(): Promise<CommunicationPurposeDependencies> {
-  const { initializeCommunicationFileOwner } = await import("@mcp-moira/web-backend/services");
-  initializeCommunicationFileOwner();
-  return {
-    communicationService: getActiveUserCommunicationService(),
-    owner: getActiveCommunicationFileOwner(),
-    repository: new DatabaseRepository(),
-    audit: logAuditEventDirect,
-  };
 }

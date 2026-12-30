@@ -14,11 +14,27 @@ import {
 import { NodeExecutionResult, NodeResultBuilder } from "../types/node-execution.js";
 import { INodeHandler, WorkflowGraph } from "../interfaces/core-interfaces.js";
 import { IDataRepository } from "../interfaces/data-repository.js";
-import { IGraphExecutionEngine } from "../interfaces/graph-execution-engine.js";
+import { advancedOnAnswer } from "../utils/execution-visits.js";
+import {
+  type GraphExecutionResult,
+  IGraphExecutionEngine,
+} from "../interfaces/graph-execution-engine.js";
 import { AgentMessageQueue } from "../services/agent-message-queue.js";
 import { ContextMapper } from "../utils/context-mapper.js";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { NotFoundError, InternalError, ValidationError } from "@mcp-moira/shared/errors";
+
+function childWait(
+  nodeId: string,
+  childExecutionId: string,
+  result: GraphExecutionResult,
+): NodeExecutionResult {
+  return {
+    ...NodeResultBuilder.pause(nodeId, { subprocess: true, childExecutionId }),
+    refusal: result.refusal,
+    answeredInline: advancedOnAnswer(result.visits?.[0]),
+  };
+}
 
 // Interface for subprocess state stored in context variables
 interface SubprocessState {
@@ -207,10 +223,7 @@ export class SubgraphNodeHandler implements INodeHandler {
           childExecutionId: activeSubprocess.childExecutionId.slice(0, 8),
         });
 
-        return NodeResultBuilder.pause(subgraphNode.id, {
-          subprocess: true,
-          childExecutionId: activeSubprocess.childExecutionId,
-        });
+        return childWait(subgraphNode.id, activeSubprocess.childExecutionId, childResult);
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -347,10 +360,7 @@ export class SubgraphNodeHandler implements INodeHandler {
         childExecutionId: childExecutionId.slice(0, 8),
       });
 
-      return NodeResultBuilder.pause(subgraphNode.id, {
-        subprocess: true,
-        childExecutionId,
-      });
+      return childWait(subgraphNode.id, childExecutionId, childResult);
     }
   }
 

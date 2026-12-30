@@ -35,7 +35,6 @@ import {
 export const DEFAULT_EXTENSION_TIMEOUT_MS = 30_000;
 
 export class ExtensionNodeHandler implements INodeHandler {
-  private templateProcessor = new GraphTemplateProcessor();
   private logger: WorkflowLogger;
   // Ajv ships as CommonJS; the rest of the engine constructs it through the module default too.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,6 +45,7 @@ export class ExtensionNodeHandler implements INodeHandler {
   constructor(
     private readonly registry: ExtensionRegistry,
     private readonly client: IExtensionRunnerClient | null,
+    private readonly templateProcessor = new GraphTemplateProcessor(),
   ) {
     this.logger = createLogger({ component: "ExtensionNodeHandler" });
   }

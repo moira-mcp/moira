@@ -3,7 +3,8 @@
 /**
  * MCP Server for Moira Workflow Engine
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { createMcpApplication } from "./application.js";
+import { installedAdapters } from "./core/tool-context.js";
 import express, { Request, Response } from "express";
 import cors from "cors";
 import {
@@ -16,7 +17,6 @@ import {
   setGlobalService,
   getDatabase,
   withDrizzleWrite,
-  ExecutionNotificationRepository,
   closeDatabase,
   user,
   oauthAccessToken,
@@ -26,21 +26,17 @@ import {
   getBrowserOriginAllowlist,
   isBrowserOriginAllowed,
   getContactEmail,
-  getBuildInfo,
-  formatBuildDescription,
   getLogLevelEnv,
   getMcpPort,
   metricsMiddleware,
   applyTrustProxy,
   setLogLevel,
-  getMcpTextService,
   isPersistentToken,
   hashToken,
   validateTokenRecord,
   getAccountAccessDenial,
   findMcpOAuthCredential,
   ACCOUNT_APPROVAL_REQUIRED_CODE,
-  type McpPromptContext,
   getSqliteInstance,
   getWorkflowReconciliationStatusSummary,
   formatWorkflowReconciliationNotice,
@@ -75,21 +71,18 @@ import {
   initializeExtensionsForProcess,
   getExtensionRunnerUrl,
   HttpExtensionRunnerClient,
-  DatabaseRepository,
+  createInstalledWorkflowRuntime,
   ExecutionAttemptMaintenance,
-  WaitingNotificationSender,
 } from "@mcp-moira/workflow-engine";
 import { mcpLimiter } from "./middleware/rate-limit-middleware.js";
 
-import { buildReconciliationAwareInstructions } from "./reconciliation-aware-server.js";
-import { registerTools } from "./tools/register-tools.js";
 import { MCP_TOOLS_REVISION, TOOL_DEFINITIONS } from "./tools/tool-definitions.js";
 import { createWorkspacePublicationHandler } from "./workspace-publication-route.js";
 import { readAuthenticatedMcpRequest } from "./authenticated-request.js";
 
 // Initialize logger
 const logger = createLogger({ component: "MCPServer" });
-const buildDescription = formatBuildDescription(getBuildInfo());
+let application: ReturnType<typeof createMcpApplication>;
 
 function parseBearerToken(authorization: string | undefined): string | undefined {
   if (!authorization || authorization.length > 4096) return undefined;
@@ -105,44 +98,6 @@ function parseBearerToken(authorization: string | undefined): string | undefined
 const logLevel = getLogLevelEnv();
 if (logLevel) {
   setLogLevel(logLevel);
-}
-
-// MCP SDK supports `instructions` in ServerOptions. System prompts remain
-// runtime-configurable and are passed only through that protocol field.
-// Tool descriptions are part of the static typed registry. Agent/model context
-// selects a static variant and never causes a database lookup.
-
-/**
- * Create a new MCP server instance with tools registered from the static contract.
- *
- * @param context - Optional agent/model context for hierarchical override resolution
- */
-async function createMcpServerWithTools(context?: McpPromptContext): Promise<McpServer> {
-  // Load system prompt for MCP instructions field
-  const mcpTextService = getMcpTextService();
-  const systemPrompt = context
-    ? await mcpTextService.getSystemPromptWithOverride(context)
-    : await mcpTextService.getSystemPrompt();
-
-  const mcpServer = new McpServer(
-    {
-      name: "mcp-moira",
-      version: MCP_SERVER_VERSION,
-      title: "MCP Moira Workflow Engine",
-      description: buildDescription,
-    },
-    {
-      capabilities: {
-        tools: {},
-      },
-      instructions: buildReconciliationAwareInstructions(systemPrompt),
-    },
-  );
-
-  // Register all tools with current descriptions
-  registerTools(mcpServer, context);
-
-  return mcpServer;
 }
 
 interface AuthenticatedPrincipal {
@@ -455,7 +410,7 @@ app.post("/mcp", mcpLimiter, async (req: Request, res: Response) => {
       res,
       principal.identity,
       principal.credential,
-      createMcpServerWithTools,
+      application.createServer,
     );
     return;
   } catch (error) {
@@ -495,9 +450,6 @@ async function main() {
   try {
     // Config is validated automatically on first access (lazy initialization)
     const port = getMcpPort();
-    const stopAttemptMaintenance = await new ExecutionAttemptMaintenance(
-      new DatabaseRepository(),
-    ).start();
     // The MCP and API servers are separate processes, so each owns a registry and runner client.
     // This process is the single writer of the snapshot consumed by tools outside the container.
     const runnerUrl = getExtensionRunnerUrl();
@@ -526,10 +478,12 @@ async function main() {
     // This process is the only sender of «waiting for you» notifications; every writer queues them.
     // It starts after the extension channels are registered, so a notification due at startup is
     // not recorded as having no channel for a person whose channel comes from an extension.
-    const stopWaitingNotifications = new WaitingNotificationSender(
-      new DatabaseRepository(),
-      new ExecutionNotificationRepository(getDatabase()),
+    const runtime = createInstalledWorkflowRuntime();
+    application = createMcpApplication(runtime, installedAdapters());
+    const stopAttemptMaintenance = await new ExecutionAttemptMaintenance(
+      runtime.repository,
     ).start();
+    const stopWaitingNotifications = runtime.waiting.start();
     const reconciliationNotice = formatWorkflowReconciliationNotice(getSqliteInstance());
     if (reconciliationNotice) {
       logger.error(
@@ -555,40 +509,29 @@ async function main() {
     // Header admission remains bounded by the HTTP server's separate header timeout.
     httpServer.requestTimeout = 0;
 
-    // Graceful shutdown of HTTP server (stateless mode)
-    process.on("SIGINT", () => {
-      logger.info("Received SIGINT, shutting down HTTP server");
-      stopAttemptMaintenance();
-      stopWaitingNotifications();
-      httpServer.close(() => {
+    // Stop accepting HTTP work and drain timers before closing their shared connection.
+    let stopping = false;
+    function shutdown(signal: string) {
+      if (stopping) return;
+      stopping = true;
+      logger.info("Shutting down HTTP server", { signal });
+      const drained = Promise.all([stopAttemptMaintenance(), stopWaitingNotifications()]);
+      httpServer.close(async () => {
         try {
+          await Promise.all([drained, application.close()]);
           closeDatabase();
           logger.info("Database closed successfully");
-        } catch (dbError) {
+          process.exit(0);
+        } catch (error) {
           logger.error("Error closing database", {
-            error: dbError instanceof Error ? dbError.message : "Unknown error",
+            error: error instanceof Error ? error.message : String(error),
           });
+          process.exit(1);
         }
-        process.exit(0);
       });
-    });
-
-    process.on("SIGTERM", () => {
-      logger.info("Received SIGTERM, shutting down HTTP server");
-      stopAttemptMaintenance();
-      stopWaitingNotifications();
-      httpServer.close(() => {
-        try {
-          closeDatabase();
-          logger.info("Database closed successfully");
-        } catch (dbError) {
-          logger.error("Error closing database", {
-            error: dbError instanceof Error ? dbError.message : "Unknown error",
-          });
-        }
-        process.exit(0);
-      });
-    });
+    }
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
   } catch (error) {
     logger.error("Fatal MCP server error", error);
     throw error;

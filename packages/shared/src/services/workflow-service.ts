@@ -331,12 +331,14 @@ export class WorkflowService {
     if (!past || past.content === null)
       throw new WorkflowNotFoundError(`${workflowId}@${revision}`, "id");
     const graph = { ...migrateWorkflowGraph(JSON.parse(past.content)).graph, id: workflowId };
-    const validation = await new GraphValidator().validateWorkflow(graph);
+    const errors = this.mutationService
+      ? (await this.mutationService.validate(graph)).errors
+      : (await new GraphValidator().validateWorkflow(graph)).errors.map((error) => error.message);
     const references =
       (await this.mutationService?.unresolvablePlaybookReferences(graph, userId)) ?? [];
-    if (!validation.valid || references.length)
+    if (errors.length || references.length)
       throw new ValidationError("The stored workflow definition is not valid", {
-        errors: [...validation.errors.map((error) => error.message), ...references],
+        errors: [...errors, ...references],
       });
     const saved = await this.save({
       graph,

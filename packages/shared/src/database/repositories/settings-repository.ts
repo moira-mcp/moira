@@ -7,7 +7,10 @@ import { executeDrizzleWrite } from "../drizzle-write.js";
 import { eq, and } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { settingDefinition, userSettingValue } from "../schema.js";
-import { encryptValue, decryptValue, maskEncryptedValue } from "../../utils/settings-encryption.js";
+import {
+  installedSettingsEncryption,
+  type SettingsEncryption,
+} from "../../utils/settings-encryption.js";
 import type { SettingDefinition } from "@mcp-moira/workflow-engine";
 import type * as schema from "../schema.js";
 import { ValidationError } from "../../errors/app-error.js";
@@ -56,7 +59,10 @@ export function assertSettingValueWithinBounds(
 }
 
 export class SettingsRepository {
-  constructor(private db: BetterSQLite3Database<typeof schema>) {}
+  constructor(
+    private db: BetterSQLite3Database<typeof schema>,
+    private readonly encryption: SettingsEncryption = installedSettingsEncryption,
+  ) {}
 
   async getSetting<T = unknown>(userId: string, key: string): Promise<T | null> {
     // Get definition
@@ -90,7 +96,7 @@ export class SettingsRepository {
 
       // Decrypt if encrypted
       if (userValue.encrypted && def.type === "encrypted") {
-        rawValue = decryptValue(rawValue);
+        rawValue = this.encryption.decryptValue(rawValue);
       }
     }
 
@@ -141,7 +147,7 @@ export class SettingsRepository {
 
     // Encrypt if needed
     if (shouldEncrypt) {
-      stringValue = encryptValue(stringValue);
+      stringValue = this.encryption.encryptValue(stringValue);
     }
 
     const now = new Date(); // Drizzle expects Date for timestamp_ms
@@ -223,13 +229,14 @@ export class SettingsRepository {
       if (definition.type === "encrypted" && exposure !== "internal") {
         if (row)
           result[definition.key] =
-            exposure === "browser" ? maskEncryptedValue(row.value) : "[encrypted]";
+            exposure === "browser" ? this.encryption.maskEncryptedValue(row.value) : "[encrypted]";
         continue;
       }
       // Keep the built-in empty-default policy; a stored empty string is still a value.
       if (!row && !definition.defaultValue) continue;
       const raw = row?.value ?? definition.defaultValue!;
-      const effective = row?.encrypted && definition.type === "encrypted" ? decryptValue(raw) : raw;
+      const effective =
+        row?.encrypted && definition.type === "encrypted" ? this.encryption.decryptValue(raw) : raw;
       // Presence was decided before conversion: JSON null remains a present value.
       result[definition.key] = this.convertToType(effective, definition.type);
     }

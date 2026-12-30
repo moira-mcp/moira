@@ -172,8 +172,21 @@ describe("computeVersionStatistics", () => {
 });
 
 describe("ProgressStatisticsService", () => {
+  test("matching run IDs and completion times in separate stores keep their own durations", async () => {
+    async function stats(duration: number) {
+      const repository = new InMemoryRepository();
+      const definition = graph();
+      await repository.saveWorkflow(definition, "user", "public");
+      await repository.saveExecution(run("same", "3.0.0", duration, [200, 400], T));
+      return new ProgressStatisticsService(repository).forVersion("wf", definition, "3.0.0", {
+        userId: "user",
+        now: T,
+      });
+    }
+    expect((await stats(1000)).blocks[0].run.medianMs).toBe(1000);
+    expect((await stats(7000)).blocks[0].run.medianMs).toBe(7000);
+  });
   test("holds a bounded number of aggregates: the oldest key is evicted, a re-read key stays", async () => {
-    ProgressStatisticsService.resetCache();
     const repository = new InMemoryRepository();
     const definition = graph();
     await repository.saveWorkflow(definition, "user", "public");
@@ -186,7 +199,7 @@ describe("ProgressStatisticsService", () => {
         excludeExecutionId: `ask-${index}`,
       });
     }
-    expect(ProgressStatisticsService.cacheSize()).toBe(256);
+    expect(service.cacheSize()).toBe(256);
     const kept = await service.forVersion("wf", definition, "3.0.0", {
       userId: "user",
       excludeExecutionId: "ask-299",
@@ -203,11 +216,10 @@ describe("ProgressStatisticsService", () => {
       excludeExecutionId: "ask-0",
     });
     expect(first).not.toBe(kept);
-    expect(ProgressStatisticsService.cacheSize()).toBe(256);
+    expect(service.cacheSize()).toBe(256);
   });
 
   test("samples one user's completed runs only: another user's runs and a running run stay out and do not touch the cache", async () => {
-    ProgressStatisticsService.resetCache();
     const repository = new InMemoryRepository();
     const definition = graph();
     await repository.saveWorkflow(definition, "user", "public");
@@ -236,7 +248,6 @@ describe("ProgressStatisticsService", () => {
   });
 
   test("serves the aggregate through the repository and refreshes it when a run of the version changes", async () => {
-    ProgressStatisticsService.resetCache();
     const repository = new InMemoryRepository();
     const definition = graph();
     await repository.saveWorkflow(definition, "user", "public");

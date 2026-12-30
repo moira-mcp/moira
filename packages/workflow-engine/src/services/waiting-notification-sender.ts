@@ -11,6 +11,7 @@
  * by the writer.) Time comes from the injected clock, so tests drive it.
  */
 
+import { startPeriodicTask } from "./periodic-task.js";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { personWaitKeys } from "@mcp-moira/shared/database/execution-notification";
 import type {
@@ -36,6 +37,7 @@ export interface WaitingNotificationSenderOptions {
   /** Minimum time between two notifications about the agent's questions on one run. */
   questionPauseMs?: number;
   communication?: UserCommunicationService;
+  runUrl?: typeof runPageUrl;
 }
 
 const BATCH_SIZE = 50;
@@ -53,30 +55,35 @@ export class WaitingNotificationSender {
   private readonly questionPauseMs: number;
   private readonly communication: UserCommunicationService;
   private running = false;
+  private readonly runUrl: typeof runPageUrl;
 
   constructor(
     private readonly repository: IDataRepository,
     private readonly queue: ExecutionNotificationRepository,
     options: WaitingNotificationSenderOptions = {},
   ) {
+    this.runUrl = options.runUrl ?? runPageUrl;
     this.now = options.now ?? Date.now;
     this.intervalMs = options.intervalMs ?? 5_000;
     this.questionPauseMs = options.questionPauseMs ?? AGENT_QUESTION_NOTIFICATION_PAUSE_MS;
     this.communication = options.communication ?? getActiveUserCommunicationService();
   }
 
-  start(): () => void {
-    const timer = setInterval(() => {
-      void this.tick().catch((error) =>
-        this.logger.error("Waiting notification delivery failed", error),
-      );
-    }, this.intervalMs);
-    timer.unref?.();
-    return () => clearInterval(timer);
+  start(): () => Promise<void> {
+    const controller = new AbortController();
+    const stop = startPeriodicTask(
+      this.intervalMs,
+      () => this.tick(controller.signal),
+      (error) => this.logger.error("Waiting notification delivery failed", error),
+    );
+    return () => {
+      controller.abort();
+      return stop();
+    };
   }
 
   /** One pass: deliver what is due. Overlapping passes are skipped. */
-  async tick(): Promise<void> {
+  async tick(stop?: AbortSignal): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
@@ -85,6 +92,7 @@ export class WaitingNotificationSender {
       for (let batch = 0; batch < MAX_BATCHES_PER_TICK; batch++) {
         const due = this.queue.due(this.now(), BATCH_SIZE);
         for (const row of due) {
+          if (stop?.aborted) return;
           try {
             await this.deliver(row);
           } catch (error) {
@@ -122,7 +130,7 @@ export class WaitingNotificationSender {
       await this.queue.markSuperseded(row.id);
       return;
     }
-    const text = waitingNotificationText(loaded.graph, loaded.execution, row);
+    const text = waitingNotificationText(loaded.graph, loaded.execution, row, this.runUrl);
     if (text === null) {
       await this.queue.markSuperseded(row.id);
       return;
@@ -149,7 +157,7 @@ export class WaitingNotificationSender {
             await this.queue.markSuperseded(row.id);
             return null;
           }
-          const currentText = waitingNotificationText(loaded.graph, current, row);
+          const currentText = waitingNotificationText(loaded.graph, current, row, this.runUrl);
           if (currentText === null) {
             await this.queue.markSuperseded(row.id);
             return null;
@@ -218,6 +226,7 @@ export function waitingNotificationText(
   graph: WorkflowGraph,
   execution: WorkflowExecution,
   row: Pick<ExecutionNotificationRow, "waitKey" | "kind">,
+  resolveRunUrl = runPageUrl,
 ): string | null {
   if (
     !personWaitKeys({
@@ -231,8 +240,8 @@ export function waitingNotificationText(
     return null;
   const heading = notificationHeading(
     graph.metadata.name,
-    resolveExecutionTaskTitle(graph, execution),
-    runPageUrl({ executionId: execution.executionId }),
+    resolveExecutionTaskTitle(graph, execution, resolveRunUrl),
+    resolveRunUrl({ executionId: execution.executionId }),
     "plain",
   );
   const reminder = row.kind === "remind" ? "Reminder — " : "";
@@ -248,7 +257,9 @@ export function waitingNotificationText(
   if (!gate) return null;
   let label = gate.humanGate.label?.trim();
   if (!label) {
-    const progress = graph.progress ? projectExecutionRun(graph, execution) : null;
+    const progress = graph.progress
+      ? projectExecutionRun(graph, execution, { resolveRunUrl })
+      : null;
     label =
       progress?.waitingForUser?.source === "gate"
         ? progress.waitingForUser.label

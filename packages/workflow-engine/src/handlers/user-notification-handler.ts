@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 import { createLogger, type WorkflowLogger } from "@mcp-moira/shared/logging/logger";
 import { InternalError } from "@mcp-moira/shared/errors";
 import { metadataRevision } from "@mcp-moira/shared/metadata-revision";
@@ -32,14 +33,17 @@ import {
 } from "../services/notification-frame.js";
 
 export class UserNotificationHandler implements INodeHandler {
-  private readonly templateProcessor = new GraphTemplateProcessor();
+  private readonly templateProcessor: GraphTemplateProcessor;
   private readonly valueTemplateProcessors = new Map<string, GraphTemplateProcessor>();
   private readonly logger: WorkflowLogger = createLogger({ component: "UserNotificationHandler" });
 
   constructor(
     private readonly communication: UserCommunicationService = getActiveUserCommunicationService(),
-    private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver">,
-  ) {}
+    private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver"> | null,
+    private readonly bindings?: Pick<ExecutionBindings, "template" | "templates" | "runUrl">,
+  ) {
+    this.templateProcessor = bindings?.templates ?? new GraphTemplateProcessor();
+  }
 
   getNodeType(): string {
     return "user-notification";
@@ -68,7 +72,13 @@ export class UserNotificationHandler implements INodeHandler {
 
     try {
       const body = this.messageProcessor(node.format).processDirective(node.message, context);
-      const frame = await resolveNotificationFrame(repository, context, node.id, liveRun);
+      const frame = await resolveNotificationFrame(
+        repository,
+        context,
+        node.id,
+        liveRun,
+        this.bindings?.runUrl,
+      );
       const prepare = async (textLimit?: number) => {
         const prepared = await prepareNotificationFrame(
           repository,
@@ -122,7 +132,9 @@ export class UserNotificationHandler implements INodeHandler {
             };
           }
           const delivery = await deliverNotificationAttachment(
-            this.attachmentDelivery ?? getActiveCloudDelivery(),
+            this.attachmentDelivery === undefined
+              ? getActiveCloudDelivery()
+              : this.attachmentDelivery,
             context.userId,
             {
               action: "deliver",
@@ -281,7 +293,9 @@ export class UserNotificationHandler implements INodeHandler {
     if (!format || format === "plain") return this.templateProcessor;
     let processor = this.valueTemplateProcessors.get(format);
     if (!processor) {
-      processor = new GraphTemplateProcessor(undefined, undefined, textEscaper(format));
+      processor =
+        this.bindings?.template(textEscaper(format)) ??
+        new GraphTemplateProcessor(undefined, undefined, textEscaper(format));
       this.valueTemplateProcessors.set(format, processor);
     }
     return processor;

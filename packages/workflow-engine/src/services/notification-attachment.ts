@@ -7,10 +7,12 @@ import type {
 
 /** Once submission starts, only an original receipt can establish that no provider received the message. */
 export async function deliverNotificationAttachment(
-  delivery: Pick<CloudDelivery, "deliver">,
+  delivery: Pick<CloudDelivery, "deliver"> | null,
   userId: string,
   input: CloudDeliveryInput,
 ) {
+  // A missing provider cannot have received the request. The caller can still send plain text.
+  if (!delivery) throw new Error("attachment_unavailable");
   const operation = encodeReference("cloud-delivery", { requestId: input.requestId });
   let receipt: CloudDeliveryReceipt;
   try {

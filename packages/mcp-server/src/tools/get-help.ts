@@ -26,7 +26,8 @@ import {
 } from "@mcp-moira/shared";
 import { renderPortableHelpTokens } from "@mcp-moira/shared/portable-help";
 import { ERRORS, formatErrorWithAgentInstructions } from "../messages/index.js";
-import { MCPEngine } from "../core/mcp-engine.js";
+import { installedTools, requireStaticDomain, type ToolContext } from "../core/tool-context.js";
+import type { PortableHelpTokenOptions } from "@mcp-moira/shared/portable-help";
 import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { renderClientSetupMarkdown } from "../help/client-presentation.js";
 
@@ -91,6 +92,7 @@ let topicCache: Map<string, TopicInfo> | null = null;
 export async function getHelp(
   params: HelpParams = {},
   renderToolsReference?: () => string,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<string>> {
   try {
     // Get authenticated user context
@@ -99,7 +101,7 @@ export async function getHelp(
     let { topic } = params;
 
     // Audit log for help request
-    const repository = MCPEngine.getInstance().repository;
+    const repository = tools.engine.repository;
     await logAuditEventDirect(repository as DatabaseRepository, {
       userId,
       action: AuditAction.MCP_HELP_REQUEST,
@@ -117,6 +119,14 @@ export async function getHelp(
       };
     }
 
+    const moiraUrl = tools.workflow.bindings.baseUrl();
+    const paths = {
+      urls: {
+        moiraUrl,
+        mcpUrl: moiraUrl + "/mcp",
+        staticDomain: requireStaticDomain(tools.adapters),
+      },
+    };
     // Handle JSON string array from MCP (e.g., '["topic1","topic2"]')
     if (typeof topic === "string" && topic.startsWith("[")) {
       try {
@@ -137,6 +147,7 @@ export async function getHelp(
           t,
           params.workflowsDirectory,
           renderToolsReference,
+          paths,
         );
         contents.push(`# Topic: ${t}\n\n${helpContent}`);
       }
@@ -148,6 +159,7 @@ export async function getHelp(
       topic,
       params.workflowsDirectory,
       renderToolsReference,
+      paths,
     );
 
     return { success: true, data: helpContent };
@@ -174,13 +186,14 @@ export async function getHelp(
 }
 
 interface PortableHelpPaths {
+  urls?: PortableHelpTokenOptions;
   helpDirectory?: string;
   systemPrompt?: string;
 }
 
-function renderPortableMarkdown(content: string): string | null {
+function renderPortableMarkdown(content: string, urls?: PortableHelpTokenOptions): string | null {
   try {
-    return renderPortableHelpTokens(content).trim();
+    return renderPortableHelpTokens(content, urls).trim();
   } catch {
     return null;
   }
@@ -214,14 +227,15 @@ function composePortableHelpFile(
       ? null
       : renderPortableMarkdown(
           `${before}\n\n${renderClientSetupMarkdown(language, "{MCP_URL}")}\n${after}`,
+          paths.urls,
         );
   }
   if (relativePath.endsWith("integration/agent-instructions.before.md")) {
     const systemPrompt = stripFrontmatter(paths.systemPrompt ?? getSystemPrompt());
-    return renderPortableMarkdown(`${before}\n\n${systemPrompt}`);
+    return renderPortableMarkdown(`${before}\n\n${systemPrompt}`, paths.urls);
   }
 
-  return renderPortableMarkdown(before);
+  return renderPortableMarkdown(before, paths.urls);
 }
 
 /**

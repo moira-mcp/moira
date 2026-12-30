@@ -5,7 +5,6 @@
  * User operations handled by Better Auth directly (not in repository)
  */
 
-import { getDatabase, getSqliteInstance } from "@mcp-moira/shared/database/connection";
 import {
   WorkflowRepository,
   type WorkflowFilter,
@@ -27,11 +26,7 @@ import {
   type AuditLogEntry,
   type AuditLogFilter,
 } from "@mcp-moira/shared/database/repositories/audit-repository";
-import {
-  getWorkflowService,
-  getExecutionService,
-  getSettingsService,
-} from "@mcp-moira/shared/services";
+import { getApplicationServices, type ApplicationServices } from "@mcp-moira/shared/services";
 import type { WorkflowService } from "@mcp-moira/shared/services/workflow-service";
 import type { ExecutionService } from "@mcp-moira/shared/services/execution-service";
 import type { SettingsService } from "@mcp-moira/shared/services/settings-service";
@@ -68,7 +63,7 @@ import {
   mergeSettingDefinitions,
   prepareExtensionSettingValue,
 } from "../extensions/extension-settings.js";
-import { maskEncryptedValue, decryptValue } from "@mcp-moira/shared/settings-encryption";
+import type { ExtensionRegistry } from "../extensions/extension-registry.js";
 
 function convertSettingValue(raw: string, type: SettingDefinition["type"]): unknown {
   switch (type) {
@@ -103,23 +98,30 @@ export class DatabaseRepository implements IDataRepository {
 
   private logger = createLogger({ component: "DatabaseRepository" });
 
-  constructor() {
-    // Uses shared singleton connection from getDatabase()
-    // Database path from DB_PATH env variable
-    const db = getDatabase();
+  private readonly encryption: ApplicationServices["encryption"];
+  private readonly sqlite: ApplicationServices["sqlite"];
+
+  private readonly registry: ExtensionRegistry | null | undefined;
+
+  constructor(...args: [] | [services: ApplicationServices, registry: ExtensionRegistry | null]) {
+    const [services = getApplicationServices(), registry] = args;
+    this.registry = registry;
+    const { db, sqlite } = services;
+    this.sqlite = sqlite;
+    this.encryption = services.encryption;
 
     // Initialize repositories for read operations
     this.workflowRepo = new WorkflowRepository(db);
     this.executionRepo = new ExecutionRepository(db);
-    this.executionAttemptRepo = new ExecutionAttemptRepository(getSqliteInstance());
-    this.settingsRepo = new SettingsRepository(db);
-    this.extensionSettingsRepo = new ExtensionSettingsRepository(db);
+    this.executionAttemptRepo = new ExecutionAttemptRepository(this.sqlite);
+    this.settingsRepo = new SettingsRepository(db, this.encryption);
+    this.extensionSettingsRepo = new ExtensionSettingsRepository(db, this.encryption);
     this.auditRepo = new AuditRepository(db);
 
-    // Get singleton services for write operations
-    this.workflowService = getWorkflowService();
-    this.executionService = getExecutionService();
-    this.settingsService = getSettingsService();
+    // Writes and the attempt journal must use the same database as reads.
+    this.workflowService = services.workflow;
+    this.executionService = services.execution;
+    this.settingsService = services.settings;
 
     this.logger.info("DatabaseRepository initialized with Service Layer");
   }
@@ -579,7 +581,7 @@ export class DatabaseRepository implements IDataRepository {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async getSetting<T = any>(userId: string, key: string): Promise<T | null> {
-    const declared = extensionSettingDefinition(key);
+    const declared = extensionSettingDefinition(key, this.registry);
     if (declared) {
       const stored = await this.extensionSettingsRepo.getValue(userId, key);
       const raw = stored ?? declared.defaultValue ?? null;
@@ -589,7 +591,7 @@ export class DatabaseRepository implements IDataRepository {
   }
 
   async getRawSettingValue(userId: string, key: string): Promise<string | null> {
-    if (extensionSettingDefinition(key)) {
+    if (extensionSettingDefinition(key, this.registry)) {
       return await this.extensionSettingsRepo.getRawValue(userId, key);
     }
     return await this.settingsRepo.getRawSettingValue(userId, key);
@@ -597,7 +599,7 @@ export class DatabaseRepository implements IDataRepository {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   async setSetting(userId: string, key: string, value: any): Promise<void> {
-    const declared = extensionSettingDefinition(key);
+    const declared = extensionSettingDefinition(key, this.registry);
     if (declared) {
       // The settings screen sends what the field held, and a structural setting's field is a
       // textarea — so a `json` setting arrives as text. Parse before checking, or the declared
@@ -684,7 +686,7 @@ export class DatabaseRepository implements IDataRepository {
     category: string | undefined,
     exposure: "internal" | "api" | "browser",
   ): Promise<Record<string, unknown>> {
-    const declared = extensionSettingDefinitions();
+    const declared = extensionSettingDefinitions(this.registry);
     const declaredKeys = new Set(declared.map((definition) => definition.key));
     const [builtIn, builtInRows, extensionRows] = await Promise.all([
       this.settingsRepo.getSettingDefinitions(category),
@@ -704,13 +706,14 @@ export class DatabaseRepository implements IDataRepository {
         continue;
       const row = stored.get(definition.key);
       if (definition.type === "encrypted" && exposure !== "internal") {
-        if (row) result[definition.key] = maskEncryptedValue(row.value);
+        if (row) result[definition.key] = this.encryption.maskEncryptedValue(row.value);
         continue;
       }
       // A declaration wins even when absent; JSON null and empty defaults are actual values.
       const raw = row?.value ?? definition.defaultValue;
       if (raw === null || raw === undefined) continue;
-      const effective = exposure === "internal" && row?.encrypted ? decryptValue(raw) : raw;
+      const effective =
+        exposure === "internal" && row?.encrypted ? this.encryption.decryptValue(raw) : raw;
       result[definition.key] = convertSettingValue(effective, definition.type);
     }
     return result;
@@ -719,20 +722,20 @@ export class DatabaseRepository implements IDataRepository {
   async getSettingDefinition(key: string): Promise<SettingDefinition | null> {
     // The declaration wins, as it does in the merged list and in every value path: one key must not
     // be described by one source and stored by another.
-    const declared = extensionSettingDefinition(key);
+    const declared = extensionSettingDefinition(key, this.registry);
     if (declared) return declared;
     return await this.settingsRepo.getSettingDefinition(key);
   }
 
   async getSettingDefinitions(category?: string): Promise<SettingDefinition[]> {
     const stored = await this.settingsRepo.getSettingDefinitions(category);
-    return mergeSettingDefinitions(stored, undefined, category);
+    return mergeSettingDefinitions(stored, this.registry, category);
   }
 
   async createSettingDefinition(
     definition: Omit<SettingDefinition, "createdAt" | "updatedAt">,
   ): Promise<void> {
-    const declared = extensionSettingDefinition(definition.key);
+    const declared = extensionSettingDefinition(definition.key, this.registry);
     if (declared) {
       // The key is already declared by an installed extension. Storing a row of the same name would
       // give the key two definitions of different lifetimes — one that disappears with the bundle
@@ -750,7 +753,7 @@ export class DatabaseRepository implements IDataRepository {
   }
 
   async deleteSettingDefinition(key: string): Promise<void> {
-    const declared = extensionSettingDefinition(key);
+    const declared = extensionSettingDefinition(key, this.registry);
     if (declared) {
       // Refused by name rather than deleting nothing and reporting success: an extension's
       // definition is not in the database, and it goes away by removing the bundle.
@@ -766,7 +769,7 @@ export class DatabaseRepository implements IDataRepository {
   }
 
   async deleteUserSettingValue(userId: string, key: string): Promise<void> {
-    const declaredForDelete = extensionSettingDefinition(key);
+    const declaredForDelete = extensionSettingDefinition(key, this.registry);
     if (declaredForDelete) {
       await this.extensionSettingsRepo.deleteValueWithAudit(userId, key, {
         action: AuditAction.SETTINGS_DELETE,
@@ -817,12 +820,12 @@ export class DatabaseRepository implements IDataRepository {
    * Database maintenance operations
    */
   async vacuum(): Promise<void> {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     db.pragma("vacuum");
   }
 
   async backup(backupPath: string): Promise<void> {
-    const db = getSqliteInstance();
+    const db = this.sqlite;
     await db.backup(backupPath);
   }
 }

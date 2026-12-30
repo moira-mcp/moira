@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 /**
  * Telegram Notification Handler - Automated external notifications
  * Executes automatically without agent interaction, sends Telegram messages
@@ -53,8 +54,14 @@ export class TelegramNotificationHandler implements INodeHandler {
   private templateProcessor: GraphTemplateProcessor;
   private logger: WorkflowLogger;
 
-  constructor(private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver">) {
-    this.templateProcessor = new GraphTemplateProcessor();
+  constructor(
+    private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver"> | null,
+    private readonly bindings?: Pick<
+      ExecutionBindings,
+      "templates" | "template" | "telegram" | "runUrl"
+    >,
+  ) {
+    this.templateProcessor = bindings?.templates ?? new GraphTemplateProcessor();
     this.logger = createLogger({ component: "TelegramNotificationHandler" });
 
     this.logger.info("Telegram notification handler initialized - clean factory pattern");
@@ -192,7 +199,10 @@ export class TelegramNotificationHandler implements INodeHandler {
     }
 
     // Create telegram client with user settings via factory
-    const telegramClient = getTelegramClient(botToken || undefined, defaultChatId || undefined);
+    const telegramClient = (this.bindings?.telegram ?? getTelegramClient)(
+      botToken || undefined,
+      defaultChatId || undefined,
+    );
 
     if (!telegramClient) {
       messageQueue.addNotification(
@@ -208,9 +218,16 @@ export class TelegramNotificationHandler implements INodeHandler {
     const body = (
       format === "plain"
         ? this.templateProcessor
-        : new GraphTemplateProcessor(undefined, undefined, textEscaper(format))
+        : (this.bindings?.template(textEscaper(format)) ??
+          new GraphTemplateProcessor(undefined, undefined, textEscaper(format)))
     ).processDirective(node.message, context);
-    const frame = await resolveNotificationFrame(repository, context, node.id, liveRun);
+    const frame = await resolveNotificationFrame(
+      repository,
+      context,
+      node.id,
+      liveRun,
+      this.bindings?.runUrl,
+    );
     let processedMessage = frameNotification(frame, body, {
       format,
       limit: TELEGRAM_TEXT_MAX_LENGTH,
@@ -258,7 +275,9 @@ export class TelegramNotificationHandler implements INodeHandler {
         const current = prepared.frame;
         if (!current.graph?.progress || !current.run) throw new Error("progress_unavailable");
         const delivery = await deliverNotificationAttachment(
-          this.attachmentDelivery ?? getActiveCloudDelivery(),
+          this.attachmentDelivery === undefined
+            ? getActiveCloudDelivery()
+            : this.attachmentDelivery,
           userId,
           {
             action: "deliver",

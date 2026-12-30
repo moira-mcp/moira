@@ -1,25 +1,13 @@
-import { describe, it, expect, afterEach } from "@jest/globals";
+import { describe, it, expect } from "@jest/globals";
+import { isolateDeploymentMode } from "../../fixtures/deployment-mode.js";
 
-// Capture original value once, restore after each test.
-const originalDeploymentMode = process.env.DEPLOYMENT_MODE;
+isolateDeploymentMode();
 
 async function importEnvModule() {
   return import("@mcp-moira/shared/config/env.js");
 }
 
-function restore(): void {
-  if (originalDeploymentMode === undefined) {
-    delete process.env.DEPLOYMENT_MODE;
-  } else {
-    process.env.DEPLOYMENT_MODE = originalDeploymentMode;
-  }
-}
-
 describe("DEPLOYMENT_MODE config", () => {
-  afterEach(() => {
-    restore();
-  });
-
   describe("getDeploymentMode()", () => {
     it("defaults to self-host when unset", async () => {
       delete process.env.DEPLOYMENT_MODE;

@@ -1,6 +1,5 @@
 /**
- * MCP Engine Singleton - Centralized workflow execution engine
- * Single instance for entire application
+ * Workflow operations for one MCP application
  *
  * Architecture: "Throw Early, Catch Late, Log Once at Boundary"
  * - This class does NOT log errors - it only throws typed AppError
@@ -9,6 +8,9 @@
 
 import {
   UniversalGraphExecutor,
+  type WorkflowRuntime,
+  createInstalledWorkflowRuntime,
+  isCurrentInstallation,
   IDataRepository,
   DatabaseRepository,
   ExecutionMutationCoordinator,
@@ -18,15 +20,15 @@ import {
 } from "@mcp-moira/workflow-engine";
 import type {
   ExecutionAttempt,
+  StepCommit,
   StartAttemptRequestPayload,
   WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import path from "path";
+
 import {
   createLogger,
   logAuditEventDirect,
   AuditAction,
-  getDbPath,
   NotFoundError,
   AppError,
   ConflictError,
@@ -35,8 +37,6 @@ import {
   executionMutationAttemptsTotal,
   activeExecutionsGauge,
   workflowExecutionsTotal,
-  countRefusals,
-  latestRefusal,
 } from "@mcp-moira/shared";
 import type { ServiceLogger } from "@mcp-moira/shared";
 import { getUserContext } from "./request-context.js";
@@ -57,43 +57,25 @@ const ATTEMPT_AUDIT_OUTCOMES = new Set<AttemptAuditOutcome>([
   "outcome_unknown",
 ]);
 
-/**
- * MCPEngine - Unified workflow execution engine
- * Single instance initialized at module load
- */
 class MCPEngineClass {
   public readonly repository: IDataRepository;
   public readonly executor: UniversalGraphExecutor;
   private readonly mutationCoordinator: ExecutionMutationCoordinator;
   private logger: ServiceLogger;
 
-  constructor(repository?: IDataRepository) {
+  readonly workflow?: WorkflowRuntime;
+
+  constructor(source: IDataRepository | WorkflowRuntime = createInstalledWorkflowRuntime()) {
     this.logger = createLogger({ component: "MCPEngine" });
-
-    this.logger.info("MCPEngine: Starting initialization...");
-
-    try {
-      // Use provided repository (for tests) or create DatabaseRepository
-      if (repository) {
-        this.repository = repository;
-        this.logger.info("MCPEngine: Using provided repository (test mode)");
-      } else {
-        this.repository = new DatabaseRepository();
-        const dbPath = getDbPath();
-        this.logger.info("MCPEngine: Database repository created", {
-          dbPath: path.resolve(dbPath),
-        });
-      }
-
-      this.executor = new UniversalGraphExecutor(this.repository);
-      this.mutationCoordinator = new ExecutionMutationCoordinator(this.repository);
-      this.logger.info("MCPEngine: Executor created");
-
-      this.logger.info("MCP Engine initialized successfully");
-    } catch (error) {
-      this.logger.error("CRITICAL: MCPEngine initialization failed", error);
-      throw error;
+    if ("bindings" in source) {
+      this.workflow = source;
+      this.repository = source.repository;
+      this.executor = source.executor;
+    } else {
+      this.repository = source;
+      this.executor = new UniversalGraphExecutor(source);
     }
+    this.mutationCoordinator = new ExecutionMutationCoordinator(this.repository);
   }
 
   /**
@@ -343,9 +325,6 @@ class MCPEngineClass {
       const nodeIdBefore = executionBefore?.currentNodeId ?? null;
       const statusBefore = executionBefore?.status ?? null;
       const workflowId = executionBefore?.workflowId;
-      // Only a refusal says the step did not happen; a degradation entry appears on a step that
-      // ran, and counting it would audit an accepted answer as a failed attempt.
-      const refusalsBefore = countRefusals(executionBefore?.errors);
 
       // Refuse a foreign or unavailable capability before reading lock or workflow details. The
       // executor repeats the full revision/node/digest binding check atomically at claim time.
@@ -372,7 +351,10 @@ class MCPEngineClass {
       // Only the waiting gate can accept an answer to its own approval request.
       // A separate lock may name the same node, and a teleport skips its handler.
       if (!completedAttempt && executionBefore?.status === "running") {
-        const activeLock = await LockHandler.activeRequest(executionBefore.globalContext);
+        const activeLock = await LockHandler.activeRequest(
+          executionBefore.globalContext,
+          this.workflow?.bindings,
+        );
         if (activeLock) {
           const answeringGate =
             !teleportTo &&
@@ -391,23 +373,24 @@ class MCPEngineClass {
       }
 
       let attemptOutcome: "original" | "safe_replay" | undefined;
+      let commit: StepCommit | undefined;
       const formattedText = await this.executor.executeStep(processId, input, teleportTo, {
         userId,
         ...(attemptId ? { attemptId } : {}),
-        onAttemptOutcome: (outcome) => {
+        onAttemptOutcome: (outcome, result) => {
           attemptOutcome = outcome;
+          commit = result;
         },
       });
 
-      if (attemptOutcome) {
+      if (attemptId && attemptOutcome) {
         await this.logExecutionAttemptOutcome(processId, userId, attemptOutcome);
+        if (attemptOutcome === "safe_replay") return formattedText;
       }
 
-      // Capture state AFTER step execution
-      const executionAfter = await this.executor.getExecutionState(processId);
+      const executionAfter = commit?.execution;
       const nodeIdAfter = executionAfter?.currentNodeId ?? null;
       const statusAfter = executionAfter?.status ?? null;
-      const refusalsAfter = countRefusals(executionAfter?.errors);
 
       // Determine what happened and log appropriately
       // ARCHITECTURE: Log EVERY user action, not just successful ones
@@ -421,15 +404,13 @@ class MCPEngineClass {
           toNodeId: nodeIdAfter,
           input,
         });
-      } else if (refusalsAfter > refusalsBefore) {
-        // New error appeared but no exception thrown (validation error case)
-        // This is the key fix for Step 11: validation errors are now logged to audit
-        const latestError = latestRefusal(executionAfter?.errors);
+      } else if (commit?.refusal) {
+        const latestError = commit.refusal;
         await this.logStepAttempt(processId, userId, {
           workflowId,
           nodeId: nodeIdBefore,
-          errorMessage: latestError?.message ?? "Unknown validation error",
-          errorType: latestError?.errorType ?? "validation",
+          errorMessage: latestError.message,
+          errorType: latestError.errorType,
           input,
         });
       }
@@ -782,12 +763,12 @@ class MCPEngineClass {
   }
 }
 
-// Lazy singleton instance
+// Direct library clients can still supply their own repository. Servers bind a runtime explicitly.
 let instance: MCPEngineClass | null = null;
 
 export const MCPEngine = {
   getInstance(repository?: IDataRepository): MCPEngineClass {
-    if (!instance) {
+    if (!instance || (instance.workflow && !isCurrentInstallation(instance.workflow))) {
       instance = new MCPEngineClass(repository);
     }
     return instance;

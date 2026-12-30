@@ -7,7 +7,7 @@
  * - MCPEngine throws errors, this handler catches, logs, and formats response
  */
 
-import { MCPEngine } from "../core/mcp-engine.js";
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { ToolResult, WorkflowSpecificParams } from "./interfaces/tool-interface.js";
 import {
   createLogger,
@@ -93,11 +93,11 @@ export function parseInputData(input: unknown): unknown {
   return { value: input };
 }
 
-export async function executeStep(params: ExecuteStepParams): Promise<ToolResult<string>> {
+export async function executeStep(
+  params: ExecuteStepParams,
+  tools: ToolContext = installedTools(),
+): Promise<ToolResult<string>> {
   try {
-    // Use singleton MCPEngine for shared state management
-    // MCPEngine is now a constant
-
     // Enhanced input processing with universal parser
     const stepParams = parseInputData(params.input);
 
@@ -110,7 +110,7 @@ export async function executeStep(params: ExecuteStepParams): Promise<ToolResult
         typeof stepParams === "object" && stepParams ? Object.keys(stepParams) : null,
     });
 
-    const formattedText = await MCPEngine.getInstance().executeStep(
+    const formattedText = await tools.engine.executeStep(
       params.processId,
       stepParams,
       params.teleportTo,

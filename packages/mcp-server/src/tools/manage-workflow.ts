@@ -21,17 +21,15 @@
  * - diff: Compare two workflows and show differences
  */
 
+import { installedTools, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageWorkflowHandlerSchema, manageWorkflowSchema } from "./tool-schemas.js";
 export { manageWorkflowSchema };
-import { MCPEngine } from "../core/mcp-engine.js";
-import { WorkflowGraph, GraphValidator } from "@mcp-moira/workflow-engine";
+import { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { randomUUID } from "crypto";
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import {
-  getWorkflowService,
-  getWorkflowSharingService,
   getWorkflowStructure,
   getNode as getNodeFromWorkflow,
   searchNodes as searchNodesInWorkflow,
@@ -47,7 +45,6 @@ import {
   createLogger,
   isOperationalError,
   normalizeError,
-  getWorkflowMutationService,
   WorkflowRevisionConflictError,
 } from "@mcp-moira/shared";
 import { ERRORS, SUCCESS, formatDomainError } from "../messages/index.js";
@@ -64,7 +61,7 @@ type WorkflowData = any;
  * Returns the resolved workflow info or throws an error
  */
 async function resolveWorkflowIdentifier(
-  repository: ReturnType<typeof MCPEngine.getInstance>["repository"],
+  repository: ToolContext["engine"]["repository"],
   identifier: string,
   userId: string,
 ): Promise<{ workflow: WorkflowGraph; workflowId: string; slug: string }> {
@@ -77,11 +74,12 @@ async function resolveWorkflowIdentifier(
 
 export async function manageWorkflow(
   params: ManageWorkflowParams,
+  tools: ToolContext = installedTools(),
 ): Promise<ToolResult<WorkflowData>> {
   try {
     const { action } = params;
     const { userId } = getUserContext();
-    const repository = MCPEngine.getInstance().repository;
+    const repository = tools.engine.repository;
 
     switch (action) {
       case "history":
@@ -91,7 +89,7 @@ export async function manageWorkflow(
         if (!params.workflowId)
           return { success: false, error: ERRORS.workflow_id_required_for_action(action) };
         const resolved = await resolveWorkflowIdentifier(repository, params.workflowId, userId);
-        const service = getWorkflowService();
+        const service = tools.workflow.bindings.services.workflow;
         if (action === "history")
           return {
             success: true,
@@ -165,13 +163,14 @@ export async function manageWorkflow(
           };
         }
 
-        const validator = new GraphValidator();
+        const validator = tools.workflow.bindings.validator;
         const validationResult = await validator.validateWorkflow(workflowGraph as WorkflowGraph);
 
-        const missingPlaybooks = await getWorkflowMutationService().unresolvablePlaybookReferences(
-          workflowGraph as WorkflowGraph,
-          userId,
-        );
+        const missingPlaybooks =
+          await tools.workflow.bindings.services.workflowMutation.unresolvablePlaybookReferences(
+            workflowGraph as WorkflowGraph,
+            userId,
+          );
         if (missingPlaybooks.length > 0) {
           return {
             success: false,
@@ -188,7 +187,7 @@ export async function manageWorkflow(
         }
 
         // Save workflow via service (handles audit automatically)
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         const saveResult = await workflowService.save({
           graph: workflowGraph as WorkflowGraph,
           userId,
@@ -318,11 +317,11 @@ export async function manageWorkflow(
           }
         }
 
-        const validator = new GraphValidator();
+        const validator = tools.workflow.bindings.validator;
         const validationResult = await validator.validateWorkflow(modifiedWorkflow);
 
         const missingPlaybooksOnEdit =
-          await getWorkflowMutationService().unresolvablePlaybookReferences(
+          await tools.workflow.bindings.services.workflowMutation.unresolvablePlaybookReferences(
             modifiedWorkflow,
             userId,
           );
@@ -344,7 +343,7 @@ export async function manageWorkflow(
         // Save workflow via service (handles audit automatically)
         // Optional optimistic guard: with an expected revision the write itself refuses a stored
         // revision that moved on, so a concurrent save cannot slip between a check and the write.
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         try {
           await workflowService.save({
             graph: modifiedWorkflow,
@@ -417,7 +416,7 @@ export async function manageWorkflow(
 
         let validationInfo = undefined;
         if (includeValidation) {
-          const validator = new GraphValidator();
+          const validator = tools.workflow.bindings.validator;
           const validationResult = await validator.validateWorkflow(workflow);
           validationInfo = {
             valid: validationResult.valid,
@@ -652,7 +651,7 @@ export async function manageWorkflow(
           return { success: false, error: ERRORS.workflow_object_required };
         }
 
-        const validator = new GraphValidator();
+        const validator = tools.workflow.bindings.validator;
         const result = await validator.validateUnified(workflow as WorkflowGraph);
 
         const errors = result.issues
@@ -790,7 +789,7 @@ export async function manageWorkflow(
         );
 
         // Save the modified workflow
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         await workflowService.save({
           graph: modifiedWorkflow,
           userId,
@@ -842,7 +841,7 @@ export async function manageWorkflow(
         const modifiedWorkflow = deleteWorkflowVariable(workflowInfo.workflow, variableName);
 
         // Save the modified workflow
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         await workflowService.save({
           graph: modifiedWorkflow,
           userId,
@@ -1040,7 +1039,7 @@ export async function manageWorkflow(
         };
 
         // Save as private workflow owned by current user
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         const copyResult = await workflowService.save({
           graph: copiedWorkflow,
           userId,
@@ -1111,7 +1110,7 @@ export async function manageWorkflow(
         modifiedWorkflow.nodes.splice(sourceIndex + 1, 0, clonedNode);
 
         // Validate modified workflow
-        const validator = new GraphValidator();
+        const validator = tools.workflow.bindings.validator;
         const validationResult = await validator.validateWorkflow(modifiedWorkflow);
 
         if (!validationResult.valid) {
@@ -1123,7 +1122,7 @@ export async function manageWorkflow(
         }
 
         // Save workflow
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         await workflowService.save({
           graph: modifiedWorkflow,
           userId,
@@ -1218,7 +1217,7 @@ export async function manageWorkflow(
         modifiedWorkflow.nodes.splice(clampedTarget, 0, movedNode);
 
         // Validate modified workflow
-        const validator = new GraphValidator();
+        const validator = tools.workflow.bindings.validator;
         const validationResult = await validator.validateWorkflow(modifiedWorkflow);
 
         if (!validationResult.valid) {
@@ -1230,7 +1229,7 @@ export async function manageWorkflow(
         }
 
         // Save workflow
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         await workflowService.save({
           graph: modifiedWorkflow,
           userId,
@@ -1381,7 +1380,7 @@ export async function manageWorkflow(
 
         // Visibility is not part of the definition: the dedicated update leaves the stored graph
         // and its revision alone (the HTTP PATCH route uses the same call).
-        const workflowService = getWorkflowService();
+        const workflowService = tools.workflow.bindings.services.workflow;
         const updated = await workflowService.updateVisibility(
           resolved.workflowId,
           userId,
@@ -1419,7 +1418,7 @@ export async function manageWorkflow(
         // Resolve workflow identifier (UUID, slug, or handle/slug)
         const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
 
-        const sharingService = getWorkflowSharingService();
+        const sharingService = tools.workflow.bindings.services.workflowSharing;
         const result = await sharingService.createInvite({
           workflowId: resolved.workflowId,
           userId,
@@ -1457,7 +1456,7 @@ export async function manageWorkflow(
         // Resolve workflow identifier (UUID, slug, or handle/slug)
         const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
 
-        const sharingService = getWorkflowSharingService();
+        const sharingService = tools.workflow.bindings.services.workflowSharing;
         const result = await sharingService.listAccess({
           workflowId: resolved.workflowId,
           userId,
@@ -1504,7 +1503,7 @@ export async function manageWorkflow(
         // Resolve workflow identifier (UUID, slug, or handle/slug)
         const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
 
-        const sharingService = getWorkflowSharingService();
+        const sharingService = tools.workflow.bindings.services.workflowSharing;
         const result = await sharingService.listInvites({
           workflowId: resolved.workflowId,
           userId,
@@ -1562,7 +1561,7 @@ export async function manageWorkflow(
         // Resolve workflow identifier (UUID, slug, or handle/slug)
         const resolved = await resolveWorkflowIdentifier(repository, workflowId, userId);
 
-        const sharingService = getWorkflowSharingService();
+        const sharingService = tools.workflow.bindings.services.workflowSharing;
         await sharingService.revokeAccess({
           workflowId: resolved.workflowId,
           targetUserId,
@@ -1591,7 +1590,7 @@ export async function manageWorkflow(
           };
         }
 
-        const sharingService = getWorkflowSharingService();
+        const sharingService = tools.workflow.bindings.services.workflowSharing;
         await sharingService.revokeInvite({
           inviteId,
           userId,

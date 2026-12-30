@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 /**
  * Universal Graph Executor - Message queue based execution
  * Handles all node types through universal action-based approach
@@ -25,6 +26,7 @@ import {
 import type { ExecutionVisit } from "../types/base-types.js";
 import {
   IGraphExecutor,
+  type StepMutation,
   WorkflowGraph,
   IGraphExecutionEngine,
 } from "../interfaces/core-interfaces.js";
@@ -39,8 +41,6 @@ import { GraphExecutionEngine } from "./graph-execution-engine.js";
 import { appendEngineVisits, PAUSING_NODE_TYPES } from "../utils/execution-visits.js";
 import { humanGateWaiting } from "../utils/human-gate.js";
 import { createLogger, type WorkflowLogger } from "@mcp-moira/shared/logging/logger";
-import { getDatabase } from "@mcp-moira/shared/database/connection";
-import { GlobalSettingsRepository } from "@mcp-moira/shared/database/repositories/global-settings-repository";
 import {
   workflowExecutionsTotal,
   activeExecutionsGauge,
@@ -68,38 +68,34 @@ export class UniversalGraphExecutor implements IGraphExecutor {
   private repository: IDataRepository;
   private graphEngine: IGraphExecutionEngine;
   private logger: WorkflowLogger;
-  private _globalSettingsRepo: GlobalSettingsRepository | null = null;
+  readonly bindings?: ExecutionBindings;
+  private readonly templates: GraphTemplateProcessor;
   private readonly mutationCoordinator: ExecutionMutationCoordinator;
 
   constructor(
     repository: IDataRepository,
     options: {
+      bindings?: ExecutionBindings;
       extensionRegistry?: ExtensionRegistry;
       extensionRunnerClient?: IExtensionRunnerClient;
     } = {},
   ) {
     this.repository = repository;
+    this.bindings = options.bindings;
+    this.templates = options.bindings?.templates ?? new GraphTemplateProcessor();
     // Extension support is optional and passed straight to the engine. When the caller passes
     // nothing, the process default applies — the same source the validator uses. Without it the
     // executor would refuse a custom node every validator had just accepted.
     this.graphEngine = new GraphExecutionEngine(repository, {
-      extensionRegistry: options.extensionRegistry ?? getActiveExtensionRegistry() ?? undefined,
+      bindings: options.bindings,
+      extensionRegistry: options.bindings
+        ? undefined
+        : (options.extensionRegistry ?? getActiveExtensionRegistry() ?? undefined),
       extensionRunnerClient: options.extensionRunnerClient,
     });
     this.mutationCoordinator = new ExecutionMutationCoordinator(repository);
     this.logger = createLogger({ component: "UniversalGraphExecutor" });
     this.logger.info("Universal Graph Executor initialized - factory pattern");
-  }
-
-  /**
-   * Lazy initialization of GlobalSettingsRepository
-   * Only creates DB connection when actually needed (for systemReminder)
-   */
-  private getGlobalSettingsRepo(): GlobalSettingsRepository {
-    if (!this._globalSettingsRepo) {
-      this._globalSettingsRepo = new GlobalSettingsRepository(getDatabase());
-    }
-    return this._globalSettingsRepo;
   }
 
   /**
@@ -189,9 +185,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     executionId: string,
     userInput?: unknown,
     teleportTo?: string,
-    mutation?: {
-      userId: string;
-      attemptId?: string;
+    mutation?: StepMutation & {
       preclaimedAttempt?: {
         attemptId: string;
         ownerId: string;
@@ -200,13 +194,11 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         operation: "start";
         lease: ExecutionAttemptLease;
       };
-      createPresentation?: boolean;
       /**
        * The input was supplied from outside the flow (a person answering the waiting step on
        * the run page); an accepted answer is recorded as an adjustment visit with this actor.
        */
       answeredBy?: NonNullable<ExecutionVisit["actor"]>;
-      onAttemptOutcome?: (outcome: "original" | "safe_replay") => void;
     },
   ): Promise<string> {
     // Store sanitized input in context for error diagnostics
@@ -242,6 +234,18 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         mutation.onAttemptOutcome?.("safe_replay");
         return withAgentLanguageReminder(replay);
       }
+    }
+
+    // Bind the caller's precondition to the exact snapshot claimStep will check atomically.
+    if (
+      mutation?.expectedRevision !== undefined &&
+      mutation.expectedRevision !== execution.revision
+    ) {
+      throw new ConflictError("The execution has advanced; reload and answer again", {
+        executionId,
+        expectedRevision: mutation.expectedRevision,
+        currentRevision: execution.revision,
+      });
     }
 
     // Check if workflow is already completed - return operational error with child info
@@ -328,6 +332,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
           _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(graph.variableRegistry),
         },
         currentNode,
+        this.bindings,
       );
       if (request?.status === "changed") {
         throw new ValidationError(LockHandler.changedRequest, { lockId: request.lockId });
@@ -569,10 +574,14 @@ export class UniversalGraphExecutor implements IGraphExecutor {
           );
         }
         executionMutationAttemptsTotal.inc({ operation: claimed.operation, outcome: "original" });
-        mutation?.onAttemptOutcome?.("original");
       } else {
         await this.repository.saveExecution(execution);
       }
+      mutation?.onAttemptOutcome?.("original", {
+        execution,
+        graph,
+        refusal: executionResult.refusal,
+      });
       if (executionResult.action === "complete") {
         activeExecutionsGauge.dec();
         workflowExecutionsTotal.inc({ status: "completed", workflow_id: execution.workflowId });
@@ -661,7 +670,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     if (!contextIndependentSchema(effective.inputSchema)) return false;
     try {
       const context = structuredClone(execution.globalContext);
-      const result = new AgentDirectiveHandler().processAnswer(
+      const result = new AgentDirectiveHandler(this.templates).processAnswer(
         effective,
         context,
         input,
@@ -690,7 +699,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       context._templateFragmentVars = GraphTemplateProcessor.computeFragmentVars(
         graph.variableRegistry,
       );
-      const processor = new GraphTemplateProcessor();
+      const processor = this.templates;
       return (
         (await processor.canRenderLocally(next.directive, context)) &&
         (await processor.canRenderLocally(next.completionCondition, context))
@@ -773,7 +782,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
     // The saved response can predate a separate lock on this same node.
     if (
       currentNode?.type === "lock" &&
-      (await LockHandler.hasConflictingLock(execution.globalContext, currentNode.id))
+      (await LockHandler.hasConflictingLock(execution.globalContext, currentNode.id, this.bindings))
     ) {
       const waiting = presentedAttemptResponse(
         currentAttempt.attemptId,
@@ -924,7 +933,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         const node = graph.nodes.find((candidate) => candidate.id === message.nodeId);
         const resolveLabel = (template?: string): string | undefined => {
           if (!template) return undefined;
-          const label = new GraphTemplateProcessor()
+          const label = this.templates
             .processDirective(template, {
               ...execution.globalContext,
               _templateFragmentVars: GraphTemplateProcessor.computeFragmentVars(
@@ -1000,7 +1009,9 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         hasRequestContext: !!requestContext,
       });
 
-      const reminder = await getMcpTextService().getSystemReminderWithOverride(context);
+      const reminder = await (
+        this.bindings?.services.mcpText ?? getMcpTextService()
+      ).getSystemReminderWithOverride(context);
       return reminder || null;
     } catch (error) {
       this.logger.debug("Failed to get system reminder from global settings", {

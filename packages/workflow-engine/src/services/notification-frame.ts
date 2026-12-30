@@ -38,6 +38,7 @@ export interface NotificationFrame {
   flowName: string;
   taskTitle: string | null;
   url: string;
+  resolveRunUrl?: typeof runPageUrl;
   graph: WorkflowGraph | null;
   /** The run as of the sending node, before its in-flight visit; null for an unsaved inline run. */
   run: WorkflowExecution | null;
@@ -109,12 +110,14 @@ export async function resolveNotificationFrame(
   context: ExecutionContext,
   nodeId: string,
   liveRun?: () => WorkflowExecution,
+  resolveRunUrl = runPageUrl,
 ): Promise<NotificationFrame> {
   const userId = context.userId || "system";
   const frame: NotificationFrame = {
     flowName: context.workflowId || "Workflow",
     taskTitle: null,
-    url: runPageUrl(context),
+    url: resolveRunUrl(context),
+    resolveRunUrl,
     graph: null,
     run: null,
     progress: null,
@@ -134,7 +137,7 @@ export async function resolveNotificationFrame(
   try {
     frame.run = await currentNotificationRun(repository, context, liveRun);
     frame.taskTitle = frame.run
-      ? resolveExecutionTaskTitle(frame.graph ?? undefined, frame.run)
+      ? resolveExecutionTaskTitle(frame.graph ?? undefined, frame.run, resolveRunUrl)
       : null;
     const sender = frame.graph?.nodes.find((node) => node.id === nodeId);
     const next = (sender?.connections as Record<string, string | undefined> | undefined)?.default;
@@ -143,6 +146,7 @@ export async function resolveNotificationFrame(
       frame.progress = projectExecutionRun(
         frame.graph,
         withInFlightPause(frame.graph, frame.run, nodeId),
+        { resolveRunUrl },
       );
     }
   } catch {
@@ -211,9 +215,11 @@ export async function prepareNotificationFrame<T>(
         frame = {
           ...frame,
           run,
-          taskTitle: resolveExecutionTaskTitle(frame.graph ?? undefined, run),
+          taskTitle: resolveExecutionTaskTitle(frame.graph ?? undefined, run, frame.resolveRunUrl),
           progress: frame.graph?.progress
-            ? projectExecutionRun(frame.graph, withInFlightPause(frame.graph, run, nodeId))
+            ? projectExecutionRun(frame.graph, withInFlightPause(frame.graph, run, nodeId), {
+                resolveRunUrl: frame.resolveRunUrl ?? runPageUrl,
+              })
             : null,
         };
     };

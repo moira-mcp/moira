@@ -15,17 +15,23 @@ export interface ExecutionStopEffects {
   stopped(workflowId: string): void;
 }
 
+export function executionStopEffects(audit: ExecutionStopEffects["audit"]): ExecutionStopEffects {
+  return {
+    audit,
+    stopped: (workflowId) => {
+      activeExecutionsGauge.dec();
+      workflowExecutionsTotal.inc({ status: "stopped", workflow_id: workflowId });
+    },
+  };
+}
+
 /** One owner of the persisted stop and its changed-only effects, shared by HTTP and MCP. */
 export class ExecutionStopService {
   constructor(
     private readonly repository: IDataRepository,
-    private readonly effects: ExecutionStopEffects = {
-      audit: (context) => logAuditEventDirect(new AuditRepository(getDatabase()), context),
-      stopped: (workflowId) => {
-        activeExecutionsGauge.dec();
-        workflowExecutionsTotal.inc({ status: "stopped", workflow_id: workflowId });
-      },
-    },
+    private readonly effects: ExecutionStopEffects = executionStopEffects((context) =>
+      logAuditEventDirect(new AuditRepository(getDatabase()), context),
+    ),
   ) {}
 
   async stop(

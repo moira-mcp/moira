@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 /**
  * Graph Execution Engine - Core engine for executing workflow graphs until pause
  * Separated from UniversalGraphExecutor for clear responsibility division
@@ -75,6 +76,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
   private extensionHandler: ExtensionNodeHandler | null = null;
   private repository: IDataRepository;
   private logger: WorkflowLogger;
+  private readonly bindings?: ExecutionBindings;
   private readonly isolated?: IsolatedExecution;
 
   constructor(
@@ -82,10 +84,12 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
     options: {
       extensionRegistry?: ExtensionRegistry;
       extensionRunnerClient?: IExtensionRunnerClient;
+      bindings?: ExecutionBindings;
       isolated?: IsolatedExecution;
     } = {},
   ) {
     this.repository = repository;
+    this.bindings = options.bindings;
     this.logger = createLogger({ component: "GraphExecutionEngine" });
     if (options.isolated) {
       this.isolated = options.isolated;
@@ -95,14 +99,19 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       return;
     }
     // Without a registry no custom node types can be resolved.
-    this.extensionRegistry = options.extensionRegistry ?? null;
+    this.extensionRegistry = options.bindings
+      ? options.bindings.registry
+      : (options.extensionRegistry ?? null);
     this.extensionHandler = this.extensionRegistry
       ? // The client falls back to the process default for the same reason the registry does, and
         // it is done here because this is the single place the extension handler is constructed:
         // an engine built without it would refuse exactly the nodes validation accepted.
         new ExtensionNodeHandler(
           this.extensionRegistry,
-          options.extensionRunnerClient ?? getActiveExtensionRunnerClient(),
+          options.bindings
+            ? options.bindings.runner
+            : (options.extensionRunnerClient ?? getActiveExtensionRunnerClient()),
+          options.bindings?.templates,
         )
       : null;
     this.logger.info("Graph Execution Engine initialized - factory pattern");
@@ -119,20 +128,31 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
    * Initialize all handlers inside engine constructor
    */
   private initializeAllHandlers(): void {
+    const env = this.bindings;
+    const templates = env?.templates;
     this.nodeHandlers.set("start", new StartNodeHandler());
     this.nodeHandlers.set("end", new EndNodeHandler());
-    this.nodeHandlers.set("agent-directive", new AgentDirectiveHandler());
+    this.nodeHandlers.set("agent-directive", new AgentDirectiveHandler(templates));
     this.nodeHandlers.set("condition", new ConditionHandler());
-    this.nodeHandlers.set("telegram-notification", new TelegramNotificationHandler());
-    this.nodeHandlers.set("user-notification", new UserNotificationHandler());
+    this.nodeHandlers.set(
+      "telegram-notification",
+      new TelegramNotificationHandler(env?.attachments, env),
+    );
+    this.nodeHandlers.set(
+      "user-notification",
+      new UserNotificationHandler(env?.communication, env?.attachments, env),
+    );
     this.nodeHandlers.set("subgraph", new SubgraphNodeHandler());
     this.nodeHandlers.set("expression", new ExpressionHandler());
-    this.nodeHandlers.set("read-note", new ReadNoteHandler());
-    this.nodeHandlers.set("write-note", new WriteNoteHandler());
-    this.nodeHandlers.set("upsert-note", new UpsertNoteHandler());
-    this.nodeHandlers.set("lock", new LockHandler());
-    this.nodeHandlers.set("teleport", new TeleportHandler());
-    this.nodeHandlers.set("materialize", new MaterializeHandler());
+    this.nodeHandlers.set("read-note", new ReadNoteHandler(env?.services.note, templates));
+    this.nodeHandlers.set("write-note", new WriteNoteHandler(env?.services.note, templates));
+    this.nodeHandlers.set("upsert-note", new UpsertNoteHandler(env?.services.note, templates));
+    this.nodeHandlers.set("lock", new LockHandler(env));
+    this.nodeHandlers.set("teleport", new TeleportHandler(templates));
+    this.nodeHandlers.set(
+      "materialize",
+      new MaterializeHandler(env?.services.tokens, env?.baseUrl, templates),
+    );
 
     this.logger.info("All handlers initialized inside engine", {
       handlerCount: this.nodeHandlers.size,
@@ -218,6 +238,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
             ),
           },
           node,
+          this.bindings,
         );
         if (lock) {
           LockHandler.presentExistingLock(nodeId, lock, messageQueue);
@@ -332,10 +353,15 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       visitedNodes.push(currentNodeId);
       const variablesBefore = snapshotVariables(updatedContext.variables);
       const enteredAt = Date.now();
-      const recordVisit = (exitKey: string | null, waited: boolean): void => {
+      const recordVisit = (
+        exitKey: string | null,
+        waited: boolean,
+        answeredInline = false,
+      ): void => {
         const visit: EngineVisit = {
           nodeId: currentNode.id,
           exitKey,
+          ...(answeredInline ? { answeredInline: true } : {}),
           changes: diffVariables(variablesBefore, updatedContext.variables, nodeIds),
           waited,
           enteredAt,
@@ -570,6 +596,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           nextNodeId: currentNode.id,
           visitedNodes,
           visits,
+          ...(visits.length === 1 ? { refusal: executionError } : {}),
         };
       }
 
@@ -692,9 +719,15 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
       if (actionResult) {
         // A pause (input wait, or an error the agent must retry) leaves the visit open; a
         // completion closes it without an exit.
-        recordVisit(null, actionResult.action === "pause");
+        recordVisit(null, actionResult.action === "pause", nodeResult.answeredInline);
         // Add visitedNodes to result before returning
-        return { ...actionResult, visitedNodes, visits };
+        const { refusal, ...result } = actionResult;
+        return {
+          ...result,
+          visitedNodes,
+          visits,
+          ...(visits.length === 1 && refusal ? { refusal } : {}),
+        };
       }
 
       // Continue case - find next node
@@ -744,6 +777,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           action: "pause",
           context,
           nextNodeId: currentNode.id,
+          refusal: nodeResult.refusal,
         };
 
       case "continue":
@@ -792,7 +826,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
         );
 
         // Return pause instead of error - execution stays running
-        return { action: "pause", context, nextNodeId: currentNode.id };
+        return { action: "pause", context, nextNodeId: currentNode.id, refusal: executionError };
       }
 
       default: {

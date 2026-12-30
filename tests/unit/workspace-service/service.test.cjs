@@ -788,9 +788,10 @@ test("observer waiting collects completion while cancellation confirms the real 
   const result = await control(value, "GET", `/v1/operations/${requestId}?waitMs=10000`);
   expect(result.state).toBe("succeeded");
   const held = createWorkspaceRequestId();
+  const timeoutMs = 5000;
   await control(value, "POST", "/v1/exec", {
     requestId: held,
-    timeoutMs: 5000,
+    timeoutMs,
     argv: [process.execPath, "-e", "setInterval(()=>{},1000)"],
   });
   const launched = join(
@@ -816,9 +817,17 @@ test("observer waiting collects completion while cancellation confirms the real 
       "utf8",
     ),
   ).pid;
-  const cancelled = await control(value, "POST", `/v1/operations/${held}/cancel`);
-  expect(cancelled.state).toBe("cancelled");
-  expect(() => process.kill(pid, 0)).toThrow();
+  const operation = `/v1/operations/${held}`;
+  const response = await control(value, "POST", `${operation}/cancel`);
+  expect(response.requestId).toBe(held);
+  const cancelled =
+    response.state === "running"
+      ? await control(value, "GET", `${operation}?waitMs=${timeoutMs}`)
+      : response;
+  expect(cancelled).toMatchObject({ requestId: held, state: "cancelled" });
+  expect(() => process.kill(-pid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+  // The cancellation marker alone cannot distinguish a stop from the command's own timeout.
+  expect(Date.now()).toBeLessThan(cancelled.startedAt + timeoutMs);
 });
 
 test("an explicit command deadline reports timeout only after actual owned termination", async () => {

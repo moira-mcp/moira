@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "@jest/globals";
+import { isolateDeploymentMode } from "../../fixtures/deployment-mode.js";
 
-const originalDeploymentMode = process.env.DEPLOYMENT_MODE;
+isolateDeploymentMode();
 
 async function importResolverModule() {
   return import("@mcp-moira/shared/config/feature-resolver.js");
@@ -8,14 +9,6 @@ async function importResolverModule() {
 
 async function importServices() {
   return import("@mcp-moira/shared");
-}
-
-function restore(): void {
-  if (originalDeploymentMode === undefined) {
-    delete process.env.DEPLOYMENT_MODE;
-  } else {
-    process.env.DEPLOYMENT_MODE = originalDeploymentMode;
-  }
 }
 
 const FEATURE_EXPECTATIONS = {
@@ -35,7 +28,6 @@ const FEATURE_EXPECTATIONS = {
 
 describe("FeatureResolver", () => {
   afterEach(async () => {
-    restore();
     const { resetFeatureResolver } = await importServices();
     resetFeatureResolver();
   });

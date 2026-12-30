@@ -1,3 +1,4 @@
+import type { ExecutionBindings } from "../core/workflow-runtime.js";
 /**
  * Lock Handler - PIN-based execution gate
  * Creates an execution lock, sends PIN via Telegram, and pauses workflow
@@ -38,7 +39,7 @@ export class LockHandler implements INodeHandler {
     "The approval request has changed. Do not reuse the previous decision or PIN. Restore the original question and its values, or ask the workflow owner for a distinct approval step.";
   private logger: WorkflowLogger;
 
-  constructor() {
+  constructor(private readonly bindings?: ExecutionBindings) {
     this.logger = createLogger({ component: "LockHandler" });
   }
 
@@ -63,7 +64,7 @@ export class LockHandler implements INodeHandler {
     }
 
     // Check if we already have a lock for this execution+node (resuming after pause)
-    const existingLock = await LockHandler.getExistingLock(context, node);
+    const existingLock = await LockHandler.getExistingLock(context, node, this.bindings);
 
     if (existingLock) {
       const result = await this.handleExistingLock(node, existingLock, messageQueue, input);
@@ -94,37 +95,49 @@ export class LockHandler implements INodeHandler {
     );
   }
 
-  static async activeRequest(context: ExecutionContext) {
+  static async activeRequest(context: ExecutionContext, bindings?: ExecutionBindings) {
     const gateId = context.variables._lockId;
-    return getLockService().getActiveLock(
+    return (bindings?.services.lock ?? getLockService()).getActiveLock(
       context.executionId,
       typeof gateId === "string" ? gateId : undefined,
     );
   }
 
-  static async hasConflictingLock(context: ExecutionContext, nodeId: string): Promise<boolean> {
-    const active = await LockHandler.activeRequest(context);
+  static async hasConflictingLock(
+    context: ExecutionContext,
+    nodeId: string,
+    bindings?: ExecutionBindings,
+  ): Promise<boolean> {
+    const active = await LockHandler.activeRequest(context, bindings);
     return active !== null && !LockHandler.ownsLock(context, nodeId, active);
   }
 
-  private static renderQuestion(node: LockNode, context: ExecutionContext): string {
+  private static renderQuestion(
+    node: LockNode,
+    context: ExecutionContext,
+    bindings?: ExecutionBindings,
+  ): string {
     // Only the request reference is internal. A recovery may supply inputs under
     // any other name, including the gate's own node ID.
     const variables = { ...context.variables };
     if (Object.hasOwn(variables, "_lockId"))
       Object.defineProperty(variables, "_lockId", { enumerable: false });
-    return LockHandler.templateProcessor.processDirective(node.reason, { ...context, variables });
+    return (bindings?.templates ?? LockHandler.templateProcessor).processDirective(node.reason, {
+      ...context,
+      variables,
+    });
   }
 
   /** Only this gate can reuse the approval already issued for its run. */
   static async getExistingLock(
     context: ExecutionContext,
     node: LockNode,
+    bindings?: ExecutionBindings,
   ): Promise<ExistingLock | null> {
     const lockId = context.variables._lockId;
     if (typeof lockId !== "string" || !lockId) return null;
 
-    const lock = await getLockService().getLock(lockId);
+    const lock = await (bindings?.services.lock ?? getLockService()).getLock(lockId);
     if (
       !lock ||
       !LockHandler.ownsLock(context, node.id, lock) ||
@@ -132,7 +145,7 @@ export class LockHandler implements INodeHandler {
     ) {
       return null;
     }
-    const reason = LockHandler.renderQuestion(node, context);
+    const reason = LockHandler.renderQuestion(node, context, bindings);
     return {
       lockId: lock.id,
       reason: lock.reason,
@@ -182,7 +195,10 @@ export class LockHandler implements INodeHandler {
         LockHandler.presentExistingLock(lockNode.id, existingLock, messageQueue);
         return NodeResultBuilder.pause(lockNode.id);
       }
-      const result = await getLockService().validatePin(existingLock.lockId, String(input.pin));
+      const result = await (this.bindings?.services.lock ?? getLockService()).validatePin(
+        existingLock.lockId,
+        String(input.pin),
+      );
       if (!result.valid && result.lockStatus !== "unlocked") {
         messageQueue.addNotification(
           lockNode.id,
@@ -214,17 +230,21 @@ export class LockHandler implements INodeHandler {
   ): Promise<NodeExecutionResult> {
     const userId = context.userId || "system";
 
-    const reason = LockHandler.renderQuestion(lockNode, context);
+    const reason = LockHandler.renderQuestion(lockNode, context, this.bindings);
 
-    const lockResult = await createTrustedExecutionLock(repository, {
-      executionId: context.executionId,
-      workflowId: context.workflowId,
-      nodeId: lockNode.id,
-      reason,
-      userId,
-      liveRun,
-      rootExecutionId: context._rootExecutionId,
-    });
+    const lockResult = await createTrustedExecutionLock(
+      repository,
+      {
+        executionId: context.executionId,
+        workflowId: context.workflowId,
+        nodeId: lockNode.id,
+        reason,
+        userId,
+        liveRun,
+        rootExecutionId: context._rootExecutionId,
+      },
+      this.bindings?.locks,
+    );
 
     this.logger.info("Lock created for workflow execution", {
       lockId: lockResult.lockId,
