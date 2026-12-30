@@ -1,11 +1,10 @@
 import { afterAll, afterEach, beforeAll, expect, jest, test } from "@jest/globals";
-import { closeDatabase } from "@mcp-moira/shared";
+import { memoryContainer } from "../../fixtures/runtime.js";
+import { getDatabase, closeDatabase } from "@mcp-moira/shared";
 import {
   CommunicationChannelOwnerUnavailableError,
   InMemoryRepository,
-  ProgressImageService,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../../packages/mcp-server/src/core/mcp-engine.js";
 import { runWithMCPContext } from "../../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../../packages/mcp-server/src/tools/get-session-info.js";
 import { invokeToolDefinition } from "../../../packages/mcp-server/src/tools/tool-bindings.js";
@@ -25,7 +24,6 @@ afterAll(() => {
 });
 
 afterEach(() => {
-  MCPEngine.resetInstance();
   jest.restoreAllMocks();
 });
 
@@ -35,13 +33,13 @@ async function setup(failure: Error) {
   const repository = new InMemoryRepository();
   await repository.saveWorkflow(graph, run.userId);
   await repository.saveExecution(run);
-  MCPEngine.getInstance(repository);
-  jest.spyOn(ProgressImageService.prototype, "mint").mockRejectedValue(failure);
-  return { run };
+  const tools = memoryContainer(getDatabase()).register("repository", repository).resolve("tools");
+  jest.spyOn(tools.workflow.progressImages, "mint").mockRejectedValue(failure);
+  return { run, tools };
 }
 
 test("progress mint preserves the unavailable owner code through the real MCP binding", async () => {
-  const { run } = await setup(new CommunicationChannelOwnerUnavailableError());
+  const { run, tools } = await setup(new CommunicationChannelOwnerUnavailableError());
   const input = {
     action: "progress-image-token" as const,
     executionId: run.executionId,
@@ -49,7 +47,7 @@ test("progress mint preserves the unavailable owner code through the real MCP bi
   };
   const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "execution")!;
   const result = await runWithMCPContext({ userId: run.userId }, () =>
-    invokeToolDefinition(definition, input),
+    invokeToolDefinition(definition, input, tools),
   );
   expect(result).toMatchObject({
     isError: true,
@@ -63,17 +61,20 @@ test("progress mint preserves the unavailable owner code through the real MCP bi
 });
 
 test("an unexpected owner failure does not become a confirmed owner-unavailable refusal", async () => {
-  const { run } = await setup(
+  const { run, tools } = await setup(
     Object.assign(new Error("private diagnostic /secret/owner"), {
       code: "COMMUNICATION_OWNER_UNAVAILABLE",
     }),
   );
   const result = await runWithMCPContext({ userId: run.userId }, () =>
-    getSessionInfo({
-      action: "progress-image-token",
-      executionId: run.executionId,
-      device_id: communicationDeviceId,
-    }),
+    getSessionInfo(
+      {
+        action: "progress-image-token",
+        executionId: run.executionId,
+        device_id: communicationDeviceId,
+      },
+      tools,
+    ),
   );
   expect(result).toEqual({ success: false, error: "Progress image could not be created" });
 });

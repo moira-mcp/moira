@@ -10,7 +10,8 @@ import request from "supertest";
 import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { getDatabase, getSqliteInstance, user } from "@mcp-moira/shared";
 import { eq } from "drizzle-orm";
-import { settingsRoutes } from "../../packages/web-backend/src/routes/settings.js";
+import { webWorkflow } from "../../packages/web-backend/src/services/web-workflow.js";
+import { createSettingsRoutes } from "../../packages/web-backend/src/routes/settings.js";
 import { setupErrorMiddleware } from "../../packages/web-backend/src/middleware/error-middleware.js";
 import { seedSettingDefinitions } from "../../scripts/seed-settings-definitions.js";
 
@@ -25,7 +26,7 @@ function app() {
     (req as unknown as { userId: string }).userId = userId;
     next();
   });
-  server.use("/api/settings", settingsRoutes);
+  server.use("/api/settings", createSettingsRoutes(webWorkflow));
   server.use(setupErrorMiddleware());
   return server;
 }

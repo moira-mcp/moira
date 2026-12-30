@@ -8,7 +8,7 @@
  * Actions: list, get, save, delete, history, compare, restore, visibility.
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { managePlaybooksSchema } from "./tool-schemas.js";
 export { managePlaybooksSchema };
@@ -28,7 +28,7 @@ type PlaybooksData = Record<string, unknown>;
 
 export async function managePlaybooks(
   params: ManagePlaybooksParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<PlaybooksData>> {
   try {
     const { userId } = getUserContext();

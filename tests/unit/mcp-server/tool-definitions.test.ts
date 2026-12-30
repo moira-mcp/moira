@@ -38,6 +38,10 @@ import { ServiceLogger } from "../../../packages/shared/src/logging/logger.js";
 import { NotFoundError } from "../../../packages/shared/src/errors/app-error.js";
 import { WorkflowNotFoundError } from "../../../packages/shared/src/errors/domain-errors.js";
 import { publicToolLogContext } from "../../../packages/mcp-server/src/tools/public-tool-contract.js";
+import { afterAll as closeAfterSuite } from "@jest/globals";
+import { createTestMoira } from "../../fixtures/runtime.js";
+const fixtureApp = createTestMoira();
+closeAfterSuite(() => fixtureApp.close());
 
 /**
  * Observes the records the production reporters emit: the logger call itself, with its level, so a
@@ -121,7 +125,12 @@ async function inspectPublishedContract(instructions: string, context?: { agent?
     { name: "tool-description-test", version: "1.0.0" },
     { capabilities: { tools: {} }, instructions },
   );
-  registerTools(server, context);
+  registerTools(
+    server,
+    context,
+    () => null,
+    (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+  );
 
   const client = new Client(
     { name: "tool-description-client", version: "1.0.0" },
@@ -278,7 +287,12 @@ describe("MCP tool definitions", () => {
       { name: "autoparse", version: "1" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
     const client = new Client({ name: "autoparse-client", version: "1" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -331,7 +345,11 @@ describe("MCP tool definitions", () => {
     });
     try {
       const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "workflow")!;
-      await invokeToolDefinition(definition, { action: "validate", workflow });
+      await invokeToolDefinition(
+        definition,
+        { action: "validate", workflow },
+        fixtureApp.resolve("tools"),
+      );
       expect(received).toEqual({ action: "validate", workflow });
     } finally {
       restore();
@@ -652,7 +670,12 @@ describe("MCP tool definitions", () => {
       { name: "native-preview", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
     const client = new Client({ name: "image-consumer", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -936,7 +959,12 @@ describe("MCP tool definitions", () => {
       { name: "tool-failure-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
     const client = new Client({ name: "tool-failure-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -987,7 +1015,12 @@ describe("MCP tool definitions", () => {
       { name: "tool-level-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
     const client = new Client({ name: "tool-level-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -1019,7 +1052,12 @@ describe("MCP tool definitions", () => {
       { name: "tool-own-failure-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
     const client = new Client({ name: "tool-own-failure-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -1052,7 +1090,12 @@ describe("MCP tool definitions", () => {
       { name: "tool-definition-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
 
     const client = new Client(
       { name: "tool-definition-client", version: "1.0.0" },
@@ -1093,7 +1136,12 @@ describe("MCP tool definitions", () => {
       { name: "start-discrimination-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    );
     const client = new Client(
       { name: "start-discrimination-client", version: "1.0.0" },
       { capabilities: {} },

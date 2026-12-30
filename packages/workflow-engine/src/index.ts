@@ -27,6 +27,7 @@ export * from "./materialize/index.js";
 // Factory patterns
 export {
   getTelegramClient,
+  configureTelegramWebhook,
   setTestClientFactory,
   resetClientFactory,
 } from "./services/telegram-client-factory.js";

@@ -8,4 +8,4 @@ export {
   type GrantLevel,
   type ResourceType,
 } from "./authorization-policy.js";
-export { AuthorizationService } from "./authorization-service.js";
+export { AuthorizationService, visibleRunDefinition } from "./authorization-service.js";

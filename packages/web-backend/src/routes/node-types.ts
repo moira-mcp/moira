@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Node Types Route
  *
@@ -11,7 +12,7 @@
  */
 
 import { Router, Request, Response } from "express";
-import { buildNodeTypeCatalog, getActiveExtensionRegistry } from "@mcp-moira/workflow-engine";
+import { buildNodeTypeCatalog } from "@mcp-moira/workflow-engine";
 
 import { asyncHandler } from "../middleware/error-middleware.js";
 import { sendConditionalRead } from "../utils/conditional-read.js";
@@ -25,7 +26,7 @@ const router = Router();
 router.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
-    const catalog = buildNodeTypeCatalog(getActiveExtensionRegistry());
+    const catalog = buildNodeTypeCatalog(webWorkflow().bindings.registry);
 
     sendConditionalRead(req, res, catalog, {
       scope: (req as AuthenticatedRequest).userId,

@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Workflow Sharing Routes
  * REST API endpoints for workflow invite links and shared access management
@@ -22,8 +23,6 @@ import { Router, Request, Response } from "express";
 import { AuthenticatedRequest } from "../types/index.js";
 import { asyncHandler, validateParams, paramValidators } from "../middleware/error-middleware.js";
 import {
-  getWorkflowSharingService,
-  getWorkflowService,
   WorkflowNotFoundError,
   WorkflowAccessDeniedError,
   InviteNotFoundError,
@@ -57,7 +56,7 @@ router.post(
     const userId = (req as AuthenticatedRequest).userId;
     const { ttlMs } = req.body || {};
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowRef, userId);
@@ -102,7 +101,7 @@ router.get(
     const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 50), 100);
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowRef, userId);
@@ -155,7 +154,7 @@ router.delete(
     const inviteId = req.params.inviteId;
     const userId = (req as AuthenticatedRequest).userId;
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       await sharingService.revokeInvite({ inviteId, userId });
@@ -182,7 +181,7 @@ router.get(
     const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 50), 100);
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowRef, userId);
@@ -233,7 +232,7 @@ router.delete(
     const targetUserId = req.params.userId;
     const userId = (req as AuthenticatedRequest).userId;
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowRef, userId);
@@ -271,7 +270,7 @@ router.post(
     const userId = (req as AuthenticatedRequest).userId;
     const { ttlMs } = req.body || {};
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       // Resolve workflow identifier to actual ID
@@ -318,7 +317,7 @@ router.get(
     const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 50), 100);
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowId, userId);
@@ -371,7 +370,7 @@ router.delete(
     const inviteId = req.params.inviteId;
     const userId = (req as AuthenticatedRequest).userId;
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       await sharingService.revokeInvite({ inviteId, userId });
@@ -399,7 +398,7 @@ router.get(
     const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 50), 100);
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowId, userId);
@@ -450,7 +449,7 @@ router.delete(
     const targetUserId = req.params.userId;
     const userId = (req as AuthenticatedRequest).userId;
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const resolvedId = await resolveWorkflowId(workflowId, userId);
@@ -480,7 +479,7 @@ router.delete(
  * Resolve workflow identifier (UUID, slug, or handle/slug) to actual UUID
  */
 async function resolveWorkflowId(identifier: string, userId: string): Promise<string | null> {
-  const workflowService = getWorkflowService();
+  const workflowService = webWorkflow().bindings.services.workflow;
 
   // Check if this is a handle/slug reference (contains exactly one slash)
   if (identifier.includes("/") && identifier.split("/").length === 2) {

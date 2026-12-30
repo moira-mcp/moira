@@ -1,4 +1,4 @@
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageReconciliationSchema } from "./tool-schemas.js";
 export { manageReconciliationSchema };
@@ -21,7 +21,7 @@ const logger = createLogger({ component: "MCPTools" });
 
 export async function manageReconciliation(
   params: z.infer<typeof manageReconciliationSchema>,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ) {
   try {
     const sqlite = tools.workflow.bindings.services.sqlite;

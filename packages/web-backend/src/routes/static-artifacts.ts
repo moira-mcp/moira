@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Static Artifacts Serving Routes
  *
@@ -29,19 +30,12 @@ import { Router, Request, Response } from "express";
 import { asyncHandler } from "../middleware/error-middleware.js";
 import { artifactViewLimiter } from "../middleware/rate-limit-middleware.js";
 import {
-  getArtifactService,
   getBaseUrl,
   createLogger,
   resolveArtifactUuidFromHost,
   getArtifactUrl,
-  getUserService,
 } from "@mcp-moira/shared";
-import {
-  DatabaseRepository,
-  getActiveUserCommunicationService,
-  type IDataRepository,
-  type UserCommunicationService,
-} from "@mcp-moira/workflow-engine";
+import { type IDataRepository, type UserCommunicationService } from "@mcp-moira/workflow-engine";
 
 const router = Router();
 const logger = createLogger({ component: "StaticArtifacts" });
@@ -413,7 +407,7 @@ const serveWrapper = asyncHandler(async (req: Request, res: Response) => {
     return res.status(404).send(generate404Page());
   }
 
-  const artifactService = getArtifactService();
+  const artifactService = webWorkflow().bindings.services.artifact;
   const artifact = await artifactService.getPublic(uuid);
   if (!artifact) {
     logger.info("Artifact not found or unavailable", { uuid });
@@ -491,7 +485,7 @@ router.get(
       return res.redirect(302, "/");
     }
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
     const artifact = await artifactService.getPublic(uuid);
     if (!artifact) {
       return res.status(404).send(generate404Page());
@@ -515,10 +509,10 @@ export interface ArtifactReportNotificationDependencies {
 
 function getArtifactReportNotificationDependencies(): ArtifactReportNotificationDependencies {
   return {
-    communicationService: getActiveUserCommunicationService(),
-    createRepository: () => new DatabaseRepository(),
-    getAdminUserIds: () => getUserService().getAdminUserIds(),
-    getOwnerId: (uuid) => getArtifactService().getOwnerId(uuid),
+    communicationService: webWorkflow().bindings.communication,
+    createRepository: () => webWorkflow().repository,
+    getAdminUserIds: () => webWorkflow().bindings.services.user.getAdminUserIds(),
+    getOwnerId: (uuid) => webWorkflow().bindings.services.artifact.getOwnerId(uuid),
     getArtifactUrl,
     getBaseUrl,
     logger,
@@ -620,7 +614,7 @@ router.post(
       return res.status(404).send(generate404Page());
     }
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
     let reported = false;
     try {
       const reportCount = await artifactService.report(uuid);

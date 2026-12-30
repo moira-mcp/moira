@@ -1,16 +1,7 @@
 import { beforeAll, afterEach, describe, expect, test } from "@jest/globals";
 import { and, eq } from "drizzle-orm";
+import { AuditAction, auditLog, getDatabase, user } from "@mcp-moira/shared";
 import {
-  AuditAction,
-  auditLog,
-  getDatabase,
-  getNoteService,
-  getPlaybookService,
-  getWorkflowService,
-  user,
-} from "@mcp-moira/shared";
-import {
-  DatabaseRepository,
   EXTENSION_API_VERSION,
   ExtensionInvocationError,
   ExtensionRegistry,
@@ -21,10 +12,11 @@ import {
   type ContinuationRecoveryResult,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
 
 const USER_ID = "continuation-diagnosis-user";
 const OTHER_USER_ID = "continuation-diagnosis-other-user";
@@ -70,14 +62,14 @@ async function createUser(id: string): Promise<void> {
 
 /** Start a run and leave it paused on `task` with a presented attempt, as an agent would find it. */
 async function pausedRun(source: string | WorkflowGraph) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const repository = tools().workflow.repository;
+  const saved = await tools().workflow.bindings.services.workflow.save({
     graph: typeof source === "string" ? workflow(source) : source,
     userId: USER_ID,
     visibility: "private",
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  const engine = MCPEngine.getInstance(repository);
+  const engine = tools().engine;
   const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
   await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -88,7 +80,7 @@ async function pausedRun(source: string | WorkflowGraph) {
 
 async function diagnose(executionId: string, asUser = USER_ID) {
   return requestContext.run({ userId: asUser }, () =>
-    getSessionInfo({ action: "diagnose", executionId }),
+    getSessionInfo({ action: "diagnose", executionId }, tools()),
   );
 }
 
@@ -101,8 +93,6 @@ describe("diagnosing why a paused run cannot continue", () => {
     await createUser(USER_ID);
     await createUser(OTHER_USER_ID);
   });
-
-  afterEach(() => MCPEngine.resetInstance());
 
   test("a healthy paused run reports itself continuable and names no cause", async () => {
     const { executionId } = await pausedRun("diagnosis-healthy");
@@ -219,9 +209,9 @@ describe("diagnosing why a paused run cannot continue", () => {
 
   test("recovery checks active references in owned notes and playbooks without presenting them", async () => {
     const { repository, stored, executionId } = await pausedRun("diagnosis-authored-text");
-    const playbooks = getPlaybookService();
+    const playbooks = tools().workflow.bindings.services.playbook;
     const key = "diagnosis-source";
-    await getNoteService().save(USER_ID, {
+    await tools().workflow.bindings.services.note.save(USER_ID, {
       key,
       value: "{{#if retry}}{{oldNote}}{{else}}Note {{project}}{{/if}}",
     });
@@ -251,7 +241,7 @@ describe("diagnosing why a paused run cannot continue", () => {
 
     const recover = (variableValues: Record<string, string>) =>
       requestContext.run({ userId: USER_ID }, () =>
-        getSessionInfo({ action: "recover", executionId, nodeId: "task", variableValues }),
+        getSessionInfo({ action: "recover", executionId, nodeId: "task", variableValues }, tools()),
       );
     const refused = await recover({});
     expect(refused.success).toBe(false);
@@ -321,7 +311,7 @@ describe("diagnosing why a paused run cannot continue", () => {
     }
 
     async function pauseWithChild(child: WorkflowGraph) {
-      const saved = await getWorkflowService().save({
+      const saved = await tools().workflow.bindings.services.workflow.save({
         graph: child,
         userId: USER_ID,
         visibility: "private",
@@ -348,7 +338,7 @@ describe("diagnosing why a paused run cannot continue", () => {
       await repository.saveWorkflow(stored, USER_ID);
       const recover = () =>
         requestContext.run({ userId: USER_ID }, () =>
-          getSessionInfo({ action: "recover", executionId, nodeId: "task" }),
+          getSessionInfo({ action: "recover", executionId, nodeId: "task" }, tools()),
         );
       return { repository, executionId, recover };
     }
@@ -413,7 +403,7 @@ describe("diagnosing why a paused run cannot continue", () => {
       expect(presentation).toContain(`Confirm order-42 for ${submissions[0]}`);
       const attemptId = presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
       const next = await requestContext.run({ userId: USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input: { confirmed: true } }),
+        executeStep({ processId: executionId, attemptId, input: { confirmed: true } }, tools()),
       );
       expect(next.data).toContain("Report the confirmed order");
       expect(submissions).toHaveLength(1);

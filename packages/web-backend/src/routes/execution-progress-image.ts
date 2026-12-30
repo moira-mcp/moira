@@ -1,15 +1,13 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
-import { DatabaseRepository, ProgressImageService } from "@mcp-moira/workflow-engine";
-import { initializeCommunicationFileOwner } from "../services/communication-file-owner.js";
+import type { ProgressImageService } from "@mcp-moira/workflow-engine";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 export function createExecutionProgressImageRoutes(
-  progressImages = new ProgressImageService(new DatabaseRepository()),
+  progressImages: () => ProgressImageService,
 ): Router {
-  initializeCommunicationFileOwner();
   const router = Router();
-  router.get("/:token", (req, res, next) => redeemProgressImage(req, res, next, progressImages));
+  router.get("/:token", (req, res, next) => redeemProgressImage(req, res, next, progressImages()));
   return router;
 }
 

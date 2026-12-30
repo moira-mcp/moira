@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Admin User Security Management Routes
  * Admin-only endpoints for user security actions
@@ -20,7 +21,6 @@ import {
   session,
   oauthConsent,
 } from "@mcp-moira/shared";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { eq, and } from "drizzle-orm";
 import {
   recoverOrdinaryUserWithTemporaryPassword,
@@ -28,7 +28,6 @@ import {
 } from "../services/temporary-password-recovery.js";
 
 const router = Router();
-const repository = new DatabaseRepository();
 
 /**
  * POST /api/admin/users/:id/temporary-password
@@ -96,6 +95,7 @@ router.post(
 router.post(
   "/users/:id/force-password-reset",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const db = getDatabase();
 
@@ -248,6 +248,7 @@ router.get(
 router.delete(
   "/users/:id/sessions/:sessionId",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id, sessionId } = req.params;
     const db = getDatabase();
 
@@ -306,6 +307,7 @@ router.delete(
 router.delete(
   "/users/:id/sessions",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const db = getDatabase();
 
@@ -431,6 +433,7 @@ router.get(
 router.delete(
   "/users/:id/oauth-tokens/:provider",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id, provider } = req.params;
     const db = getDatabase();
 
@@ -518,6 +521,7 @@ router.delete(
 router.delete(
   "/users/:id/oauth-tokens",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const db = getDatabase();
 

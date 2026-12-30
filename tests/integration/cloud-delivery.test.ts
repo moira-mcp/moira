@@ -252,7 +252,9 @@ describe("server-owned attachment operations", () => {
         state: "unconfirmed",
         stages: [{ channelId: "telegram", status: "accepted" }],
       });
-      const restarted = new ServerCloudDelivery();
+      const restarted = new ServerCloudDelivery(async () => {
+        throw new Error("Collection must not send again");
+      });
       expect(await restarted.find(owner, { query: "REPORT.TXT" })).toMatchObject({
         operations: expect.arrayContaining([
           expect.objectContaining({

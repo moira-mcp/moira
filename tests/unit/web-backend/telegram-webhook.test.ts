@@ -29,8 +29,10 @@ import {
 } from "@mcp-moira/workflow-engine";
 import { generateEncryptionKey } from "@mcp-moira/shared/settings-encryption";
 import { seedSettingDefinitions } from "../../../scripts/seed-settings-definitions.js";
-import router from "../../../packages/web-backend/src/routes/telegram-webhook.js";
+import { webWorkflow } from "../../../packages/web-backend/src/services/web-workflow.js";
+import { createTelegramWebhookRoutes } from "../../../packages/web-backend/src/routes/telegram-webhook.js";
 
+const router = createTelegramWebhookRoutes(webWorkflow);
 const USER = "test-webhook-user";
 const EXECUTION = "abcd1234-5678-4012-8456-789012345678";
 const SECRET = "b".repeat(64);

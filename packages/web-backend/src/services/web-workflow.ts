@@ -1,12 +1,25 @@
+import { ServiceContainer } from "@mcp-moira/shared/services";
 import {
-  createInstalledWorkflowRuntime,
+  installedWorkflowRegistrations,
   isCurrentInstallation,
   type WorkflowRuntime,
+  type WorkflowServices,
 } from "@mcp-moira/workflow-engine";
 
-// Routes load before extension activation. Bind once on first request for this installation.
-let runtime: WorkflowRuntime | undefined;
+// Resolve after boot. Existing requests retain the services they started with.
+let container: ServiceContainer<WorkflowServices> | undefined;
 export function webWorkflow(): WorkflowRuntime {
-  if (!runtime || !isCurrentInstallation(runtime)) runtime = createInstalledWorkflowRuntime();
-  return runtime;
+  if (!container || !isCurrentInstallation(container.resolve("runtime"))) {
+    container = new ServiceContainer(installedWorkflowRegistrations);
+  }
+  return container.resolve("runtime");
+}
+
+export async function closeWebWorkflow() {
+  const current = container;
+  container = undefined;
+  if (!current) return;
+  const tokens = current.resolve("tokens");
+  await current.close();
+  await tokens.stopCleanup();
 }

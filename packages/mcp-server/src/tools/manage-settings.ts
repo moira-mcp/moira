@@ -1,9 +1,10 @@
+import { configureTelegramWebhook } from "@mcp-moira/workflow-engine";
 /**
  * MCP Tool: Manage Settings
  * Manage user settings with action-based routing
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { settingsSchema } from "./tool-schemas.js";
 import type { z } from "zod";
@@ -81,7 +82,7 @@ export async function readSettingsForMcp(
 
 export async function manageSettings(
   params: ManageSettingsParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<SettingsData>> {
   try {
     const { userId } = getUserContext();
@@ -173,13 +174,14 @@ export async function manageSettings(
           const { createLogger, Component } = await import("@mcp-moira/shared");
           const settingsLogger = createLogger({ component: Component.Settings });
           try {
-            const { randomBytes } = await import("node:crypto");
-            const baseUrl = tools.workflow.bindings.baseUrl();
-            const webhookUrl = `${baseUrl}/api/telegram/webhook`;
-            // Generate and store a webhook secret for origin validation
-            const webhookSecret = randomBytes(32).toString("hex");
-            await repository.setSetting(userId, "telegram.webhook_secret", webhookSecret);
-            await tools.adapters.registerWebhook(params.value as string, webhookUrl, webhookSecret);
+            await configureTelegramWebhook(
+              tools.workflow.bindings,
+              userId,
+              params.value as string,
+              tools.adapters.registerWebhook === true
+                ? undefined
+                : tools.adapters.registerWebhook.bind(tools.adapters),
+            );
           } catch (webhookError) {
             settingsLogger.warn("Failed to register Telegram webhook via MCP", {
               error: String(webhookError),

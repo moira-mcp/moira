@@ -16,6 +16,9 @@ import { getControllerClient, getWorkspaceClient } from "./workspace-client.js";
 import { authorizeWorkspacePublication } from "./workspace-services.js";
 import type { WorkspaceClient } from "./workspace-router.js";
 import { encodeReference } from "@mcp-moira/shared/workspace-references";
+import { CommunicationVendorTransport } from "./communication-owner-transport.js";
+import { cloudDispatcher } from "./cloud-attachment-dispatch.js";
+import type { WorkflowRuntime } from "@mcp-moira/workflow-engine";
 import { ServerCloudDelivery } from "./cloud-delivery.js";
 
 function ownerFailure(
@@ -254,11 +257,19 @@ export class LiveCommunicationFileOwner implements CommunicationFileOwner {
   }
 }
 let service: LiveCommunicationFileOwner | undefined;
-export function initializeCommunicationFileOwner() {
+export function initializeCommunicationFileOwner(runtime: () => WorkflowRuntime) {
   if (!service) {
     service = new LiveCommunicationFileOwner();
     setActiveCommunicationFileOwner(service);
-    setActiveCloudDelivery(new ServerCloudDelivery());
+    const vendor = new CommunicationVendorTransport({
+      get registry() {
+        return runtime().bindings.channels;
+      },
+      get repository() {
+        return runtime().repository;
+      },
+    });
+    setActiveCloudDelivery(new ServerCloudDelivery(cloudDispatcher(vendor)));
   }
   return service;
 }

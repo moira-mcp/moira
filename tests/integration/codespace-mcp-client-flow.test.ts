@@ -1,3 +1,4 @@
+import { resolveMaterializeDelivery } from "@mcp-moira/workflow-engine";
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -21,7 +22,6 @@ import { createWorkspacePublicationHandler } from "../../packages/mcp-server/src
 import sharp from "sharp";
 import { extract } from "tar-stream";
 import {
-  DatabaseRepository,
   ProgressImageService,
   type WorkflowGraph,
   type WorkflowExecution,
@@ -82,6 +82,9 @@ import type {
   GitHubResourceAuthority,
   GitHubProvisionProof,
 } from "../../packages/shared/src/codespaces/local-controller-protocol.js";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
+import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 
 const USER_ID = "chatgpt-user",
   OTHER_USER_ID = "other-user";
@@ -180,7 +183,12 @@ async function client() {
     { name: "codespace-client-test", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
-  registerTools(server, { agent: "chatgpt" }, () => null);
+  registerTools(
+    server,
+    { agent: "chatgpt" },
+    () => null,
+    (definition, params) => invokeToolDefinition(definition, params, tools()),
+  );
   const mcp = new Client({ name: "chatgpt-compatible", version: "1.0.0" }, { capabilities: {} });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -843,7 +851,7 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       ],
     };
     const tokens = TokenManager.getInstance();
-    const repository = new DatabaseRepository();
+    const repository = tools().workflow.repository;
     const saved = await getWorkflowService().save({ graph, userId: USER_ID });
     graph.id = saved.id;
     const run: WorkflowExecution = {
@@ -920,7 +928,12 @@ describe("registered MCP tools against actual workspace and lifecycle services",
     );
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, repository, fileOwner),
+      createExecutionMaterializeRoutes(() => ({
+        tokens,
+        repository,
+        fileOwner,
+        materialize: (token) => resolveMaterializeDelivery(token, tokens, repository),
+      })),
     );
     const download = () =>
       httpRequest(app)
@@ -997,7 +1010,7 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       db.prepare("DELETE FROM workflow WHERE id = ?").run(graph.id);
       if (!existingUser) db.prepare("DELETE FROM user WHERE id = ?").run(USER_ID);
     });
-    const repository = new DatabaseRepository();
+    const repository = tools().workflow.repository;
     const saved = await getWorkflowService().save({ graph, userId: USER_ID });
     graph.id = saved.id;
     run.workflowId = saved.id;

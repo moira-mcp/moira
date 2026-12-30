@@ -1,4 +1,4 @@
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { logAuditEventDirect } from "@mcp-moira/shared";
 import { CommunicationChannelOwnerUnavailableError } from "@mcp-moira/workflow-engine";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -155,7 +155,7 @@ export function createWorkspaceToolHandler(
 export async function executeWorkspaceTool(
   name: WorkspaceToolName,
   request: unknown,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<CallToolResult> {
   const { repository, bindings } = tools.workflow;
   return createWorkspaceToolHandler(await tools.adapters.workspace?.(), {

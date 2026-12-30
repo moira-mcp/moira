@@ -8,7 +8,7 @@ import { sanitizeMcpError } from "../utils/error-sanitizer.js";
 import { createLogger, isOperationalError, normalizeError } from "@mcp-moira/shared";
 import { PUBLIC_TOOL_INPUT_SCHEMAS } from "./public-tool-contract.js";
 import type { McpPromptContext } from "@mcp-moira/shared";
-import { invokeToolDefinition } from "./tool-bindings.js";
+import type { invokeToolDefinition } from "./tool-bindings.js";
 import {
   TOOL_DEFINITIONS,
   getClaudeCodeToolSchema,
@@ -41,9 +41,12 @@ export function setToolFailureReporterForTests(reporter: ToolFailureReporter): (
 
 export function registerTools(
   mcpServer: McpServer,
-  context?: McpPromptContext,
-  getReconciliationNotice?: ReconciliationNoticeProvider,
-  invoke = invokeToolDefinition,
+  context: McpPromptContext | undefined,
+  getReconciliationNotice: ReconciliationNoticeProvider,
+  invoke: (
+    definition: Parameters<typeof invokeToolDefinition>[0],
+    params: unknown,
+  ) => ReturnType<typeof invokeToolDefinition>,
 ): void {
   const registerTool = createReconciliationAwareRegisterTool(mcpServer, getReconciliationNotice);
 

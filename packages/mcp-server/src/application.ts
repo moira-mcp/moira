@@ -47,9 +47,9 @@ export function toolRegistrations<R extends IDataRepository>(
   };
 }
 
-export function createMoiraContainer() {
+export function createMoiraContainer(registrations = databaseRegistrations) {
   return new ServiceContainer<MoiraServices>({
-    ...toolRegistrations(databaseRegistrations),
+    ...toolRegistrations(registrations),
     mcp: ({ tools }, onClose) => {
       const app = serve(tools);
       onClose(app.close, "drain");

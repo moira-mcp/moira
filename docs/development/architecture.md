@@ -251,12 +251,15 @@ must keep returning a domain when those tools run. Upload resolves it before cre
 Create a server for each authenticated session. The host supplies identity and client context.
 Initialization reads the current prompt. Tool calls use the shared registry and check permissions
 against the instance's data. Pass the tool context through each binding when adding a handler.
-Calling a handler directly without that context selects the installed application.
+For direct calls, resolve `tools` from the same container and pass it as the last argument.
+Handlers have no implicit installation. The server binds the registry to its own context.
 
 For controller or workspace file delivery, provide both the runtime's `fileOwner` and the
 application's `workspace` adapter so the caller can recover an interrupted operation.
 Cloud delivery uses the runtime's `delivery` adapter. Setting a bot token can register a webhook
-only when the application supplies `registerWebhook`.
+only with explicit permission. Set `adapters.registerWebhook` to `true` to use the runtime's
+Telegram client or supply a callback to handle registration. Omitting this option keeps
+registration disabled even if a messaging client is available.
 
 To keep service logs off a protocol stream, construct the runtime and application inside
 [`withoutServiceLogs`](../../packages/shared/src/logging/context.ts). The policy follows

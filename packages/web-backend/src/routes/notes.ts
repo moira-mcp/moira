@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Notes API Routes
  * User notes management with authentication
@@ -9,7 +10,6 @@ import { asyncHandler, createApiError } from "../middleware/error-middleware.js"
 import { AuthenticatedRequest } from "../types/express-types.js";
 import { sendConditionalRead } from "../utils/conditional-read.js";
 import {
-  getNoteService,
   NoteNotFoundError,
   NoteVersionNotFoundError,
   InvalidNoteKeyError,
@@ -21,7 +21,7 @@ import {
 } from "@mcp-moira/shared";
 
 const router = Router();
-const noteService = getNoteService();
+
 const _logger = createLogger({ component: "NotesRoutes" });
 
 /**
@@ -36,6 +36,7 @@ const _logger = createLogger({ component: "NotesRoutes" });
 router.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { tag, keySearch, limit, offset } = req.query;
 
@@ -60,6 +61,7 @@ router.get(
 router.get(
   "/stats",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
 
     const stats = await noteService.getStats(userId);
@@ -80,6 +82,7 @@ router.get(
 router.get(
   "/:key",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { key } = req.params;
     const { version } = req.query;
@@ -118,6 +121,7 @@ router.get(
 router.get(
   "/:key/history",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { key } = req.params;
 
@@ -145,6 +149,7 @@ router.get(
 router.post(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { key, value, tags } = req.body;
 
@@ -187,6 +192,7 @@ router.post(
 router.put(
   "/:key",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { key } = req.params;
     const { value, tags } = req.body;
@@ -226,6 +232,7 @@ router.put(
 router.delete(
   "/:key",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { key } = req.params;
 
@@ -255,6 +262,7 @@ router.delete(
 router.post(
   "/:key/restore",
   asyncHandler(async (req: Request, res: Response) => {
+    const noteService = webWorkflow().bindings.services.note;
     const userId = (req as AuthenticatedRequest).userId;
     const { key } = req.params;
 

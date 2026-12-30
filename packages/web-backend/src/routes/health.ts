@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Health Check and Configuration Routes
  * System status, health monitoring, and configuration endpoints
@@ -17,13 +18,9 @@ import {
   getWorkflowReconciliationStatusSummary,
   projectPublicCodespaceReadiness,
 } from "@mcp-moira/shared";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { getCodespaceObservabilityService } from "../services/codespace-services.js";
 
 const router = Router();
-
-// Create repository instance (uses shared database singleton)
-const repository = new DatabaseRepository();
 
 /**
  * GET /api/health - System health check
@@ -116,9 +113,10 @@ router.get(
 router.get(
   "/status",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const userId = (req as any).userId || "system-admin";
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
 
     const [workflows, validationStatus] = await Promise.all([
       repository.listWorkflows(userId),
@@ -159,6 +157,7 @@ router.get(
  */
 
 async function checkDatabase(): Promise<boolean> {
+  const repository = webWorkflow().repository;
   try {
     await repository.listWorkflows("system-admin");
     return true;
@@ -169,7 +168,7 @@ async function checkDatabase(): Promise<boolean> {
 
 async function checkValidationSystem(): Promise<boolean> {
   try {
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
     const status = validationService.getValidationSystemStatus();
     return status.available;
   } catch {

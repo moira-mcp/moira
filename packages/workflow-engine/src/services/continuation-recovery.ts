@@ -1,4 +1,4 @@
-import type { ExecutionBindings } from "../core/workflow-runtime.js";
+import type { ExecutionBindings, WorkflowRuntime } from "../core/workflow-runtime.js";
 import { LockHandler } from "../handlers/lock-handler.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
 import type { ExecutionContext, WorkflowExecution } from "../types/base-types.js";
@@ -129,6 +129,8 @@ export async function recoverContinuation(
   variables: Record<string, unknown>,
   presentCurrentNode: (executionId: string, presentationOnly: boolean) => Promise<string>,
   bindings?: ExecutionBindings,
+  diagnose: WorkflowRuntime["diagnose"] = (run, attempt, snapshot) =>
+    diagnoseContinuation(repository, run, attempt, snapshot, bindings),
 ): Promise<ContinuationRecoveryOutcome> {
   if (!LIVE_EXECUTION_STATUSES.has(execution.status)) {
     return {
@@ -142,13 +144,7 @@ export async function recoverContinuation(
     execution.userId,
   );
   const definition = await repository.getWorkflow(execution.workflowId, execution.userId);
-  const diagnosis = await diagnoseContinuation(
-    repository,
-    execution,
-    attempt,
-    definition?.workflow ?? null,
-    bindings,
-  );
+  const diagnosis = await diagnose(execution, attempt, definition?.workflow ?? null);
   // A changed question blocks the answer but cannot by itself justify moving the run.
   if (!diagnosis.causes.some((cause) => cause.blocks && cause.kind !== "approval_changed")) {
     if (diagnosis.causes.some((cause) => cause.kind === "approval_changed")) {

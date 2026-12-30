@@ -7,7 +7,7 @@
  * - MCPEngine throws errors, this handler catches, logs, and formats response
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { startRequestSchema } from "./tool-schemas.js";
 import type { z } from "zod";
 import { ToolResult } from "./interfaces/tool-interface.js";
@@ -253,7 +253,7 @@ export function formatLockTelegramPreflightResponse(
 
 export async function startWorkflow(
   rawParams: unknown,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<string>> {
   // Internal callers predating the public two-phase schema still use the exported library
   // function. Keep them on the same safe protocol by composing prepare and execute; MCP clients

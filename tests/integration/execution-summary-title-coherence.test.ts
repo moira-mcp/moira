@@ -1,3 +1,4 @@
+import { webWorkflow } from "../../packages/web-backend/src/services/web-workflow.js";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
@@ -126,27 +127,30 @@ describe("native summary and canonical heading generation", () => {
       let reads = 0;
       let replacement:
         Awaited<ReturnType<ExecutionRepository["updateExecutionTaskTitle"]>> | undefined;
-      const result = await withExecutionTaskTitles(async (db = getDatabase()) => {
-        const page = await new ExecutionRepository(db).listSummaries({
-          userId: owner,
-          workflowId: saved.id,
-          actorId: owner,
-          limit: 1,
-          offset: 0,
-        });
-        reads++;
-        if (reads === 1) {
-          expect(page.executions[0].taskIdentity).toEqual(initial.taskIdentity);
-          replacement = await writer.updateExecutionTaskTitle(
-            executionId,
-            owner,
-            0,
-            initial.taskIdentityRevision,
-            "Task B",
-          );
-        }
-        return { ...page, limit: 1, offset: 0, wrapperFact: "retained" };
-      });
+      const result = await withExecutionTaskTitles(
+        webWorkflow().bindings,
+        async (db = getDatabase()) => {
+          const page = await new ExecutionRepository(db).listSummaries({
+            userId: owner,
+            workflowId: saved.id,
+            actorId: owner,
+            limit: 1,
+            offset: 0,
+          });
+          reads++;
+          if (reads === 1) {
+            expect(page.executions[0].taskIdentity).toEqual(initial.taskIdentity);
+            replacement = await writer.updateExecutionTaskTitle(
+              executionId,
+              owner,
+              0,
+              initial.taskIdentityRevision,
+              "Task B",
+            );
+          }
+          return { ...page, limit: 1, offset: 0, wrapperFact: "retained" };
+        },
+      );
       expect(reads).toBe(1);
       expect(unrelatedWrites).toBeGreaterThan(0);
       if (!replacement) throw new Error("The independent writer did not rename the execution");
@@ -160,7 +164,7 @@ describe("native summary and canonical heading generation", () => {
         note: "Arbitrary diagnostic note",
         stopCapability: { available: true, revision: 0 },
       });
-      const latest = await withExecutionTaskTitles((db = getDatabase()) =>
+      const latest = await withExecutionTaskTitles(webWorkflow().bindings, (db = getDatabase()) =>
         new ExecutionRepository(db).listSummaries({
           userId: owner,
           workflowId: saved.id,
@@ -177,7 +181,7 @@ describe("native summary and canonical heading generation", () => {
       expect((await repository.get(executionId))?.globalContext).toEqual(execution.globalContext);
 
       // Direct full-state consumers keep the identity they loaded before the concurrent rename.
-      const detailTitles = await executionTaskTitles([detailSnapshot]);
+      const detailTitles = await executionTaskTitles(webWorkflow().bindings, [detailSnapshot]);
       expect(detailTitles.get(executionId)).toBe("Task A");
       expect(detailSnapshot.taskIdentity).toEqual(initial.taskIdentity);
       expect(metadataRevision(detailSnapshot.taskIdentity ?? null)).toBe(
@@ -228,15 +232,17 @@ describe("native summary and canonical heading generation", () => {
           }
           return definitions;
         });
-      const legacyTitles = await executionTaskTitles(legacySnapshots);
+      const legacyTitles = await executionTaskTitles(webWorkflow().bindings, legacySnapshots);
       expect(defaultChanged).toBe(true);
       expect(legacyTitles.get(legacySnapshots[0].executionId)).toBe("Legacy A");
       // A missing value belongs to the old snapshot and resolves from the flow default, never
       // from the newly stored Legacy B context.
       expect(legacyTitles.get(legacySnapshots[1].executionId)).toBe("Legacy heading");
-      expect((await executionTaskTitles(legacySnapshots)).get(legacySnapshots[1].executionId)).toBe(
-        "New default",
-      );
+      expect(
+        (await executionTaskTitles(webWorkflow().bindings, legacySnapshots)).get(
+          legacySnapshots[1].executionId,
+        ),
+      ).toBe("New default");
       expect(legacySnapshots.map((snapshot) => snapshot.globalContext.variables)).toEqual([
         { topic: "Legacy A" },
         {},

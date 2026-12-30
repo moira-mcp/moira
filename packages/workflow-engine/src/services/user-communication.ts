@@ -115,7 +115,10 @@ export class CommunicationChannelError extends Error {
 export class CommunicationChannelRegistry {
   private readonly adapters = new Map<string, CommunicationChannelAdapter>();
 
-  constructor(initial: readonly CommunicationChannelAdapter[] = []) {
+  constructor(
+    initial: readonly CommunicationChannelAdapter[] = [],
+    private readonly live?: () => readonly CommunicationChannelAdapter[],
+  ) {
     for (const adapter of initial) this.register(adapter);
   }
 
@@ -135,11 +138,13 @@ export class CommunicationChannelRegistry {
   }
 
   list(): readonly CommunicationChannelAdapter[] {
-    return [...this.adapters.values()];
+    return [...this.adapters.values(), ...(this.live?.() ?? [])];
   }
 
   get(channelId: string): CommunicationChannelAdapter | undefined {
-    return this.adapters.get(channelId);
+    return (
+      this.adapters.get(channelId) ?? this.live?.().find((adapter) => adapter.id === channelId)
+    );
   }
 }
 
@@ -166,7 +171,12 @@ type PrepareMessage = (textLimit?: number) => Promise<PortableCommunicationMessa
 export class UserCommunicationService {
   private readonly registry: CommunicationChannelRegistry;
 
-  constructor(registry: CommunicationChannelRegistry | readonly CommunicationChannelAdapter[]) {
+  constructor(
+    registry: CommunicationChannelRegistry | readonly CommunicationChannelAdapter[],
+    private readonly bind: (adapter: CommunicationChannelAdapter) => CommunicationChannelAdapter = (
+      adapter,
+    ) => adapter,
+  ) {
     this.registry =
       registry instanceof CommunicationChannelRegistry
         ? registry
@@ -290,6 +300,7 @@ export class UserCommunicationService {
     configuration: CommunicationConfigurationResolver,
     prepare?: PrepareMessage,
   ): Promise<{ configured: boolean; eligible: boolean; result?: CommunicationChannelResult }> {
+    adapter = this.bind(adapter);
     const controller = new AbortController();
     let configured = false;
     let eligible = false;

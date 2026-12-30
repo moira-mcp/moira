@@ -3,7 +3,7 @@
  * Pure library function - no CLI behavior
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { listWorkflowsSchema } from "./tool-schemas.js";
 export { listWorkflowsSchema };
 import {
@@ -25,7 +25,7 @@ const logger = createLogger({ component: "ListWorkflows" });
 
 export async function listWorkflows(
   params: ListWorkflowsParams = {},
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<ListWorkflowsResult>> {
   try {
     // Get authenticated user context

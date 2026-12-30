@@ -17,6 +17,17 @@ import {
 } from "@mcp-moira/workflow-engine";
 import type { ExtensionManifest } from "@mcp-moira/workflow-engine";
 
+import { createTestMoira } from "../../fixtures/runtime.js";
+import { getActiveExtensionRegistry } from "@mcp-moira/workflow-engine";
+const apps: ReturnType<typeof createTestMoira>[] = [];
+function validationService() {
+  const app = createTestMoira().register("registry", getActiveExtensionRegistry());
+  apps.push(app);
+  return new WorkflowValidationService(app.resolve("bindings"));
+}
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
 const MANIFEST: ExtensionManifest = {
   apiVersion: EXTENSION_API_VERSION,
   name: "corporate-messenger",
@@ -33,7 +44,7 @@ const MANIFEST: ExtensionManifest = {
 };
 
 async function visualizationIssues(nodes: unknown[]): Promise<string[]> {
-  const service = new WorkflowValidationService();
+  const service = validationService();
   // The visualization compatibility check is what owns the node-type question here; full schema
   // validation is covered by the engine's own tests.
   const result = await service.checkVisualizationCompatibility({
@@ -83,7 +94,7 @@ describe("Backend node-type awareness", () => {
       { type: "end", id: "end" },
     ];
 
-    const service = new WorkflowValidationService();
+    const service = validationService();
     const result = await service.checkVisualizationCompatibility({
       metadata: { name: "T", version: "1.0.0", description: "d" },
       nodes: custom,

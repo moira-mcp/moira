@@ -2,7 +2,10 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { fileURLToPath } from "node:url";
-import type { ToolContext } from "../../packages/mcp-server/src/core/tool-context.js";
+import {
+  installedAdapters,
+  type ToolContext,
+} from "../../packages/mcp-server/src/core/tool-context.js";
 import {
   createMoiraContainer,
   toolRegistrations,
@@ -15,6 +18,8 @@ import {
   CommunicationChannelRegistry,
   type WorkflowRuntimeOptions,
   memoryRegistrations,
+  installedWorkflowRegistrations,
+  isCurrentInstallation,
 } from "@mcp-moira/workflow-engine";
 
 /** The ordinary registration set with only local, per-instance inputs. */
@@ -29,6 +34,20 @@ export function createTestMoira() {
     })
     .registerFactory("adapters", () => ({ staticDomain: "static.integration.test" }))
     .registerFactory("baseUrl", () => "https://integration.test");
+}
+
+/** Integration suites that exercise the installed server's extension and transport settings. */
+export function testInstallation() {
+  let current: ReturnType<typeof createMoiraContainer> | undefined;
+  return () => {
+    if (!current || !isCurrentInstallation(current.resolve("runtime"))) {
+      current = createMoiraContainer(installedWorkflowRegistrations).registerFactory(
+        "adapters",
+        installedAdapters,
+      );
+    }
+    return current.resolve("tools");
+  };
 }
 
 /** Deliberately borrow the integration database used by the web handler or SQL probe. */

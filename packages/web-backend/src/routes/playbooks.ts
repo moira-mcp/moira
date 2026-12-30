@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Playbooks API.
  *
@@ -9,13 +10,10 @@
 import { Router, Request, Response } from "express";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import { AuthenticatedRequest } from "../types/express-types.js";
-import { getPlaybookService, collectDefinitionReferences } from "@mcp-moira/shared";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
+import { collectDefinitionReferences } from "@mcp-moira/shared";
 import { sendConditionalRead } from "../utils/conditional-read.js";
 
 const router = Router();
-const playbooks = getPlaybookService();
-const repository = new DatabaseRepository();
 
 /**
  * Upper bound on the workflow definitions the live-run count reads.
@@ -38,6 +36,7 @@ async function definitionNames(
   ownerId: string,
   slug: string,
 ): Promise<boolean> {
+  const playbooks = webWorkflow().bindings.services.playbook;
   for (const reference of collectDefinitionReferences(definition)) {
     if (reference.name !== slug) continue;
     if ((await playbooks.resolveOwner(reference.owner, authorId)) === ownerId) return true;
@@ -49,6 +48,7 @@ async function definitionNames(
 router.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const { search, limit, offset } = req.query;
 
@@ -66,6 +66,7 @@ router.get(
 router.get(
   "/:name",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const ownerId = await playbooks.resolveOwner(
       req.query.owner ? String(req.query.owner) : undefined,
@@ -85,6 +86,7 @@ router.get(
 router.put(
   "/:name",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const { content, title, description } = req.body ?? {};
     if (typeof content !== "string") {
@@ -106,6 +108,7 @@ router.put(
 router.delete(
   "/:name",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const removed = await playbooks.remove(userId, userId, req.params.name);
     if (!removed) throw createApiError.notFound("Playbook not found");
@@ -117,6 +120,7 @@ router.delete(
 router.get(
   "/:name/history",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const ownerId = await playbooks.resolveOwner(
       req.query.owner ? String(req.query.owner) : undefined,
@@ -133,6 +137,7 @@ router.get(
 router.get(
   "/:name/compare",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const ownerId = await playbooks.resolveOwner(
       req.query.owner ? String(req.query.owner) : undefined,
@@ -156,6 +161,7 @@ router.get(
 router.post(
   "/:name/restore",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const revision = Number(req.body?.revision);
     if (!Number.isInteger(revision)) {
@@ -172,6 +178,7 @@ router.post(
 router.put(
   "/:name/visibility",
   asyncHandler(async (req: Request, res: Response) => {
+    const playbooks = webWorkflow().bindings.services.playbook;
     const userId = (req as AuthenticatedRequest).userId;
     const visibility = req.body?.visibility;
     if (visibility !== "private" && visibility !== "public") {
@@ -195,6 +202,7 @@ router.put(
 router.get(
   "/:name/usage",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const userId = (req as AuthenticatedRequest).userId;
     const name = req.params.name;
 

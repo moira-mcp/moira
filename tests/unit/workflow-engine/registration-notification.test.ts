@@ -9,6 +9,7 @@ import * as schema from "../../../packages/shared/src/database/schema.js";
 import {
   InMemoryRepository,
   TelegramCommunicationAdapter,
+  getTelegramClient,
   UserCommunicationService,
   notifyAdminsOfRegistration,
   REGISTRATION_NOTIFICATION_SETTING,
@@ -67,7 +68,9 @@ beforeEach(async () => {
   await repository.setSetting("admin", "telegram.enabled", true);
   await repository.setSetting("admin", "telegram.bot_token", "123:fixture-token");
   await repository.setSetting("admin", "telegram.chat_id", "admin-chat");
-  communication = new UserCommunicationService([new TelegramCommunicationAdapter()]);
+  communication = new UserCommunicationService([
+    new TelegramCommunicationAdapter(getTelegramClient),
+  ]);
   accepted = [];
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     expect(String(input)).toBe("https://api.telegram.org/bot123:fixture-token/sendMessage");
@@ -109,7 +112,7 @@ test("a confirmed registration reaches the real Telegram transport as plain text
     deliver: jest.fn(async () => {}),
   };
   dependencies.communication = new UserCommunicationService([
-    new TelegramCommunicationAdapter(),
+    new TelegramCommunicationAdapter(getTelegramClient),
     extension,
   ]);
   await notifyAdminsOfRegistration(event, dependencies);
@@ -236,7 +239,9 @@ test("a held provider outcome is not declared failed or retried before the actua
 });
 
 test("selected-channel delivery and channel testing both reach the configured provider", async () => {
-  const service = new UserCommunicationService([new TelegramCommunicationAdapter()]);
+  const service = new UserCommunicationService([
+    new TelegramCommunicationAdapter(getTelegramClient),
+  ]);
   expect(
     await service.deliverChannel(
       "telegram",

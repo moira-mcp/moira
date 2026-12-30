@@ -6,7 +6,7 @@ import {
   ExecutionOverviewRepository,
   WorkflowRepository,
 } from "@mcp-moira/shared";
-import type { WorkflowExecution } from "@mcp-moira/workflow-engine";
+import type { ExecutionBindings, WorkflowExecution } from "@mcp-moira/workflow-engine";
 import { readExecutionTaskTitles } from "../services/execution-overview.js";
 
 type HeadingReference = Pick<WorkflowExecution, "executionId" | "workflowId" | "userId"> & {
@@ -16,6 +16,7 @@ type HeadingReference = Pick<WorkflowExecution, "executionId" | "workflowId" | "
 type SnapshotDatabase = ReturnType<typeof getDatabase>;
 
 async function titleValues(
+  bindings: ExecutionBindings,
   executions: readonly HeadingReference[],
   db: SnapshotDatabase,
   check: () => void,
@@ -27,7 +28,11 @@ async function titleValues(
     owned.push(execution.executionId);
     owners.set(execution.userId, owned);
   }
-  const deps = { executions: new ExecutionRepository(db), workflows: new WorkflowRepository(db) };
+  const deps = {
+    runUrl: bindings.runUrl,
+    executions: new ExecutionRepository(db),
+    workflows: new WorkflowRepository(db, bindings.services.authorization),
+  };
   const titles = await Promise.all(
     [...owners].map(([ownerId, ids]) =>
       readExecutionTaskTitles(ids, ownerId, deps, check, snapshots),
@@ -39,6 +44,7 @@ async function titleValues(
 
 /** Native pages and heading dependencies share an independent snapshot; memory retains its guard. */
 async function coherentRead<T>(
+  bindings: ExecutionBindings,
   read: (db: SnapshotDatabase, check: () => void) => Promise<T>,
 ): Promise<T> {
   return withReadSnapshot(async (db, sqlite) => {
@@ -57,24 +63,28 @@ async function coherentRead<T>(
         if (!(error instanceof ConflictError) || attempt >= 3) throw error;
       }
     }
-  });
+  }, bindings.services.sqlite);
 }
 
 /** Resolve full authorized snapshots without replacing their identity or context from storage. */
 export function executionTaskTitles(
+  bindings: ExecutionBindings,
   executions: readonly WorkflowExecution[],
 ): Promise<Map<string, string>> {
-  return coherentRead((db, check) => titleValues(executions, db, check, executions));
+  return coherentRead(bindings, (db, check) =>
+    titleValues(bindings, executions, db, check, executions),
+  );
 }
 
 /** Preserve every native wrapper field while returning its identity and heading from one generation. */
 export function withExecutionTaskTitles<T extends { executions: readonly HeadingReference[] }>(
+  bindings: ExecutionBindings,
   read: (db: SnapshotDatabase) => T | Promise<T>,
 ): Promise<T> {
-  return coherentRead(async (db, check) => {
+  return coherentRead(bindings, async (db, check) => {
     const data = await read(db);
     check();
-    const titles = await titleValues(data.executions, db, check);
+    const titles = await titleValues(bindings, data.executions, db, check);
     return {
       ...data,
       executions: data.executions.map((execution) => ({

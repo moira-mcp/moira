@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * User OAuth and Sessions Management API Routes
  * Manages user's OAuth consents and active sessions
@@ -6,16 +7,12 @@
  */
 
 import { Router } from "express";
-import { getUserService } from "@mcp-moira/shared";
 import { requireAuth } from "../middleware/auth-middleware.js";
 import { apiLimiter } from "../middleware/rate-limit-middleware.js";
 import { AuthenticatedRequest } from "../types/express-types.js";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 
 const router = Router();
-
-// Get UserService for operations with automatic audit
-const userService = getUserService();
 
 /**
  * GET /api/user/oauth-consents
@@ -26,6 +23,7 @@ router.get(
   apiLimiter,
   requireAuth,
   asyncHandler(async (req, res) => {
+    const userService = webWorkflow().bindings.services.user;
     const userId = (req as AuthenticatedRequest).userId;
     const { search, sort, sortOrder, limit, offset } = req.query;
 
@@ -66,6 +64,7 @@ router.delete(
   apiLimiter,
   requireAuth,
   asyncHandler(async (req, res) => {
+    const userService = webWorkflow().bindings.services.user;
     const userId = (req as unknown as AuthenticatedRequest).userId;
     const consentId = req.params.id;
 
@@ -93,6 +92,7 @@ router.get(
   apiLimiter,
   requireAuth,
   asyncHandler(async (req, res) => {
+    const userService = webWorkflow().bindings.services.user;
     const userId = (req as AuthenticatedRequest).userId;
     const currentToken = (req as AuthenticatedRequest).session?.token;
     const { search, sort, sortOrder, limit, offset } = req.query;
@@ -137,6 +137,7 @@ router.delete(
   apiLimiter,
   requireAuth,
   asyncHandler(async (req, res) => {
+    const userService = webWorkflow().bindings.services.user;
     const userId = (req as unknown as AuthenticatedRequest).userId;
     const sessionId = req.params.sessionId;
     const currentToken = (req as unknown as AuthenticatedRequest).session?.token;

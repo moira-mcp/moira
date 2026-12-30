@@ -18,7 +18,8 @@ import {
 import type { ExtensionManifest } from "@mcp-moira/workflow-engine";
 import { getDatabase, getSqliteInstance, user } from "@mcp-moira/shared";
 import { eq } from "drizzle-orm";
-import { settingsRoutes } from "../../packages/web-backend/src/routes/settings.js";
+import { webWorkflow } from "../../packages/web-backend/src/services/web-workflow.js";
+import { createSettingsRoutes } from "../../packages/web-backend/src/routes/settings.js";
 
 const userId = "test-user-extension-audit-atomicity";
 const settingKey = "atomic-extension.token";
@@ -53,7 +54,7 @@ function appWithUser() {
     (req as unknown as { userId: string }).userId = userId;
     next();
   });
-  app.use("/api/settings", settingsRoutes);
+  app.use("/api/settings", createSettingsRoutes(webWorkflow));
   app.use(
     (error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       res.status(500).json({ success: false, error: String(error) });

@@ -4,7 +4,7 @@
  * Replaces: get_current_user, list_active_executions, get_execution_context, get_current_step
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getSessionInfoHandlerSchema, getSessionInfoSchema } from "./tool-schemas.js";
@@ -255,7 +255,7 @@ function describeRecoveryRefusal(
 
 export async function getSessionInfo(
   params: GetSessionInfoParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<SessionInfoData>> {
   try {
     const { action, executionId } = params;
@@ -1081,8 +1081,7 @@ export async function getSessionInfo(
         const { deliverMaterializeToContext } = await import("./deliver-materialize.js");
         return deliverMaterializeToContext(executionId, userId, {
           tokens: tools.workflow.bindings.services.tokens,
-          repository: tools.engine.repository,
-          templates: tools.workflow.bindings.templates,
+          materialize: tools.workflow.materialize, // Use the same delivery path as archive downloads.
         });
       }
 

@@ -24,7 +24,7 @@ import {
   nativeFileIdentity,
   type NativeFileOpener,
 } from "../../../workspace-service/src/native-source.mjs";
-import { dispatchCloudAttachment } from "./cloud-attachment-dispatch.js";
+import type { cloudDispatcher } from "./cloud-attachment-dispatch.js";
 
 // Each worker buffers whole files. Keep at most two captures live through vendor completion,
 // reserving at most one for the same account, across all service instances in this process.
@@ -156,11 +156,12 @@ interface Row {
 /** The process that inserts the original is the only one authorized to capture and dispatch it. */
 export class ServerCloudDelivery implements CloudDelivery {
   constructor(
-    private readonly dispatch: typeof dispatchCloudAttachment = dispatchCloudAttachment,
+    private readonly dispatch: ReturnType<typeof cloudDispatcher>,
     private readonly sourceOpener?: NativeFileOpener,
+    private readonly sqlite = getSqliteInstance(),
   ) {}
   private row(userId: string, requestId: string) {
-    return getSqliteInstance()
+    return this.sqlite
       .prepare("SELECT inputDigest, receipt FROM cloudDelivery WHERE userId = ? AND requestId = ?")
       .get(userId, requestId) as Row | undefined;
   }
@@ -175,7 +176,7 @@ export class ServerCloudDelivery implements CloudDelivery {
     if (selection.cursor && !WORKSPACE_REQUEST_ID_PATTERN.test(selection.cursor))
       throw new Error("Invalid cloud delivery cursor");
     if (selection.kind && selection.kind !== "delivery") return { operations: [] };
-    const rows = getSqliteInstance()
+    const rows = this.sqlite
       .prepare(
         `SELECT requestId, createdAt, description, json_extract(receipt, '$.state') AS state
       FROM cloudDelivery WHERE userId = ? AND requestId > ? AND instr(moira_lower(description), ?) > 0
@@ -216,13 +217,13 @@ export class ServerCloudDelivery implements CloudDelivery {
     const existing = await withSqliteWrite(() => {
       const row = this.row(userId, requestId);
       if (row) return row;
-      getSqliteInstance()
+      this.sqlite
         .prepare(
           "INSERT INTO cloudDelivery (userId, requestId, inputDigest, createdAt, description, receipt) VALUES (?, ?, ?, ?, ?, ?)",
         )
         .run(userId, requestId, digest, Date.now(), description(input), JSON.stringify(pending));
       return null;
-    });
+    }, this.sqlite);
     if (existing)
       return existing.inputDigest === digest
         ? JSON.parse(existing.receipt)
@@ -237,13 +238,13 @@ export class ServerCloudDelivery implements CloudDelivery {
       const receipt = { ...result, stages: [...stages] };
       const stored = JSON.stringify(receipt);
       await withSqliteWrite(() => {
-        const updated = getSqliteInstance()
+        const updated = this.sqlite
           .prepare(
             "UPDATE cloudDelivery SET receipt = ? WHERE userId = ? AND requestId = ? AND inputDigest = ?",
           )
           .run(stored, userId, requestId, digest);
         if (!updated.changes) throw new Error("Delivery admission lost");
-      });
+      }, this.sqlite);
       return receipt;
     };
     if (activeUsers.has(userId) || activeUsers.size >= MAX_ACTIVE_CLOUD_DELIVERIES)

@@ -30,7 +30,7 @@ type ToolParams<Name extends InternalToolName> = z.infer<DefinitionFor<Name>["sc
 type ToolBindings = {
   [Name in InternalToolName]: (
     params: ToolParams<Name>,
-    tools?: ToolContext,
+    tools: ToolContext,
   ) => Promise<ToolInvocationResult>;
 };
 
@@ -111,13 +111,13 @@ export const TOOL_BINDINGS = {
   ...(Object.fromEntries(
     (Object.keys(WORKSPACE_TOOL_SCHEMAS) as WorkspaceToolName[]).map((name) => [
       name,
-      async (params: unknown, tools?: ToolContext) =>
+      async (params: unknown, tools: ToolContext) =>
         (await import("./workspace-tools.js")).executeWorkspaceTool(name, params, tools),
     ]),
   ) as {
     [Name in WorkspaceToolName]: (
       params: z.infer<(typeof WORKSPACE_TOOL_SCHEMAS)[Name]>,
-      tools?: ToolContext,
+      tools: ToolContext,
     ) => Promise<CallToolResult>;
   }),
 } satisfies ToolBindings;
@@ -125,7 +125,7 @@ export const TOOL_BINDINGS = {
 export async function invokeToolDefinition(
   definition: AnyToolDefinition,
   params: unknown,
-  tools?: ToolContext,
+  tools: ToolContext,
 ): Promise<CallToolResult> {
   const resolved = resolvePublicTool(definition.name, params);
   const original = getInternalToolDefinition(resolved.purpose);
@@ -134,7 +134,7 @@ export async function invokeToolDefinition(
   const parsed = resolved.params;
   const invoke = TOOL_BINDINGS[original.name] as (
     validated: unknown,
-    tools?: ToolContext,
+    tools: ToolContext,
   ) => Promise<ToolInvocationResult>;
   const result = await invoke(parsed, tools);
   return isToolResultLike(result) ? renderToolResult(result, original.responsePolicy) : result;

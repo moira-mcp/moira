@@ -14,7 +14,10 @@ import type { SQL } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { workflow, user } from "../schema.js";
 import { RESOURCE_TYPES } from "../../authorization/authorization-policy.js";
-import { AuthorizationService } from "../../authorization/authorization-service.js";
+import {
+  AuthorizationService,
+  visibleRunDefinition,
+} from "../../authorization/authorization-service.js";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { migrateWorkflowGraph } from "@mcp-moira/workflow-engine/migration";
 import { CURRENT_WORKFLOW_SCHEMA_VERSION } from "@mcp-moira/workflow-engine/migration";
@@ -466,7 +469,7 @@ export class WorkflowRepository {
   async list(userId: string, includeDeleted: boolean = false): Promise<WorkflowInfo[]> {
     this.logger.info("list() called", { userId, includeDeleted });
 
-    const { owned, published } = this.authorization.workflowListAccess(userId);
+    const { owned, published } = this.authorization.workflowListAccess(userId, this.db);
     const conditions = [or(owned, published)];
 
     // Exclude deleted workflows by default
@@ -696,7 +699,7 @@ export class WorkflowRepository {
 
   private listWhere(filter: WorkflowFilter): SQL {
     const { userId, search, slugs, visibility, access, validationStatus } = filter;
-    const { owned, published, shared } = this.authorization.workflowListAccess(userId);
+    const { owned, published, shared } = this.authorization.workflowListAccess(userId, this.db);
     const conditions: (SQL | undefined)[] = [];
 
     if (visibility === "public") {
@@ -761,8 +764,27 @@ export class WorkflowRepository {
         ownerId: row.userId,
         visibility: row.visibility === "public" ? "public" : "private",
       })),
+      this.db,
     );
     return rows.filter((_row, index) => allowed[index]);
+  }
+
+  /** Match definition names only within the caller's readable runs, before paging. */
+  async matchingNames(userId: string, ids: string[], needle: string): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const scope = this.authorization.workflowListAccess(userId, this.db);
+    const candidates = JSON.stringify([...new Set(ids)]);
+    const matches = await this.db
+      .select({ id: workflow.id })
+      .from(workflow)
+      .where(
+        and(
+          sql`${workflow.id} IN (SELECT value FROM json_each(${candidates}))`,
+          visibleRunDefinition(scope),
+          sql`instr(moira_lower(${workflow.name}), ${needle.toLowerCase()}) > 0`,
+        ),
+      );
+    return new Set(matches.map((row) => row.id));
   }
 
   /** Heading metadata only for current definitions; older shapes reuse full authorized migration once. */
@@ -1436,7 +1458,12 @@ export class WorkflowRepository {
       })
       .from(workflow)
       .leftJoin(user, eq(workflow.userId, user.id))
-      .where(and(this.authorization.workflowListAccess(userId).owned, eq(workflow.deleted, true)))
+      .where(
+        and(
+          this.authorization.workflowListAccess(userId, this.db).owned,
+          eq(workflow.deleted, true),
+        ),
+      )
       .orderBy(workflow.deletedAt);
 
     return rows.map((row) => {

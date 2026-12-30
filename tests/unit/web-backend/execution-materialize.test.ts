@@ -12,11 +12,26 @@ import {
 import {
   type CommunicationFileOwner,
   type MaterializeFile,
+  resolveMaterializeDelivery,
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { createExecutionMaterializeRoutes } from "../../../packages/web-backend/src/routes/execution-materialize.js";
 import { setupErrorMiddleware } from "../../../packages/web-backend/src/middleware/error-middleware.js";
+
+type ArchiveSource = ReturnType<Parameters<typeof createExecutionMaterializeRoutes>[0]>;
+function archiveRoutes(
+  tokens: ArchiveSource["tokens"],
+  repository: ArchiveSource["repository"],
+  fileOwner?: CommunicationFileOwner,
+) {
+  return createExecutionMaterializeRoutes(() => ({
+    tokens,
+    repository,
+    fileOwner,
+    materialize: (token) => resolveMaterializeDelivery(token, tokens, repository),
+  }));
+}
 
 const grant: WorkflowToken = {
   token: "grant",
@@ -172,7 +187,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
       let definition = graphWithFiles(scenario.source, scenario.files as MaterializeFile[]);
       const app = express().use(
         "/api/public/executions",
-        createExecutionMaterializeRoutes(tokens, {
+        archiveRoutes(tokens, {
           getExecution: async () => execution,
           getWorkflowGraph: async () => definition,
         }),
@@ -218,7 +233,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
     };
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(
+      archiveRoutes(
         tokens,
         {
           getExecution: async () => execution,
@@ -251,7 +266,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
     let graphReads = 0;
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, {
+      archiveRoutes(tokens, {
         getExecution: async () => structuredClone(current),
         getWorkflowGraph: async () => {
           await Promise.resolve();
@@ -289,10 +304,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
       },
       getWorkflowGraph: async () => currentDefinition,
     };
-    const app = express().use(
-      "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, repository),
-    );
+    const app = express().use("/api/public/executions", archiveRoutes(tokens, repository));
 
     const responses = await Promise.all([
       request(app)
@@ -336,7 +348,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
     const tokens = archiveStore();
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, {
+      archiveRoutes(tokens, {
         getExecution: async () => execution,
         getWorkflowGraph: async () => graphWithFiles(content, files),
       }),
@@ -365,10 +377,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
       getExecution: async () => execution,
       getWorkflowGraph: async () => nonStringGraph,
     };
-    const app = express().use(
-      "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, repository),
-    );
+    const app = express().use("/api/public/executions", archiveRoutes(tokens, repository));
 
     const response = await request(app).get("/api/public/executions/materialize/grant");
     expect(response.status).toBe(400);
@@ -466,10 +475,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
         getExecution: async () => scenario.execution,
         getWorkflowGraph: async () => scenario.graph,
       };
-      const app = express().use(
-        "/api/public/executions",
-        createExecutionMaterializeRoutes(tokens, repository),
-      );
+      const app = express().use("/api/public/executions", archiveRoutes(tokens, repository));
       const response = await request(app).get("/api/public/executions/materialize/grant");
       expect(response.status).toBe(scenario.expectedStatus);
       expect(response.headers["content-type"]).not.toContain("application/x-tar");
@@ -491,7 +497,7 @@ describe("GET /api/public/executions/materialize/:token", () => {
       res.status(500).json({ error: "Internal server error" });
     };
     const app = express()
-      .use("/api/public/executions", createExecutionMaterializeRoutes(tokens, repository))
+      .use("/api/public/executions", archiveRoutes(tokens, repository))
       .use(boundary);
 
     const response = await request(app).get("/api/public/executions/materialize/grant");

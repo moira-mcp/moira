@@ -1,6 +1,12 @@
-import { expect, test } from "@jest/globals";
+import { expect, jest, test } from "@jest/globals";
 import Database from "better-sqlite3";
-import { makeInstance, memoryTools, runtimeDatabase, userId } from "../fixtures/runtime.js";
+import {
+  createTestMoira,
+  makeInstance,
+  memoryTools,
+  runtimeDatabase,
+  userId,
+} from "../fixtures/runtime.js";
 import {
   createSettingsEncryption,
   generateEncryptionKey,
@@ -8,6 +14,8 @@ import {
 import {
   type WorkflowGraph,
   type WorkflowRuntime,
+  CommunicationChannelRegistry,
+  TelegramCommunicationAdapter,
   ExtensionRegistry,
   EXTENSION_API_VERSION,
 } from "@mcp-moira/workflow-engine";
@@ -249,6 +257,58 @@ async function configureTelegram(a: WorkflowRuntime) {
     await a.repository.setSetting(userId, key, key.endsWith("chat_id") ? "1234" : "test-provider");
   }
 }
+
+test("registered Telegram delivery uses the instance client once across replay", async () => {
+  const unavailable = jest.fn(() => null);
+  const channels = new CommunicationChannelRegistry([
+    new TelegramCommunicationAdapter(unavailable),
+  ]);
+  const secret = generateEncryptionKey();
+  const container = createTestMoira()
+    .register(
+      "encryption",
+      createSettingsEncryption(() => secret),
+    )
+    .register("channels", channels);
+  const sent: Array<{ chatId: string; text: string }> = [];
+  container.register("telegram", (token, chatId) => {
+    expect([token, chatId]).toEqual(["test-provider", "1234"]);
+    return {
+      getDefaultChatId: () => chatId,
+      async sendMessage(message) {
+        sent.push({ chatId: String(message.chatId), text: message.text });
+        return { ok: true };
+      },
+    };
+  });
+  try {
+    const runtime = container.resolve("runtime");
+    runtime.bindings.services.sqlite
+      .prepare(
+        "INSERT INTO user (id,email,handle,createdAt,updatedAt) VALUES (?,?,?,datetime('now'),datetime('now'))",
+      )
+      .run(userId, "instance@example.test", userId);
+    await configureTelegram(runtime);
+    await start(runtime, "instance");
+    const attempt = await runtime.repository.getCurrentExecutionAttempt(executionId, userId);
+    const send = () =>
+      runtime.executor.executeStep(executionId, {}, undefined, {
+        userId,
+        attemptId: attempt!.attemptId,
+      });
+    const response = await send();
+    expect(await send()).toBe(response);
+    expect(sent).toEqual([
+      {
+        chatId: "1234",
+        text: expect.stringContaining("Action https://integration.test/executions/same-run"),
+      },
+    ]);
+    expect(unavailable).not.toHaveBeenCalled();
+  } finally {
+    await container.close();
+  }
+});
 
 test("the lock stays in its own store and its trusted provider is not called on re-presentation", async () => {
   const sqlite = new Database(":memory:");

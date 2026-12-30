@@ -3,7 +3,6 @@ import {
   ExecutionNotificationRepository,
   getDatabase,
   getSqliteInstance,
-  getWorkflowService,
   metadataRevision,
   user,
 } from "@mcp-moira/shared";
@@ -20,10 +19,11 @@ import {
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
 
 /**
  * «Waiting for you» notifications, observed where they live: the queue table the writers fill in
@@ -34,7 +34,7 @@ import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflo
 const USER_ID = "waiting-notifications-user";
 const MINUTE = 60_000;
 
-type Engine = ReturnType<typeof MCPEngine.getInstance>;
+type Engine = ReturnType<typeof tools>["engine"];
 
 interface GateOptions {
   gate?: Record<string, unknown> | null;
@@ -93,21 +93,21 @@ function attemptIdOf(presentation: string): string {
 }
 
 function session(params: Parameters<typeof getSessionInfo>[0]) {
-  return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params));
+  return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params, tools()));
 }
 
 const queue = () => new ExecutionNotificationRepository(getDatabase());
 const rows = (executionId: string) => queue().forExecution(executionId);
 
 async function saveWorkflow(name: string, options?: GateOptions) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const repository = tools().workflow.repository;
+  const saved = await tools().workflow.bindings.services.workflow.save({
     graph: graph(name, options),
     userId: USER_ID,
     visibility: "private",
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  return { repository, stored, engine: MCPEngine.getInstance(repository) };
+  return { repository, stored, engine: tools().engine };
 }
 
 async function startRun(engine: Engine, stored: WorkflowGraph, parentExecutionId?: string) {
@@ -158,7 +158,7 @@ describe("waiting-for-you notifications", () => {
   let clock = 0;
   const communication = new UserCommunicationService(getActiveCommunicationChannelRegistry());
   const sender = () =>
-    new WaitingNotificationSender(new DatabaseRepository(), queue(), {
+    new WaitingNotificationSender(tools().workflow.repository, queue(), {
       now: () => clock,
       communication,
     });
@@ -182,7 +182,6 @@ describe("waiting-for-you notifications", () => {
   });
 
   afterEach(() => {
-    MCPEngine.resetInstance();
     delivered.length = 0;
   });
 
@@ -203,7 +202,7 @@ describe("waiting-for-you notifications", () => {
 
   test("a step into a gate queues one notification; repeats queue none; the sender delivers it", async () => {
     const { engine, executionId, presentation } = await runAtGate("notify-step");
-    const repository = new DatabaseRepository();
+    const repository = tools().workflow.repository;
     const named = (await repository.getExecution(executionId))!;
     await repository.updateExecutionTaskTitle(
       executionId,
@@ -259,7 +258,7 @@ describe("waiting-for-you notifications", () => {
       return record(...args);
     });
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
-    const stop = new WaitingNotificationSender(new DatabaseRepository(), jobs, {
+    const stop = new WaitingNotificationSender(tools().workflow.repository, jobs, {
       now: () => clock,
       communication,
       intervalMs: 10,
@@ -280,7 +279,7 @@ describe("waiting-for-you notifications", () => {
 
   test("a write refused by the revision guard queues nothing", async () => {
     const { repository, stored } = await saveWorkflow("notify-refused-write");
-    const { engine } = { engine: MCPEngine.getInstance(repository) };
+    const { engine } = { engine: tools().engine };
     const { executionId } = await startRun(engine, stored);
     const loaded = (await repository.getExecution(executionId))!;
     const moved: WorkflowExecution = {
@@ -423,7 +422,7 @@ describe("waiting-for-you notifications", () => {
     const marked = graph("notify-off-version", {
       gate: { label: "Approve the release plan", notify: "off", remindAfter: "1d" },
     });
-    await getWorkflowService().save({
+    await tools().workflow.bindings.services.workflow.save({
       graph: { ...marked, id: stored.id, metadata: { ...marked.metadata, version: "1.1.0" } },
       userId: USER_ID,
       visibility: "private",
@@ -447,16 +446,19 @@ describe("waiting-for-you notifications", () => {
       async () => {
         const { stored } = await saveWorkflow("notify-start", { firstStepGated: true });
         const prepared = await requestContext.run({ userId: USER_ID }, () =>
-          startWorkflow({
-            action: "prepare",
-            workflowId: stored.id!,
-            parentExecutionId: "none",
-            skipNotificationCheck: true,
-          }),
+          startWorkflow(
+            {
+              action: "prepare",
+              workflowId: stored.id!,
+              parentExecutionId: "none",
+              skipNotificationCheck: true,
+            },
+            tools(),
+          ),
         );
         const startAttemptId = prepared.data!.match(/Start attempt ID:\s*([a-f0-9-]+)/i)![1];
         const started = await requestContext.run({ userId: USER_ID }, () =>
-          startWorkflow({ action: "execute", startAttemptId }),
+          startWorkflow({ action: "execute", startAttemptId }, tools()),
         );
         return started.data!.match(/Process ID:\s*([a-f0-9-]+)/i)![1];
       },
@@ -499,7 +501,7 @@ describe("waiting-for-you notifications", () => {
         const { stored, executionId } = await runAtGate("notify-version", { gate: null });
         expect(rows(executionId)).toEqual([]);
         const marked = graph("notify-version");
-        await getWorkflowService().save({
+        await tools().workflow.bindings.services.workflow.save({
           graph: { ...marked, id: stored.id, metadata: { ...marked.metadata, version: "1.1.0" } },
           userId: USER_ID,
           visibility: "private",
@@ -627,7 +629,7 @@ describe("waiting-for-you notifications", () => {
     const { stored, executionId } = await runAtGate("notify-mark-under-question", { gate: null });
     await session({ action: "await-user", executionId, question: "Anything to add?" });
     const marked = graph("notify-mark-under-question");
-    await getWorkflowService().save({
+    await tools().workflow.bindings.services.workflow.save({
       graph: { ...marked, id: stored.id, metadata: { ...marked.metadata, version: "1.1.0" } },
       userId: USER_ID,
       visibility: "private",
@@ -757,7 +759,7 @@ describe("waiting-for-you notifications", () => {
     const { repository, stored } = await saveWorkflow("notify-recover-edit", {
       gate: { label: "Approve the release plan", remindAfter: "30m" },
     });
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools().engine;
     const { executionId } = await startRun(engine, stored);
     await repository.saveWorkflow(
       {
@@ -796,7 +798,7 @@ describe("waiting-for-you notifications", () => {
     const { repository, stored } = await saveWorkflow("notify-recover-key", {
       gate: { label: "Approve the release plan", remindAfter: "30m" },
     });
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools().engine;
     const { executionId } = await startRun(engine, stored);
     await repository.saveWorkflow(
       {

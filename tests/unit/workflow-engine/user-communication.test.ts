@@ -7,6 +7,7 @@ import {
   GraphExecutionEngine,
   InMemoryRepository,
   TelegramCommunicationAdapter,
+  getTelegramClient,
   TelegramErrorType,
   UserCommunicationService,
   UserNotificationHandler,
@@ -304,7 +305,7 @@ describe("TelegramCommunicationAdapter", () => {
       getWorkflow: async () => null,
     } as unknown as IDataRepository;
     const service = new UserCommunicationService([
-      new TelegramCommunicationAdapter(),
+      new TelegramCommunicationAdapter(getTelegramClient),
       adapter("extension", async (message) => {
         extensionTexts.push(message.text);
       }),
@@ -349,7 +350,7 @@ describe("TelegramCommunicationAdapter", () => {
       },
     } as unknown as IDataRepository;
     const service = new UserCommunicationService([
-      new TelegramCommunicationAdapter(),
+      new TelegramCommunicationAdapter(getTelegramClient),
       adapter("second", async (message) => void secondCalls.push(message)),
     ]);
 
@@ -400,7 +401,7 @@ describe("TelegramCommunicationAdapter", () => {
         return null;
       },
     } as unknown as IDataRepository;
-    const telegram = new TelegramCommunicationAdapter();
+    const telegram = new TelegramCommunicationAdapter(getTelegramClient);
     const service = new UserCommunicationService([telegram]);
 
     await service.deliver({ userId: "u", text: "hello" }, repo);
@@ -429,10 +430,9 @@ describe("TelegramCommunicationAdapter", () => {
         return null;
       },
     } as unknown as IDataRepository;
-    const result = await new UserCommunicationService([new TelegramCommunicationAdapter()]).deliver(
-      { userId: "u", text: "private message" },
-      repo,
-    );
+    const result = await new UserCommunicationService([
+      new TelegramCommunicationAdapter(getTelegramClient),
+    ]).deliver({ userId: "u", text: "private message" }, repo);
     expect(result).toMatchObject({
       status: "all_failed",
       channels: [

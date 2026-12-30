@@ -11,7 +11,7 @@
  * - stats: Get usage statistics (quota)
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageNotesSchema } from "./tool-schemas.js";
 export { manageNotesSchema };
@@ -108,7 +108,7 @@ type NotesData =
 
 export async function manageNotes(
   params: ManageNotesParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<NotesData>> {
   try {
     const { userId } = getUserContext();

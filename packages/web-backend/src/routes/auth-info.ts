@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * User Info Routes
  * Current user information endpoint
@@ -10,7 +11,6 @@ import { requireAuth, requireSessionAuth } from "../middleware/auth-middleware.j
 import { apiLimiter } from "../middleware/rate-limit-middleware.js";
 import { AuthenticatedRequest } from "../types/express-types.js";
 import { toHeaders } from "../utils/headers.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { logAuditEvent, AuditAction } from "@mcp-moira/shared";
 
 const router = Router();
@@ -118,7 +118,7 @@ router.post(
     );
 
     // Audit log for forced password change
-    const repository = new DatabaseRepository();
+    const repository = webWorkflow().repository;
     await logAuditEvent(repository, req, {
       userId,
       action: AuditAction.USER_PASSWORD_CHANGED,

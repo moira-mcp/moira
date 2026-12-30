@@ -12,6 +12,11 @@ import { MCP_TOOLS_REVISION } from "../../../packages/mcp-server/src/tools/tool-
 import { registerTools } from "../../../packages/mcp-server/src/tools/register-tools.js";
 import { TOOL_BINDINGS } from "../../../packages/mcp-server/src/tools/tool-bindings.js";
 import { PUBLIC_TOOL_INPUT_SCHEMAS } from "../../../packages/mcp-server/src/tools/public-tool-contract.js";
+import { afterAll as closeAfterSuite } from "@jest/globals";
+import { createTestMoira } from "../../fixtures/runtime.js";
+const fixtureApp = createTestMoira();
+closeAfterSuite(() => fixtureApp.close());
+import { invokeToolDefinition } from "../../../packages/mcp-server/src/tools/tool-bindings.js";
 
 const servers: McpServer[] = [];
 afterEach(async () => {
@@ -45,7 +50,13 @@ function fixture(oauthClientName?: string) {
           { name: "http-input-test", version: "1" },
           { capabilities: { tools: {} } },
         );
-        registerTools(server, context, () => null);
+        registerTools(
+          server,
+          context,
+          () => null,
+          (definition, params) =>
+            invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+        );
         servers.push(server);
         return server;
       },

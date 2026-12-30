@@ -20,6 +20,10 @@ import {
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { workflowExecution, workflow, user, auditLog, executionLock } from "../schema.js";
+import {
+  type AuthorizationService,
+  visibleRunDefinition,
+} from "../../authorization/authorization-service.js";
 import type { ExecutionSummary } from "../../types/admin-analytics.js";
 import type { ExecutionAwaitingUser, WorkflowExecution } from "@mcp-moira/workflow-engine";
 import type * as schema from "../schema.js";
@@ -823,6 +827,7 @@ export class ExecutionRepository {
    */
   async listSummaries(
     filter: ExecutionFilter & { actorId?: string; sort?: ExecutionSummarySort },
+    authorization?: Pick<AuthorizationService, "workflowListAccess">,
   ): Promise<{ executions: ExecutionSummary[]; total: number }> {
     const { rows, total } = await executeListQuery(
       this.db,
@@ -835,6 +840,10 @@ export class ExecutionRepository {
 
     // Enrich only the selected page, joining scalar names rather than reading
     // the installation's complete workflow/user inventories.
+    const scope =
+      filter.userId && authorization
+        ? authorization.workflowListAccess(filter.userId, this.db)
+        : undefined;
     const summaries = await this.db
       .select({
         executionId: workflowExecution.executionId,
@@ -868,7 +877,10 @@ export class ExecutionRepository {
         )`,
       })
       .from(workflowExecution)
-      .leftJoin(workflow, eq(workflow.id, workflowExecution.workflowId))
+      .leftJoin(
+        workflow,
+        and(eq(workflow.id, workflowExecution.workflowId), scope && visibleRunDefinition(scope)),
+      )
       .leftJoin(user, eq(user.id, workflowExecution.userId))
       .where(
         inArray(

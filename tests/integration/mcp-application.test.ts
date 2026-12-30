@@ -1,3 +1,9 @@
+import { createStatsRoutes } from "../../packages/web-backend/src/routes/stats.js";
+import { AuthorizationService, ExecutionRepository, metadataRevision } from "@mcp-moira/shared";
+import { sql } from "drizzle-orm";
+import { installedAdapters } from "../../packages/mcp-server/src/core/tool-context.js";
+import { createExecutionRoutes } from "../../packages/web-backend/src/routes/executions.js";
+import { registerExecutionManagementFunctions } from "@mcp-moira/shared/database/connection";
 import { afterEach, expect, jest, test } from "@jest/globals";
 import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
@@ -17,7 +23,7 @@ import { setupErrorMiddleware } from "../../packages/web-backend/src/middleware/
 import { decodeReference } from "@mcp-moira/shared/workspace-references";
 import { communicationOwnerFixture } from "../fixtures/communication-owner.js";
 import type { WorkspaceSemanticServices } from "../../packages/mcp-server/src/tools/workspace-tools.js";
-import { makeInstance, userId } from "../fixtures/runtime.js";
+import { createTestMoira, makeInstance, userId } from "../fixtures/runtime.js";
 
 const other = "operator";
 const executionId = "e143680d-d2cf-42eb-b7c8-f3d2ae0163dd";
@@ -67,8 +73,8 @@ function instance(
       )
       .run(MCP_TEXT_KEYS.agentSystemPrompt(agent), value, Date.now());
   prompt("codex", "Only " + name);
-  async function connect(actor = userId, agent = "codex") {
-    const server = await app.createServer({ userId: actor, agent });
+  async function connect(actor = userId, agent = "codex", application = app) {
+    const server = await application.createServer({ userId: actor, agent });
     const client = new Client({ name: "fixture", version: "1.0.0" });
     clients.push(client);
     const [reader, writer] = InMemoryTransport.createLinkedPair();
@@ -253,9 +259,230 @@ test("public prepare, execute and materialize bind the grant and note to their o
     "Guide one https://owner.test/run/executions/" + processId,
   );
   expect(await two.execution("materialize", { executionId: processId })).not.toContain("Guide one");
+  const deny = jest.fn<typeof owner.runtime.materialize>(
+    async () => ({ authorized: false, reason: "authorization_lost" }) as const,
+  );
+  const restricted = createTestMoira()
+    .register("db", owner.services.db)
+    .register("materialize", deny);
+  cleanups.push(() => restricted.close());
+  const blocked = await owner.connect(userId, "codex", restricted.resolve("mcp"));
+  const refusal = await blocked.execution("materialize", { executionId: processId });
+  expect(deny).toHaveBeenCalledWith(
+    owner.services.tokens.getCurrentMaterializeGrant(processId, userId)!.token,
+  );
+  expect(refusal).not.toContain("Guide one");
+  expect(refusal).toContain("No materialize delivery is available");
   await two.call("communication", { action: "send", message: "Only peer" });
   expect(peer.messages).toEqual(["Only peer"]);
   expect(owner.messages).toHaveLength(0);
+});
+
+test("web headings, progress and detail stay with their selected instance", async () => {
+  for (const name of ["north", "south"]) {
+    const env = instance(name);
+    registerExecutionManagementFunctions(env.sqlite);
+    const definition = structuredClone(graph);
+    definition.progress = { title: "Review {{runUrl}}", nodes: [{ id: "work", label: "Work" }] };
+    for (const node of definition.nodes) node.progressNodeId = "work";
+    await pause(env, definition);
+    const web = express();
+    web.use((req, _res, next) => {
+      Object.assign(req, { userId });
+      next();
+    });
+    let selected = env.runtime;
+    web.use(createExecutionRoutes(() => selected));
+    web.use(setupErrorMiddleware());
+    const expected = "https://" + name + ".test/run/executions/" + executionId;
+    for (const path of [
+      "/",
+      "/" + executionId,
+      "/" + executionId + "/progress",
+      "/overview?ids=" + executionId,
+    ]) {
+      const result = await request(web).get(path).expect(200);
+      expect(JSON.stringify(result.body.data)).toContain(expected);
+    }
+    const policy = new AuthorizationService(env.services.db);
+    jest
+      .spyOn(policy, "can")
+      .mockImplementation(async (_id, _action, resource) => resource.type !== "workflow");
+    jest
+      .spyOn(policy, "canMany")
+      .mockImplementation(async (_id, _action, resources) =>
+        resources.map((r) => r.type !== "workflow"),
+      );
+    jest
+      .spyOn(policy, "workflowListAccess")
+      .mockReturnValue({ owned: sql`0`, published: sql`0`, shared: sql`0` });
+    const restricted = createTestMoira()
+      .register("db", env.services.db)
+      .register("authorization", policy);
+    cleanups.push(() => restricted.close());
+    selected = restricted.resolve("runtime");
+    const client = await env.connect(userId, "codex", restricted.resolve("mcp"));
+    expect(JSON.parse(await client.call("workflow", { action: "list" }))).toMatchObject({
+      workflows: [],
+      total: 0,
+    });
+    for (const path of ["/", "/" + executionId, "/overview?ids=" + executionId]) {
+      const result = await request(web).get(path).expect(200);
+      const body = JSON.stringify(result.body.data);
+      expect(body).toContain(executionId);
+      expect(body).not.toContain("Local approval");
+      expect(body).not.toContain("Review https://");
+    }
+    selected = env.runtime;
+    expect(
+      JSON.stringify(
+        (
+          await request(web)
+            .get("/overview?ids=" + executionId)
+            .expect(200)
+        ).body.data,
+      ),
+    ).toContain(expected);
+  }
+});
+
+test("revocation and deletion hide the definition without losing the run or its title", async () => {
+  const env = instance("revocation");
+  registerExecutionManagementFunctions(env.sqlite);
+  const definition = structuredClone(graph);
+  definition.metadata.name = "Confidential inventory";
+  definition.metadata.description = "Restricted explanation";
+  definition.progress = {
+    title: "Independent heading",
+    nodes: [{ id: "work", label: "Restricted step" }],
+  };
+  for (const node of definition.nodes) node.progressNodeId = "work";
+  const { id } = await env.services.workflow.save({
+    userId: other,
+    graph: definition,
+    visibility: "public",
+  });
+  const { execution } = await env.connect();
+  const prepared = await execution("prepare", { workflowId: id, parentExecutionId: "none" });
+  const startAttemptId = prepared.match(/Start attempt ID:\s*([a-f0-9-]+)/i)?.[1];
+  if (!startAttemptId) throw new Error(prepared);
+  const started = await execution("execute", { startAttemptId });
+  const run = started.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
+  if (!run) throw new Error(started);
+  // A run survives a catalog withdrawal. Keep access by invitation until the explicit revocation.
+  await env.services.workflow.updateVisibility(id, other, "private");
+  const sharing = env.services.workflowSharing;
+  const { invite } = await sharing.createInvite({ workflowId: id, userId: other });
+  await sharing.acceptInvite({ token: invite.token, userId });
+  const web = express();
+  web.use((req, _res, next) => {
+    Object.assign(req, { userId });
+    next();
+  });
+  web.use(
+    "/home",
+    createStatsRoutes(() => env.runtime),
+  );
+  web.use(
+    "/runs",
+    createExecutionRoutes(() => env.runtime),
+  );
+  web.use(setupErrorMiddleware());
+  const home = async () => (await request(web).get("/home/summary").expect(200)).body.data;
+  const search = async () =>
+    (
+      await request(web)
+        .get("/runs/overview")
+        .query({ search: "Confidential inventory", limit: 1, offset: 0, period: "all" })
+        .expect(200)
+    ).body.data;
+  expect(await home()).toMatchObject({
+    activeRuns: [{ executionId: run, stepName: "Restricted step" }],
+    topFlows: [{ name: definition.metadata.name, description: definition.metadata.description }],
+  });
+  expect(await search()).toMatchObject({ total: 1, runs: [{ executionId: run }] });
+  await sharing.revokeAccess({ workflowId: id, userId: other, targetUserId: userId });
+  const restricted = await home();
+  expect(restricted).toMatchObject({
+    activeRuns: [{ executionId: run, stepName: null, workflowName: null }],
+    topFlows: [],
+  });
+  expect(JSON.stringify(restricted)).not.toMatch(
+    /Confidential inventory|Restricted (step|explanation)/,
+  );
+  expect(await search()).toMatchObject({ total: 0, runs: [] });
+  expect(await env.services.workflow.get(id, other)).not.toBeNull();
+
+  const list = async (offset = 0) =>
+    (await request(web).get("/runs/").query({ limit: 1, offset }).expect(200)).body.data;
+  const runs = new ExecutionRepository(env.services.db);
+  const saved = await runs.get(run);
+  if (!saved) throw new Error("Missing run");
+  const taskTitle = "My independent task";
+  await runs.updateExecutionTaskTitle(
+    run,
+    userId,
+    saved.revision,
+    metadataRevision(saved.taskIdentity ?? null),
+    taskTitle,
+  );
+  const page = (workflowName: string | null) => ({
+    total: 1,
+    executions: [{ executionId: run, taskTitle, workflowName }],
+  });
+  expect(await list()).toMatchObject(page(null));
+  await env.services.workflow.updateVisibility(id, other, "public");
+  expect(await list()).toMatchObject(page(definition.metadata.name));
+  expect(await env.repository.softDeleteWorkflow(id, other)).toBe(true);
+  expect(await list()).toMatchObject(page(null));
+  expect(await list(1)).toMatchObject({ total: 1, executions: [] });
+  expect(await home()).toMatchObject({
+    activeRuns: [{ executionId: run, workflowName: null }],
+    topFlows: [],
+  });
+  expect(await search()).toMatchObject({ total: 0, runs: [] });
+  expect(await runs.listSummaries({ actorId: other }, env.services.authorization)).toMatchObject({
+    total: 1,
+    executions: [{ executionId: run, workflowName: definition.metadata.name }],
+  });
+  expect(await env.repository.restoreWorkflow(id, other)).toBe(true);
+  expect(await list()).toMatchObject(page(definition.metadata.name));
+  expect(await search()).toMatchObject({ total: 1, runs: [{ executionId: run }] });
+});
+
+test("a messaging client alone does not authorize webhook registration through MCP", async () => {
+  const env = instance("denied-hook");
+  for (const key of ["telegram.bot_token", "telegram.webhook_secret"]) {
+    env.sqlite
+      .prepare(
+        "INSERT OR REPLACE INTO settingDefinition (key,type,category,label,adminOnly,createdAt,updatedAt) VALUES (?,'string','telegram','Probe',0,?,?)",
+      )
+      .run(key, Date.now(), Date.now());
+  }
+  const setWebhook = jest.fn(async () => ({ ok: true }));
+  const restricted = createTestMoira()
+    .register("db", env.services.db)
+    .register("telegram", () => ({
+      getDefaultChatId: () => undefined,
+      sendMessage: async () => ({ ok: true }),
+      setWebhook,
+    }));
+  cleanups.push(() => restricted.close());
+  const client = await env.connect(userId, "codex", restricted.resolve("mcp"));
+  await client.call("settings", { action: "set", key: "telegram.bot_token", value: "test-token" });
+  expect(await env.repository.getSetting(userId, "telegram.bot_token")).toBe("test-token");
+  expect(await env.repository.getRawSettingValue(userId, "telegram.webhook_secret")).toBeNull();
+  expect(setWebhook).not.toHaveBeenCalled();
+  await env.repository.setSetting(userId, "telegram.webhook_secret", "prior");
+  const offline = createTestMoira()
+    .register("db", env.services.db)
+    .register("adapters", { ...installedAdapters(), staticDomain: "offline.test" })
+    .register("telegram", () => null);
+  cleanups.push(() => offline.close());
+  const next = await env.connect(userId, "codex", offline.resolve("mcp"));
+  await next.call("settings", { action: "set", key: "telegram.bot_token", value: "next-token" });
+  expect(await env.repository.getSetting(userId, "telegram.bot_token")).toBe("next-token");
+  expect(await env.repository.getSetting(userId, "telegram.webhook_secret")).toBe("prior");
 });
 
 test("web and MCP share one execution and one receipt without affecting another installation", async () => {
@@ -533,6 +760,30 @@ test("recovery through the registered tool presents a usable replacement attempt
   );
   const { execution } = await env.connect();
   expect(await execution("diagnose", { executionId })).toContain("continuation_changed");
+  const paused = (await env.repository.getExecution(executionId))!;
+  const diagnosis = await env.runtime.diagnose(paused, attempt);
+  const diagnose = jest
+    .fn<typeof env.runtime.diagnose>()
+    .mockResolvedValue({ ...diagnosis, causes: [] });
+  const variant = createTestMoira().register("db", env.services.db).register("diagnose", diagnose);
+  cleanups.push(() => variant.close());
+  const otherClient = await env.connect(userId, "codex", variant.resolve("mcp"));
+  expect(JSON.parse(await otherClient.execution("diagnose", { executionId }))).toMatchObject({
+    causes: [],
+  });
+  expect(
+    await otherClient.execution("recover", {
+      executionId,
+      nodeId: "second",
+      variableValues: { colour: "blue" },
+    }),
+  ).toContain("can continue without repair");
+  expect(diagnose.mock.calls.at(-1)?.[2]?.nodes).toContainEqual(
+    expect.objectContaining({ id: "first", directive: "Revised" }),
+  );
+  expect((await env.repository.getCurrentExecutionAttempt(executionId, userId))?.attemptId).toBe(
+    attempt.attemptId,
+  );
   const recover = (colour: unknown) =>
     execution("recover", { executionId, nodeId: "second", variableValues: { colour } });
   expect(await recover(4)).toContain("Invalid declared variable");

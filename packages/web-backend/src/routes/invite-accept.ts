@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Invite Acceptance Routes
  * Public route for accepting workflow invite links
@@ -11,7 +12,6 @@ import { Router, Request, Response } from "express";
 import { AuthenticatedRequest } from "../types/index.js";
 import { asyncHandler, validateParams } from "../middleware/error-middleware.js";
 import {
-  getWorkflowSharingService,
   InviteNotFoundError,
   InviteExpiredError,
   InviteAlreadyUsedError,
@@ -35,7 +35,7 @@ router.get(
   validateParams({ token: tokenValidator }),
   asyncHandler(async (req: Request, res: Response) => {
     const token = req.params.token;
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       // Get invite info - uses internal repo method
@@ -87,7 +87,7 @@ router.post(
       return;
     }
 
-    const sharingService = getWorkflowSharingService();
+    const sharingService = webWorkflow().bindings.services.workflowSharing;
 
     try {
       const result = await sharingService.acceptInvite({ token, userId });

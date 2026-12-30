@@ -23,6 +23,8 @@ import { getDatabase, getSqliteInstance, user } from "@mcp-moira/shared";
 import { eq } from "drizzle-orm";
 import { manageSettings } from "../../packages/mcp-server/src/tools/manage-settings.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
 
 const MANIFEST: ExtensionManifest = {
   apiVersion: EXTENSION_API_VERSION,
@@ -73,7 +75,6 @@ describe("DatabaseRepository serves extension settings on both seams", () => {
   const userId = "test-user-extension-settings";
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
     const db = getDatabase();
     const now = new Date().toISOString();
     await db
@@ -91,6 +92,7 @@ describe("DatabaseRepository serves extension settings on both seams", () => {
     registry = new ExtensionRegistry();
     registry.register(MANIFEST);
     setActiveExtensionRegistry(registry);
+    repository = tools().workflow.repository;
   });
 
   beforeEach(() => {
@@ -186,10 +188,13 @@ describe("DatabaseRepository serves extension settings on both seams", () => {
     setActiveExtensionRegistry(registryWithDefault);
 
     try {
-      expect(await repository.getSetting(userId, "seam-messenger.default-secret")).toBe(
+      const active = tools().workflow.repository;
+      expect(active).not.toBe(repository);
+      expect(await repository.getSettingDefinition("seam-messenger.default-secret")).toBeNull();
+      expect(await active.getSetting(userId, "seam-messenger.default-secret")).toBe(
         "manifest-default-secret",
       );
-      const exposed = await repository.getSettingsForApi(
+      const exposed = await active.getSettingsForApi(
         userId,
         extensionSettingsCategory("seam-messenger"),
       );
@@ -236,16 +241,19 @@ describe("DatabaseRepository serves extension settings on both seams", () => {
 
   test("the MCP settings surface lists, writes and masks a manifest-declared secret", async () => {
     const set = await runWithMCPContext({ userId }, () =>
-      manageSettings({
-        action: "set",
-        key: "seam-messenger.token",
-        value: "mcp-secret-value",
-      }),
+      manageSettings(
+        {
+          action: "set",
+          key: "seam-messenger.token",
+          value: "mcp-secret-value",
+        },
+        tools(),
+      ),
     );
     expect(set.success).toBe(true);
 
     const listed = await runWithMCPContext({ userId }, () =>
-      manageSettings({ action: "list", category: "extension:seam-messenger" }),
+      manageSettings({ action: "list", category: "extension:seam-messenger" }, tools()),
     );
     expect(listed.success).toBe(true);
     expect(
@@ -253,7 +261,7 @@ describe("DatabaseRepository serves extension settings on both seams", () => {
     ).toContain("seam-messenger.token");
 
     const read = await runWithMCPContext({ userId }, () =>
-      manageSettings({ action: "get", key: "seam-messenger.token" }),
+      manageSettings({ action: "get", key: "seam-messenger.token" }, tools()),
     );
     const shown = String(
       (read.data as Record<string, unknown> | undefined)?.["seam-messenger.token"],

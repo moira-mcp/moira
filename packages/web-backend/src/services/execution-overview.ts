@@ -27,6 +27,7 @@ import {
   progressReadDependencies,
   PROGRESS_SUMMARY_LIST_WINDOW,
   templateReadDependencies,
+  type ExecutionBindings,
   type ExecutionProgressSummary,
   type WorkflowExecution,
   type WorkflowGraph,
@@ -120,6 +121,7 @@ export interface OverviewResult {
 }
 
 export interface OverviewDependencies {
+  runUrl?: ExecutionBindings["runUrl"];
   overview: ExecutionOverviewRepository;
   executions: ExecutionRepository;
   workflows: WorkflowRepository;
@@ -195,11 +197,15 @@ function projectRow(
   notification: ExecutionNotificationRow | undefined,
   now: number,
   hasExecutingAttempt: boolean,
+  runUrl: OverviewDependencies["runUrl"],
 ): OverviewRun {
   let progress: ExecutionProgressSummary | null = null;
   if (flow) {
     try {
-      progress = projectExecutionRunSummary(flow.graph, execution, { now });
+      progress = projectExecutionRunSummary(flow.graph, execution, {
+        now,
+        ...(runUrl ? { resolveRunUrl: runUrl } : {}),
+      });
     } catch {
       progress = null;
     }
@@ -221,7 +227,7 @@ function projectRow(
     workflowId: execution.workflowId,
     workflowName: flow?.name ?? null,
     workflowVersion: execution.workflowVersion ?? null,
-    title: progress?.taskTitle ?? resolveExecutionTaskTitle(graph, execution),
+    title: progress?.taskTitle ?? resolveExecutionTaskTitle(graph, execution, runUrl),
     status: node.status,
     revision:
       Number.isSafeInteger(execution.revision) && execution.revision >= 0
@@ -433,6 +439,7 @@ async function projectNodes(
         marks.get(node.executionId),
         now,
         executing.has(execution.executionId),
+        deps.runUrl,
       ),
     );
   }
@@ -470,7 +477,7 @@ async function projectNodes(
     if (parent && parent.userId === userId && !rows.has(parent.executionId)) {
       row.parent = {
         executionId: parent.executionId,
-        title: resolveExecutionTaskTitle(flows.get(parent.workflowId)?.graph, parent),
+        title: resolveExecutionTaskTitle(flows.get(parent.workflowId)?.graph, parent, deps.runUrl),
       };
     }
     result.push(row);
@@ -482,7 +489,7 @@ async function projectNodes(
 export async function readExecutionTaskTitles(
   executionIds: string[],
   userId: string,
-  deps: Pick<OverviewDependencies, "executions" | "workflows">,
+  deps: Pick<OverviewDependencies, "executions" | "workflows" | "runUrl">,
   checkGeneration: () => void = () => {},
   snapshots?: readonly WorkflowExecution[],
 ): Promise<Map<string, string>> {
@@ -575,7 +582,11 @@ export async function readExecutionTaskTitles(
   return new Map(
     [...executions.values()].map((execution) => [
       execution.executionId,
-      resolveExecutionTaskTitle(definitions.get(execution.workflowId)?.definition, execution),
+      resolveExecutionTaskTitle(
+        definitions.get(execution.workflowId)?.definition,
+        execution,
+        deps.runUrl,
+      ),
     ]),
   );
 }
@@ -598,9 +609,17 @@ async function matchingTaskTitles(
     },
   );
   const needle = query.search.toLowerCase();
-  return [...titles]
-    .filter(([_id, title]) => title.toLowerCase().includes(needle))
-    .map(([id]) => id);
+  const names = await deps.workflows.matchingNames(
+    query.userId,
+    candidates.map((row) => row.workflowId),
+    needle,
+  );
+  return candidates
+    .filter(
+      ({ executionId, workflowId }) =>
+        names.has(workflowId) || titles.get(executionId)?.toLowerCase().includes(needle),
+    )
+    .map((row) => row.executionId);
 }
 
 /** One request clock for inclusive selection, canonical projection and notification facts. */

@@ -71,23 +71,25 @@ jest.unstable_mockModule(
   () => ({ executionTaskTitles, withExecutionTaskTitles }),
 );
 
+jest.unstable_mockModule("../../../packages/web-backend/src/services/web-workflow.js", () => ({
+  webWorkflow: () => ({
+    repository: {
+      listWorkflows,
+      listExecutions,
+      getSettingDefinitions,
+      getExecutingExecutionIds: async () => [],
+    },
+    bindings: {
+      registry: null,
+      services: {
+        lock: { getActiveExecutionIds: async () => new Set<string>() },
+        user: { approveAccount },
+      },
+    },
+  }),
+}));
 jest.unstable_mockModule("@mcp-moira/workflow-engine", () => ({
   readExecutionManagement,
-  DatabaseRepository: class {
-    async listWorkflows() {
-      return listWorkflows();
-    }
-    async listExecutions() {
-      return listExecutions();
-    }
-    async getSettingDefinitions() {
-      return getSettingDefinitions();
-    }
-    async getExecutingExecutionIds() {
-      return [];
-    }
-  },
-  getActiveExtensionRegistry: () => null,
   TrustedExtensionChannelApprovalService: class {
     async isApproved() {
       return false;

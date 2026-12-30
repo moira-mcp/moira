@@ -9,8 +9,6 @@
 import {
   UniversalGraphExecutor,
   type WorkflowRuntime,
-  createInstalledWorkflowRuntime,
-  isCurrentInstallation,
   IDataRepository,
   DatabaseRepository,
   ExecutionMutationCoordinator,
@@ -70,9 +68,7 @@ class MCPEngineClass {
 
   readonly workflow?: WorkflowRuntime<IDataRepository>;
 
-  constructor(
-    source: IDataRepository | WorkflowRuntime<IDataRepository> = createInstalledWorkflowRuntime(),
-  ) {
+  constructor(source: IDataRepository | WorkflowRuntime<IDataRepository>) {
     this.logger = createLogger({ component: "MCPEngine" });
     if ("bindings" in source) {
       this.workflow = source;
@@ -770,21 +766,4 @@ class MCPEngineClass {
   }
 }
 
-// Direct library clients can still supply their own repository. Servers bind a runtime explicitly.
-let instance: MCPEngineClass | null = null;
-
-export const MCPEngine = {
-  getInstance(repository?: IDataRepository): MCPEngineClass {
-    if (!instance || (instance.workflow && !isCurrentInstallation(instance.workflow))) {
-      instance = new MCPEngineClass(repository);
-    }
-    return instance;
-  },
-
-  resetInstance(): void {
-    instance = null;
-  },
-};
-
-// Export class for testing
 export { MCPEngineClass };

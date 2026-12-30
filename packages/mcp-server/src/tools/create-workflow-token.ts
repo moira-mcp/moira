@@ -3,7 +3,7 @@
  * Generate tokens for workflow upload/download with action-based routing
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatError, formatErrorWithAgentInstructions } from "../messages/index.js";
@@ -42,7 +42,7 @@ interface TokenData {
 
 export async function createWorkflowToken(
   params: CreateWorkflowTokenParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<TokenData>> {
   try {
     const { userId } = getUserContext();

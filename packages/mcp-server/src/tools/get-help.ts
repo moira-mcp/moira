@@ -26,7 +26,7 @@ import {
 } from "@mcp-moira/shared";
 import { renderPortableHelpTokens } from "@mcp-moira/shared/portable-help";
 import { ERRORS, formatErrorWithAgentInstructions } from "../messages/index.js";
-import { installedTools, requireStaticDomain, type ToolContext } from "../core/tool-context.js";
+import { requireStaticDomain, type ToolContext } from "../core/tool-context.js";
 import type { PortableHelpTokenOptions } from "@mcp-moira/shared/portable-help";
 import { renderClientSetupMarkdown } from "../help/client-presentation.js";
 
@@ -90,8 +90,8 @@ let topicCache: Map<string, TopicInfo> | null = null;
 
 export async function getHelp(
   params: HelpParams = {},
-  renderToolsReference?: () => string,
-  tools: ToolContext = installedTools(),
+  renderToolsReference: (() => string) | undefined,
+  tools: ToolContext,
 ): Promise<ToolResult<string>> {
   try {
     // Get authenticated user context

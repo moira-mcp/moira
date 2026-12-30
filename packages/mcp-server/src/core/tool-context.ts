@@ -1,12 +1,12 @@
 import { getStaticArtifactsDomain } from "@mcp-moira/shared/urls";
-import { createInstalledWorkflowRuntime, TelegramClient } from "@mcp-moira/workflow-engine";
+import { type WorkflowRuntime, type IDataRepository } from "@mcp-moira/workflow-engine";
 import type { WorkspaceSemanticServices } from "../tools/workspace-tools.js";
-import { MCPEngine, MCPEngineClass } from "./mcp-engine.js";
+import type { MCPEngineClass } from "./mcp-engine.js";
 
 export interface McpAdapters {
   staticDomain: string;
   workspace?: () => Promise<WorkspaceSemanticServices>;
-  registerWebhook?: (token: string, url: string, secret: string) => Promise<void>;
+  registerWebhook?: true | ((token: string, url: string, secret: string) => Promise<void>);
 }
 
 /** Resolve once per operation, before writing any artifact. Never fall back to host configuration. */
@@ -21,7 +21,7 @@ export function requireStaticDomain(adapters: McpAdapters): string {
 export interface ToolContext {
   adapters: McpAdapters;
   engine: MCPEngineClass;
-  workflow: ReturnType<typeof createInstalledWorkflowRuntime>;
+  workflow: WorkflowRuntime<IDataRepository>;
 }
 
 export function installedAdapters(): McpAdapters {
@@ -29,29 +29,10 @@ export function installedAdapters(): McpAdapters {
     get staticDomain() {
       return getStaticArtifactsDomain();
     },
+    registerWebhook: true,
     async workspace() {
       const { getWorkspaceSemanticServices } = await import("@mcp-moira/web-backend/services");
       return getWorkspaceSemanticServices();
-    },
-    async registerWebhook(botToken, url, secret) {
-      await new TelegramClient({ botToken }).setWebhook(url, ["callback_query"], secret);
-    },
-  };
-}
-
-// Only for direct callers outside the registered server, including repository-backed tests.
-export function installedTools(): ToolContext {
-  let workflow: ToolContext["workflow"] | undefined;
-  const adapters = installedAdapters();
-  let engine: MCPEngineClass | undefined;
-  return {
-    adapters,
-    get engine() {
-      return (engine ??= MCPEngine.getInstance());
-    },
-    get workflow() {
-      const engine = this.engine;
-      return (workflow ??= engine.workflow ?? createInstalledWorkflowRuntime(engine));
     },
   };
 }

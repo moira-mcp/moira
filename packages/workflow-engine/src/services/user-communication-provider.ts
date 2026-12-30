@@ -1,3 +1,4 @@
+import { getTelegramClient } from "./telegram-client-factory.js";
 import { TelegramCommunicationAdapter } from "./telegram-communication-adapter.js";
 import { AppError } from "@mcp-moira/shared/errors";
 import type {
@@ -13,7 +14,7 @@ import {
 export * from "./cloud-delivery-provider.js";
 
 const activeCommunicationChannels = new CommunicationChannelRegistry([
-  new TelegramCommunicationAdapter(),
+  new TelegramCommunicationAdapter(getTelegramClient),
 ]);
 const activeUserCommunicationService = new UserCommunicationService(activeCommunicationChannels);
 

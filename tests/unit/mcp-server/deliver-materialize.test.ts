@@ -2,6 +2,7 @@ import { describe, expect, test } from "@jest/globals";
 import { materializeDownloadsTotal, TokenManager, type WorkflowToken } from "@mcp-moira/shared";
 import {
   MATERIALIZE_CONTEXT_MAX_TOTAL_BYTES,
+  resolveMaterializeDelivery,
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -65,18 +66,21 @@ function graph(body: string): WorkflowGraph {
 function dependencies(options: {
   currentGrant?: WorkflowToken | null;
   currentGraph?: WorkflowGraph;
+  validated?: WorkflowToken;
 }) {
   const resolved = options.currentGrant === undefined ? grant : options.currentGrant;
+  const tokens = {
+    getCurrentMaterializeGrant: () => resolved,
+    validateToken: () => options.validated ?? resolved,
+    authorizeMaterializeToken: () => true,
+  };
   return {
-    tokens: {
-      getCurrentMaterializeGrant: () => resolved,
-      validateToken: () => resolved,
-      authorizeMaterializeToken: () => true,
-    },
-    repository: {
-      getExecution: async () => execution,
-      getWorkflowGraph: async () => options.currentGraph ?? graph("guide body"),
-    },
+    tokens,
+    materialize: (token: string) =>
+      resolveMaterializeDelivery(token, tokens, {
+        getExecution: async () => execution,
+        getWorkflowGraph: async () => options.currentGraph ?? graph("guide body"),
+      }),
   };
 }
 
@@ -150,17 +154,11 @@ describe("materialize delivery into agent context", () => {
       "user-1",
       dependencies({ currentGrant: null }),
     );
-    const wrongNode = await deliverMaterializeToContext("execution-1", "user-1", {
-      tokens: {
-        getCurrentMaterializeGrant: () => grant,
-        validateToken: () => ({ ...grant, nodeId: "other" }),
-        authorizeMaterializeToken: () => true,
-      },
-      repository: {
-        getExecution: async () => execution,
-        getWorkflowGraph: async () => graph("body"),
-      },
-    });
+    const wrongNode = await deliverMaterializeToContext(
+      "execution-1",
+      "user-1",
+      dependencies({ validated: { ...grant, nodeId: "other" }, currentGraph: graph("body") }),
+    );
 
     expect(wrongNode.success).toBe(false);
     expect(wrongNode.error).toBe(noGrant.error);

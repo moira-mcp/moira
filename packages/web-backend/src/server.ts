@@ -32,10 +32,8 @@ import {
   metricsMiddleware,
   createMetricsServer,
   getMetricsPort,
-  getExecutionRetentionService,
   applyTrustProxy,
   clientIpHeaderMiddleware,
-  getArtifactService,
 } from "@mcp-moira/shared";
 
 // Set global service for this process (MUST be first thing after imports)
@@ -69,19 +67,21 @@ import { inputContextMiddleware } from "./middleware/input-context-middleware.js
 import { workflowRoutes } from "./routes/workflows.js";
 import { workflowTokenRoutes } from "./routes/workflow-tokens.js";
 import { publicationConsentRoutes } from "./routes/publication-consent.js";
+import { webWorkflow, closeWebWorkflow } from "./services/web-workflow.js";
+import { initializeCommunicationFileOwner } from "./services/communication-file-owner.js";
 import { createExecutionMaterializeRoutes } from "./routes/execution-materialize.js";
 import { createExecutionProgressImageRoutes } from "./routes/execution-progress-image.js";
-import { executionRoutes } from "./routes/executions.js";
+import { createExecutionRoutes } from "./routes/executions.js";
 import { healthRoutes } from "./routes/health.js";
 import { featuresRoutes } from "./routes/features.js";
-import { settingsRoutes } from "./routes/settings.js";
+import { createSettingsRoutes } from "./routes/settings.js";
 import { nodeTypesRoutes } from "./routes/node-types.js";
 import { adminRoutes } from "./routes/admin.js";
 import { userInfoRoutes } from "./routes/auth-info.js";
 import oauthConsentRoutes from "./routes/oauth-consent.js";
 import notificationsRoutes from "./routes/notifications.js";
-import telegramWebhookRoutes from "./routes/telegram-webhook.js";
-import statsRoutes from "./routes/stats.js";
+import { createTelegramWebhookRoutes } from "./routes/telegram-webhook.js";
+import { createStatsRoutes } from "./routes/stats.js";
 import { userProfileRoutes } from "./routes/user-profile.js";
 import userOAuthSessionsRoutes from "./routes/user-oauth-sessions.js";
 import adminUserSecurityRoutes from "./routes/admin-user-security.js";
@@ -265,7 +265,13 @@ class MoiraApiServer {
     this.app.use(
       "/api/artifacts",
       apiLimiter,
-      createArtifactSessionAdmission(getArtifactService(), requireAuth),
+      createArtifactSessionAdmission(
+        {
+          getMaxFileSize: (userId) =>
+            webWorkflow().bindings.services.artifact.getMaxFileSize(userId),
+        },
+        requireAuth,
+      ),
       artifactsRoutes,
     );
 
@@ -428,11 +434,24 @@ class MoiraApiServer {
 
     // Public workflow token routes (token = authorization, no session required)
     this.app.use("/api/public/workflows", apiLimiter, workflowTokenRoutes);
-    this.app.use("/api/public/executions", apiLimiter, createExecutionMaterializeRoutes());
+    initializeCommunicationFileOwner(webWorkflow);
+    this.app.use(
+      "/api/public/executions",
+      apiLimiter,
+      createExecutionMaterializeRoutes(() => {
+        const { bindings, repository, materialize } = webWorkflow();
+        return {
+          tokens: bindings.services.tokens,
+          repository,
+          materialize,
+          fileOwner: bindings.fileOwner,
+        };
+      }),
+    );
     this.app.use(
       "/api/public/execution-progress-image",
       apiLimiter,
-      createExecutionProgressImageRoutes(),
+      createExecutionProgressImageRoutes(() => webWorkflow().progressImages),
     );
 
     // Public static artifact serving (separate domain in production)
@@ -440,7 +459,7 @@ class MoiraApiServer {
     this.app.use("/static", apiLimiter, staticArtifactsRoutes);
 
     // Telegram webhook (public — Telegram sends updates directly, no auth)
-    this.app.use("/api/telegram/webhook", apiLimiter, telegramWebhookRoutes);
+    this.app.use("/api/telegram/webhook", apiLimiter, createTelegramWebhookRoutes(webWorkflow));
 
     // Protected API routes (require authentication + rate limiting)
     // Each route declares its admission level. `/me` is the sole session-only
@@ -459,8 +478,8 @@ class MoiraApiServer {
         recheckMs: streamRecheckMs(),
       });
     });
-    this.app.use("/api/executions", apiLimiter, requireAuth, executionRoutes);
-    this.app.use("/api/settings", apiLimiter, requireAuth, settingsRoutes);
+    this.app.use("/api/executions", apiLimiter, requireAuth, createExecutionRoutes(webWorkflow));
+    this.app.use("/api/settings", apiLimiter, requireAuth, createSettingsRoutes(webWorkflow));
     this.app.use(
       "/api/integrations/github/codespaces",
       apiLimiter,
@@ -471,7 +490,7 @@ class MoiraApiServer {
     this.app.use("/api/node-types", apiLimiter, requireAuth, nodeTypesRoutes);
     this.app.use("/api/oauth/consent", apiLimiter, requireAuth, oauthConsentRoutes);
     this.app.use("/api/notifications", apiLimiter, requireAuth, notificationsRoutes);
-    this.app.use("/api/stats", apiLimiter, requireAuth, statsRoutes);
+    this.app.use("/api/stats", apiLimiter, requireAuth, createStatsRoutes(webWorkflow));
     this.app.use("/api/notes", apiLimiter, requireAuth, notesRoutes);
     this.app.use("/api/playbooks", apiLimiter, requireAuth, playbooksRoutes);
     this.app.use("/api/tokens", apiLimiter, tokenRoutes); // requireVerifiedAuth inside routes
@@ -545,9 +564,6 @@ class MoiraApiServer {
       const metricsPort = getMetricsPort();
       this.metricsServer = createMetricsServer(metricsPort, "web-backend");
 
-      // Start periodic execution-retention cleanup (no-op unless
-      // executions.retention_days > 0).
-      getExecutionRetentionService().start();
       // The overview's live updates: this process's watcher of the change feed and its trimming.
       getExecutionChangeHub().start();
       await this.scopedCredentials.recover();
@@ -572,6 +588,8 @@ class MoiraApiServer {
         });
       }
 
+      const retention = webWorkflow().bindings.services.executionRetention;
+      retention.start();
       this.server = this.app.listen(port, () => {
         logger.info("MCP Moira API Server Started", {
           type: "server-startup",
@@ -592,6 +610,7 @@ class MoiraApiServer {
       await startWorkspaceRouter(this.server);
 
       // Graceful shutdown handling
+      this.server.once("close", () => retention.stop());
       this.setupGracefulShutdown();
 
       // Handle unhandled rejections to prevent process crash
@@ -623,7 +642,7 @@ class MoiraApiServer {
    * Setup graceful shutdown
    */
   private setupGracefulShutdown(): void {
-    const shutdown = (signal: string) => {
+    const shutdown = async (signal: string) => {
       logger.info("Shutting down server gracefully", {
         type: "server-shutdown",
         signal,
@@ -641,7 +660,7 @@ class MoiraApiServer {
       }
 
       if (this.server) {
-        this.server.close((error?: Error) => {
+        this.server.close(async (error?: Error) => {
           if (error) {
             logger.error("Error during server shutdown", {
               type: "server-shutdown-error",
@@ -652,6 +671,7 @@ class MoiraApiServer {
 
           // Close database connection
           try {
+            await closeWebWorkflow();
             closeDatabase();
             logger.info("Database closed successfully", {
               type: "database-shutdown-complete",
@@ -671,6 +691,7 @@ class MoiraApiServer {
       } else {
         // Close database even if server wasn't started
         try {
+          await closeWebWorkflow();
           closeDatabase();
           logger.info("Database closed successfully", {
             type: "database-shutdown-complete",

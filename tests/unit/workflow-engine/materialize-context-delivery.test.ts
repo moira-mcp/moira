@@ -98,7 +98,12 @@ describe("materialize context delivery", () => {
   test("delivers authorized materialize strings directly into context without a file owner", async () => {
     const result = await deliverMaterializeToContext("execution-1", "user-1", {
       tokens: { ...alwaysAuthorized, getCurrentMaterializeGrant: () => grant },
-      repository: repositoryFor(execution, graph("guide body for {{name}}")),
+      materialize: (token) =>
+        resolveMaterializeDelivery(
+          token,
+          alwaysAuthorized,
+          repositoryFor(execution, graph("guide body for {{name}}")),
+        ),
     });
     expect(result).toEqual({
       success: true,

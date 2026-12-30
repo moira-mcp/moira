@@ -47,6 +47,8 @@ separate databases and concurrent users. It covers competing web answers and MCP
 of inline refusals and trimmed journals, and web answer attribution across nested waits and
 missing visit history. It also checks recovery, receipt collection, schema reuse across
 installations and jumps, artifact domains and log suppression in a standalone Node process.
+It verifies webhook permission and checks that revocation and deletion hide the current
+definition in lists, search and home summaries while preserving the user's run and title.
 [Schema validation](unit/workflow-engine/strict-schema-validation.test.ts)
 checks local reference resolution across repeated names and compilation failures.
 [Waiting notifications](integration/waiting-notifications.test.ts) verifies that shutdown waits

@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Admin API Routes
  * Admin-only endpoints for system management
@@ -6,8 +7,6 @@
 import { executeDrizzleWrite, withDrizzleWrite } from "@mcp-moira/shared";
 import { Router, Request, Response } from "express";
 import {
-  DatabaseRepository,
-  getActiveExtensionRegistry,
   TrustedExtensionChannelApprovalService,
   readExecutionManagement,
 } from "@mcp-moira/workflow-engine";
@@ -21,13 +20,8 @@ import {
   AuditAction,
   getBaseUrl,
   getDbPath,
-  getGlobalSettingsService,
-  getMcpTextService,
-  getArtifactService,
   getArtifactUrl,
   getFeatureResolver,
-  getLockService,
-  getUserService,
   AdminAnalyticsRepository,
   ExecutionRepository,
   parseUserIdSelection,
@@ -53,7 +47,6 @@ import {
 import { artifactFileSizeMbToBytes } from "@mcp-moira/shared/artifact-size-policy";
 
 const router = Router();
-const repository = new DatabaseRepository();
 
 function optionalListInteger(value: unknown, name: string): number | undefined {
   if (value === undefined) return undefined;
@@ -70,6 +63,7 @@ function optionalListInteger(value: unknown, name: string): number | undefined {
 router.get(
   "/settings/definitions",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { category } = req.query;
 
     const definitions = await repository.getSettingDefinitions(category as string);
@@ -88,6 +82,7 @@ router.get(
 router.post(
   "/settings/definitions",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const definition = req.body;
 
     // Validate required fields
@@ -133,6 +128,7 @@ router.post(
 router.put(
   "/settings/definitions/:key",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { key } = req.params;
     const updates = req.body;
 
@@ -182,6 +178,7 @@ router.put(
 router.delete(
   "/settings/definitions/:key",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { key } = req.params;
 
     // Delete definition (cascades to user values)
@@ -212,6 +209,7 @@ router.delete(
 router.get(
   "/settings/definitions/export",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const definitions = await repository.getSettingDefinitions();
 
     // Audit logging
@@ -419,7 +417,7 @@ router.post(
     if (!getFeatureResolver().isEnabled("accountApproval", { userId: currentUserId })) {
       throw createApiError.forbidden("Account approval is not enabled for this deployment");
     }
-    const result = await getUserService().approveAccount(currentUserId, id);
+    const result = await webWorkflow().bindings.services.user.approveAccount(currentUserId, id);
 
     if (result.status === "not-found") {
       throw createApiError.notFound(`User not found: ${id}`, { userId: id });
@@ -444,6 +442,7 @@ router.post(
 router.post(
   "/users/:id/block",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const { reason } = req.body ?? {};
 
@@ -548,6 +547,7 @@ router.post(
 router.post(
   "/users/:id/unblock",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
 
     const { user, getDatabase } = await import("@mcp-moira/shared");
@@ -597,6 +597,7 @@ router.post(
 router.post(
   "/users/:id/verify-email",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
 
     const { user, getDatabase } = await import("@mcp-moira/shared");
@@ -644,6 +645,7 @@ router.post(
 router.post(
   "/users/:id/send-verification",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
 
     if (!isEmailConfigured()) {
@@ -707,6 +709,7 @@ router.post(
 router.post(
   "/users/:id/send-reset",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
 
     if (!isEmailConfigured()) {
@@ -835,6 +838,7 @@ router.get(
 );
 
 async function getAdminSystemStatus() {
+  const repository = webWorkflow().repository;
   const fs = await import("fs/promises");
   const definitions = await repository.getSettingDefinitions();
   const workflowReconciliation = getWorkflowReconciliationStatusSummary(getSqliteInstance());
@@ -947,6 +951,7 @@ router.get(
 router.put(
   "/users/:id",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const { name, isAdmin, passwordResetRequired } = req.body;
 
@@ -1010,6 +1015,7 @@ router.put(
 router.delete(
   "/users/:id",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
 
     // Prevent admin from deleting themselves
@@ -1131,6 +1137,7 @@ router.delete(
 router.get(
   "/workflows",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const search = req.query.search as string | undefined;
     const userId = req.query.userId as string | undefined;
     const visibility = req.query.visibility as "public" | "private" | "all" | undefined;
@@ -1181,6 +1188,7 @@ router.get(
 router.get(
   "/workflows/deleted",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const search = req.query.search as string | undefined;
     const sort = req.query.sort as string | undefined;
     const sortOrder = req.query.sortOrder as "asc" | "desc" | undefined;
@@ -1238,6 +1246,7 @@ router.get(
 router.post(
   "/workflows/:id/restore",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const currentUserId = (req as AuthenticatedRequest).userId;
 
@@ -1265,6 +1274,7 @@ router.post(
 router.delete(
   "/workflows/:id/hard-delete",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const currentUserId = (req as AuthenticatedRequest).userId;
 
@@ -1293,6 +1303,7 @@ router.delete(
 router.get(
   "/executions/:id/context",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
 
     const execution = await repository.getExecution(id);
@@ -1300,12 +1311,12 @@ router.get(
       throw createApiError.notFound(`Execution not found: ${id}`, { executionId: id });
     }
 
-    const taskTitles = await executionTaskTitles([execution]);
+    const taskTitles = await executionTaskTitles(webWorkflow().bindings, [execution]);
     const management = await readExecutionManagement(
       repository,
       [execution],
       (req as AuthenticatedRequest).userId,
-      await getLockService().getActiveExecutionIds(),
+      await webWorkflow().bindings.services.lock.getActiveExecutionIds(),
     );
 
     res.json({
@@ -1340,6 +1351,7 @@ router.get(
 router.post(
   "/database/vacuum",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     // Vacuum via repository (uses underlying SQLite instance)
     await repository.vacuum();
 
@@ -1368,6 +1380,7 @@ router.post(
   "/database/backup",
   apiLimiter,
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const fs = await import("fs");
     const path = await import("path");
     const dbPath = getDbPath();
@@ -1426,8 +1439,10 @@ router.post(
 router.get(
   "/communication/trusted-channels",
   asyncHandler(async (_req: Request, res: Response) => {
-    const approvals = new TrustedExtensionChannelApprovalService(getGlobalSettingsService());
-    const channels = getActiveExtensionRegistry()?.communicationChannels() ?? [];
+    const approvals = new TrustedExtensionChannelApprovalService(
+      webWorkflow().bindings.services.globalSettings,
+    );
+    const channels = webWorkflow().bindings.registry?.communicationChannels() ?? [];
     const data = await Promise.all(
       channels.map(async ({ extensionName, extensionVersion, declaration }) => ({
         channelId: declaration.id,
@@ -1449,7 +1464,9 @@ router.put(
       throw createApiError.validationFailed("approved must be a boolean");
     }
     const channelId = req.params.channelId;
-    const approvals = new TrustedExtensionChannelApprovalService(getGlobalSettingsService());
+    const approvals = new TrustedExtensionChannelApprovalService(
+      webWorkflow().bindings.services.globalSettings,
+    );
     try {
       await approvals.setApproved(channelId, approved, (req as AuthenticatedRequest).userId);
     } catch (error) {
@@ -1472,7 +1489,7 @@ router.put(
 router.get(
   "/global-settings",
   asyncHandler(async (_req: Request, res: Response) => {
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     const settings = await globalSettingsService.getAll();
 
@@ -1510,7 +1527,7 @@ router.put(
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     // Check setting exists
     const existing = await globalSettingsService.get(key);
@@ -1536,11 +1553,12 @@ router.put(
 router.delete(
   "/global-settings/:key",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { key } = req.params;
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     // Check setting exists
     const existing = await globalSettingsService.get(key);
@@ -1579,7 +1597,7 @@ router.get(
   "/global-settings/:key/history",
   asyncHandler(async (req: Request, res: Response) => {
     const { key } = req.params;
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     const existing = await globalSettingsService.get(key);
     if (!existing) {
@@ -1609,7 +1627,7 @@ router.get(
       throw createApiError.validationFailed("revision must be a revision number");
     }
 
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
     const found = await globalSettingsService.getRevisionValue(key, revision);
     if (!found) {
       throw createApiError.notFound(`Global setting revision not found: ${key}@${revision}`, {
@@ -1639,7 +1657,7 @@ router.get(
       throw createApiError.validationFailed("from and to must be revision numbers");
     }
 
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
     const comparison = await globalSettingsService.compareRevisions(key, from, to);
     if (!comparison) {
       throw createApiError.notFound(`Global setting revisions not found: ${key}`, { key });
@@ -1664,7 +1682,7 @@ router.post(
     }
 
     const currentUserId = (req as AuthenticatedRequest).userId;
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
     const restored = await globalSettingsService.restoreRevision(key, revision, currentUserId);
     if (!restored) {
       throw createApiError.notFound(`Global setting revision not found: ${key}@${revision}`, {
@@ -1701,7 +1719,7 @@ router.post(
       throw createApiError.validationFailed("vendor is required");
     }
 
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     // Parse promptType to get the type and optional toolName
     let settingKey: string;
@@ -1782,7 +1800,7 @@ router.post(
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const globalSettingsService = getGlobalSettingsService();
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     // Parse promptType to get the setting key
     let settingKey: string;
@@ -1905,8 +1923,8 @@ router.post(
       throw createApiError.validationFailed("Invalid type. Must be systemPrompt or systemReminder");
     }
 
-    const mcpTextService = getMcpTextService();
-    const globalSettingsService = getGlobalSettingsService();
+    const mcpTextService = webWorkflow().bindings.services.mcpText;
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     const context = { agent: agent || null, model: model || null };
     let value: string | null = null;
@@ -2004,7 +2022,8 @@ router.post(
 router.get(
   "/global-settings/export",
   asyncHandler(async (req: Request, res: Response) => {
-    const globalSettingsService = getGlobalSettingsService();
+    const repository = webWorkflow().repository;
+    const globalSettingsService = webWorkflow().bindings.services.globalSettings;
 
     const settings = await globalSettingsService.getAll();
 
@@ -2052,7 +2071,7 @@ router.get(
     const limit = Math.min(Math.max(1, parseInt(req.query.limit as string) || 20), 100);
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    const result = await withExecutionTaskTitles((db) =>
+    const result = await withExecutionTaskTitles(webWorkflow().bindings, (db) =>
       new ExecutionRepository(db).listSummaries({
         userId: userId || undefined,
         ...statusFilter,
@@ -2085,6 +2104,7 @@ router.get(
 router.get(
   "/executions/:id",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id: executionId } = req.params;
 
     const execution = await repository.getExecution(executionId);
@@ -2112,10 +2132,10 @@ router.get(
       .select({ id: workflowTable.id, name: workflowTable.name })
       .from(workflowTable);
     const workflowNameMap = new Map(allWorkflows.map((w) => [w.id, w.name]));
-    const taskTitles = await executionTaskTitles([execution]);
+    const taskTitles = await executionTaskTitles(webWorkflow().bindings, [execution]);
 
     // Get active lock info
-    const lockService = getLockService();
+    const lockService = webWorkflow().bindings.services.lock;
     const activeLock = await lockService.getActiveLock(executionId);
     const management = await readExecutionManagement(
       repository,
@@ -2166,6 +2186,7 @@ router.get(
 router.get(
   "/audit-log",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const {
       userId,
       action,
@@ -2311,6 +2332,7 @@ router.get(
 router.delete(
   "/sessions/all",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const currentUserId = (req as AuthenticatedRequest).userId;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const currentSessionToken = (req as any).session?.token;
@@ -2367,7 +2389,7 @@ router.get(
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
 
     const result = await artifactService.adminList(currentUserId, {
       userId: userId as string | undefined,
@@ -2423,7 +2445,7 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
     const stats = await artifactService.adminGetSystemStats(currentUserId);
 
     res.json({
@@ -2444,7 +2466,7 @@ router.delete(
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
 
     await artifactService.adminDelete(currentUserId, uuid);
 
@@ -2466,7 +2488,7 @@ router.get(
     const currentUserId = (req as AuthenticatedRequest).userId;
     const { limit, offset, includeTakenDown } = req.query;
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
     const result = await artifactService.adminListReported(currentUserId, {
       ...clampPagination(
         { defaultLimit: 50, maxLimit: 100 },
@@ -2502,7 +2524,7 @@ router.post(
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
     await artifactService.adminTakedown(currentUserId, uuid, reason.trim());
 
     res.json({
@@ -2529,7 +2551,7 @@ router.post(
 
     const currentUserId = (req as AuthenticatedRequest).userId;
 
-    const artifactService = getArtifactService();
+    const artifactService = webWorkflow().bindings.services.artifact;
     const count = await artifactService.adminTakedownAllForUser(currentUserId, id, reason.trim());
 
     res.json({
@@ -2548,6 +2570,7 @@ router.post(
 router.put(
   "/users/:id/artifact-quota",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const { quotaMb, maxFiles, maxFileSizeMb } = req.body;
 
@@ -2625,7 +2648,7 @@ router.put(
         maxFiles: maxFiles !== undefined ? maxFiles : previousQuota.artifactMaxFiles,
         maxFileSizeMb:
           maxFileSizeMb !== undefined ? maxFileSizeMb : previousQuota.artifactMaxFileSizeMb,
-        maxFileSizeBytes: await getArtifactService().getMaxFileSize(id),
+        maxFileSizeBytes: await webWorkflow().bindings.services.artifact.getMaxFileSize(id),
         updated: true,
       },
       timestamp: new Date().toISOString(),
@@ -2696,6 +2719,7 @@ router.get(
 router.get(
   "/executions/:id/locks",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id: executionId } = req.params;
 
     const execution = await repository.getExecution(executionId);
@@ -2703,7 +2727,7 @@ router.get(
       throw createApiError.notFound(`Execution '${executionId}' not found`, { executionId });
     }
 
-    const lockService = getLockService();
+    const lockService = webWorkflow().bindings.services.lock;
     const locks = await lockService.listLocks(executionId);
 
     res.json({
@@ -2731,6 +2755,7 @@ router.get(
 router.post(
   "/executions/:id/locks/:lockId/unlock",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { id: executionId, lockId } = req.params;
 
     const execution = await repository.getExecution(executionId);
@@ -2738,7 +2763,7 @@ router.post(
       throw createApiError.notFound(`Execution '${executionId}' not found`, { executionId });
     }
 
-    const lockService = getLockService();
+    const lockService = webWorkflow().bindings.services.lock;
     const lock = await lockService.getLock(lockId);
 
     if (!lock) {

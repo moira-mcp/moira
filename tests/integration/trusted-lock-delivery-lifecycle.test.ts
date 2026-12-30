@@ -4,8 +4,6 @@ import {
   auditLog,
   executionLock,
   getDatabase,
-  getLockService,
-  getWorkflowService,
   hashPin,
   isHashedPin,
   metadataRevision,
@@ -15,20 +13,19 @@ import {
   AGENT_LANGUAGE_REMINDER,
   createTrustedExecutionLock,
   prepareExecutionVariablePathWrite,
-  DatabaseRepository,
   resetClientFactory,
   runPageUrl,
   setTestClientFactory,
-  UniversalGraphExecutor,
   type ContinuationDiagnosis,
   type ContinuationRecoveryResult,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { manageLocks } from "../../packages/mcp-server/src/tools/manage-locks.js";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
 
 const suffix = `${Date.now()}`;
 const TEST_USER_ID = `trusted-lock-${suffix}`;
@@ -58,9 +55,9 @@ const graph: WorkflowGraph = {
 type FailureKind = "missing" | "malformed" | "send";
 
 describe("production LockHandler trusted-delivery lifecycle", () => {
-  const repository = new DatabaseRepository();
-  const executor = new UniversalGraphExecutor(repository);
-  const lockService = getLockService();
+  const repository = tools().workflow.repository;
+  const executor = tools().workflow.executor;
+  const lockService = tools().workflow.bindings.services.lock;
   const executionIds: string[] = [];
   const extraWorkflowIds: string[] = [];
   let workflowId = "";
@@ -81,7 +78,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       })
       .onConflictDoNothing();
 
-    const saved = await getWorkflowService().save({
+    const saved = await tools().workflow.bindings.services.workflow.save({
       graph,
       userId: TEST_USER_ID,
       visibility: "private",
@@ -92,7 +89,6 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
-    MCPEngine.resetInstance();
     resetClientFactory();
     await repository.deleteUserSettingValue(TEST_USER_ID, "telegram.bot_token");
     await repository.deleteUserSettingValue(TEST_USER_ID, "telegram.chat_id");
@@ -256,7 +252,10 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
     const recover = (variableValues: Record<string, unknown>) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate", variableValues }),
+        getSessionInfo(
+          { action: "recover", executionId, nodeId: "lock-gate", variableValues },
+          tools(),
+        ),
       );
     const rejected = await recover({ "lock-gate": { target: "production" } });
     expect(rejected.error).toMatch(/approval request has changed/i);
@@ -282,22 +281,25 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const before = (await repository.getExecution(executionId))!;
     const current = () =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "current_step", executionId }),
+        getSessionInfo({ action: "current_step", executionId }, tools()),
       );
     const approved = await current();
     const edit = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({
-        action: "set-variable",
-        executionId,
-        variableName: "shipment",
-        variableValue: { target: "production" },
-        expectedRevision: before.revision,
-        expectedContextRevision: metadataRevision(before.globalContext),
-      }),
+      getSessionInfo(
+        {
+          action: "set-variable",
+          executionId,
+          variableName: "shipment",
+          variableValue: { target: "production" },
+          expectedRevision: before.revision,
+          expectedContextRevision: metadataRevision(before.globalContext),
+        },
+        tools(),
+      ),
     );
     expect(edit.success).toBe(true);
     const rejected = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input: {} }),
+      executeStep({ processId: executionId, attemptId, input: {} }, tools()),
     );
     expect(rejected.error).toMatch(/approval request has changed/i);
     expect(deliveries[0]).toContain("staging");
@@ -326,7 +328,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     ).toBe(true);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
     const read = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, tools()),
     );
     expect(read.data).toContain(`Step attempt ID: ${attemptId}`);
     expect(read.data).not.toContain("Available Teleport Jumps");
@@ -334,7 +336,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     expect(deliveries).toHaveLength(0);
     const jump = (id: string) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId: id, teleportTo: "replan" }),
+        executeStep({ processId: executionId, attemptId: id, teleportTo: "replan" }, tools()),
       );
     const denied = await jump(attemptId);
     expect(denied.error).toMatch(/approval is required/i);
@@ -343,14 +345,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
     await configureValidTelegram();
     const retry = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input: {} }),
+      executeStep({ processId: executionId, attemptId, input: {} }, tools()),
     );
     expect(retry.data).toContain("lock_created");
     const fresh = String(retry.data).match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
     await unlockGate(executionId, deliveries[0]);
     expect((await jump(fresh)).data).toContain("Revise the plan");
     const receipt = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input: {} }),
+      executeStep({ processId: executionId, attemptId, input: {} }, tools()),
     );
     expect(receipt).toEqual(retry);
     expect(deliveries).toHaveLength(1);
@@ -373,12 +375,12 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
         }) as never,
     );
     const recovery = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }),
+      getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }, tools()),
     );
     expect(recovery.success).toBe(true);
     const { presentation } = recovery.data as ContinuationRecoveryResult;
     const current = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, tools()),
     );
     expect((await lockService.getActiveLock(executionId))?.reason).toBe("Stop for review");
     expect(presentation).not.toContain("Available Teleport Jumps");
@@ -397,7 +399,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       const attemptId = presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
       const current = () =>
         runWithMCPContext({ userId: TEST_USER_ID }, () =>
-          getSessionInfo({ action: "current_step", executionId }),
+          getSessionInfo({ action: "current_step", executionId }, tools()),
         );
       expect(deliveries[0]).toContain("Human");
       expect((await current()).data).toContain("Pending request: Approve");
@@ -409,7 +411,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       if (edited) await changeApprover(executionId);
       const shown = await current();
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input: {} }),
+        executeStep({ processId: executionId, attemptId, input: {} }, tools()),
       );
       if (edited) {
         expect(shown.error ?? shown.data).toMatch(/approval request has changed/i);
@@ -436,10 +438,10 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       const { executionId, deliveries, engine } = await changedLock(SAME_REQUEST, status);
       expect(await lockService.listLocks(executionId)).toMatchObject([{ status }]);
       const diagnosis = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, tools()),
       );
       const recovery = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }),
+        getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }, tools()),
       );
       expect(recovery.success).toBe(true);
       expect((diagnosis.data as ContinuationDiagnosis).causes).not.toContainEqual(
@@ -454,7 +456,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       expect(presentation).toContain(status === "active" ? "YOUR_PIN" : "unlocked");
       expect(presentation).toContain("Human approval is required");
       const reread = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "current_step", executionId }),
+        getSessionInfo({ action: "current_step", executionId }, tools()),
       );
       for (const response of [presentation, reread.data]) {
         if (status === "active") expect(response).not.toContain("Available Teleport Jumps");
@@ -486,7 +488,10 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       const before = await repository.getExecution(executionId);
       const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate", variableValues }),
+        getSessionInfo(
+          { action: "recover", executionId, nodeId: "lock-gate", variableValues },
+          tools(),
+        ),
       );
       expect(result).toMatchObject({ success: false, code: "RECOVERY_REFUSED" });
       expect(result.error).toMatch(/approval request has changed/i);
@@ -511,14 +516,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       const before = await repository.getExecution(executionId);
       const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
       const current = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "current_step", executionId }),
+        getSessionInfo({ action: "current_step", executionId }, tools()),
       );
       const input = status === "active" ? { pin: deliveries[0].match(/PIN: (\d{6})/)![1] } : {};
       const rejected = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input }),
+        executeStep({ processId: executionId, attemptId, input }, tools()),
       );
       const diagnosis = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "diagnose", executionId }),
+        getSessionInfo({ action: "diagnose", executionId }, tools()),
       );
       expect(diagnosis.data).toMatchObject({
         continuable: false,
@@ -532,7 +537,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       });
       for (const nodeId of ["lock-gate", "replan"]) {
         const recovered = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-          getSessionInfo({ action: "recover", executionId, nodeId }),
+          getSessionInfo({ action: "recover", executionId, nodeId }, tools()),
         );
         expect(recovered).toMatchObject({ success: false, code: "RECOVERY_REFUSED" });
         expect(recovered.error).toMatch(/approval request has changed/i);
@@ -555,14 +560,17 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
   async function changeApprover(executionId: string) {
     const initial = (await repository.getExecution(executionId))!;
     const edit = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({
-        action: "set-variable",
-        executionId,
-        variableName: "approver",
-        variableValue: "Release manager",
-        expectedRevision: initial.revision,
-        expectedContextRevision: metadataRevision(initial.globalContext),
-      }),
+      getSessionInfo(
+        {
+          action: "set-variable",
+          executionId,
+          variableName: "approver",
+          variableValue: "Release manager",
+          expectedRevision: initial.revision,
+          expectedContextRevision: metadataRevision(initial.globalContext),
+        },
+        tools(),
+      ),
     );
     expect(edit.success).toBe(true);
   }
@@ -587,18 +595,21 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
               await edit();
               return claim(request);
             });
-          return executeStep({
-            processId: executionId,
-            attemptId: attempt.attemptId,
-            input: { pin: deliveries[0].match(/PIN: (\d{6})/)![1] },
-          });
+          return executeStep(
+            {
+              processId: executionId,
+              attemptId: attempt.attemptId,
+              input: { pin: deliveries[0].match(/PIN: (\d{6})/)![1] },
+            },
+            tools(),
+          );
         }
         const recover = repository.recoverExecutionToNode.bind(repository);
         jest.spyOn(repository, "recoverExecutionToNode").mockImplementationOnce(async (request) => {
           await edit();
           return recover(request);
         });
-        return getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" });
+        return getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }, tools());
       });
       expect(
         (await repository.getWorkflowGraph(run.workflowId, TEST_USER_ID))?.metadata.version,
@@ -629,7 +640,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
     const pin = deliveries[0].match(/PIN: (\d{6})/)![1];
     const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input: { pin } }),
+      executeStep({ processId: executionId, attemptId, input: { pin } }, tools()),
     );
     expect(edited?.globalContext.variables.approver).toBe("Release manager");
     expect(await lockService.getActiveLock(executionId)).toMatchObject({
@@ -652,7 +663,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     });
     const answer = () =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input: {} }),
+        executeStep({ processId: executionId, attemptId, input: {} }, tools()),
       );
     expect((await answer()).error).toContain("ATTEMPT_STALE");
     expect(await repository.getExecution(executionId)).toEqual(before);
@@ -675,7 +686,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     });
 
     const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "recover", executionId, nodeId: "replan" }),
+      getSessionInfo({ action: "recover", executionId, nodeId: "replan" }, tools()),
     );
     expect(await lockService.getActiveLock(executionId)).toMatchObject({
       reason: "User approval required",
@@ -701,17 +712,20 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       expectedContextRevision: metadataRevision(paused.globalContext),
     };
     const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({
-        action: "set-variable",
-        executionId,
-        variableName: "_lockId",
-        variableValue: previous.lockId,
-        ...guards,
-      }),
+      getSessionInfo(
+        {
+          action: "set-variable",
+          executionId,
+          variableName: "_lockId",
+          variableValue: previous.lockId,
+          ...guards,
+        },
+        tools(),
+      ),
     );
     expect(result.success).toBe(false);
     const fields = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "variables", executionId, names: ["_lockId"] }),
+      getSessionInfo({ action: "variables", executionId, names: ["_lockId"] }, tools()),
     );
     expect(fields.data).toMatchObject({ variables: [{ name: "_lockId", editable: false }] });
     expect(() =>
@@ -725,11 +739,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       ),
     ).toThrow("not externally editable");
     const next = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({
-        processId: executionId,
-        attemptId: presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
-        input: {},
-      }),
+      executeStep(
+        {
+          processId: executionId,
+          attemptId: presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
+          input: {},
+        },
+        tools(),
+      ),
     );
     expect(next.data).toContain("lock_created");
     expect(deliveries).toHaveLength(1);
@@ -754,7 +771,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     await expectBlockedRecoveryThenUnlock(run, nodeId, 2);
     const attemptId = await recoverGate(run.executionId);
     const next = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: run.executionId, attemptId, input: {} }),
+      executeStep({ processId: run.executionId, attemptId, input: {} }, tools()),
     );
     expect(next.data).toContain("completed");
     expect(run.deliveries).toHaveLength(2);
@@ -780,14 +797,17 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       });
     const submit = () =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({
-          processId: executionId,
-          attemptId,
-          input: { pin: deliveries[0].match(/PIN: (\d{6})/)![1] },
-        }),
+        executeStep(
+          {
+            processId: executionId,
+            attemptId,
+            input: { pin: deliveries[0].match(/PIN: (\d{6})/)![1] },
+          },
+          tools(),
+        ),
       );
     const current = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, tools()),
     );
     expect(current.data).toContain("separate request");
     expect((await submit()).error).toContain("Execution is locked");
@@ -797,13 +817,13 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     });
     const ownerId = "owner-" + executionId;
     const state = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageLocks({ action: "status", executionId }),
+      manageLocks({ action: "status", executionId }, tools()),
     );
     const context = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "execution_context", executionId }),
+      getSessionInfo({ action: "execution_context", executionId }, tools()),
     );
     const removed = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageLocks({ action: "unlock", executionId, pin: ownerPin }),
+      manageLocks({ action: "unlock", executionId, pin: ownerPin }, tools()),
     );
     expect(removed.data).toMatchObject({ unlocked: true, lockId: ownerId });
     expect(state.data).toMatchObject({ lock: { lockId: ownerId } });
@@ -817,14 +837,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const attemptId = await recoverGate(executionId);
     const submit = (input: Record<string, unknown>) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input }),
+        executeStep({ processId: executionId, attemptId, input }, tools()),
       );
     // A status check with no PIN completes the attempt and leaves the gate waiting.
     const receipt = await submit({});
     expect(receipt.data).toContain("YOUR_PIN");
     await unlockGate(executionId, deliveries[0]);
     const current = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId }),
+      getSessionInfo({ action: "current_step", executionId }, tools()),
     );
     const waitingId = receipt.data!.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
     expect(current.data).toContain(`Process ID: ${executionId}\nStep attempt ID: ${waitingId}`);
@@ -838,7 +858,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     expect(await submit({})).toEqual(receipt);
     expect((await submit({ pin: "changed" })).error).toContain("ATTEMPT_CONFLICT");
     const blocked = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId: attempt!.attemptId, input: {} }),
+      executeStep({ processId: executionId, attemptId: attempt!.attemptId, input: {} }, tools()),
     );
     expect(blocked.error).toContain("Execution is locked");
     expect(await repository.getExecution(executionId)).toEqual(before);
@@ -852,11 +872,11 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     await requestUserLock(executionId);
     const current = () =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "current_step", executionId }),
+        getSessionInfo({ action: "current_step", executionId }, tools()),
       );
     const step = () =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input: {} }),
+        executeStep({ processId: executionId, attemptId, input: {} }, tools()),
       );
     const before = await repository.getExecution(executionId);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
@@ -886,14 +906,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const before = await repository.getExecution(executionId);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
     const jump = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, teleportTo: "replan" }),
+      executeStep({ processId: executionId, attemptId, teleportTo: "replan" }, tools()),
     );
     expect(jump.error).toContain("Execution is locked");
     expect(await repository.getExecution(executionId)).toEqual(before);
     expect(await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID)).toEqual(attempt);
     const pin = deliveries[0].match(/PIN: (\d{6})/)![1];
     const next = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input: { pin } }),
+      executeStep({ processId: executionId, attemptId, input: { pin } }, tools()),
     );
     expect(next.data).toContain("completed");
     expect(deliveries).toHaveLength(1);
@@ -906,21 +926,27 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
       const presentation = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
         if (route === "teleport") {
           const attemptId = await recoverGate(executionId);
-          const jump = await executeStep({
-            processId: executionId,
-            attemptId,
-            teleportTo: "replan",
-          });
+          const jump = await executeStep(
+            {
+              processId: executionId,
+              attemptId,
+              teleportTo: "replan",
+            },
+            tools(),
+          );
           return jump.data;
         }
-        const moved = await getSessionInfo({ action: "recover", executionId, nodeId: "replan" });
+        const moved = await getSessionInfo(
+          { action: "recover", executionId, nodeId: "replan" },
+          tools(),
+        );
         expect(moved.error).toBeUndefined();
         return (moved.data as ContinuationRecoveryResult).presentation;
       });
       expect(presentation).toContain("Revise the plan");
       const attemptId = presentation!.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
       const next = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input: {} }),
+        executeStep({ processId: executionId, attemptId, input: {} }, tools()),
       );
       expect(next.data).toContain("lock_created");
       expect(deliveries).toHaveLength(2);
@@ -960,11 +986,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const { executionId, deliveries, presentation } = await startGate(nodes);
     const answer = (step: string, input: Record<string, unknown>) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        executeStep({
-          processId: executionId,
-          attemptId: step.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
-          input,
-        }),
+        executeStep(
+          {
+            processId: executionId,
+            attemptId: step.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1],
+            input,
+          },
+          tools(),
+        ),
       );
     const decision = await answer(presentation, { pin: deliveries[0].match(/PIN: (\d{6})/)![1] });
     expect(decision.data).toContain("Check for another batch");
@@ -975,7 +1004,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     saved.globalContext.variables._lockId = prior.id;
     await repository.saveExecution(saved);
     const review = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      MCPEngine.getInstance().getCurrentStep(executionId),
+      tools().engine.getCurrentStep(executionId),
     );
     expect(review).toContain("Check for another batch");
     const again = await answer(review, { more: true, _lockId: prior.id });
@@ -991,7 +1020,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
   async function recoverGate(executionId: string) {
     const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }),
+      getSessionInfo({ action: "recover", executionId, nodeId: "lock-gate" }, tools()),
     );
     expect(result.success).toBe(true);
     const { presentation } = result.data as ContinuationRecoveryResult;
@@ -1000,7 +1029,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
   async function requestUserLock(executionId: string) {
     const manual = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageLocks({ action: "lock", executionId, reason: "User approval required" }),
+      manageLocks({ action: "lock", executionId, reason: "User approval required" }, tools()),
     );
     expect(manual.data).toMatchObject({ locked: true });
   }
@@ -1016,12 +1045,15 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const attempt = await repository.getCurrentExecutionAttempt(executionId, TEST_USER_ID);
     expect(attempt).toMatchObject({ nodeId: "lock-gate", state: "presented" });
     const refused = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      getSessionInfo({
-        action: "recover",
-        executionId,
-        nodeId,
-        variableValues: { destination: "staging" },
-      }),
+      getSessionInfo(
+        {
+          action: "recover",
+          executionId,
+          nodeId,
+          variableValues: { destination: "staging" },
+        },
+        tools(),
+      ),
     );
     const locks = await lockService.listLocks(executionId);
     expect({
@@ -1041,7 +1073,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
   async function unlockGate(executionId: string, delivery: string) {
     const pin = delivery.match(/PIN: (\d{6})/)![1];
     const unlocked = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageLocks({ action: "unlock", executionId, pin }),
+      manageLocks({ action: "unlock", executionId, pin }, tools()),
     );
     expect(unlocked.data).toMatchObject({ unlocked: true });
     return unlocked;
@@ -1055,7 +1087,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const delivered = deliveries.length;
     const recover = (variableValues?: Record<string, unknown>) =>
       runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        getSessionInfo({ action: "recover", executionId, nodeId, variableValues }),
+        getSessionInfo({ action: "recover", executionId, nodeId, variableValues }, tools()),
       );
     const refused = await recover();
     expect(refused.error).toContain("destination");
@@ -1068,7 +1100,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
   }
 
   async function startGate(nodes: WorkflowGraph["nodes"], configured = true) {
-    const saved = await getWorkflowService().save({
+    const saved = await tools().workflow.bindings.services.workflow.save({
       graph: {
         ...graph,
         nodes,
@@ -1091,7 +1123,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     });
     extraWorkflowIds.push(saved.id);
     const stored = (await repository.getWorkflowGraph(saved.id, TEST_USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools().engine;
     const executionId = await executor.startWorkflow(stored, undefined, TEST_USER_ID);
     executionIds.push(executionId);
     const deliveries: string[] = [];
@@ -1212,11 +1244,14 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     );
 
     const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageLocks({
-        action: "lock",
-        executionId,
-        reason: "MCP-requested human approval",
-      }),
+      manageLocks(
+        {
+          action: "lock",
+          executionId,
+          reason: "MCP-requested human approval",
+        },
+        tools(),
+      ),
     );
 
     expect(result.success).toBe(true);
@@ -1248,7 +1283,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     );
 
     const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-      manageLocks({ action: "lock", executionId, reason: "MCP failed delivery" }),
+      manageLocks({ action: "lock", executionId, reason: "MCP failed delivery" }, tools()),
     );
     const visibleHistory = await lockService.listLocks(executionId);
     const audits = await getDatabase()
@@ -1267,7 +1302,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
   test("the PIN message names independent task identity while retaining the same-cycle arbitrary note", async () => {
     // The note arrives with the answer that leads straight to the lock, so it is not saved yet
     // when the PIN is sent; the heading must still carry it.
-    const noted = await getWorkflowService().save({
+    const noted = await tools().workflow.bindings.services.workflow.save({
       graph: {
         ...graph,
         metadata: { ...graph.metadata, name: `Noted Lock ${suffix}` },

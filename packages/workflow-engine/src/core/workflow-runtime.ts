@@ -10,6 +10,10 @@ import {
   getActiveExtensionRegistry,
   getActiveExtensionRunnerClient,
 } from "../extensions/extension-registry-provider.js";
+import { getDatabase } from "@mcp-moira/shared/database/connection";
+import { installedSettingsEncryption } from "@mcp-moira/shared/settings-encryption";
+import { ExtensionCommunicationChannelAdapter } from "../extensions/extension-communication-channel.js";
+import { TelegramCommunicationAdapter } from "../services/telegram-communication-adapter.js";
 import { getTelegramClient } from "../services/telegram-client-factory.js";
 import {
   getActiveCommunicationChannelRegistry,
@@ -22,7 +26,7 @@ import {
   applicationView,
   ServiceContainer,
   type Registrations,
-  getApplicationServices,
+  TokenManager,
   type ApplicationServices,
   type ApplicationDependencies,
 } from "@mcp-moira/shared/services";
@@ -54,7 +58,10 @@ import { UniversalGraphExecutor } from "./universal-graph-executor.js";
 export type TelegramFactory = (
   token?: string,
   chatId?: string,
-) => Pick<TelegramClient, "sendMessage" | "getDefaultChatId"> | null;
+) =>
+  | (Pick<TelegramClient, "sendMessage" | "getDefaultChatId"> &
+      Partial<Pick<TelegramClient, "setWebhook" | "answerCallbackQuery">>)
+  | null;
 
 export interface WorkflowRuntimeOptions {
   db: ApplicationServices["db"];
@@ -104,6 +111,7 @@ export interface WorkflowRuntime<R extends IDataRepository = DatabaseRepository>
   diagnose: (
     execution: WorkflowExecution,
     attempt: ExecutionAttempt | null,
+    snapshot?: Parameters<typeof diagnoseContinuation>[3],
   ) => ReturnType<typeof diagnoseContinuation>;
   recover: (
     execution: WorkflowExecution,
@@ -138,13 +146,20 @@ export function workflowRegistrations<R extends IDataRepository>(
     appPrefix: () => "",
     registry: () => null,
     runner: () => null,
-    channels: () => new CommunicationChannelRegistry(),
+    channels: ({ telegram }) =>
+      new CommunicationChannelRegistry([new TelegramCommunicationAdapter(telegram)]),
     telegram: () => () => null,
     delivery: () => undefined,
     fileOwner: () => undefined,
     validator: ({ registry }) => new GraphValidator(undefined, { extensionRegistry: registry }),
     services: applicationView,
-    communication: ({ channels }) => new UserCommunicationService(channels),
+    communication: ({ channels, telegram }) => {
+      // Keep extension channels live without borrowing another instance's Telegram transport.
+      const builtin = new TelegramCommunicationAdapter(telegram);
+      return new UserCommunicationService(channels, (channel) =>
+        channel instanceof TelegramCommunicationAdapter ? builtin : channel,
+      );
+    },
     runUrl: ({ baseUrl, appPrefix }) => runUrlFor(applicationBaseUrl(baseUrl) + appPrefix),
     template:
       ({ note, playbook, runUrl }) =>
@@ -215,10 +230,10 @@ export function workflowRegistrations<R extends IDataRepository>(
       }),
     diagnose:
       ({ repository, bindings }) =>
-      (execution, attempt) =>
-        diagnoseContinuation(repository, execution, attempt, undefined, bindings),
+      (execution, attempt, snapshot) =>
+        diagnoseContinuation(repository, execution, attempt, snapshot, bindings),
     recover:
-      ({ repository, bindings, executor }) =>
+      ({ repository, bindings, executor, diagnose }) =>
       (execution, nodeId, values) =>
         recoverContinuation(
           repository,
@@ -237,6 +252,7 @@ export function workflowRegistrations<R extends IDataRepository>(
             return response;
           },
           bindings,
+          diagnose,
         ),
     runtime: ({
       audit,
@@ -300,7 +316,7 @@ function buildRuntime<R extends IDataRepository>(
 /** Only for installed entry points caching a runtime between requests. */
 export function isCurrentInstallation({ bindings }: Pick<WorkflowRuntime, "bindings">): boolean {
   return (
-    bindings.services === getApplicationServices() &&
+    bindings.services.db === getDatabase() &&
     bindings.registry === getActiveExtensionRegistry() &&
     bindings.runner === getActiveExtensionRunnerClient() &&
     bindings.fileOwner === configuredCommunicationFileOwner() &&
@@ -308,39 +324,43 @@ export function isCurrentInstallation({ bindings }: Pick<WorkflowRuntime, "bindi
   );
 }
 
-/** Call at the application edge after extension and channel activation. */
-export function createInstalledWorkflowRuntime(): WorkflowRuntime;
-export function createInstalledWorkflowRuntime(
-  existing: InstalledExecutor,
-): WorkflowRuntime<IDataRepository>;
-export function createInstalledWorkflowRuntime(existing?: InstalledExecutor) {
-  const app = getApplicationServices();
-  const c = new ServiceContainer<WorkflowServices<IDataRepository>>(
-    workflowRegistrations<IDataRepository>(
-      ({ services, registry }) => new DatabaseRepository(services, registry),
-    ),
-  );
-  c.register("db", app.db)
-    .register("services", app)
-    .register("audit", app.audit)
-    .register("lock", app.lock)
-    .register("tokens", app.tokens)
-    .register("note", app.note)
-    .register("playbook", app.playbook)
-    .register("baseUrl", getBaseUrl())
-    .register("appPrefix", getAppPrefix())
-    .register("registry", getActiveExtensionRegistry())
-    .register("runner", getActiveExtensionRunnerClient())
-    .register("channels", getActiveCommunicationChannelRegistry())
-    .register("telegram", getTelegramClient)
-    .register("fileOwner", configuredCommunicationFileOwner())
-    .register("delivery", configuredCloudDelivery());
-  if (existing)
-    c.register("repository", existing.repository).register("executor", existing.executor);
-  return c.resolve("runtime");
-}
-
-interface InstalledExecutor {
-  repository: IDataRepository;
-  executor: UniversalGraphExecutor;
-}
+/** Installation inputs are chosen only by server and command entry points. */
+export const installedWorkflowRegistrations: Registrations<WorkflowServices> = {
+  ...databaseRegistrations,
+  db: getDatabase,
+  encryption: () => installedSettingsEncryption,
+  tokens: ({ services }) => TokenManager.getInstance(services.sqlite),
+  baseUrl: getBaseUrl,
+  appPrefix: getAppPrefix,
+  registry: getActiveExtensionRegistry,
+  runner: getActiveExtensionRunnerClient,
+  channels: ({ telegram, registry, runner }) => {
+    const source = getActiveCommunicationChannelRegistry();
+    const cache = new WeakMap<object, ExtensionCommunicationChannelAdapter>();
+    return new CommunicationChannelRegistry([new TelegramCommunicationAdapter(telegram)], () => {
+      const custom = source
+        .list()
+        .filter(
+          (channel) =>
+            !(
+              channel instanceof TelegramCommunicationAdapter ||
+              channel instanceof ExtensionCommunicationChannelAdapter
+            ),
+        );
+      if (registry && runner) {
+        for (const definition of registry.communicationChannels()) {
+          let channel = cache.get(definition);
+          if (!channel) {
+            channel = new ExtensionCommunicationChannelAdapter(definition, runner);
+            cache.set(definition, channel);
+          }
+          custom.push(channel);
+        }
+      }
+      return custom;
+    });
+  },
+  telegram: () => getTelegramClient,
+  fileOwner: configuredCommunicationFileOwner,
+  delivery: configuredCloudDelivery,
+};

@@ -3,7 +3,7 @@
  * Central export point for core functionality
  */
 
-export { MCPEngine, MCPEngineClass } from "./mcp-engine.js";
+export { MCPEngineClass } from "./mcp-engine.js";
 
 // Re-export AppError classes from shared for backward compatibility
 // Consumers should prefer importing directly from @mcp-moira/shared

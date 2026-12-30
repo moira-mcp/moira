@@ -21,6 +21,8 @@ import {
   writeExtensionRegistrySnapshot,
 } from "@mcp-moira/workflow-engine";
 import type { ExtensionManifest, WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
 
 const TEST_USER_ID = "test-extension-registry-consumers";
 
@@ -70,7 +72,7 @@ function registryWithExtension(): ExtensionRegistry {
 
 async function validateThroughMcp(): Promise<string> {
   const response = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-    manageWorkflow({ action: "validate", workflow: workflowWithCustomNode as never }),
+    manageWorkflow({ action: "validate", workflow: workflowWithCustomNode as never }, tools()),
   );
   return JSON.stringify(response);
 }

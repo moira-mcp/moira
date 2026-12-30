@@ -111,6 +111,11 @@ request pass `tools` last to the handler or `invokeToolDefinition`. For repeated
 `bindTool(tools, manageWorkflow)` keeps the same services while the caller can change.
 Provide an instance encryption key for encrypted test settings.
 
+For tests of the installed server's wiring, create `const getTools = testInstallation()`
+once per suite. Call `getTools()` after setup to select the current installation. It uses
+installed adapters, including webhook registration. For isolated tests, use the container
+and inject the specific adapters the scenario needs.
+
 For [attempts held in memory](integration/replay-safe-step-mcp-boundary.test.ts), use
 `memoryTools({ db: getDatabase() })` or register a service on `memoryContainer(db)` before
 resolving `tools`. Both are for direct calls. Seed the actor in the supplied database first.

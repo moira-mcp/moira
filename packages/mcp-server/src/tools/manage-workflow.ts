@@ -21,7 +21,7 @@
  * - diff: Compare two workflows and show differences
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageWorkflowHandlerSchema, manageWorkflowSchema } from "./tool-schemas.js";
 export { manageWorkflowSchema };
@@ -74,7 +74,7 @@ async function resolveWorkflowIdentifier(
 
 export async function manageWorkflow(
   params: ManageWorkflowParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<WorkflowData>> {
   try {
     const { action } = params;
