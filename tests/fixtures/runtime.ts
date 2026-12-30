@@ -1,44 +1,68 @@
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { fileURLToPath } from "node:url";
 import type { ToolContext } from "../../packages/mcp-server/src/core/tool-context.js";
-import { MCPEngineClass } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import {
+  createMoiraContainer,
+  toolRegistrations,
+} from "../../packages/mcp-server/src/application.js";
+import { ServiceContainer } from "@mcp-moira/shared/services";
 import { getDatabase, MCP_TEXT_KEYS } from "@mcp-moira/shared";
 import * as schema from "../../packages/shared/src/database/schema.js";
 import {
   createWorkflowRuntime,
   CommunicationChannelRegistry,
   type WorkflowRuntimeOptions,
+  memoryRegistrations,
 } from "@mcp-moira/workflow-engine";
 
-/** Borrow the integration database seen by the web and SQL fixtures. No installed adapters. */
-export function integrationTools(options: Partial<WorkflowRuntimeOptions> = {}) {
-  const workflow = createWorkflowRuntime(integrationOptions(options));
-  return { workflow, engine: new MCPEngineClass(workflow), adapters: testAdapters() };
+/** The ordinary registration set with only local, per-instance inputs. */
+export function createTestMoira() {
+  return createMoiraContainer()
+    .registerFactory("db", (_, onClose) => {
+      const sqlite = new Database(":memory:");
+      onClose(() => {
+        sqlite.close();
+      });
+      return runtimeDatabase(sqlite);
+    })
+    .registerFactory("adapters", () => ({ staticDomain: "static.integration.test" }))
+    .registerFactory("baseUrl", () => "https://integration.test");
 }
 
-export function memoryTools(options: Partial<WorkflowRuntimeOptions> = {}) {
-  const workflow = createWorkflowRuntime(integrationOptions(options), "memory");
-  return { workflow, engine: new MCPEngineClass(workflow), adapters: testAdapters() };
+/** Deliberately borrow the integration database used by the web handler or SQL probe. */
+export function integrationTools(options: Partial<WorkflowRuntimeOptions> = {}) {
+  const container = createTestMoira().register("db", options.db ?? getDatabase());
+  for (const key of Object.keys(options) as Array<keyof WorkflowRuntimeOptions>) {
+    const value = options[key];
+    if (value !== undefined) container.register(key, value);
+  }
+  return container.resolve("tools");
+}
+
+/** Only for pre-seeded, direct execution checks. It does not expose a public server. */
+export function memoryContainer(db: WorkflowRuntimeOptions["db"]) {
+  return new ServiceContainer(toolRegistrations(memoryRegistrations))
+    .register("db", db)
+    .register("adapters", { staticDomain: "static.integration.test" })
+    .register("baseUrl", "https://integration.test");
+}
+
+export function memoryTools(
+  options: Partial<WorkflowRuntimeOptions> & Pick<WorkflowRuntimeOptions, "db">,
+) {
+  const container = memoryContainer(options.db);
+  for (const key of Object.keys(options) as Array<keyof WorkflowRuntimeOptions>) {
+    const value = options[key];
+    if (value !== undefined) container.register(key, value);
+  }
+  return container.resolve("tools");
 }
 
 /** Bind a direct tool once when a suite uses it repeatedly. */
 export function bindTool<P, R>(tools: ToolContext, call: (params: P, tools: ToolContext) => R) {
   return (params: P) => call(params, tools);
-}
-
-function testAdapters() {
-  return { staticDomain: "static.integration.test" };
-}
-
-function integrationOptions(options: Partial<WorkflowRuntimeOptions>) {
-  return {
-    baseUrl: "https://integration.test",
-    appPrefix: "",
-    ...options,
-    db: options.db ?? getDatabase(),
-  };
 }
 
 export const userId = "same-owner";

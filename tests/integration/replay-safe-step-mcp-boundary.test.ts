@@ -1,7 +1,12 @@
 import { beforeAll, afterEach, describe, expect, jest, test } from "@jest/globals";
 import { stepMutationFingerprint, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { AuditAction, getDatabase, getSqliteInstance, user } from "@mcp-moira/shared";
-import { integrationTools, memoryTools } from "../fixtures/runtime.js";
+import {
+  integrationTools,
+  memoryTools,
+  memoryContainer,
+  createTestMoira,
+} from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { manageSettings } from "../../packages/mcp-server/src/tools/manage-settings.js";
@@ -12,7 +17,7 @@ const USER_ID = "replay-boundary-user";
 async function historicalUnknown(
   branch: "direct" | "conditional" | "authored" | "external" | "nested-playbook" = "direct",
 ) {
-  const tools = memoryTools();
+  const tools = memoryTools({ db: getDatabase() });
   const { repository } = tools.workflow;
   const graph: WorkflowGraph = {
     id: `historical-unknown-${branch}`,
@@ -141,81 +146,104 @@ describe("replay-safe step MCP boundary", () => {
   });
 
   test("memory tools audit a completed run and a replay on their own connection", async () => {
-    const tools = memoryTools();
-    const { repository, audit } = tools.workflow;
-    const workflow: WorkflowGraph = {
-      id: "audit-memory-run",
-      metadata: {
-        name: "Memory audit",
-        version: "1.0.0",
-        description: "Audit without a durable run",
-      },
-      nodes: [
-        { type: "start", id: "start", connections: { default: "ask" } },
-        {
-          type: "agent-directive",
-          id: "ask",
-          directive: "Review",
-          completionCondition: "Ready",
-          connections: { success: "confirm" },
+    const logOwner = createTestMoira();
+    const container = memoryContainer(getDatabase());
+    try {
+      const audit = logOwner.resolve("audit");
+      const now = new Date().toISOString();
+      await logOwner
+        .resolve("db")
+        .insert(user)
+        .values({
+          id: USER_ID,
+          email: USER_ID + "@example.test",
+          handle: USER_ID,
+          createdAt: now,
+          updatedAt: now,
+        });
+      const tools = container.register("audit", audit).resolve("tools");
+      const { repository } = tools.workflow;
+      const workflow: WorkflowGraph = {
+        id: "audit-memory-run",
+        metadata: {
+          name: "Memory audit",
+          version: "1.0.0",
+          description: "Audit without a durable run",
         },
-        {
-          type: "agent-directive",
-          id: "confirm",
-          directive: "Confirm",
-          completionCondition: "Done",
-          connections: { success: "end" },
-        },
-        { type: "end", id: "end" },
-      ],
-    };
-    await repository.saveWorkflow(workflow, USER_ID);
-    await repository.createSettingDefinition({
-      key: "example.appearance",
-      label: "Appearance",
-      category: "example",
-      type: "string",
-      adminOnly: false,
-      protected: false,
-      required: false,
-    });
-    await requestContext.run({ userId: USER_ID }, async () => {
-      const key = "example.appearance";
-      expect(await manageSettings({ action: "set", key, value: "light" }, tools)).toMatchObject({
-        success: true,
+        nodes: [
+          { type: "start", id: "start", connections: { default: "ask" } },
+          {
+            type: "agent-directive",
+            id: "ask",
+            directive: "Review",
+            completionCondition: "Ready",
+            connections: { success: "confirm" },
+          },
+          {
+            type: "agent-directive",
+            id: "confirm",
+            directive: "Confirm",
+            completionCondition: "Done",
+            connections: { success: "end" },
+          },
+          { type: "end", id: "end" },
+        ],
+      };
+      await repository.saveWorkflow(workflow, USER_ID);
+      await repository.createSettingDefinition({
+        key: "example.appearance",
+        label: "Appearance",
+        category: "example",
+        type: "string",
+        adminOnly: false,
+        protected: false,
+        required: false,
       });
-      expect(await manageSettings({ action: "get", key }, tools)).toMatchObject({
-        success: true,
-        data: { [key]: "light" },
+      await requestContext.run({ userId: USER_ID }, async () => {
+        const key = "example.appearance";
+        expect(await manageSettings({ action: "set", key, value: "light" }, tools)).toMatchObject({
+          success: true,
+        });
+        expect(await manageSettings({ action: "get", key }, tools)).toMatchObject({
+          success: true,
+          data: { [key]: "light" },
+        });
+        const first = await tools.engine.startWorkflow(workflow.id!);
+        const id = first.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
+        if (!id) throw new Error("Expected a started run");
+        const current = await getSessionInfo({ action: "current_step", executionId: id }, tools);
+        const attemptId = String(current.data).match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
+        if (!attemptId) throw new Error("Expected a current step");
+        const step = () => executeStep({ processId: id, attemptId, input: {} }, tools);
+        const original = await step();
+        expect(original.success).toBe(true);
+        expect(await step()).toEqual(original);
+        const next = (await repository.getCurrentExecutionAttempt(id, USER_ID))!;
+        expect(
+          (await executeStep({ processId: id, attemptId: next.attemptId, input: {} }, tools))
+            .success,
+        ).toBe(true);
+        expect(await audit.countByActionAndResourceId(AuditAction.EXECUTION_START, id)).toBe(1);
+        expect(await audit.countByActionAndResourceId(AuditAction.EXECUTION_STEP, id)).toBe(1);
+        const entries = await audit.list({ resourceId: id });
+        expect(
+          entries.some(
+            (e) =>
+              e.action === AuditAction.EXECUTION_STEP_ATTEMPT &&
+              JSON.parse(e.metadata!).outcome === "safe_replay",
+          ),
+        ).toBe(true);
+        const completed = entries.filter((e) => e.action === AuditAction.EXECUTION_COMPLETE);
+        expect(completed).toHaveLength(1);
+        expect(JSON.parse(completed[0].metadata!)).toMatchObject({ totalSteps: 1 });
+        expect(
+          getSqliteInstance().prepare("SELECT action FROM auditLog WHERE resourceId=?").all(id),
+        ).toEqual([]);
       });
-      const first = await tools.engine.startWorkflow(workflow.id!);
-      const id = first.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
-      if (!id) throw new Error("Expected a started run");
-      const current = await getSessionInfo({ action: "current_step", executionId: id }, tools);
-      const attemptId = String(current.data).match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
-      if (!attemptId) throw new Error("Expected a current step");
-      const step = () => executeStep({ processId: id, attemptId, input: {} }, tools);
-      const original = await step();
-      expect(original.success).toBe(true);
-      expect(await step()).toEqual(original);
-      const next = (await repository.getCurrentExecutionAttempt(id, USER_ID))!;
-      expect(
-        (await executeStep({ processId: id, attemptId: next.attemptId, input: {} }, tools)).success,
-      ).toBe(true);
-      expect(await audit.countByActionAndResourceId(AuditAction.EXECUTION_START, id)).toBe(1);
-      expect(await audit.countByActionAndResourceId(AuditAction.EXECUTION_STEP, id)).toBe(1);
-      const entries = await audit.list({ resourceId: id });
-      expect(
-        entries.some(
-          (e) =>
-            e.action === AuditAction.EXECUTION_STEP_ATTEMPT &&
-            JSON.parse(e.metadata!).outcome === "safe_replay",
-        ),
-      ).toBe(true);
-      const completed = entries.filter((e) => e.action === AuditAction.EXECUTION_COMPLETE);
-      expect(completed).toHaveLength(1);
-      expect(JSON.parse(completed[0].metadata!)).toMatchObject({ totalSteps: 1 });
-    });
+    } finally {
+      await container.close();
+      await logOwner.close();
+    }
   });
 
   test("SQLite resumes an original-format unknown attempt and durably fences its former owner", async () => {
@@ -433,7 +461,7 @@ describe("replay-safe step MCP boundary", () => {
   });
 
   test("parses input, carries the attempt, replays exactly, and formats conflicts as MCP errors", async () => {
-    const tools = memoryTools();
+    const tools = memoryTools({ db: getDatabase() });
     const { repository } = tools.workflow;
     const graph: WorkflowGraph = {
       id: "replay-boundary-workflow",

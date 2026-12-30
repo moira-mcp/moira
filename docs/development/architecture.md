@@ -221,22 +221,29 @@ actions and [workflow CLI](../reference/workflow-cli.md) for local authored file
 
 ## Embedding the MCP server
 
-Import [`createMcpApplication`](../../packages/mcp-server/src/application.ts) from
-`@mcp-moira/mcp-server/application`. The package root starts the HTTP server.
-Build a separate workflow runtime for each store. Supply the artifact domain used in help
-and public URLs, plus the [adapters](../../packages/mcp-server/src/core/tool-context.ts)
-available to this application. For example, with a migrated database and an SDK transport
-for a caller you have authenticated:
+Use [the application entry point](../../packages/mcp-server/src/application.ts). Importing
+the package root starts the HTTP server. Create one container per application. Given a
+migrated Drizzle connection, an authenticated caller and an SDK transport, use:
 
 ```ts
-import { createWorkflowRuntime } from "@mcp-moira/workflow-engine";
-import { createMcpApplication } from "@mcp-moira/mcp-server/application";
+import { createMoiraContainer } from "@mcp-moira/mcp-server/application";
 
-const runtime = createWorkflowRuntime({ db, baseUrl, appPrefix });
-const app = createMcpApplication(runtime, { staticDomain });
+const container = createMoiraContainer()
+  .register("db", db)
+  .register("baseUrl", baseUrl)
+  .register("appPrefix", appPrefix)
+  .register("adapters", { staticDomain });
+const app = container.resolve("mcp");
 const server = await app.createServer({ userId, agent, model });
 await server.connect(transport);
 ```
+
+Services are built on first use and shared within that container. Register replacements
+before the first `resolve` or `run`. A registered value, including a function, belongs to
+the caller. Use `registerFactory` to build a service per instance and register cleanup
+with the factory's second argument. `fork()` copies the factories, so provide any
+borrowed inputs again. Keep construction in registrations and pass the selected
+dependencies to consumers. See the [test example](../../tests/TESTING-GUIDE.md#replace-one-service).
 
 Supply a nonempty `staticDomain` for the application's artifact links and help. A getter
 must keep returning a domain when those tools run. Upload resolves it before creating the artifact.
@@ -253,10 +260,15 @@ only when the application supplies `registerWebhook`.
 
 To keep service logs off a protocol stream, construct the runtime and application inside
 [`withoutServiceLogs`](../../packages/shared/src/logging/context.ts). The policy follows
-deferred SDK calls. Audit records still go to the instance's database. Process metrics remain
-shared. Close the transport and await `app.close()` before closing the database. The application
-rejects new work and waits for pending calls and token cleanup. The host owns periodic jobs
-and must await their stop functions before releasing storage.
+deferred SDK calls. Process metrics remain shared. Stop accepting sessions and close
+transports. Await direct calls on resolved objects before releasing their dependencies.
+For direct work that can overlap shutdown use `container.run(({ note }) => note.list(userId))`.
+Await `container.close()` to drain the embedded MCP and tracked operations and run cleanup.
+Stop any host jobs before releasing borrowed storage.
+
+If you already own a workflow runtime, `createMcpApplication(runtime, adapters)` borrows
+it. Its `close()` drains that MCP client. The runtime owner remains responsible for
+token cleanup and the database, including when several clients share a runtime.
 
 Installed servers activate extensions before constructing the executor. The
 [web answer handler](../../packages/web-backend/src/routes/execution-answer.ts) checks access,

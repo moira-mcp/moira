@@ -77,6 +77,32 @@ does not isolate algorithm cost. Use controlled clocks for deadline behavior. Di
 of a timeout before changing its limit. Test failures caused by shared state need isolation, not
 repeated runs until green.
 
+## Replace one service
+
+Use [createTestMoira](fixtures/runtime.ts) for a local MCP application with its own
+migrated SQLite database. For example, given a test journal:
+
+```ts
+import { createTestMoira } from "../fixtures/runtime.js";
+
+const container = createTestMoira();
+try {
+  container.register("audit", journal);
+  const app = container.resolve("mcp");
+  const server = await app.createServer({ userId });
+  await server.close();
+} finally {
+  await container.close();
+}
+```
+
+Seed the actor before an audited call. For a write with an atomic audit record, the
+journal must write through the transaction's own SQLite connection. Supply a factory
+when it needs the instance database. For an independent variation, use `container.fork()`
+and register the new value before resolving anything. The [SDK tests](integration/moira-container.test.ts)
+show how to check the actual destination of writes and substitute workflow read permissions
+for single resources, batches and paged SQL listings.
+
 ## Exercise a tool with the integration database
 
 Use [integrationTools](fixtures/runtime.ts) when a direct call must share data with a web
@@ -86,8 +112,9 @@ request pass `tools` last to the handler or `invokeToolDefinition`. For repeated
 Provide an instance encryption key for encrypted test settings.
 
 For [attempts held in memory](integration/replay-safe-step-mcp-boundary.test.ts), use
-`memoryTools()`. Seed the actor in the integration database first. The journal still writes
-there. Use separate databases for independent audit histories. Exercise real transactions
+`memoryTools({ db: getDatabase() })` or register a service on `memoryContainer(db)` before
+resolving `tools`. Both are for direct calls. Seed the actor in the supplied database first.
+The default journal still writes there. Use separate databases for independent audit histories. Exercise real transactions
 and recovery after reopening with the database implementation.
 
 ## Start two clients at the same visit

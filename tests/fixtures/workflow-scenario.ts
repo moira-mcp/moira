@@ -9,13 +9,11 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { isRefusal, metadataRevision, type ExecutionError } from "@mcp-moira/shared";
 import {
   CommunicationChannelRegistry,
-  createWorkflowRuntime,
   type PortableCommunicationMessage,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { user } from "../../packages/shared/src/database/schema.js";
-import { createMcpApplication } from "../../packages/mcp-server/src/application.js";
-import { MCPEngineClass } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { createMoiraContainer } from "../../packages/mcp-server/src/application.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { createProject, captureProject } from "./scenario-project.js";
@@ -107,15 +105,15 @@ function bind(sqlite: Database.Database, project: string, state: Snapshot | Inpu
         if (delivery === "fail") throw new Error("Scenario delivery failed");
       },
     });
-  const runtime = createWorkflowRuntime({
-    db,
-    baseUrl: "https://scenario.test",
-    appPrefix: "/app",
-    channels,
-  });
-  const adapters = { staticDomain: "static.scenario.test" };
-  const app = createMcpApplication(runtime, adapters);
-  const tools = { workflow: runtime, adapters, engine: new MCPEngineClass(runtime) };
+  const container = createMoiraContainer()
+    .register("db", db)
+    .register("baseUrl", "https://scenario.test")
+    .register("appPrefix", "/app")
+    .register("channels", channels)
+    .register("adapters", { staticDomain: "static.scenario.test" });
+  const runtime = container.resolve("runtime");
+  const app = container.resolve("mcp");
+  const tools = container.resolve("tools");
   const clients = new Set<Client>();
   const runIds = copy ? [...state.runIds] : [];
   const origin: Origin = copy
@@ -143,7 +141,7 @@ function bind(sqlite: Database.Database, project: string, state: Snapshot | Inpu
 
   async function stop() {
     closed = true;
-    await app.close();
+    await container.close();
     await Promise.all([...clients].map((c) => c.close()));
     clients.clear();
   }

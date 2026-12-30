@@ -12,7 +12,7 @@ import { executeDrizzleWrite, withDrizzleWrite } from "../drizzle-write.js";
 import { eq, ne, and, or, isNull, inArray, like, desc, asc, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { workflow, user, accessGrant, principalGroupMember } from "../schema.js";
+import { workflow, user } from "../schema.js";
 import { RESOURCE_TYPES } from "../../authorization/authorization-policy.js";
 import { AuthorizationService } from "../../authorization/authorization-service.js";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
@@ -277,11 +277,13 @@ function parseValidationCache(
 export class WorkflowRepository {
   private logger = createLogger({ component: "WorkflowRepository" });
   /** Who may read or change a workflow is decided centrally, not by this repository. */
-  private authorization: AuthorizationService;
-
-  constructor(private db: BetterSQLite3Database<typeof schema>) {
-    this.authorization = new AuthorizationService(db);
-  }
+  constructor(
+    private db: BetterSQLite3Database<typeof schema>,
+    private readonly authorization: Pick<
+      AuthorizationService,
+      "can" | "canMany" | "workflowListAccess"
+    > = new AuthorizationService(db),
+  ) {}
 
   private async mayView(
     userId: string,
@@ -464,7 +466,8 @@ export class WorkflowRepository {
   async list(userId: string, includeDeleted: boolean = false): Promise<WorkflowInfo[]> {
     this.logger.info("list() called", { userId, includeDeleted });
 
-    const conditions = [or(eq(workflow.userId, userId), eq(workflow.visibility, "public"))];
+    const { owned, published } = this.authorization.workflowListAccess(userId);
+    const conditions = [or(owned, published)];
 
     // Exclude deleted workflows by default
     if (!includeDeleted) {
@@ -693,50 +696,23 @@ export class WorkflowRepository {
 
   private listWhere(filter: WorkflowFilter): SQL {
     const { userId, search, slugs, visibility, access, validationStatus } = filter;
-    // Build base conditions - user's own workflows OR public workflows
+    const { owned, published, shared } = this.authorization.workflowListAccess(userId);
     const conditions: (SQL | undefined)[] = [];
 
-    // Workflows an explicit grant reaches: made to the user directly, or to a group they belong to,
-    // which the policy counts exactly as much.
-    const userGroups = this.db
-      .select({ groupId: principalGroupMember.groupId })
-      .from(principalGroupMember)
-      .where(eq(principalGroupMember.userId, userId));
-    const sharedAccessSubquery = this.db
-      .select({ workflowId: accessGrant.resourceId })
-      .from(accessGrant)
-      .where(
-        and(
-          eq(accessGrant.resourceType, RESOURCE_TYPES.workflow),
-          or(eq(accessGrant.userId, userId), inArray(accessGrant.groupId, userGroups)),
-        ),
-      );
-
-    // Visibility filter
     if (visibility === "public") {
-      conditions.push(eq(workflow.visibility, "public"));
+      conditions.push(published);
     } else if (visibility === "private") {
-      conditions.push(and(eq(workflow.userId, userId), eq(workflow.visibility, "private")));
+      conditions.push(and(owned, eq(workflow.visibility, "private")));
     } else {
-      // 'all' or undefined - user's own + public + shared with user
-      conditions.push(
-        or(
-          eq(workflow.userId, userId),
-          eq(workflow.visibility, "public"),
-          sql`${workflow.id} IN (${sharedAccessSubquery})`,
-        ),
-      );
+      conditions.push(or(owned, published, shared));
     }
 
-    // Whose workflows, within what the user can read
     if (access === "mine") {
-      conditions.push(eq(workflow.userId, userId));
+      conditions.push(owned);
     } else if (access === "shared") {
-      conditions.push(
-        and(ne(workflow.userId, userId), sql`${workflow.id} IN (${sharedAccessSubquery})`),
-      );
+      conditions.push(and(ne(workflow.userId, userId), shared));
     } else if (access === "catalog") {
-      conditions.push(and(ne(workflow.userId, userId), eq(workflow.visibility, "public")));
+      conditions.push(and(ne(workflow.userId, userId), published));
     }
 
     // Cached validation status, in the query so pages and the total agree with the filter
@@ -1460,7 +1436,7 @@ export class WorkflowRepository {
       })
       .from(workflow)
       .leftJoin(user, eq(workflow.userId, user.id))
-      .where(and(eq(workflow.userId, userId), eq(workflow.deleted, true)))
+      .where(and(this.authorization.workflowListAccess(userId).owned, eq(workflow.deleted, true)))
       .orderBy(workflow.deletedAt);
 
     return rows.map((row) => {

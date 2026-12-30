@@ -519,6 +519,7 @@ async function main() {
       httpServer.close(async () => {
         try {
           await Promise.all([drained, application.close()]);
+          await runtime.bindings.services.tokens.stopCleanup();
           closeDatabase();
           logger.info("Database closed successfully");
           process.exit(0);

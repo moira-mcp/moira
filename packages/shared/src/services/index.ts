@@ -9,7 +9,11 @@ import { WorkflowRepository } from "../database/repositories/workflow-repository
 import { ExecutionRepository } from "../database/repositories/execution-repository.js";
 import { SettingsRepository } from "../database/repositories/settings-repository.js";
 import { GlobalSettingsRepository } from "../database/repositories/global-settings-repository.js";
-import { AuditRepository } from "../database/repositories/audit-repository.js";
+import { ServiceContainer, type Registrations } from "./container.js";
+export { ServiceContainer, type Registrations } from "./container.js";
+import { ExecutionAttemptRepository } from "../database/repositories/execution-attempt-repository.js";
+import { ExtensionSettingsRepository } from "../database/repositories/extension-settings-repository.js";
+import { AuditRepository, type AuditStore } from "../database/repositories/audit-repository.js";
 import { UserRepository } from "../database/repositories/user-repository.js";
 import { AccountApprovalRepository } from "../database/repositories/account-approval-repository.js";
 import { NoteRepository } from "../database/repositories/note-repository.js";
@@ -312,109 +316,164 @@ export function resetFeatureResolver(): void {
 type Database = ReturnType<typeof getDatabase>;
 type Validator = NonNullable<ConstructorParameters<typeof WorkflowMutationService>[2]>;
 
-/** Borrow a single root connection. Transactions cannot own an application lifetime. */
+export interface ApplicationServices extends ApplicationDependencies {
+  readonly sqlite: ReturnType<typeof getSqliteInstance>;
+}
+
+function sqliteOf(db: Database) {
+  if (!("$client" in db))
+    throw new TypeError("Application services need a root Drizzle connection");
+  return db.$client as ReturnType<typeof getSqliteInstance>;
+}
+
+export function applicationBaseUrl(baseUrl: string): string {
+  const url = baseUrl.trim().replace(/\/+$/, "");
+  if (!url) throw new TypeError("An instance needs its own base URL and validator");
+  return url;
+}
+
+export interface ApplicationDependencies {
+  db: Database;
+  baseUrl: string;
+  validator: Validator | undefined;
+  encryption: SettingsEncryption;
+  audit: AuditStore;
+  users: UserRepository;
+  workflows: WorkflowRepository;
+  executions: ExecutionRepository;
+  attempts: ExecutionAttemptRepository;
+  settingsRepository: SettingsRepository;
+  extensionSettings: ExtensionSettingsRepository;
+  globals: GlobalSettingsRepository;
+  authorization: AuthorizationService;
+  playbook: PlaybookService;
+  globalSettings: GlobalSettingsService;
+  tokens: TokenManager;
+  workflowMutation: WorkflowMutationService;
+  workflow: WorkflowService;
+  workflowSharing: WorkflowSharingService;
+  execution: ExecutionService;
+  executionRetention: ExecutionRetentionService;
+  settings: SettingsService;
+  user: UserService;
+  mcpText: McpTextService;
+  note: NoteService;
+  artifact: ArtifactService;
+  lock: LockService;
+}
+
+export function requiredService(name: string): never {
+  throw new Error("Missing Moira dependency: " + name);
+}
+
+/** The same registrations are used by embedded and installed applications. */
+export const applicationRegistrations: Registrations<ApplicationDependencies> = {
+  db: () => requiredService("db"),
+  baseUrl: () => requiredService("baseUrl"),
+  validator: () => requiredService("validator"),
+  encryption: () => createSettingsEncryption(() => undefined),
+  audit: ({ db }) => new AuditRepository(db),
+  users: ({ db }) => new UserRepository(db),
+  workflows: ({ db, authorization }) => new WorkflowRepository(db, authorization),
+  executions: ({ db }) => new ExecutionRepository(db),
+  attempts: ({ db }) => new ExecutionAttemptRepository(sqliteOf(db)),
+  settingsRepository: ({ db, encryption }) => new SettingsRepository(db, encryption),
+  extensionSettings: ({ db, encryption, audit }) =>
+    new ExtensionSettingsRepository(db, encryption, audit),
+  globals: ({ db }) => new GlobalSettingsRepository(db),
+  authorization: ({ db }) => new AuthorizationService(db),
+  playbook: ({ db, audit, authorization, users }) =>
+    new PlaybookService(new PlaybookRepository(db), audit, authorization, users),
+  globalSettings: ({ db, globals, audit }) =>
+    new GlobalSettingsService(globals, audit, new RevisionRepository(db)),
+  tokens: ({ db }, onClose) => {
+    const store = new TokenManager(sqliteOf(db));
+    onClose(() => store.stopCleanup());
+    return store;
+  },
+  workflowMutation: ({ workflows, audit, validator, playbook }) =>
+    new WorkflowMutationService(workflows, audit, validator, playbook),
+  workflow: ({ workflows, audit, users, workflowMutation }) => {
+    const service = new WorkflowService(workflows, audit, users);
+    service.setMutationService(workflowMutation);
+    return service;
+  },
+  workflowSharing: ({ db, workflows, audit, authorization, baseUrl }) =>
+    new WorkflowSharingService(
+      new WorkflowSharingRepository(db),
+      workflows,
+      audit,
+      authorization,
+      applicationBaseUrl(baseUrl),
+    ),
+  execution: ({ executions, audit, authorization }) =>
+    new ExecutionService(executions, audit, authorization),
+  executionRetention: ({ executions, globalSettings }) =>
+    new ExecutionRetentionService(executions, globalSettings),
+  settings: ({ settingsRepository, audit }) => new SettingsService(settingsRepository, audit),
+  user: ({ users, audit, db }) =>
+    new UserService(users, audit, new AccountApprovalRepository(sqliteOf(db), audit)),
+  mcpText: ({ globals }) => new McpTextService(globals),
+  note: ({ db, audit, globalSettings }) =>
+    new NoteService(new NoteRepository(db), audit, globalSettings),
+  artifact: ({ db, audit, globalSettings, users }) =>
+    new ArtifactService(new ArtifactRepository(db), audit, undefined, globalSettings, {
+      getUserQuota: (userId) => users.getArtifactQuota(userId),
+    }),
+  lock: ({ db, audit }) => new LockService(new LockRepository(db), audit),
+};
+
+/** Keep lazy services scoped to the application surface, even in a larger composition. */
+export function applicationView(services: Readonly<ApplicationDependencies>): ApplicationServices {
+  const view = Object.create(null);
+  for (const key of Object.keys(applicationRegistrations) as (keyof ApplicationDependencies)[]) {
+    Object.defineProperty(view, key, { enumerable: true, get: () => services[key] });
+  }
+  // Reject a transaction handle before lending the services to callers.
+  view.sqlite = sqliteOf(services.db);
+  return Object.freeze(view);
+}
+
 export function createApplicationServices(
   db: Database,
   options: {
     baseUrl: string;
     validator: Validator;
-    /** Omit to disable access to encrypted settings in this instance. */
     encryption?: SettingsEncryption;
   },
-) {
-  const { baseUrl, validator } = options;
-  if (!baseUrl?.trim() || !validator)
+): ApplicationServices {
+  if (!options.baseUrl?.trim() || !options.validator)
     throw new TypeError("An instance needs its own base URL and validator");
-  return assemble(
-    db,
-    () => baseUrl,
-    () => validator,
-    (sqlite) => new TokenManager(sqlite),
-    options.encryption ?? createSettingsEncryption(() => undefined),
-  );
+  const container = new ServiceContainer<
+    ApplicationDependencies & { services: ApplicationServices }
+  >({
+    ...applicationRegistrations,
+    services: applicationView,
+  });
+  container
+    .register("db", db)
+    .register("baseUrl", options.baseUrl)
+    .register("validator", options.validator);
+  if (options.encryption) container.register("encryption", options.encryption);
+  return container.resolve("services");
 }
 
-function assemble(
-  db: Database,
-  baseUrl: () => string,
-  validator: () => Validator | undefined,
-  createTokens: (sqlite: ReturnType<typeof getSqliteInstance>) => TokenManager,
-  encryption: SettingsEncryption,
-) {
-  if (!("$client" in db))
-    throw new TypeError("Application services need a root Drizzle connection");
-  const sqlite = db.$client as ReturnType<typeof getSqliteInstance>;
-  const audit = new AuditRepository(db);
-  const users = new UserRepository(db);
-  const workflows = new WorkflowRepository(db);
-  const executions = new ExecutionRepository(db);
-  const globals = new GlobalSettingsRepository(db);
-  const authorization = new AuthorizationService(db);
-  const playbook = new PlaybookService(new PlaybookRepository(db), audit, authorization, users);
-  const globalSettings = new GlobalSettingsService(globals, audit, new RevisionRepository(db));
-  let mutation: WorkflowMutationService | undefined;
-  let workflow: WorkflowService | undefined;
-  let tokens: TokenManager | undefined;
-  let sharing: WorkflowSharingService | undefined;
-  return {
-    db,
-    sqlite,
-    encryption,
-    authorization,
-    playbook,
-    globalSettings,
-    get tokens() {
-      return (tokens ??= createTokens(sqlite));
-    },
-    // The server activates extensions before its first validation, after loading route modules.
-    get workflowMutation() {
-      return (mutation ??= new WorkflowMutationService(workflows, audit, validator(), playbook));
-    },
-    get workflow() {
-      if (!workflow) {
-        const service = new WorkflowService(workflows, audit, users);
-        service.setMutationService(this.workflowMutation);
-        workflow = service;
-      }
-      return workflow;
-    },
-    get workflowSharing() {
-      return (sharing ??= new WorkflowSharingService(
-        new WorkflowSharingRepository(db),
-        workflows,
-        audit,
-        authorization,
-        baseUrl(),
-      ));
-    },
-    execution: new ExecutionService(executions, audit, authorization),
-    executionRetention: new ExecutionRetentionService(executions, globalSettings),
-    settings: new SettingsService(new SettingsRepository(db, encryption), audit),
-    user: new UserService(users, audit, new AccountApprovalRepository(sqlite)),
-    mcpText: new McpTextService(globals),
-    note: new NoteService(new NoteRepository(db), audit, globalSettings),
-    artifact: new ArtifactService(new ArtifactRepository(db), audit, undefined, globalSettings, {
-      getUserQuota: (userId) => users.getArtifactQuota(userId),
-    }),
-    lock: new LockService(new LockRepository(db), audit),
-  };
-}
-
-export type ApplicationServices = ReturnType<typeof createApplicationServices>;
-
-// Installed application entrypoints retain lazy initialization. A new connection owns new services.
 const installed = new WeakMap<Database, ApplicationServices>();
 export function getApplicationServices(): ApplicationServices {
   const db = getDatabase();
   let services = installed.get(db);
   if (!services) {
-    services = assemble(
-      db,
-      getBaseUrl,
-      () => undefined,
-      (sqlite) => TokenManager.getInstance(sqlite),
-      installedSettingsEncryption,
-    );
+    const container = new ServiceContainer<
+      ApplicationDependencies & { services: ApplicationServices }
+    >({
+      ...applicationRegistrations,
+      baseUrl: getBaseUrl,
+      validator: () => undefined,
+      tokens: ({ db }) => TokenManager.getInstance(sqliteOf(db)),
+      services: applicationView,
+    });
+    container.register("db", db).register("encryption", installedSettingsEncryption);
+    services = container.resolve("services");
     installed.set(db, services);
   }
   return services;

@@ -30,7 +30,7 @@ export class ExecutionService {
 
   constructor(
     private executionRepo: ExecutionRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     /** Who may act on an execution is decided centrally. */
     private authorization: AuthorizationService,
   ) {}

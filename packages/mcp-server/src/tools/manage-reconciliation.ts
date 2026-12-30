@@ -90,7 +90,11 @@ export async function manageReconciliation(
     await resolveWorkflowReconciliation(
       params.reference,
       params.selection,
-      { sqlite, mutationService: tools.workflow.bindings.services.workflowMutation },
+      {
+        sqlite,
+        mutationService: tools.workflow.bindings.services.workflowMutation,
+        audit: tools.workflow.audit,
+      },
       merged,
       {
         actorId: userId,

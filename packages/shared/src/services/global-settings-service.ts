@@ -31,7 +31,7 @@ export const MAX_GLOBAL_SETTING_REVISIONS = 20;
 export class GlobalSettingsService {
   constructor(
     private globalSettingsRepo: GlobalSettingsRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     /** Shared revision store; the value history of every setting lives there. */
     private revisionRepo: RevisionRepository,
   ) {}

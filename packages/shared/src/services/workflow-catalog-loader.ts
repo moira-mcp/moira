@@ -1,5 +1,6 @@
 /** Plan and atomically apply the bundled workflow catalog. */
 
+import type { AuditStore } from "../database/repositories/audit-repository.js";
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
@@ -148,6 +149,7 @@ export type PausedRunInvalidationCheck = (input: {
 }) => boolean;
 
 export interface CatalogLoadDeps {
+  audit?: Pick<AuditStore, "logInTransaction">;
   userRepo: CatalogUserRepo;
   mutationService: CatalogMutationService;
   /** Enables the paused-run warning; see PausedRunInvalidationCheck. */
@@ -317,7 +319,7 @@ export async function planCatalogEntries(
   deps: CatalogLoadDeps,
 ): Promise<CatalogApplyPlanResult> {
   const sqlite = deps.sqlite ?? getSqliteInstance();
-  const repository = new WorkflowReconciliationRepository(sqlite);
+  const repository = new WorkflowReconciliationRepository(sqlite, deps.audit);
   const baselines = repository.listBaselines();
   const identities = buildIdentities(entries, baselines, deps.reconcileRemovals !== false);
   const result = emptyResult();
@@ -563,7 +565,7 @@ export async function installCatalogEntries(
   deps: CatalogLoadDeps,
 ): Promise<CatalogLoadResult> {
   const sqlite = deps.sqlite ?? getSqliteInstance();
-  const repository = new WorkflowReconciliationRepository(sqlite);
+  const repository = new WorkflowReconciliationRepository(sqlite, deps.audit);
   const { result, applyPlan } = await planCatalogEntries(entries, deps);
   if (result.conflicts > 0 && !deps.force) {
     // Persist complete conflict evidence, but do not partially advance any
@@ -862,7 +864,7 @@ export async function applyWorkflowReconciliationStagedArtifact(
     throw new Error("Staged reconciliation source or catalog identity changed");
   }
   const sqlite = deps.sqlite ?? getSqliteInstance();
-  const repository = new WorkflowReconciliationRepository(sqlite);
+  const repository = new WorkflowReconciliationRepository(sqlite, deps.audit);
   const planned = await planCatalogEntries(entries, {
     ...deps,
     force: false,
@@ -1003,7 +1005,7 @@ export async function applyWorkflowReconciliationStagedArtifact(
 export async function resolveWorkflowReconciliation(
   reference: string,
   selection: WorkflowReconciliationSelection,
-  deps: Pick<CatalogLoadDeps, "sqlite" | "mutationService">,
+  deps: Pick<CatalogLoadDeps, "sqlite" | "mutationService" | "audit">,
   merged: ManagedWorkflowState | undefined,
   resolutionContext: {
     actorId?: string;
@@ -1022,7 +1024,7 @@ export async function resolveWorkflowReconciliation(
     throw new Error(`Invalid workflow slug in resolution reference: ${slug}`);
   }
   const sqlite = deps.sqlite ?? getSqliteInstance();
-  const repository = new WorkflowReconciliationRepository(sqlite);
+  const repository = new WorkflowReconciliationRepository(sqlite, deps.audit);
   const conflict = repository.findConflict(owner, slug);
   if (!conflict) throw new Error(`No unresolved workflow reconciliation for ${reference}`);
   if (

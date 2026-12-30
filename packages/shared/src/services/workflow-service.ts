@@ -77,7 +77,7 @@ export class WorkflowService {
 
   constructor(
     private workflowRepo: WorkflowRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     private userRepo?: UserRepository,
   ) {}
 

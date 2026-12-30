@@ -24,6 +24,9 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
+[Container tests](integration/moira-container.test.ts) exercise audit substitution through
+MCP and direct calls, transactional rollback, workflow visibility, isolated forks and shutdown
+with pending operations and borrowed resources.
 [Scenario copies](integration/workflow-scenario.test.ts) cover identical visits in separate
 projects and SQLite stores, stale continuation, local delivery and replay across SDK clients.
 They also check declared refusals, distinct identities and recovery from invalid file names.

@@ -61,10 +61,41 @@ export interface AuditLogFilter {
   offset?: number;
 }
 
+/** Public operations, without the storage and logging fields of the SQL implementation. */
+export type AuditStore = Pick<AuditRepository, keyof AuditRepository>;
+
+export const transactionAudit = {
+  /** Join an already admitted synchronous write without opening another transaction. */
+  logInTransaction(
+    tx: Pick<BetterSQLite3Database<typeof schema>, "insert">,
+    entry: Omit<AuditLogEntry, "id" | "createdAt">,
+  ): string {
+    const id = randomUUID();
+    tx.insert(auditLog)
+      .values({ ...entry, id, createdAt: new Date() })
+      .run();
+    return id;
+  },
+};
+
 export class AuditRepository {
   private logger = createLogger({ component: "AuditRepository" });
 
   constructor(private db: BetterSQLite3Database<typeof schema>) {}
+
+  logInTransaction(
+    db: BetterSQLite3Database<typeof schema>,
+    entry: Omit<AuditLogEntry, "id" | "createdAt">,
+  ): string {
+    // Native and Drizzle writers can wrap the same connection in distinct database objects.
+    if (
+      this.db !== db &&
+      (!("$client" in this.db) || !("$client" in db) || this.db.$client !== db.$client)
+    ) {
+      throw new Error("Transactional audit requires the writer's connection");
+    }
+    return transactionAudit.logInTransaction(db, entry);
+  }
 
   async log(entry: Omit<AuditLogEntry, "id" | "createdAt">): Promise<string> {
     const id = randomUUID();

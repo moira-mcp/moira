@@ -49,7 +49,7 @@ export class LockService {
 
   constructor(
     private lockRepo: LockRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     private pinGenerator: () => string = () => LockService.generatePin(),
   ) {}
 

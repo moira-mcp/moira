@@ -10,8 +10,8 @@
  *  - non-destructive: a flow owned by user A is not affected when loading user B's flow.
  */
 
-import { bindTool, integrationTools } from "../fixtures/runtime.js";
-import { describe, test, expect, beforeAll, beforeEach, afterEach } from "@jest/globals";
+import { bindTool, integrationTools, createTestMoira } from "../fixtures/runtime.js";
+import { describe, test, expect, beforeAll, beforeEach, afterEach, jest } from "@jest/globals";
 import fs from "fs";
 import path from "path";
 import os from "os";
@@ -645,13 +645,32 @@ describe("Workflow Catalog Loader Integration", () => {
     const [conflict] = getWorkflowReconciliationStatus(getSqliteInstance()).conflicts;
     expect(conflict.incoming.lifecycle).toBe("deleted");
 
+    const choice = {
+      action: "resolve" as const,
+      reference: `${OWNER_A}/${slug}`,
+      selection: "incoming" as const,
+      ...inspectedResolution(OWNER_A, slug),
+    };
+    const local = createTestMoira().register("db", getDatabase());
+    const isolated = local.resolve("tools");
+    const failure = jest
+      .spyOn(isolated.workflow.audit, "logInTransaction")
+      .mockImplementation(() => {
+        throw new Error("audit unavailable");
+      });
+    try {
+      const denied = await runWithMCPContext({ userId: "system-admin" }, () =>
+        callManageReconciliation(choice, isolated),
+      );
+      expect(denied).toHaveProperty("isError", true);
+      expect(failure).toHaveBeenCalledTimes(1);
+      expect(await deps.workflowRepo.resolveSlug(slug, OWNER_A)).toBe(id);
+      expect(getWorkflowReconciliationStatus(getSqliteInstance()).conflicts).toHaveLength(1);
+    } finally {
+      await local.close();
+    }
     const resolution = await runWithMCPContext({ userId: "system-admin" }, () =>
-      manageReconciliation({
-        action: "resolve",
-        reference: `${OWNER_A}/${slug}`,
-        selection: "incoming",
-        ...inspectedResolution(OWNER_A, slug),
-      }),
+      manageReconciliation(choice),
     );
     expect(resolution).not.toHaveProperty("isError");
     expect(getWorkflowReconciliationStatus(getSqliteInstance()).status).toBe("ok");
