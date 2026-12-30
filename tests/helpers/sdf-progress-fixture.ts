@@ -1,5 +1,5 @@
 /**
- * The bundled Software Development Flow as a run fixture: the shortest authored route to a node,
+ * The bundled Software Development Flow as a run fixture: a first visit to a node,
  * and an execution paused on it. Shared by the SDF projection suite and the progress-image
  * geometry suite, which needs a real fifteen-block projection with long titles and a bound list.
  */
@@ -12,9 +12,9 @@ export function sdfWorkflow(): WorkflowGraph {
 }
 
 /**
- * A route to `target`: the shortest authored path from the start node, every node exited through
- * the connection the path took, the target left open as the wait. Real runs are longer; the
- * shortest path is enough to place the run truthfully on the process.
+ * Find a short route to the first visit to `target`, leaving the target open as the wait.
+ * A recheck needs an earlier visit and a matching review origin. An unweighted search
+ * could otherwise jump from final review into unit checks that never ran.
  */
 export function sdfRouteTo(workflow: WorkflowGraph, target: string): ExecutionVisit[] {
   const byId = new Map(workflow.nodes.map((node) => [node.id, node]));
@@ -27,6 +27,12 @@ export function sdfRouteTo(workflow: WorkflowGraph, target: string): ExecutionVi
     if (id === target) break;
     const connections = (byId.get(id)?.connections ?? {}) as Record<string, string>;
     for (const [key, next] of Object.entries(connections)) {
+      if (
+        id === "diagnose-systemic-defect" &&
+        (key === "recheck_unit" || key === "recheck_final")
+      ) {
+        continue;
+      }
       if (seen.has(next)) continue;
       seen.add(next);
       previous.set(next, { from: id, key });
