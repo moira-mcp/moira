@@ -46,6 +46,7 @@ const messageContracts = new Set([
   "robust-task",
   "todo-list",
   "software-development-flow",
+  "software-development-flow-ru",
   "workflow-management-flow",
 ]);
 test.each(graphs)("$slug validates against the engine contract", async ({ slug, baseDir }) => {

@@ -95,15 +95,17 @@ Use `assignment_ref` for an immutable brief identifying its base, requirements e
 - Use `child` for an independent outcome. For example, Verified Research can establish which locations are available. Quick Task, Robust Task, PRD Creation, UX Design and Architecture Design Flow serve different needs. Verify the chosen workflow's actual capabilities and authorized effects before starting it.
 - Use `assist` for a specialist answering a supporting question. Even an accepted answer leaves the current part open.
 
-Only Software Development Flow implements code. Use `child` for one complete run per independent implementation result. Within that run, the developer decides how many plan items the work needs and what each covers. Get the owner's consent before splitting the assignment into separate development runs.
+For implementation (`development` or `development_release`), use `child` for one complete development run per independent result. Within that run, the developer decides how many plan items the work needs and what each covers. Get the owner's consent before splitting the assignment into separate development runs.
 
 ### Collect the result
 
-For `child` or `assist`, select the `workflow` at `choose-work`. At `collect-result`, start the selected child workflow with the assignment. Moira returns control to the parent.
+At `choose-work`, give the route and brief. The step no longer accepts a `workflow` field. At `collect-result`, the worker starting the run chooses a public workflow based on the actual assignment and current instructions. Implementation requires a development workflow in Moira, such as the [appropriate SDF edition](/docs/reference/workflows/software-development-flow/#choose-an-edition). For other `child` work or for `assist`, choose a suitable specialist.
+
+Before starting, check that the work fits the role. Assistance cannot implement code. Never delegate orchestration of the same job recursively. If the role is incompatible or a required capability or permission is missing, return `stage: stop` with the reason in `cause` before acting. If work is still needed, start the selected workflow with the brief at `assignment_ref`. Moira returns control to the parent.
 
 The developer handles code, checks, repairs, documentation and authorized local closure in that run. Keep the parent at `collect-result` while the work proceeds. If new evidence invalidates the assignment, pause dependent work. Resolve the disputed decision within delegated authority or ask the owner. Give the decision to the same developer, reconcile both records and resume the same run.
 
-Compare the actual result with the current brief, position and requirements. Two specialists can work for the same parent. Use each contribution only for the question it answers. For development, inspect the result at `result_ref` against `checked_scope`, `technical_status`, `local_closure`, the handoff and reported limits. A sample or a completed plan item alone cannot establish readiness.
+Compare the actual result with the current brief, position and requirements. The assignment, position, route and reported stage determine what the result can satisfy. A workflow name alone proves nothing about completion. Use each contribution only for the question it answers. For development, inspect the result at `result_ref` against `checked_scope`, `technical_status`, `local_closure`, the handoff and reported limits. A sample or a completed plan item alone cannot establish readiness.
 
 Give `candidate_ref` for the exact immutable result and describe its source, scope and limits in `finding`. Use `stage: support` for a completed specialist contribution, `stage: development` for engineering and `stage: direct` for the lead’s own non-code work. For authorized direct project edits other than exact restorations, run the project formatter and static checks, inspect automatic changes, fix introduced violations and recheck affected results. Withhold credit if a required check is unavailable.
 

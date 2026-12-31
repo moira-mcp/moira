@@ -5,7 +5,7 @@ cases:
       - whole-booking
       - answer: combine-booking
         with: { workflow: moira/software-development-flow }
-        reject: { rule: not, because: The whole has no representative developer. }
+        reject: { rule: additionalProperties, because: The caller cannot prescribe a workflow. }
       - combine-booking
       - answer: integrated-booking
         without: [integration_ref]

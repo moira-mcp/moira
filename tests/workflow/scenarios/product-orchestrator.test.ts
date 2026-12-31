@@ -1,7 +1,7 @@
 import { executionFixture, executionContainer } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
-import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { renderMaterializeFiles, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
 const workflow = catalogGraph("product-orchestrator");
@@ -26,9 +26,9 @@ const frame = {
 };
 const develop = {
   route: "child",
-  workflow: "moira/software-development-flow",
   assignment_ref: "pickup-selector",
 };
+const earlierDevelop = { ...develop, workflow: "moira/software-development-flow" };
 const development = {
   stage: "development",
   candidate_ref: "selector-v2",
@@ -93,7 +93,7 @@ describe("product-orchestrator", () => {
         binding: "linked",
         expected_id: "engineer",
         child_id: "engineer",
-        actual_workflow: develop.workflow,
+        actual_workflow: earlierDevelop.workflow,
       };
       const oldResult = {
         observed_id: oldLink.child_id,
@@ -126,7 +126,7 @@ describe("product-orchestrator", () => {
         ready,
         undefined,
         request,
-        develop,
+        earlierDevelop,
         oldLink,
         ...(nodeId === "collect-result" ? [] : [oldResult, oldReview]),
       ]) {
@@ -208,12 +208,12 @@ describe("product-orchestrator", () => {
 });
 
 // Keep the stored attempt across executor changes, as when the caller loses a reply.
-async function openDesign() {
+async function openDesign(graph = workflow) {
   const userId = "product-owner";
-  const { repository, executor: initial } = executionFixture();
+  const { repository, executor: initial, diagnose, recover } = executionFixture();
   let executor = initial;
-  await repository.saveWorkflow(workflow, userId);
-  const executionId = await executor.startWorkflow(workflow, undefined, userId);
+  await repository.saveWorkflow(graph, userId);
+  const executionId = await executor.startWorkflow(graph, undefined, userId);
   await executor.executeStep(executionId, undefined, undefined, {
     userId,
     createPresentation: true,
@@ -261,11 +261,11 @@ async function openDesign() {
   await answer("materialize-workspace", {});
   await answer("capture-requirements", {});
   await answer("design-product", design);
-  return { read, answer, resume, finish };
+  return { read, answer, resume, finish, repository, attempt, diagnose, recover, userId };
 }
 
-async function openProgram(plan = frame) {
-  const run = await openDesign();
+async function openProgram(plan = frame, graph = workflow) {
+  const run = await openDesign(graph);
   await run.answer("review-product-design", modelReview);
   await run.answer("frame-product", plan);
   return run;
@@ -471,6 +471,91 @@ const receipt = {
   receipt_ref: "staff-receipt",
 };
 
+describe("Product Orchestrator runs paused on 5.0.0", () => {
+  const earlier = JSON.parse(
+    readFileSync(
+      "tests/fixtures/task-identity-earlier/product-orchestrator-5.0.0.json.fixture",
+      "utf8",
+    ),
+  ) as WorkflowGraph;
+
+  test.each([
+    { node: "choose-work", input: develop, next: "collect-result", changed: true },
+    { node: "collect-result", input: development, next: "review-product", changed: true },
+    { node: "review-product", input: accepted, next: "verify-outcome", changed: false },
+    { node: "review-release", input: releaseReview, next: "deliver-release", changed: false },
+    { node: "verify-outcome", input: verified, next: "report-outcome", changed: true },
+  ])("refreshes guidance and continues at $node", async ({ node, input, next, changed }) => {
+    const plan = node === "review-release" ? staged : frame;
+    const { read, answer, repository, attempt, diagnose, recover, userId } = await openProgram(
+      plan,
+      earlier,
+    );
+    await answer("review-program", programReview);
+    if (node !== "choose-work") await answer("choose-work", earlierDevelop);
+    if (node !== "choose-work" && node !== "collect-result") {
+      await answer("collect-result", development);
+    }
+    if (node === "review-release") await answer("review-product", partReview);
+    if (node === "verify-outcome") await answer("review-product", accepted);
+
+    const paused = await read();
+    const { executionId } = paused;
+    const original = await attempt();
+    expect(paused).toMatchObject({ currentNodeId: node, workflowVersion: "5.0.0" });
+    await repository.saveWorkflow(workflow, userId);
+    const previousInput = node === "choose-work" ? earlierDevelop : input;
+    await expect(answer(node, previousInput)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
+
+    const graph = (await repository.getWorkflowGraph(paused.workflowId, userId))!;
+    const workspace = graph.nodes.find((candidate) => candidate.id === "materialize-workspace");
+    if (workspace?.type !== "materialize") throw new Error("Expected product workspace");
+    const files = await renderMaterializeFiles(
+      workspace,
+      graph.variableRegistry,
+      paused.globalContext,
+    );
+    for (const name of ["handoff", "development"]) {
+      const key = `guide_${name}`;
+      const content = files.find((file) => file.path === `${name}.md`)!.content;
+      expect(content).toBe(workflow.variableRegistry![key].default);
+      expect(content).not.toBe(earlier.variableRegistry![key].default);
+    }
+    await repository.acknowledgeGuidance(executionId, userId, graph.metadata.version);
+    const confirmed = await read();
+    const diagnosis = await diagnose(confirmed, original);
+    if (changed) {
+      expect(diagnosis).toMatchObject({
+        continuable: false,
+        causes: expect.arrayContaining([
+          expect.objectContaining({ kind: "continuation_changed", blocks: true }),
+        ]),
+      });
+      await expect(answer(node, previousInput)).rejects.toThrow("ATTEMPT_STALE");
+      const recovered = await recover(confirmed, node, {});
+      if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
+      expect((await attempt()).attemptId).not.toBe(original.attemptId);
+    } else {
+      expect(diagnosis).toMatchObject({ continuable: true, causes: [] });
+      expect((await attempt()).attemptId).toBe(original.attemptId);
+    }
+    if (node === "choose-work") {
+      expect(await answer(node, earlierDevelop)).toContain("VALIDATION ERROR");
+    }
+    expect((await read()).globalContext.variables).toEqual(paused.globalContext.variables);
+    await answer(node, input);
+    const resumed = await read();
+    expect(resumed).toMatchObject({
+      executionId,
+      workflowVersion: "5.0.0",
+      currentNodeId: next,
+    });
+    expect(resumed.globalContext.variables["choose-work"]).toEqual(
+      node === "choose-work" ? develop : earlierDevelop,
+    );
+  });
+});
+
 async function openPilot(plan = staged) {
   const run = await openProgram(plan);
   await run.answer("review-program", programReview);
@@ -495,7 +580,6 @@ describe("staged product delivery", () => {
     await answer("review-program", programReview);
     await answer("choose-work", {
       route: "assist",
-      workflow: "moira/quick-task",
       assignment_ref: "check-branch-names",
     });
     await answer("collect-result", {
