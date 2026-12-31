@@ -23,7 +23,7 @@ export async function dispatchCloudAttachment(
   beforeStage: RecordStage,
   afterStage: RecordStage,
   signal: AbortSignal = AbortSignal.timeout(CLOUD_ATTACHMENT_TIMEOUT_MS),
-  transport = new CommunicationVendorTransport(),
+  transport: CommunicationVendorTransport,
 ): Promise<{ status: CloudDeliveryStatus; channels: CloudDeliveryStage[] }> {
   const metadata = communicationFileMetadataSchema.parse({
     fileName: file.fileName,
@@ -164,4 +164,15 @@ export async function dispatchCloudAttachment(
         : "delivered"
       : "all_failed";
   return { status, channels: stages };
+}
+
+export function cloudDispatcher(transport: CommunicationVendorTransport) {
+  return (
+    userId: string,
+    input: CloudDeliveryInput,
+    file: Parameters<typeof dispatchCloudAttachment>[2],
+    beforeStage: RecordStage,
+    afterStage: RecordStage,
+    signal: AbortSignal,
+  ) => dispatchCloudAttachment(userId, input, file, beforeStage, afterStage, signal, transport);
 }

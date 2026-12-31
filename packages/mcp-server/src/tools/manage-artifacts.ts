@@ -11,7 +11,7 @@
  * - token: Generate one-time upload token for HTTP API
  */
 
-import { installedTools, requireStaticDomain, type ToolContext } from "../core/tool-context.js";
+import { requireStaticDomain, type ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageArtifactsSchema } from "./tool-schemas.js";
 export { manageArtifactsSchema };
@@ -122,7 +122,7 @@ function getUploadUrl(token: string, baseUrl: string): string {
 
 export async function manageArtifacts(
   params: ManageArtifactsParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<ArtifactsData>> {
   try {
     const { userId } = getUserContext();

@@ -14,6 +14,10 @@ import {
 import { join } from "node:path";
 import { stringify } from "yaml";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
+import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
+import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { bindTool } from "../fixtures/runtime.js";
 import { openScenario, type Scenario } from "../fixtures/workflow-scenario.js";
 
 const graph = {
@@ -140,6 +144,29 @@ test("YAML fixes a repeat visit, project files and linked runs before clients di
   expect(await call(await b.connect(), current)).toContain(original!.attemptId);
   expect(b.messages).toEqual([]);
   expect(readFileSync(join(b.project, "src/input.txt"), "utf8")).toBe("early");
+});
+
+test("a direct tool advances only its copy and the registered tool sees the same visit", async () => {
+  const source = use(await openScenario({ users, runs: [{ graph }] }));
+  const point = await source.snapshot();
+  const first = use(point.copy());
+  const second = use(point.copy());
+  const [id] = first.runIds;
+  const initial = (await attempt(first, id))!.attemptId;
+  const current = { action: "current_step" as const, executionId: id };
+  const readOther = bindTool(second.tools, getSessionInfo);
+  const step = bindTool(first.tools, executeStep);
+  const answer = await runWithMCPContext({ userId: "owner" }, () =>
+    step({ processId: id, attemptId: initial, input: { ready: false } }),
+  );
+  expect(answer.success).toBe(true);
+  const next = (await attempt(first, id))!.attemptId;
+  expect(next).not.toBe(initial);
+  expect(await call(await first.connect(), current)).toContain(next);
+  await first.close();
+  const other = await runWithMCPContext({ userId: "owner" }, () => readOther(current));
+  expect(other.data).toContain(initial);
+  expect(await call(await second.connect(), current)).toContain(initial);
 });
 
 test("a cut at materialize retains the receipt and rights but no active bearer links", async () => {

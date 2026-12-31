@@ -3,28 +3,25 @@
  * Tests persisted execution-context retrieval used by session inspection
  */
 
-import { describe, test, expect, beforeAll, afterEach } from "@jest/globals";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
+import { describe, test, expect, beforeAll } from "@jest/globals";
 import type { WorkflowGraph, WorkflowExecution } from "@mcp-moira/workflow-engine";
 import { randomUUID } from "node:crypto";
 
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 import { getToolDefinition } from "../../packages/mcp-server/src/tools/tool-definitions.js";
+
+const tools = integrationTools();
 
 const TEST_USER_ID = "test-user-exec-context";
 
 describe("Execution Context Tools", () => {
-  afterEach(() => MCPEngine.resetInstance());
-
-  let repository: DatabaseRepository;
+  const { repository } = tools.workflow;
   let testWorkflowId: string;
   let testExecutionId: string;
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
-
     // Create test user
     const { getDatabase, user, getWorkflowService } = await import("@mcp-moira/shared");
     const db = getDatabase();
@@ -71,7 +68,7 @@ describe("Execution Context Tools", () => {
     };
 
     // Use WorkflowService to get the generated UUID
-    const workflowService = getWorkflowService();
+    const workflowService = tools.workflow.bindings.services.workflow;
     const saveResult = await workflowService.save({
       graph: testWorkflow,
       userId: TEST_USER_ID,
@@ -118,7 +115,11 @@ describe("Execution Context Tools", () => {
 
   async function call(action: string, executionId: string, options = {}, userId = TEST_USER_ID) {
     const result = await requestContext.run({ userId }, () =>
-      invokeToolDefinition(getToolDefinition("execution"), { action, executionId, ...options }),
+      invokeToolDefinition(
+        getToolDefinition("execution"),
+        { action, executionId, ...options },
+        tools,
+      ),
     );
     const part = result.content[0];
     if (part?.type !== "text") throw new Error("Expected an execution response");

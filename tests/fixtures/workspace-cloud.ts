@@ -5,9 +5,9 @@ import { readFile, appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getSqliteInstance, closeDatabase } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   CommunicationChannelRegistry,
   TelegramCommunicationAdapter,
+  getTelegramClient,
 } from "@mcp-moira/workflow-engine";
 import {
   getWorkspaceRouter,
@@ -33,6 +33,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerTools } from "../../packages/mcp-server/src/tools/register-tools.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import type { CommunicationOwnerSubmit } from "@mcp-moira/shared";
+import { testInstallation } from "./runtime.js";
+const tools = testInstallation();
+import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 
 /** Real application compositions in distinct processes; only the external vendor is substituted. */
 export async function startCloudProcess(
@@ -56,12 +59,14 @@ export async function startCloudProcess(
         }
       },
     );
-    const repository = new DatabaseRepository();
+    const repository = tools().workflow.repository;
     const transport = new CommunicationOwnerTransport({
       authenticate: authenticateCommunicationOwner,
       authorize: authorizeCommunicationOwner,
       repository,
-      registry: new CommunicationChannelRegistry([new TelegramCommunicationAdapter()]),
+      registry: new CommunicationChannelRegistry([
+        new TelegramCommunicationAdapter(getTelegramClient),
+      ]),
       fetch: async (url, init) => {
         if (String(url) !== "https://api.telegram.org/bot123:fixture/sendDocument")
           throw new Error("Unexpected vendor destination");
@@ -115,7 +120,13 @@ export async function startCloudProcess(
       { name: "separate-cloud", version: "1" },
       { capabilities: { tools: {} } },
     );
-    registerTools(mcpServer, { agent: "chatgpt" }, () => null);
+    registerTools(
+      mcpServer,
+      { agent: "chatgpt" },
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, tools()),
+      tools().toolLogger,
+    );
     const mcp = new Client({ name: "cloud-boundary", version: "1" }, { capabilities: {} });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await mcpServer.connect(serverTransport);

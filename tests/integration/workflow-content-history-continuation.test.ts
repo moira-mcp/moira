@@ -1,19 +1,18 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { getDatabase, getWorkflowService, TokenManager, user } from "@mcp-moira/shared";
+import { getDatabase, TokenManager, user } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   resolveMaterializeDelivery,
   type ContinuationDiagnosis,
   type ContinuationRecoveryResult,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 import { getToolDefinition } from "../../packages/mcp-server/src/tools/tool-definitions.js";
+import { testInstallation } from "../fixtures/runtime.js";
 
 const OWNER = "workflow-history-continuation";
 
@@ -55,7 +54,8 @@ function asOwner<T>(work: () => T): T {
 
 async function pausedOnCurrentDefinition(changedTask: boolean) {
   const name = `History continuation ${randomUUID().slice(0, 8)}`;
-  const service = getWorkflowService();
+  const tools = testInstallation()();
+  const service = tools.workflow.bindings.services.workflow;
   const old = await service.save({
     graph: graph(name, "Historical task", "Historical review"),
     userId: OWNER,
@@ -69,17 +69,17 @@ async function pausedOnCurrentDefinition(changedTask: boolean) {
     userId: OWNER,
     expectedRevision: old.revision,
   });
-  const repository = new DatabaseRepository();
+  const repository = tools.workflow.repository;
   const stored = await repository.getWorkflowGraph(current.id, OWNER);
   if (!stored) throw new Error("The owned saved workflow is missing");
-  const engine = MCPEngine.getInstance(repository);
+  const { engine } = tools;
   const executionId = await engine.executor.startWorkflow(stored, undefined, OWNER);
   await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: OWNER,
     createPresentation: true,
   });
   const presentation = await asOwner(() => engine.getCurrentStep(executionId));
-  return { service, repository, engine, old, current, executionId, presentation, stored };
+  return { tools, service, repository, engine, old, current, executionId, presentation, stored };
 }
 
 // A normal step reminder can mention the code without presenting a blocking notice.
@@ -100,8 +100,6 @@ describe("continuing existing runs after restoring workflow content history", ()
       .onConflictDoNothing();
   });
 
-  afterEach(() => MCPEngine.resetInstance());
-
   test("an active legacy definition with a null deletion flag supports steps and guidance updates", async () => {
     const f = await pausedOnCurrentDefinition(false);
     getDatabase().run(sql`UPDATE workflow SET deleted = NULL WHERE id = ${f.current.id}`);
@@ -119,11 +117,14 @@ describe("continuing existing runs after restoring workflow content history", ()
       asOwner(() => f.engine.executeStep(f.executionId, {}, undefined, attempt(review)));
     await expect(finish()).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
     const confirmed = await asOwner(() =>
-      getSessionInfo({
-        action: "acknowledge-guidance",
-        executionId: f.executionId,
-        guidanceVersion: "2.0.0",
-      }),
+      getSessionInfo(
+        {
+          action: "acknowledge-guidance",
+          executionId: f.executionId,
+          guidanceVersion: "2.0.0",
+        },
+        f.tools,
+      ),
     );
     expect(confirmed.success).toBe(true);
     await expect(finish()).resolves.toContain("completed");
@@ -157,20 +158,28 @@ describe("continuing existing runs after restoring workflow content history", ()
     const read = () => asOwner(() => f.engine.getCurrentStep(f.executionId));
     const submit = () =>
       asOwner(() =>
-        invokeToolDefinition(getToolDefinition("execution"), {
-          action: "step",
-          processId: f.executionId,
-          attemptId: attempt(f.presentation),
-          input: {},
-        }),
+        invokeToolDefinition(
+          getToolDefinition("execution"),
+          {
+            action: "step",
+            processId: f.executionId,
+            attemptId: attempt(f.presentation),
+            input: {},
+          },
+          f.tools,
+        ),
       );
     const confirm = (guidanceVersion: string, userId = OWNER) =>
       requestContext.run({ userId }, () =>
-        invokeToolDefinition(getToolDefinition("execution"), {
-          action: "acknowledge-guidance",
-          executionId: f.executionId,
-          guidanceVersion,
-        }),
+        invokeToolDefinition(
+          getToolDefinition("execution"),
+          {
+            action: "acknowledge-guidance",
+            executionId: f.executionId,
+            guidanceVersion,
+          },
+          f.tools,
+        ),
       );
     const before = await f.repository.getExecution(f.executionId);
     const blocked = await submit();
@@ -249,7 +258,10 @@ describe("continuing existing runs after restoring workflow content history", ()
     });
     const recover = () =>
       asOwner(() =>
-        getSessionInfo({ action: "recover", executionId: f.executionId, nodeId: "review" }),
+        getSessionInfo(
+          { action: "recover", executionId: f.executionId, nodeId: "review" },
+          f.tools,
+        ),
       );
     const before = await f.repository.getExecution(f.executionId);
     const refused = await recover();
@@ -320,7 +332,7 @@ describe("continuing existing runs after restoring workflow content history", ()
       return result;
     };
     const result = await asOwner(() =>
-      getSessionInfo({ action: "recover", executionId: f.executionId, nodeId: "review" }),
+      getSessionInfo({ action: "recover", executionId: f.executionId, nodeId: "review" }, f.tools),
     );
     expect(result.error).toContain("GUIDANCE_UPDATE_REQUIRED");
     await f.repository.acknowledgeGuidance(f.executionId, OWNER, "2.0.0");
@@ -337,7 +349,7 @@ describe("continuing existing runs after restoring workflow content history", ()
     await f.service.rollback(f.current.id, OWNER, f.old.historyRevision, f.current.revision);
 
     const diagnosis = await asOwner(() =>
-      getSessionInfo({ action: "diagnose", executionId: f.executionId }),
+      getSessionInfo({ action: "diagnose", executionId: f.executionId }, f.tools),
     );
     expect(diagnosis.success).toBe(true);
     expect((diagnosis.data as ContinuationDiagnosis).continuable).toBe(true);
@@ -359,7 +371,7 @@ describe("continuing existing runs after restoring workflow content history", ()
     await f.service.rollback(f.current.id, OWNER, f.old.historyRevision, f.current.revision);
 
     const result = await asOwner(() =>
-      getSessionInfo({ action: "diagnose", executionId: f.executionId }),
+      getSessionInfo({ action: "diagnose", executionId: f.executionId }, f.tools),
     );
     expect(result.success).toBe(true);
     const diagnosis = result.data as ContinuationDiagnosis;
@@ -374,7 +386,7 @@ describe("continuing existing runs after restoring workflow content history", ()
     );
 
     const recovery = await asOwner(() =>
-      getSessionInfo({ action: "recover", executionId: f.executionId, nodeId: "review" }),
+      getSessionInfo({ action: "recover", executionId: f.executionId, nodeId: "review" }, f.tools),
     );
     expect({ success: recovery.success, error: recovery.error }).toEqual({
       success: true,

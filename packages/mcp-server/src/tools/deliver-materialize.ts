@@ -1,8 +1,7 @@
 import { materializeDownloadsTotal, ValidationError } from "@mcp-moira/shared";
 import {
   assertMaterializeContextBudget,
-  resolveMaterializeDelivery,
-  type MaterializeExecutionSource,
+  type WorkflowRuntime,
   type MaterializeGrantStore,
 } from "@mcp-moira/workflow-engine";
 import { ERRORS } from "../messages/index.js";
@@ -17,11 +16,10 @@ export interface MaterializeGrantResolver extends MaterializeGrantStore {
   getCurrentMaterializeGrant(executionId: string, userId: string): { token: string } | null;
 }
 
-export interface MaterializeDeliveryDependencies {
-  templates?: Parameters<typeof resolveMaterializeDelivery>[3];
-  tokens: MaterializeGrantResolver;
-  repository: MaterializeExecutionSource;
-}
+export type MaterializeDeliveryDependencies = { tokens: MaterializeGrantResolver } & Pick<
+  WorkflowRuntime,
+  "materialize"
+>;
 
 /**
  * Serve a materialize node's files to the agent that is paused on it.
@@ -39,7 +37,7 @@ export async function deliverMaterializeToContext(
   userId: string,
   dependencies: MaterializeDeliveryDependencies,
 ): Promise<ToolResult<MaterializeDeliveryData>> {
-  const { tokens, repository } = dependencies;
+  const { tokens } = dependencies;
 
   const grant = tokens.getCurrentMaterializeGrant(executionId, userId);
   if (!grant) {
@@ -48,12 +46,7 @@ export async function deliverMaterializeToContext(
   }
 
   try {
-    const delivery = await resolveMaterializeDelivery(
-      grant.token,
-      tokens,
-      repository,
-      dependencies.templates,
-    );
+    const delivery = await dependencies.materialize(grant.token);
     if (!delivery.authorized) {
       materializeDownloadsTotal.inc({ outcome: "denied", reason: delivery.reason });
       return { success: false, error: ERRORS.materialize_unavailable };

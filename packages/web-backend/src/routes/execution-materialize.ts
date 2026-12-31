@@ -12,15 +12,14 @@ import {
 } from "@mcp-moira/shared";
 import {
   authorizeMaterializeDelivery,
-  DatabaseRepository,
-  resolveMaterializeDelivery,
+  CommunicationChannelOwnerUnavailableError,
+  type WorkflowRuntime,
   type CommunicationFileOwner,
   type MaterializeDenialReason,
   type MaterializeExecutionSource,
   type MaterializeGrantStore,
 } from "@mcp-moira/workflow-engine";
 import { renderMaterializeTar } from "@mcp-moira/workflow-engine/materialize-tar";
-import { initializeCommunicationFileOwner } from "../services/communication-file-owner.js";
 
 type ArchiveGrantStore = MaterializeGrantStore &
   Pick<TokenManager, "getMaterializeArchive" | "freezeMaterializeArchive">;
@@ -40,11 +39,12 @@ type LegacyArchive = Extract<
 
 /** Collect the original operation for grants assigned before server-side archiving. */
 async function openLegacyArchive(
-  owner: CommunicationFileOwner,
+  owner: CommunicationFileOwner | undefined,
   archive: LegacyArchive,
   userId: string,
   res: Response,
 ) {
+  if (!owner) throw new CommunicationChannelOwnerUnavailableError();
   const receipt = await owner.collect(userId, archive.requestId, {
     deviceId: archive.owner.deviceId,
   });
@@ -86,15 +86,19 @@ async function openLegacyArchive(
   return { body: opened.body, size: file.size };
 }
 
-export function createExecutionMaterializeRoutes(
-  tokens: ArchiveGrantStore = TokenManager.getInstance(),
-  repository: MaterializeExecutionSource = new DatabaseRepository(),
-  fileOwner?: CommunicationFileOwner,
-): Router {
+type ArchiveSource = {
+  tokens: ArchiveGrantStore;
+  repository: MaterializeExecutionSource;
+  fileOwner?: CommunicationFileOwner;
+  materialize: WorkflowRuntime["materialize"];
+};
+
+export function createExecutionMaterializeRoutes(source: () => ArchiveSource): Router {
   const router = Router();
   router.get("/materialize/:token", async (req, res, next) => {
     const token = req.params.token;
     try {
+      const { tokens, repository, fileOwner, materialize } = source();
       const authorized = await authorizeMaterializeDelivery(token, tokens, repository);
       if (!authorized.authorized) {
         denyMaterialize(res, authorized.reason);
@@ -102,7 +106,7 @@ export function createExecutionMaterializeRoutes(
       }
       let archive = tokens.getMaterializeArchive(token);
       if (!archive) {
-        const delivery = await resolveMaterializeDelivery(token, tokens, repository);
+        const delivery = await materialize(token);
         if (!delivery.authorized) {
           denyMaterialize(res, delivery.reason);
           return;
@@ -126,12 +130,7 @@ export function createExecutionMaterializeRoutes(
       const opened =
         "bytes" in archive
           ? { body: [archive.bytes], size: archive.bytes.length }
-          : await openLegacyArchive(
-              fileOwner ?? initializeCommunicationFileOwner(),
-              archive,
-              authorized.userId,
-              res,
-            );
+          : await openLegacyArchive(fileOwner, archive, authorized.userId, res);
       if (!opened) return;
       const stream = Readable.from(opened.body);
       const settled = finished(stream).catch(() => undefined);

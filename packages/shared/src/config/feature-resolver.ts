@@ -104,11 +104,12 @@ const MODE_FEATURES: Record<DeploymentMode, Record<Feature, boolean>> = {
 };
 
 /**
- * Default resolver: decides purely from the current DEPLOYMENT_MODE.
+ * An embedded instance can select its mode. Installed callers default to DEPLOYMENT_MODE.
  */
 export class ModeFeatureResolver implements FeatureResolver {
+  constructor(private readonly mode?: DeploymentMode) {}
   isEnabled(feature: Feature, _ctx?: FeatureContext): boolean {
-    const mode = getDeploymentMode();
+    const mode = this.mode ?? getDeploymentMode();
     const flags = MODE_FEATURES[mode];
     // Unknown feature → safe default off.
     return flags?.[feature] ?? false;

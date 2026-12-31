@@ -1,8 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import {
   AgentMessageQueue,
-  GraphExecutionEngine,
-  InMemoryRepository,
   MaterializeHandler,
   renderMaterializeFiles,
   type ExecutionContext,
@@ -40,14 +38,12 @@ describe("execution-retrospective", () => {
       "process-id.txt": context.executionId,
       ...guides,
     });
-    const repository = new InMemoryRepository();
-    const engine = new GraphExecutionEngine(repository);
     const queue = new AgentMessageQueue();
     const handler = new MaterializeHandler(
       { createMaterializeToken: () => "exact-candidate-token" },
       () => "https://moira.example",
     );
-    await handler.execute(materialize, context, queue, repository, engine, undefined, registry);
+    await handler.execute(materialize, context, queue, undefined, undefined, undefined, registry);
     const message = queue.flush(context.executionId).messages[0];
     expect(message.type).toBe("directive");
     if (message.type !== "directive") throw new Error("Expected materialize directive");
@@ -65,20 +61,20 @@ describe("execution-retrospective", () => {
       maxProperties: 0,
     });
     await expect(
-      handler.execute(materialize, context, queue, repository, engine, null, registry),
+      handler.execute(materialize, context, queue, undefined, undefined, null, registry),
     ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
     const objectContext = { ...context, nodeStates: {} };
     await handler.execute(
       materialize,
       objectContext,
       queue,
-      repository,
-      engine,
+      undefined,
+      undefined,
       undefined,
       registry,
     );
     await expect(
-      handler.execute(materialize, objectContext, queue, repository, engine, {}, registry),
+      handler.execute(materialize, objectContext, queue, undefined, undefined, {}, registry),
     ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
   });
 });

@@ -4,7 +4,7 @@
  * Actions: status, list, unlock, lock (create)
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { z } from "zod";
 import { manageLocksSchema } from "./tool-schemas.js";
 export { manageLocksSchema };
@@ -42,7 +42,7 @@ type LockData =
 
 export async function manageLocks(
   params: ManageLocksParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<LockData>> {
   try {
     const { userId } = getUserContext();

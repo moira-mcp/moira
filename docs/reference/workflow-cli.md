@@ -4,6 +4,11 @@
 [`packages/workflow-cli`](../../packages/workflow-cli/); it uses the engine's authoring,
 migration and validation rules. The command does not start or update a running Moira execution.
 
+To preview a notification before publishing, [simulate a draft](../../tests/docs/workflow-scenarios.md)
+with a scenario that reaches the message. The trace shows the authored body. For a production
+catalog change, [check the composed message](../../tests/docs/workflow-scenarios.md#check-user-messages-and-gates)
+with its heading and progress in a local channel. Neither check sends anything to a recipient.
+
 ## Run the intended checkout
 
 After installing repository dependencies, run the existing executable from the repository root:

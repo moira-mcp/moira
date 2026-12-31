@@ -10,6 +10,7 @@ import { CommunicationOwnerTransport } from "../../../packages/web-backend/src/s
 import { dispatchCloudAttachment } from "../../../packages/web-backend/src/services/cloud-attachment-dispatch.js";
 import {
   TelegramCommunicationAdapter,
+  getTelegramClient,
   CommunicationChannelRegistry,
   ExtensionRegistry,
   ExtensionCommunicationChannelAdapter,
@@ -34,7 +35,9 @@ const input = {
 const routeBearer = "o".repeat(43);
 function fixture(
   fetcher: typeof fetch,
-  registry = new CommunicationChannelRegistry([new TelegramCommunicationAdapter()]),
+  registry = new CommunicationChannelRegistry([
+    new TelegramCommunicationAdapter(getTelegramClient),
+  ]),
 ) {
   const settings = new Map<string, unknown>([
     ["telegram.bot_token", "123:trusted-secret"],

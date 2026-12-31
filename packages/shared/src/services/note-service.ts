@@ -151,7 +151,7 @@ export class NoteService {
 
   constructor(
     private noteRepo: NoteRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     private globalSettingsService?: GlobalSettingsService,
   ) {}
 

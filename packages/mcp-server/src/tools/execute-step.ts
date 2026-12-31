@@ -7,7 +7,7 @@
  * - MCPEngine throws errors, this handler catches, logs, and formats response
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { ToolResult, WorkflowSpecificParams } from "./interfaces/tool-interface.js";
 import {
   createLogger,
@@ -95,7 +95,7 @@ export function parseInputData(input: unknown): unknown {
 
 export async function executeStep(
   params: ExecuteStepParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<string>> {
   try {
     // Enhanced input processing with universal parser

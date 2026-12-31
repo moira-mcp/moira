@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * SubgraphNode Context Mapping Tests
  * Validates correct variable flow between parent and child workflows

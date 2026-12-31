@@ -1,3 +1,4 @@
+import { transactionAudit, type AuditStore } from "./audit-repository.js";
 import { createHash, randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { withSqliteWrite } from "../sqlite-write.js";
@@ -337,7 +338,10 @@ export interface PausedRunBinding {
 }
 
 export class WorkflowReconciliationRepository {
-  constructor(private sqlite: Database.Database) {}
+  constructor(
+    private sqlite: Database.Database,
+    private readonly journal: Pick<AuditStore, "logInTransaction"> = transactionAudit,
+  ) {}
 
   listBaselines(): ManagedWorkflowBaselineRecord[] {
     const rows = this.sqlite
@@ -591,21 +595,14 @@ export class WorkflowReconciliationRepository {
           );
       }
       for (const resolution of plan.resolutionAudits ?? []) {
-        this.sqlite
-          .prepare(
-            `INSERT INTO auditLog
-              (id, userId, action, resource, resourceId, source, metadata, createdAt)
-             VALUES (?, ?, ?, 'workflow-reconciliation', ?, ?, ?, ?)`,
-          )
-          .run(
-            randomUUID(),
-            resolution.actorId ?? null,
-            AuditAction.WORKFLOW_RECONCILIATION_RESOLVE,
-            `${resolution.owner}/${resolution.slug}`,
-            resolution.source,
-            JSON.stringify({ selection: resolution.selection, merged: resolution.merged }),
-            now,
-          );
+        this.journal.logInTransaction(drizzle(this.sqlite, { schema }), {
+          userId: resolution.actorId ?? undefined,
+          action: AuditAction.WORKFLOW_RECONCILIATION_RESOLVE,
+          resource: "workflow-reconciliation",
+          resourceId: `${resolution.owner}/${resolution.slug}`,
+          source: resolution.source,
+          metadata: JSON.stringify({ selection: resolution.selection, merged: resolution.merged }),
+        });
       }
       for (const resolution of plan.resolutions ?? []) {
         this.sqlite

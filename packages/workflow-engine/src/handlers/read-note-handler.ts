@@ -16,7 +16,10 @@ import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { InternalError } from "@mcp-moira/shared/errors";
 import { getNoteService } from "@mcp-moira/shared/services";
 import type { NoteService } from "@mcp-moira/shared/services/note-service";
-import { GraphTemplateProcessor } from "../templates/graph-template-processor.js";
+import {
+  GraphTemplateProcessor,
+  UnresolvedTemplateError,
+} from "../templates/graph-template-processor.js";
 
 export class ReadNoteHandler implements INodeHandler {
   private logger = createLogger({ component: "ReadNoteHandler" });
@@ -132,6 +135,7 @@ export class ReadNoteHandler implements INodeHandler {
         [readNode.outputVariable]: output,
       });
     } catch (error) {
+      if (error instanceof UnresolvedTemplateError) throw error;
       const errorMessage = error instanceof Error ? error.message : String(error);
 
       this.logger.error("Read-note node failed", {

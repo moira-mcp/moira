@@ -22,7 +22,10 @@ import {
   type CloudDeliveryInput,
 } from "../services/user-communication-provider.js";
 import { deliverNotificationAttachment } from "../services/notification-attachment.js";
-import type { UserCommunicationService } from "../services/user-communication.js";
+import type {
+  UserCommunicationService,
+  UserCommunicationStatus,
+} from "../services/user-communication.js";
 import { withInFlightPause } from "../utils/execution-visits.js";
 import { textEscaper } from "../utils/notification-text.js";
 import {
@@ -31,6 +34,25 @@ import {
   prepareNotificationFrame,
   notificationDeliveryRequestId,
 } from "../services/notification-frame.js";
+
+/** A graph-only observation may have a body but no delivery outcome. */
+export function userNotificationResult(
+  node: UserNotificationNode,
+  status?: UserCommunicationStatus,
+  details: Record<string, unknown> = {},
+) {
+  if (!status) return NodeResultBuilder.continue(node.id, "default", {});
+  if (status === "all_failed")
+    return NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
+      userNotificationStatus: status,
+      reason: "delivery_failed",
+      ...details,
+    });
+  return NodeResultBuilder.continue(node.id, "default", {
+    userNotificationStatus: status,
+    ...details,
+  });
+}
 
 export class UserNotificationHandler implements INodeHandler {
   private readonly templateProcessor: GraphTemplateProcessor;
@@ -250,8 +272,7 @@ export class UserNotificationHandler implements INodeHandler {
           },
         };
       }
-      return NodeResultBuilder.continue(node.id, "default", {
-        userNotificationStatus: result.status,
+      return userNotificationResult(node, result.status, {
         configuredChannels: result.configuredChannels,
         deliveredChannels: result.deliveredChannels,
         channels: result.channels,
@@ -280,8 +301,7 @@ export class UserNotificationHandler implements INodeHandler {
     channels: unknown[] = [],
   ): NodeExecutionResult {
     messageQueue.addNotification(node.id, "User notification could not be delivered.", reason);
-    return NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
-      userNotificationStatus: "all_failed",
+    return userNotificationResult(node, "all_failed", {
       reason,
       channels,
       executionTime,

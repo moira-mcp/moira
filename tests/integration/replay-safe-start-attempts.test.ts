@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { memoryContainer, captureChannel } from "../fixtures/runtime.js";
+import { getDatabase } from "@mcp-moira/shared";
+import { describe, expect, jest, test } from "@jest/globals";
 import {
   ExecutionMutationCoordinator,
   InMemoryRepository,
-  UserNotificationHandler,
   workflowGraphDigest,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
@@ -59,19 +59,34 @@ function processId(response: string): string {
   return value;
 }
 
-function installEngine(repository: InMemoryRepository) {
-  Object.assign(repository, { logAudit: async () => undefined });
-  return MCPEngine.getInstance(repository);
+let tools: import("../../packages/mcp-server/src/core/tool-context.js").ToolContext;
+function installEngine(
+  repository: InMemoryRepository,
+  write?: (entry: { action: string }) => Promise<void>,
+  deliver?: () => Promise<void>,
+) {
+  const container = memoryContainer(getDatabase()).register("repository", repository);
+  if (deliver) container.register("channels", captureChannel(deliver));
+  const audit = container.resolve("audit");
+  jest.spyOn(audit, "log").mockImplementation(async (entry) => {
+    await write?.(entry);
+    return "recorded";
+  });
+  tools = container.resolve("tools");
+  return tools.engine;
 }
 
 async function prepare(workflowId: string) {
   const result = await requestContext.run({ userId: USER_ID }, () =>
-    startWorkflow({
-      action: "prepare",
-      workflowId,
-      parentExecutionId: "none",
-      skipNotificationCheck: true,
-    }),
+    startWorkflow(
+      {
+        action: "prepare",
+        workflowId,
+        parentExecutionId: "none",
+        skipNotificationCheck: true,
+      },
+      tools,
+    ),
   );
   expect(result.success).toBe(true);
   return result.data!;
@@ -79,7 +94,7 @@ async function prepare(workflowId: string) {
 
 async function execute(attemptId: string) {
   return requestContext.run({ userId: USER_ID }, () =>
-    startWorkflow({ action: "execute", startAttemptId: attemptId }),
+    startWorkflow({ action: "execute", startAttemptId: attemptId }, tools),
   );
 }
 
@@ -104,8 +119,6 @@ async function startUnknownMetric(): Promise<number> {
 }
 
 describe("replay-safe workflow start attempts", () => {
-  afterEach(() => MCPEngine.resetInstance());
-
   test("prepare reserves an ID without creating an execution and separate preparations remain intentional", async () => {
     const repository = new InMemoryRepository();
     const workflow = graph("start-two-intentional");
@@ -132,31 +145,16 @@ describe("replay-safe workflow start attempts", () => {
     const repository = new InMemoryRepository();
     const workflow = graph("start-concurrent-effect", true);
     await repository.saveWorkflow(workflow, USER_ID);
-    const engine = installEngine(repository);
     let deliveries = 0;
     let started!: () => void;
     const deliveryStarted = new Promise<void>((resolve) => (started = resolve));
     let release!: () => void;
     const barrier = new Promise<void>((resolve) => (release = resolve));
-    const graphEngine = (
-      engine.executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler({
-        deliver: async () => {
-          deliveries += 1;
-          started();
-          await barrier;
-          return {
-            status: "delivered",
-            configuredChannels: 1,
-            deliveredChannels: 1,
-            channels: [{ channelId: "test", status: "delivered" }],
-          };
-        },
-      } as never),
-    );
+    installEngine(repository, undefined, async () => {
+      deliveries++;
+      started();
+      await barrier;
+    });
 
     const preparation = await prepare(workflow.id!);
     const attemptId = startAttemptId(preparation);
@@ -177,34 +175,20 @@ describe("replay-safe workflow start attempts", () => {
     const workflow = graph("start-post-claim-audit-failure", true);
     await repository.saveWorkflow(workflow, USER_ID);
     let failedLifecycleAudit = false;
-    Object.assign(repository, {
-      logAudit: async (entry: { action: string }) => {
+    let deliveries = 0;
+    installEngine(
+      repository,
+      async (entry) => {
         if (entry.action === AuditAction.EXECUTION_START && !failedLifecycleAudit) {
           failedLifecycleAudit = true;
           throw new Error("injected lifecycle audit failure");
         }
       },
-    });
-    const engine = MCPEngine.getInstance(repository);
-    const unknownBefore = await startUnknownMetric();
-    let deliveries = 0;
-    const graphEngine = (
-      engine.executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler({
-        deliver: async () => {
-          deliveries += 1;
-          return {
-            status: "delivered",
-            configuredChannels: 1,
-            deliveredChannels: 1,
-            channels: [{ channelId: "test", status: "delivered" }],
-          };
-        },
-      } as never),
+      async () => {
+        deliveries++;
+      },
     );
+    const unknownBefore = await startUnknownMetric();
 
     const preparation = await prepare(workflow.id!);
     const result = await execute(startAttemptId(preparation));
@@ -228,35 +212,21 @@ describe("replay-safe workflow start attempts", () => {
     const started = new Promise<void>((resolve) => (auditStarted = resolve));
     let releaseAudit!: () => void;
     const auditBarrier = new Promise<void>((resolve) => (releaseAudit = resolve));
-    Object.assign(repository, {
-      logAudit: async (entry: { action: string }) => {
+    let deliveries = 0;
+    const engine = installEngine(
+      repository,
+      async (entry) => {
         if (entry.action !== AuditAction.EXECUTION_START) return;
         auditStarted();
         await auditBarrier;
       },
-    });
-    const engine = MCPEngine.getInstance(repository);
+      async () => {
+        deliveries++;
+      },
+    );
     (
       engine as unknown as { mutationCoordinator: ExecutionMutationCoordinator }
     ).mutationCoordinator = new ExecutionMutationCoordinator(repository, () => now);
-    let deliveries = 0;
-    const graphEngine = (
-      engine.executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler({
-        deliver: async () => {
-          deliveries += 1;
-          return {
-            status: "delivered",
-            configuredChannels: 1,
-            deliveredChannels: 1,
-            channels: [{ channelId: "test", status: "delivered" }],
-          };
-        },
-      } as never),
-    );
 
     const preparation = await prepare(workflow.id!);
     const pending = execute(startAttemptId(preparation));
@@ -288,35 +258,21 @@ describe("replay-safe workflow start attempts", () => {
       const started = new Promise<void>((resolve) => (auditStarted = resolve));
       let releaseAudit!: () => void;
       const auditBarrier = new Promise<void>((resolve) => (releaseAudit = resolve));
-      Object.assign(repository, {
-        logAudit: async (entry: { action: string }) => {
+      let deliveries = 0;
+      const engine = installEngine(
+        repository,
+        async (entry) => {
           if (entry.action !== AuditAction.EXECUTION_START) return;
           auditStarted();
           await auditBarrier;
         },
-      });
-      const engine = MCPEngine.getInstance(repository);
+        async () => {
+          deliveries++;
+        },
+      );
       (
         engine as unknown as { mutationCoordinator: ExecutionMutationCoordinator }
       ).mutationCoordinator = new ExecutionMutationCoordinator(repository, () => now);
-      let deliveries = 0;
-      const graphEngine = (
-        engine.executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-      ).graphEngine;
-      graphEngine.nodeHandlers.set(
-        "user-notification",
-        new UserNotificationHandler({
-          deliver: async () => {
-            deliveries += 1;
-            return {
-              status: "delivered",
-              configuredChannels: 1,
-              deliveredChannels: 1,
-              channels: [{ channelId: "test", status: "delivered" }],
-            };
-          },
-        } as never),
-      );
 
       const preparation = await prepare(workflow.id!);
       const pending = execute(startAttemptId(preparation));
@@ -505,7 +461,6 @@ describe("replay-safe workflow start attempts", () => {
         },
       ],
     ] as const) {
-      MCPEngine.resetInstance();
       const repository = new InMemoryRepository();
       const workflow = graph(id);
       // Narrowed on the node type rather than its id: only a start node has a `default`
@@ -517,7 +472,7 @@ describe("replay-safe workflow start attempts", () => {
       await repository.saveWorkflow(workflow, USER_ID);
       installEngine(repository);
       const preparation = await requestContext.run({ userId: USER_ID }, () =>
-        startWorkflow({ action: "prepare", workflowId: id, parentExecutionId: "none" }),
+        startWorkflow({ action: "prepare", workflowId: id, parentExecutionId: "none" }, tools),
       );
       expect(preparation.success).toBe(true);
       expect(preparation.data).toContain("Start attempt ID:");
@@ -537,13 +492,16 @@ describe("replay-safe workflow start attempts", () => {
     const preparation = await prepare(workflow.id!);
     const attemptId = startAttemptId(preparation);
     const foreign = await requestContext.run({ userId: "foreign-user" }, () =>
-      startWorkflow({ action: "execute", startAttemptId: attemptId }),
+      startWorkflow({ action: "execute", startAttemptId: attemptId }, tools),
     );
     const missing = await requestContext.run({ userId: "foreign-user" }, () =>
-      startWorkflow({
-        action: "execute",
-        startAttemptId: "00000000-0000-4000-8000-000000000098",
-      }),
+      startWorkflow(
+        {
+          action: "execute",
+          startAttemptId: "00000000-0000-4000-8000-000000000098",
+        },
+        tools,
+      ),
     );
     expect(foreign).toEqual(missing);
     expect(foreign.success).toBe(false);
@@ -642,40 +600,46 @@ describe("replay-safe workflow start attempts", () => {
     );
 
     const current = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "current_step", executionId: execution.executionId }),
+      getSessionInfo({ action: "current_step", executionId: execution.executionId }, tools),
     );
     expect(current.success).toBe(true);
     expect(current.data).toContain("ATTEMPT_OUTCOME_UNKNOWN");
     const listed = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "executions" }),
+      getSessionInfo({ action: "executions" }, tools),
     );
     expect(listed.success).toBe(true);
     expect(JSON.stringify(listed.data)).toContain(
       '"blockingAttempt":{"operation":"start","state":"outcome_unknown"}',
     );
     const context = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "execution_context", executionId: execution.executionId }),
+      getSessionInfo({ action: "execution_context", executionId: execution.executionId }, tools),
     );
     expect(context.success).toBe(true);
     expect(JSON.stringify(context.data)).toContain(
       '"blockingAttempt":{"operation":"start","state":"outcome_unknown"}',
     );
     const foreign = await requestContext.run({ userId: "foreign-user" }, () =>
-      getSessionInfo({
-        action: "cancel-execution",
-        executionId: execution.executionId,
-        expectedRevision: 0,
-      }),
+      getSessionInfo(
+        {
+          action: "cancel-execution",
+          executionId: execution.executionId,
+          expectedRevision: 0,
+        },
+        tools,
+      ),
     );
     expect(foreign.success).toBe(false);
     expect(foreign.error).toContain("not found");
     expect((await repository.getExecution(execution.executionId))?.status).toBe("running");
     const staleRevision = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({
-        action: "cancel-execution",
-        executionId: execution.executionId,
-        expectedRevision: 1,
-      }),
+      getSessionInfo(
+        {
+          action: "cancel-execution",
+          executionId: execution.executionId,
+          expectedRevision: 1,
+        },
+        tools,
+      ),
     );
     expect(staleRevision.success).toBe(false);
     expect((await repository.getExecution(execution.executionId))?.status).toBe("running");
@@ -683,11 +647,14 @@ describe("replay-safe workflow start attempts", () => {
       await repository.getBlockingStartExecutionAttempt(execution.executionId, USER_ID),
     ).not.toBeNull();
     const cancelled = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({
-        action: "cancel-execution",
-        executionId: execution.executionId,
-        expectedRevision: 0,
-      }),
+      getSessionInfo(
+        {
+          action: "cancel-execution",
+          executionId: execution.executionId,
+          expectedRevision: 0,
+        },
+        tools,
+      ),
     );
     expect(cancelled).toEqual({
       success: true,
@@ -720,15 +687,12 @@ describe("replay-safe workflow start attempts", () => {
     const repository = new InMemoryRepository();
     const workflow = graph("start-effect-failure", true);
     await repository.saveWorkflow(workflow, USER_ID);
-    const engine = installEngine(repository);
-    const graphEngine = (
-      engine.executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set("user-notification", {
-      execute: async () => {
-        throw new Error("ambiguous provider failure");
-      },
-    } as never);
+    const deliver = jest.fn(async () => {});
+    installEngine(repository, undefined, deliver);
+    // The delivery already happened when storage loses the receipt.
+    jest
+      .spyOn(repository, "completeExecutionAttempt")
+      .mockRejectedValueOnce(new Error("receipt unavailable"));
     const preparation = await prepare(workflow.id!);
     const result = await execute(startAttemptId(preparation));
     expect(result.success).toBe(false);
@@ -741,6 +705,7 @@ describe("replay-safe workflow start attempts", () => {
     expect(retry.success).toBe(true);
     expect(retry.data).toContain(`Process ID: ${execution!.executionId}`);
     expect(retry.data).toContain("ATTEMPT_OUTCOME_UNKNOWN");
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   test("a duplicate of a live start claim waits only for the bounded receipt window", async () => {

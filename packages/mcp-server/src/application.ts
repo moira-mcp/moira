@@ -1,12 +1,20 @@
 import { captureServiceLogPolicy } from "@mcp-moira/shared/logging/context";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  createLogger,
   formatBuildDescription,
   getBuildInfo,
   getMcpServerVersion,
   formatWorkflowReconciliationNotice,
 } from "@mcp-moira/shared";
-import type { WorkflowRuntime } from "@mcp-moira/workflow-engine";
+import {
+  type WorkflowRuntime,
+  type WorkflowServices,
+  type IDataRepository,
+  type DatabaseRepository,
+  databaseRegistrations,
+} from "@mcp-moira/workflow-engine";
+import { requiredService, ServiceContainer, type Registrations } from "@mcp-moira/shared/services";
 import { MCPEngineClass } from "./core/mcp-engine.js";
 import {
   requestContext,
@@ -18,11 +26,62 @@ import { buildReconciliationAwareInstructions } from "./reconciliation-aware-ser
 import { registerTools } from "./tools/register-tools.js";
 import { invokeToolDefinition } from "./tools/tool-bindings.js";
 
-/** One application, many authenticated requests. The caller owns transports and storage. */
+interface DirectServices<R extends IDataRepository> extends WorkflowServices<R> {
+  toolLogger: ToolContext["toolLogger"];
+  adapters: McpAdapters;
+  engine: MCPEngineClass;
+  tools: ToolContext & { workflow: WorkflowRuntime<R> };
+}
+
+export interface MoiraServices extends DirectServices<DatabaseRepository> {
+  mcp: ReturnType<typeof serve>;
+}
+
+/** Direct executor tests can use a partial repository. The public SDK requires one coherent catalog. */
+export function toolRegistrations<R extends IDataRepository>(
+  registrations: Registrations<WorkflowServices<R>>,
+): Registrations<DirectServices<R>> {
+  return {
+    ...registrations,
+    adapters: () => requiredService("adapters"),
+    engine: ({ runtime }) => new MCPEngineClass(runtime),
+    toolLogger: () => createLogger({ component: "MCPTools" }),
+    tools: ({ engine, runtime, adapters, toolLogger }) => ({
+      engine,
+      workflow: runtime,
+      adapters,
+      toolLogger,
+    }),
+  };
+}
+
+export function createMoiraContainer(registrations = databaseRegistrations) {
+  return new ServiceContainer<MoiraServices>({
+    ...toolRegistrations(registrations),
+    mcp: ({ tools }, onClose) => {
+      const app = serve(tools);
+      onClose(app.close, "drain");
+      return app;
+    },
+  });
+}
+
+/** Existing embedders supply their own workflow runtime and retain ownership of its database. */
 export function createMcpApplication(workflow: WorkflowRuntime, adapters: McpAdapters) {
+  const container = createMoiraContainer()
+    .register("runtime", workflow)
+    .register("adapters", adapters);
+  const app = container.resolve("mcp");
+  return {
+    ...app,
+    close: () => container.close(),
+  };
+}
+
+function serve(tools: ToolContext) {
+  const { workflow, adapters } = tools;
   requireStaticDomain(adapters);
   const withLogs = captureServiceLogPolicy();
-  const tools: ToolContext = { adapters, workflow, engine: new MCPEngineClass(workflow) };
   const { services } = workflow.bindings;
   const pending = new Set<Promise<unknown>>();
   let closed = false;
@@ -58,14 +117,17 @@ export function createMcpApplication(workflow: WorkflowRuntime, adapters: McpAda
             instructions: buildReconciliationAwareInstructions(prompt, notice),
           },
         );
-        registerTools(server, context, notice, (definition, params) =>
-          whileOpen(() => {
-            const invoke = () => invokeToolDefinition(definition, params, tools);
-            // HTTP already scoped this exact request and attached operation/audit metadata.
-            return requestContext.getStore() === identity
-              ? invoke()
-              : runWithMCPContext(principal, invoke);
-          }),
+        registerTools(
+          server,
+          context,
+          notice,
+          (definition, params) => whileOpen(() => invokeToolDefinition(definition, params, tools)),
+          tools.toolLogger,
+          // Scope both the invocation and its failure handler. HTTP already owns its context.
+          (call) =>
+            withLogs(() =>
+              requestContext.getStore() === identity ? call() : runWithMCPContext(principal, call),
+            ),
         );
         return server;
       });
@@ -73,7 +135,6 @@ export function createMcpApplication(workflow: WorkflowRuntime, adapters: McpAda
     async close() {
       closed = true;
       await Promise.allSettled(pending);
-      await services.tokens.stopCleanup();
     },
   };
 }

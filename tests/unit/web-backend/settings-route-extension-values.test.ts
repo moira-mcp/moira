@@ -105,39 +105,42 @@ const deleteUserSettingValue = jest.fn(async (_userId: string, key: string) => {
   stored.delete(key);
 });
 
-jest.unstable_mockModule("@mcp-moira/workflow-engine", () => ({
-  DatabaseRepository: class {
-    getSettingDefinition = getSettingDefinition;
-    getSettingDefinitions = getSettingDefinitions;
-    getSettingsForApi = getSettingsForApi;
-    getSettingsForBrowser = async (_userId: string, category?: string) =>
-      Object.fromEntries(
-        [...stored.entries()].filter(
-          ([key]) =>
-            !definitions.get(key)?.adminOnly &&
-            (!category || definitions.get(key)?.category === category),
-        ),
-      );
-    getRawSettingValue = jest.fn(async () => null);
-    setSetting = setSetting;
-    deleteUserSettingValue = deleteUserSettingValue;
-  },
-  TelegramClient: class {
-    setWebhook = setWebhook;
-  },
-}));
+const repository = {
+  getSettingDefinition,
+  getSettingDefinitions,
+  getSettingsForApi,
+  getSettingsForBrowser: async (_userId: string, category?: string) =>
+    Object.fromEntries(
+      [...stored.entries()].filter(
+        ([key]) =>
+          !definitions.get(key)?.adminOnly &&
+          (!category || definitions.get(key)?.category === category),
+      ),
+    ),
+  getRawSettingValue: jest.fn(async () => null),
+  setSetting,
+  deleteUserSettingValue,
+};
 
 jest.unstable_mockModule("../../../packages/web-backend/src/utils/admin-utils.js", () => ({
   checkAdminRole: jest.fn(async () => isAdmin),
 }));
 
-const { getSettingsService } = await import("@mcp-moira/shared");
-const settingsServiceSet = jest
-  .spyOn(getSettingsService(), "set")
-  .mockImplementation(async () => {});
-const { settingsRoutes } = await import("../../../packages/web-backend/src/routes/settings.js");
-
-function appWithUser(userId: string) {
+const settingsServiceSet = jest.fn(async (_userId: string, _key: string, _value: string) => {});
+const { createSettingsRoutes } =
+  await import("../../../packages/web-backend/src/routes/settings.js");
+function appWithUser(userId: string, enabled = true) {
+  const runtime = {
+    repository,
+    bindings: {
+      services: { settings: { set: settingsServiceSet } },
+      baseUrl: () => "https://settings.test",
+      telegram: () => (enabled ? { setWebhook } : null),
+    },
+  };
+  const settingsRoutes = createSettingsRoutes(
+    () => runtime as unknown as import("@mcp-moira/workflow-engine").WorkflowRuntime,
+  );
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -218,6 +221,20 @@ describe("Extension settings HTTP behavior", () => {
       { key: "unknown.key", reason: "Setting definition not found: unknown.key" },
     ]);
     expect(read.body.data).toEqual({ "test.flag": "dark" });
+  });
+
+  test("saving a token without a transport cannot contact a bot or rotate its secret", async () => {
+    const app = appWithUser("user-offline", false);
+    expect(
+      (await request(app).put("/api/settings/telegram.bot_token").send({ value: "offline" }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await request(app).put("/api/settings").send({ "telegram.bot_token": "second" })).status,
+    ).toBe(200);
+    expect(stored.get("telegram.bot_token")).toBe("second");
+    expect(settingsServiceSet).not.toHaveBeenCalled();
+    expect(setWebhook).not.toHaveBeenCalled();
   });
 
   test("a refused Telegram token cannot trigger webhook registration", async () => {

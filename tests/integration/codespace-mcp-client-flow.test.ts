@@ -1,11 +1,10 @@
+import { resolveMaterializeDelivery } from "@mcp-moira/workflow-engine";
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createWorkspaceRequestId } from "@mcp-moira/shared/workspace-request-id";
 import { createRequire } from "node:module";
@@ -21,7 +20,6 @@ import { createWorkspacePublicationHandler } from "../../packages/mcp-server/src
 import sharp from "sharp";
 import { extract } from "tar-stream";
 import {
-  DatabaseRepository,
   ProgressImageService,
   type WorkflowGraph,
   type WorkflowExecution,
@@ -51,13 +49,7 @@ import {
   WorkspaceAuthRepository,
 } from "@mcp-moira/shared";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import { createWorkspaceToolHandler } from "../../packages/mcp-server/src/tools/workspace-tools.js";
-import { TOOL_BINDINGS } from "../../packages/mcp-server/src/tools/tool-bindings.js";
-import {
-  WORKSPACE_TOOL_SCHEMAS,
-  type WorkspaceToolName,
-} from "../../packages/mcp-server/src/tools/workspace-tool-contract.js";
-import { getUserContext } from "../../packages/mcp-server/src/core/request-context.js";
+import type { ToolContext } from "../../packages/mcp-server/src/core/tool-context.js";
 import {
   createWorkspaceSemanticServices,
   type WorkspaceSemanticDependencies,
@@ -82,6 +74,9 @@ import type {
   GitHubResourceAuthority,
   GitHubProvisionProof,
 } from "../../packages/shared/src/codespaces/local-controller-protocol.js";
+import { createTestMoira, runtimeDatabase, testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
+import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 
 const USER_ID = "chatgpt-user",
   OTHER_USER_ID = "other-user";
@@ -175,12 +170,18 @@ class LifecycleProvider extends HttpGitHubCodespaceClient {
   async probeConnector() {}
 }
 
-async function client() {
+async function client(context: ToolContext) {
   const server = new McpServer(
     { name: "codespace-client-test", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
-  registerTools(server, { agent: "chatgpt" }, () => null);
+  registerTools(
+    server,
+    { agent: "chatgpt" },
+    () => null,
+    (definition, params) => invokeToolDefinition(definition, params, context),
+    context.toolLogger,
+  );
   const mcp = new Client({ name: "chatgpt-compatible", version: "1.0.0" }, { capabilities: {} });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -209,7 +210,7 @@ async function setup(fileDatabase = false) {
   cleanups.push(() => {
     sqlite.close();
   });
-  migrate(drizzle(sqlite), { migrationsFolder: resolve("packages/web-backend/drizzle") });
+  const db = runtimeDatabase(sqlite);
   for (const id of [USER_ID, OTHER_USER_ID])
     sqlite
       .prepare(
@@ -428,29 +429,15 @@ async function setup(fileDatabase = false) {
     workspace: () => workspace,
     authorizePublication: () => USER_ID,
   });
-  const execute = createWorkspaceToolHandler(semantic, {
-    owner: fileOwner,
-    communicationService: {
-      deliver: async () => {
-        throw new Error("Unexpected text");
-      },
-      deliverChannel: async () => {
-        throw new Error("Unexpected text");
-      },
-    },
-    repository: {} as never,
-    audit: async () => {},
-  });
-  // Inject private purpose owners; registered public groups still perform their real dispatch.
-  const bindings = TOOL_BINDINGS as Record<string, unknown>;
-  for (const name of Object.keys(WORKSPACE_TOOL_SCHEMAS) as WorkspaceToolName[]) {
-    const original = bindings[name];
-    bindings[name] = (request: unknown) => execute(name, request, getUserContext().userId);
-    cleanups.push(() => {
-      bindings[name] = original;
+  const instance = createTestMoira()
+    .register("db", db)
+    .register("fileOwner", fileOwner)
+    .register("adapters", {
+      staticDomain: "static.integration.test",
+      workspace: async () => semantic,
     });
-  }
-  const mcp = await client();
+  cleanups.push(() => instance.close());
+  const mcp = await client(instance.resolve("tools"));
   cleanups.push(mcp.close);
   const created = await mcp.call("codespace", {
     action: "create",
@@ -843,7 +830,7 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       ],
     };
     const tokens = TokenManager.getInstance();
-    const repository = new DatabaseRepository();
+    const repository = tools().workflow.repository;
     const saved = await getWorkflowService().save({ graph, userId: USER_ID });
     graph.id = saved.id;
     const run: WorkflowExecution = {
@@ -920,7 +907,12 @@ describe("registered MCP tools against actual workspace and lifecycle services",
     );
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokens, repository, fileOwner),
+      createExecutionMaterializeRoutes(() => ({
+        tokens,
+        repository,
+        fileOwner,
+        materialize: (token) => resolveMaterializeDelivery(token, tokens, repository),
+      })),
     );
     const download = () =>
       httpRequest(app)
@@ -997,7 +989,7 @@ describe("registered MCP tools against actual workspace and lifecycle services",
       db.prepare("DELETE FROM workflow WHERE id = ?").run(graph.id);
       if (!existingUser) db.prepare("DELETE FROM user WHERE id = ?").run(USER_ID);
     });
-    const repository = new DatabaseRepository();
+    const repository = tools().workflow.repository;
     const saved = await getWorkflowService().save({ graph, userId: USER_ID });
     graph.id = saved.id;
     run.workflowId = saved.id;

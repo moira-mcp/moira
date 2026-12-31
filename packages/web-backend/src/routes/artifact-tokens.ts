@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Public Artifact Token Routes
  * Upload artifacts via one-time tokens (no auth middleware required)
@@ -21,7 +22,7 @@ import { settleOwnerFrame } from "@mcp-moira/shared/http/owner-stream-frame";
 const logger = createLogger({ component: "ArtifactTokens" });
 
 export function createArtifactTokenRoutes(
-  artifactService: Pick<
+  service?: Pick<
     ReturnType<typeof getArtifactService>,
     "validateToken" | "getMaxFileSize" | "createWithToken"
   >,
@@ -39,6 +40,7 @@ export function createArtifactTokenRoutes(
   router.post(
     "/upload/:token",
     asyncHandler(async (req: Request, res: Response) => {
+      const artifactService = service ?? webWorkflow().bindings.services.artifact;
       const { token } = req.params;
 
       logger.debug("Artifact upload request received", { tokenPrefix: token.substring(0, 8) });
@@ -124,5 +126,5 @@ export function createArtifactTokenRoutes(
   return router;
 }
 
-const router = createArtifactTokenRoutes(getArtifactService());
+const router = createArtifactTokenRoutes();
 export { router as artifactTokenRoutes };

@@ -7,11 +7,12 @@
  * ask about it.
  */
 
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { accessGrant, principalGroupMember, user } from "../database/schema.js";
+import { accessGrant, principalGroupMember, user, workflow } from "../database/schema.js";
 import type * as schema from "../database/schema.js";
 import {
+  RESOURCE_TYPES,
   decideAccess,
   type AccessGrant,
   type AuthorizationAction,
@@ -56,17 +57,40 @@ export class AuthorizationService {
     return actions.some((action) => decideAccess(subject, action, resource, grant));
   }
 
+  /** SQL form of workflow visibility. Apply the requested scopes before counting and paging. */
+  workflowListAccess(userId: string, db = this.db) {
+    const userGroups = db
+      .select({ groupId: principalGroupMember.groupId })
+      .from(principalGroupMember)
+      .where(eq(principalGroupMember.userId, userId));
+    const sharedAccessSubquery = db
+      .select({ workflowId: accessGrant.resourceId })
+      .from(accessGrant)
+      .where(
+        and(
+          eq(accessGrant.resourceType, RESOURCE_TYPES.workflow),
+          or(eq(accessGrant.userId, userId), inArray(accessGrant.groupId, userGroups)),
+        ),
+      );
+    return {
+      owned: eq(workflow.userId, userId),
+      published: eq(workflow.visibility, "public"),
+      shared: sql`${workflow.id} IN (${sharedAccessSubquery})`,
+    };
+  }
+
   /** Same policy as can, with one subject and batched grants for already-loaded resources. */
   async canMany(
     userId: string,
     action: AuthorizationAction,
     resources: readonly AuthorizationResource[],
+    db = this.db,
   ): Promise<boolean[]> {
     const unowned = resources.filter((resource) => resource.ownerId !== userId);
     if (unowned.length === 0) {
       return resources.map((resource) => decideAccess({ userId }, action, resource));
     }
-    const subject = await this.subject(userId);
+    const subject = await this.subject(userId, db);
     const grouped = new Map<AuthorizationResource["type"], Set<string>>();
     for (const resource of unowned) {
       const ids = grouped.get(resource.type) ?? new Set<string>();
@@ -78,7 +102,7 @@ export class AuthorizationService {
       const ids = [...identifiers];
       // Bound SQLite parameters without issuing a query per resource.
       for (let start = 0; start < ids.length; start += 500) {
-        const rows = await this.db
+        const rows = await db
           .select({ id: accessGrant.resourceId, level: accessGrant.level })
           .from(accessGrant)
           .where(
@@ -112,14 +136,14 @@ export class AuthorizationService {
   }
 
   /** The subject as the policy sees it: the acting user, their operator status and their groups. */
-  async subject(userId: string): Promise<AuthorizationSubject> {
-    const [account] = await this.db
+  async subject(userId: string, db = this.db): Promise<AuthorizationSubject> {
+    const [account] = await db
       .select({ isAdmin: user.isAdmin })
       .from(user)
       .where(eq(user.id, userId))
       .limit(1);
 
-    const memberships = await this.db
+    const memberships = await db
       .select({ groupId: principalGroupMember.groupId })
       .from(principalGroupMember)
       .where(eq(principalGroupMember.userId, userId));
@@ -156,4 +180,16 @@ export class AuthorizationService {
     const level: GrantLevel = rows.some((row) => row.level === "edit") ? "edit" : "use";
     return { level };
   }
+}
+
+/** SQL visibility of the current definition when enriching a user's run history. */
+export function visibleRunDefinition({
+  owned,
+  published,
+  shared,
+}: ReturnType<AuthorizationService["workflowListAccess"]>) {
+  return and(
+    or(owned, published, shared),
+    or(eq(workflow.deleted, false), isNull(workflow.deleted)),
+  );
 }

@@ -42,7 +42,26 @@ import {
   notificationDeliveryRequestId,
 } from "../services/notification-frame.js";
 
-function formatOf(parseMode: TelegramNotificationNode["parseMode"]): NotificationFormat {
+export function telegramNotificationResult(
+  node: TelegramNotificationNode,
+  outcome: boolean | { errorMessage: string },
+  details: Record<string, unknown> = {},
+) {
+  return typeof outcome === "boolean"
+    ? NodeResultBuilder.continue(node.id, "default", {
+        telegramNotificationSent: outcome,
+        ...details,
+      })
+    : NodeResultBuilder.continue(node.id, node.connections.error ? "error" : "default", {
+        telegramNotificationFailed: true,
+        errorMessage: outcome.errorMessage,
+        ...details,
+      });
+}
+
+export function telegramFormat(
+  parseMode: TelegramNotificationNode["parseMode"],
+): NotificationFormat {
   return parseMode === "Markdown" ? "markdown" : parseMode === "HTML" ? "html" : "plain";
 }
 
@@ -52,7 +71,6 @@ function formatOf(parseMode: TelegramNotificationNode["parseMode"]): Notificatio
  */
 export class TelegramNotificationHandler implements INodeHandler {
   private templateProcessor: GraphTemplateProcessor;
-  private logger: WorkflowLogger;
 
   constructor(
     private readonly attachmentDelivery?: Pick<CloudDelivery, "deliver"> | null,
@@ -60,9 +78,11 @@ export class TelegramNotificationHandler implements INodeHandler {
       ExecutionBindings,
       "templates" | "template" | "telegram" | "runUrl"
     >,
+    private readonly logger: WorkflowLogger = createLogger({
+      component: "TelegramNotificationHandler",
+    }),
   ) {
     this.templateProcessor = bindings?.templates ?? new GraphTemplateProcessor();
-    this.logger = createLogger({ component: "TelegramNotificationHandler" });
 
     this.logger.info("Telegram notification handler initialized - clean factory pattern");
   }
@@ -134,8 +154,7 @@ export class TelegramNotificationHandler implements INodeHandler {
       }
 
       // IMMEDIATELY continue to next node - no agent interaction needed
-      return NodeResultBuilder.continue(telegramNode.id, "default", {
-        telegramNotificationSent: notificationSent,
+      return telegramNotificationResult(telegramNode, notificationSent, {
         ...attachment,
         notificationTimestamp: Date.now(),
         executionTime,
@@ -150,10 +169,17 @@ export class TelegramNotificationHandler implements INodeHandler {
     return isTelegramNotificationNode(node);
   }
 
-  /**
-   * Send Telegram notification with template processing
-   * Uses per-user settings from repository with env fallback
-   */
+  private async settings(repository: IDataRepository, userId: string) {
+    try {
+      const botToken = await repository.getSetting<string>(userId, "telegram.bot_token");
+      const defaultChatId = await repository.getSetting<string>(userId, "telegram.chat_id");
+      const enabled = await repository.getSetting<boolean>(userId, "telegram.enabled");
+      return { botToken, defaultChatId, enabled: enabled !== false };
+    } catch {
+      throw new Error("Telegram settings unavailable");
+    }
+  }
+
   private async sendNotification(
     node: TelegramNotificationNode,
     context: ExecutionContext,
@@ -164,24 +190,8 @@ export class TelegramNotificationHandler implements INodeHandler {
   ): Promise<boolean> {
     // Load telegram settings from repository (per-user)
     const userId = context.userId || "system";
-    let botToken: string | null = null;
-    let defaultChatId: string | null = null;
-    let enabled: boolean = true;
+    const { botToken, defaultChatId, enabled } = await this.settings(repository, userId);
 
-    try {
-      // Try to load from user settings
-      botToken = await repository.getSetting<string>(userId, "telegram.bot_token");
-      defaultChatId = await repository.getSetting<string>(userId, "telegram.chat_id");
-      const enabledSetting = await repository.getSetting<boolean>(userId, "telegram.enabled");
-      enabled = enabledSetting !== false; // Default true if not set
-    } catch (error) {
-      this.logger.debug("Failed to load telegram settings from repository", {
-        userId,
-        error: (error as Error).message,
-      });
-    }
-
-    // Check if telegram is enabled
     if (!enabled) {
       this.logger.info("Telegram notifications disabled for user", { userId });
       return false;
@@ -214,7 +224,7 @@ export class TelegramNotificationHandler implements INodeHandler {
     }
 
     // The message with its values written for the parse mode, framed like every notification.
-    const format = formatOf(node.parseMode);
+    const format = telegramFormat(node.parseMode);
     const body = (
       format === "plain"
         ? this.templateProcessor
@@ -323,11 +333,6 @@ export class TelegramNotificationHandler implements INodeHandler {
             attachment.attachmentStatus +
             ". Collect the original operation.",
         );
-      messageQueue.addNotification(
-        node.id,
-        "Optional progress image unavailable; the text notification is sent independently.",
-        "attachment_unavailable",
-      );
       const current = await prepareNotificationFrame(
         repository,
         context,
@@ -339,6 +344,17 @@ export class TelegramNotificationHandler implements INodeHandler {
         format,
         limit: TELEGRAM_TEXT_MAX_LENGTH,
       });
+      // The delivery refusal can reflect a configuration change, not just a missing image.
+      const latest = await this.settings(repository, userId);
+      if (!latest.enabled) return false;
+      if (latest.botToken !== botToken || latest.defaultChatId !== defaultChatId) {
+        throw new Error("Telegram destination changed");
+      }
+      messageQueue.addNotification(
+        node.id,
+        "Optional progress image unavailable. Trying the text notification separately.",
+        "attachment_unavailable",
+      );
     }
     await telegramClient.sendMessage({
       chatId: targetChatId,
@@ -374,21 +390,15 @@ export class TelegramNotificationHandler implements INodeHandler {
     );
     messageQueue.addNotification(node.id, actionableMessage, telegramError.type);
 
-    const errorData = {
-      telegramNotificationFailed: true,
-      errorType: telegramError.type,
-      errorMessage: actionableMessage,
-      timestamp: Date.now(),
-      executionTime,
-    };
-
-    if (node.connections.error) {
-      // Use error connection if provided
-      return NodeResultBuilder.continue(node.id, "error", errorData);
-    } else {
-      // Use default connection (graceful degradation)
-      return NodeResultBuilder.continue(node.id, "default", errorData);
-    }
+    return telegramNotificationResult(
+      node,
+      { errorMessage: actionableMessage },
+      {
+        errorType: telegramError.type,
+        timestamp: Date.now(),
+        executionTime,
+      },
+    );
   }
 
   /**

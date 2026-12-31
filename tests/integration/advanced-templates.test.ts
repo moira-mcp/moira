@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * Advanced Templates Test - Variable Flow Between Steps
  * Tests template processing with variable setting and reading

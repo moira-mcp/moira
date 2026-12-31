@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Admin Token Management Routes
  * List all tokens (with user info), filter, search, paginate, and admin revoke
@@ -16,7 +17,6 @@ import {
 } from "@mcp-moira/shared";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import type { AuthenticatedRequest } from "../types/express-types.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "AdminTokenRoutes" });
 const router = Router();
@@ -169,7 +169,7 @@ router.delete(
 
       const adminUserId = (req as AuthenticatedRequest).userId;
 
-      const repository = new DatabaseRepository();
+      const repository = webWorkflow().repository;
       await logAuditEvent(repository, req, {
         userId: adminUserId,
         action: AuditAction.ADMIN_TOKEN_REVOKE,

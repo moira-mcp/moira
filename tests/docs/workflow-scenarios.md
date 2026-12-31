@@ -303,6 +303,15 @@ selected cases, including those two. A passing example can therefore fail this t
 [GraphSimulation](../../packages/workflow-engine/src/core/graph-simulation.ts) runs trusted local
 graphs through the engine with a separate repository and a bounded number of visits. It renders
 materialized paths and content in memory and records the authored body of user notifications.
+The engine selects the notification exit from the supplied outcome. With no user-notification
+outcome the trace only shows the authored text. Use [delivery checks](#check-user-messages-and-gates)
+to verify the rendered heading and progress.
+
+With `materializeError: true`, the simulated workspace handoff fails before rendering files.
+Otherwise a path collision follows the node's error connection when one exists, and a missing
+file source stops simulation. An unresolved template in a note operation stops the case before
+the corresponding service call. Supply the template values to exercise the failure route.
+
 No delivery, attachment processing or file installation takes place. External template reads,
 unsupported handlers and exhausted budgets stop with a reason. The command does not exercise
 live permissions, delivery providers, agent judgment or every possible combination of inputs.
@@ -336,10 +345,16 @@ Reuse `loadCases` and `runCase` from [simulation-cases.ts](../helpers/simulation
 when a technical assertion needs the visits of a catalog example.
 
 The [synthetic scenario runner](../helpers/scenario-runner.ts) serves engine tests with small
-graphs built for a single property. See [coverage measurements](../workflow/scenarios/coverage.test.ts)
-and [lock handling](../workflow/scenarios/lock-node.test.ts). Use the returned engine observations
-to diagnose a failed expectation. Inspect the first failed request or unexpected exit before
-changing a test bound.
+graphs built for a single property. It drives the same simulation frames as YAML cases.
+Use [branching scenarios](../workflow/scenarios/conditional-branching.test.ts) for an
+example of a missing field and an allowed retry. Check the rejected input against the
+engine's format before changing a step bound. A teleport does not consume an answer.
+See [coverage measurements](../workflow/scenarios/coverage.test.ts) for visit assertions.
+
+For PIN enforcement, use the [lock cases](../workflow/scenarios/lock-node.test.ts).
+They start a saved graph in isolated SQLite, capture the PIN through a local Telegram
+client and check the stored lock after wrong and correct answers. This exercises the
+real lock handler without sending a message to Telegram.
 
 ## Coverage and its limits
 

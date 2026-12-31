@@ -26,59 +26,40 @@ import {
 } from "../../../packages/mcp-server/src/tools/tool-definitions.js";
 import { WORKSPACE_TOOL_SCHEMAS } from "../../../packages/mcp-server/src/tools/workspace-tool-contract.js";
 import { encodeReference } from "@mcp-moira/shared/workspace-references";
-import {
-  registerTools,
-  setToolFailureReporterForTests,
-} from "../../../packages/mcp-server/src/tools/register-tools.js";
+import { registerTools } from "../../../packages/mcp-server/src/tools/register-tools.js";
 import {
   TOOL_BINDINGS,
   invokeToolDefinition,
 } from "../../../packages/mcp-server/src/tools/tool-bindings.js";
-import { ServiceLogger } from "../../../packages/shared/src/logging/logger.js";
+import {
+  getRequestContext,
+  runWithContext,
+  updateContext,
+} from "@mcp-moira/shared/logging/context";
+import { toolFailure } from "../../../packages/mcp-server/src/core/tool-failure.js";
 import { NotFoundError } from "../../../packages/shared/src/errors/app-error.js";
 import { WorkflowNotFoundError } from "../../../packages/shared/src/errors/domain-errors.js";
 import { publicToolLogContext } from "../../../packages/mcp-server/src/tools/public-tool-contract.js";
+import { afterAll as closeAfterSuite } from "@jest/globals";
+import { createTestMoira } from "../../fixtures/runtime.js";
+const fixtureApp = createTestMoira();
+closeAfterSuite(() => fixtureApp.close());
 
-/**
- * Observes the records the production reporters emit: the logger call itself, with its level, so a
- * test sees what an operator would see rather than only the seam the reporter passes through.
- */
-function captureLoggerRecords(): {
-  emitted: Array<{ level: string; message: string; error: unknown; meta?: unknown }>;
-  reported: Array<{ toolName: string; error: unknown }>;
-  restore: () => void;
-} {
+function captureLoggerRecords() {
   const emitted: Array<{ level: string; message: string; error: unknown; meta?: unknown }> = [];
-  const original = { error: ServiceLogger.prototype.error, warn: ServiceLogger.prototype.warn };
-  for (const level of ["error", "warn"] as const) {
-    ServiceLogger.prototype[level] = function capture(
-      message: string,
-      error?: unknown,
-      meta?: unknown,
-    ) {
-      emitted.push({ level, message, error, meta });
-    } as (typeof ServiceLogger.prototype)[typeof level];
-  }
-  return {
-    emitted,
-    reported: [],
-    restore: () => {
-      ServiceLogger.prototype.error = original.error;
-      ServiceLogger.prototype.warn = original.warn;
-    },
+  const record = (level: string) => (message: string, error?: unknown, meta?: unknown) => {
+    emitted.push({ level, message, error, meta });
   };
+  return { emitted, logger: { error: record("error"), warn: record("warn") } };
 }
 
-function replaceToolBinding(
+function withBinding(
   name: keyof typeof TOOL_BINDINGS,
   binding: (typeof TOOL_BINDINGS)[keyof typeof TOOL_BINDINGS],
-): () => void {
-  const bindings = TOOL_BINDINGS as Record<string, unknown>;
-  const previous = bindings[name];
-  bindings[name] = binding;
-  return () => {
-    bindings[name] = previous;
-  };
+) {
+  const local = { ...TOOL_BINDINGS, [name]: binding };
+  return (definition: Parameters<typeof invokeToolDefinition>[0], params: unknown) =>
+    invokeToolDefinition(definition, params, fixtureApp.resolve("tools"), local);
 }
 
 function dereferenceLocalJsonSchema(schema: unknown): unknown {
@@ -121,7 +102,13 @@ async function inspectPublishedContract(instructions: string, context?: { agent?
     { name: "tool-description-test", version: "1.0.0" },
     { capabilities: { tools: {} }, instructions },
   );
-  registerTools(server, context);
+  registerTools(
+    server,
+    context,
+    () => null,
+    (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+    fixtureApp.resolve("toolLogger"),
+  );
 
   const client = new Client(
     { name: "tool-description-client", version: "1.0.0" },
@@ -270,7 +257,7 @@ describe("MCP tool definitions", () => {
       custom: { retained: 0 },
     };
     const received: unknown[] = [];
-    const restore = replaceToolBinding("manage", async (params: unknown) => {
+    const invoke = withBinding("manage", async (params: unknown) => {
       received.push(params);
       return { success: true, data: "retained" };
     });
@@ -278,7 +265,7 @@ describe("MCP tool definitions", () => {
       { name: "autoparse", version: "1" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(server, undefined, () => null, invoke, fixtureApp.resolve("toolLogger"));
     const client = new Client({ name: "autoparse-client", version: "1" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -302,7 +289,6 @@ describe("MCP tool definitions", () => {
       expect(rejected.isError).toBe(true);
       expect(received).toHaveLength(2);
     } finally {
-      restore();
       await client.close();
       await server.close();
     }
@@ -325,17 +311,13 @@ describe("MCP tool definitions", () => {
       variableRegistry: { flag: { type: "boolean", description: "Flag", default: false } },
     };
     let received: unknown;
-    const restore = replaceToolBinding("manage", async (params: unknown) => {
+    const invoke = withBinding("manage", async (params: unknown) => {
       received = params;
       return { success: true, data: "retained" };
     });
-    try {
-      const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "workflow")!;
-      await invokeToolDefinition(definition, { action: "validate", workflow });
-      expect(received).toEqual({ action: "validate", workflow });
-    } finally {
-      restore();
-    }
+    const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "workflow")!;
+    await invoke(definition, { action: "validate", workflow });
+    expect(received).toEqual({ action: "validate", workflow });
   });
   it("rejects missing values and cross-action fields while retaining actual false, null and empty text", () => {
     for (const value of [null, false, 0, ""]) {
@@ -647,12 +629,12 @@ describe("MCP tool definitions", () => {
 
   it("preserves native image content through the registered MCP boundary", async () => {
     const native = { type: "image" as const, mimeType: "image/png", data: "aW1hZ2UtYnl0ZXM=" };
-    const restore = replaceToolBinding("file_preview", async () => ({ content: [native] }));
+    const invoke = withBinding("file_preview", async () => ({ content: [native] }));
     const server = new McpServer(
       { name: "native-preview", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(server, undefined, () => null, invoke, fixtureApp.resolve("toolLogger"));
     const client = new Client({ name: "image-consumer", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -672,7 +654,6 @@ describe("MCP tool definitions", () => {
         ).content,
       ).toEqual([native]);
     } finally {
-      restore();
       await client.close();
       await server.close();
     }
@@ -922,46 +903,113 @@ describe("MCP tool definitions", () => {
     );
   });
 
-  it("records a suppressed tool failure server-side while the caller keeps the sanitized text", async () => {
-    // A message the sanitizer suppresses is exactly the case that used to leave no trace.
-    const failure = new Error("sqlite disk I/O error at /var/lib/moira/private.db");
-    const restoreBinding = replaceToolBinding("list", async () => {
-      throw failure;
-    });
+  it("keeps simultaneous failures server-local and sanitizes even repeated responses", async () => {
+    async function run(label: string) {
+      const failure = new Error("sqlite disk I/O error at /var/lib/moira/private.db " + label);
+      const records = captureLoggerRecords();
+      const container = createTestMoira().register("toolLogger", records.logger);
+      const server = new McpServer({ name: label, version: "1" }, { capabilities: { tools: {} } });
+      const client = new Client({ name: "client", version: "1" }, {});
+      const [left, right] = InMemoryTransport.createLinkedPair();
+      try {
+        const tools = container.resolve("tools");
+        registerTools(
+          server,
+          undefined,
+          () => null,
+          async () => {
+            throw failure;
+          },
+          tools.toolLogger,
+        );
+        await server.connect(right);
+        await client.connect(left);
+        const result = await client.callTool({
+          name: "workflow",
+          arguments: { action: "list", search: "private search term" },
+        });
+        expect(result).toMatchObject({
+          isError: true,
+          content: [{ text: "Error: Internal server error" }],
+        });
+        expect(JSON.stringify(result)).not.toMatch(/sqlite|private\.db|private search term/);
+        expect(records.emitted).toEqual([
+          {
+            level: "error",
+            message: "MCP tool failed",
+            error: failure,
+            meta: { tool: "workflow" },
+          },
+        ]);
+      } finally {
+        await client.close();
+        await server.close();
+        await container.close();
+      }
+    }
+    await Promise.all([run("first"), run("second")]);
+  });
+
+  it("preserves a completed action if reading the reconciliation notice fails", async () => {
     const records = captureLoggerRecords();
-    const restoreReporter = setToolFailureReporterForTests((toolName, error) => {
-      records.reported.push({ toolName, error });
-    });
-    const server = new McpServer(
-      { name: "tool-failure-test", version: "1.0.0" },
-      { capabilities: { tools: {} } },
+    const failure = new Error("sqlite disk I/O error at /var/lib/moira/private.db");
+    const server = new McpServer({ name: "notice", version: "1" }, { capabilities: { tools: {} } });
+    const client = new Client({ name: "client", version: "1" }, {});
+    const [left, right] = InMemoryTransport.createLinkedPair();
+    let calls = 0;
+    const outcome = { content: [{ type: "text" as const, text: "saved" }] };
+    registerTools(
+      server,
+      undefined,
+      () => {
+        throw failure;
+      },
+      async () => {
+        calls++;
+        return outcome;
+      },
+      records.logger,
     );
-    registerTools(server, undefined, () => null);
-    const client = new Client({ name: "tool-failure-client", version: "1.0.0" }, {});
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
-      await server.connect(serverTransport);
-      await client.connect(clientTransport);
-
-      const result = (await client.callTool({
-        name: "workflow",
-        arguments: { action: "list", search: "private search term" },
-      })) as { isError?: boolean; content: Array<{ text: string }> };
-
-      expect(result.isError).toBe(true);
-      expect(result.content[0]?.text).toBe("Error: Internal server error");
-      expect(JSON.stringify(result)).not.toMatch(/sqlite|private\.db|private search term/);
-      expect(records.reported).toEqual([{ toolName: "workflow", error: failure }]);
-      expect(JSON.stringify(records.reported.map(({ toolName }) => toolName))).not.toContain(
-        "private search term",
-      );
+      await server.connect(right);
+      await client.connect(left);
+      const result = await client.callTool({ name: "workflow", arguments: { action: "list" } });
+      expect(calls).toBe(1);
+      expect(result).toEqual(outcome);
+      expect(records.emitted).toEqual([
+        {
+          level: "error",
+          message: "MCP reconciliation notice unavailable",
+          error: failure,
+          meta: { tool: "workflow" },
+        },
+      ]);
     } finally {
-      restoreBinding();
-      restoreReporter();
-      records.restore();
       await client.close();
       await server.close();
     }
+  });
+
+  it("omits request arguments only while logging a tool failure", () => {
+    runWithContext({ requestId: "original" }, () => {
+      updateContext({
+        operation: "mcp:workflow",
+        inputData: { search: "private" },
+        resourceIds: { workflowId: "example" },
+      });
+      const original = getRequestContext();
+      const snapshots: ReturnType<typeof getRequestContext>[] = [];
+      const record = () => {
+        snapshots.push(getRequestContext());
+      };
+      toolFailure({ error: record, warn: record }, "workflow", new Error("failed"));
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0]).toMatchObject({ requestId: "original", operation: "mcp:workflow" });
+      expect(snapshots[0]?.inputData).toBeUndefined();
+      expect(snapshots[0]?.resourceIds).toBeUndefined();
+      expect(getRequestContext()).toBe(original);
+      expect(original?.inputData).toEqual({ search: "private" });
+    });
   });
 
   it.each<[string, Error, "error" | "warn"]>([
@@ -978,8 +1026,8 @@ describe("MCP tool definitions", () => {
     // A domain error counts as operational only after normalization, which is the project's rule.
     ["a domain failure", new WorkflowNotFoundError("missing-workflow", "slug"), "warn"],
   ])("classifies %s the way this project classifies failures", async (_name, failure, level) => {
-    // The default reporter is left in place: the level it chooses is the property under test.
-    const restoreBinding = replaceToolBinding("list", async () => {
+    // Capture the output after classification.
+    const invoke = withBinding("list", async () => {
       throw failure;
     });
     const records = captureLoggerRecords();
@@ -987,7 +1035,7 @@ describe("MCP tool definitions", () => {
       { name: "tool-level-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(server, undefined, () => null, invoke, records.logger);
     const client = new Client({ name: "tool-level-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -1004,8 +1052,6 @@ describe("MCP tool definitions", () => {
         { level, message: "MCP tool failed", error: failure, meta: { tool: "workflow" } },
       ]);
     } finally {
-      restoreBinding();
-      records.restore();
       await client.close();
       await server.close();
     }
@@ -1015,11 +1061,18 @@ describe("MCP tool definitions", () => {
     // reconciliation catches internally and returns a sanitized result, so the registration
     // wrapper never sees it: the record has to come from the tool itself.
     const records = captureLoggerRecords();
+    const container = createTestMoira().register("toolLogger", records.logger);
     const server = new McpServer(
       { name: "tool-own-failure-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, container.resolve("tools")),
+      container.resolve("toolLogger"),
+    );
     const client = new Client({ name: "tool-own-failure-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -1041,9 +1094,9 @@ describe("MCP tool definitions", () => {
         },
       ]);
     } finally {
-      records.restore();
       await client.close();
       await server.close();
+      await container.close();
     }
   });
 
@@ -1052,7 +1105,13 @@ describe("MCP tool definitions", () => {
       { name: "tool-definition-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+      fixtureApp.resolve("toolLogger"),
+    );
 
     const client = new Client(
       { name: "tool-definition-client", version: "1.0.0" },
@@ -1093,7 +1152,13 @@ describe("MCP tool definitions", () => {
       { name: "start-discrimination-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(server, undefined, () => null);
+    registerTools(
+      server,
+      undefined,
+      () => null,
+      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
+      fixtureApp.resolve("toolLogger"),
+    );
     const client = new Client(
       { name: "start-discrimination-client", version: "1.0.0" },
       { capabilities: {} },

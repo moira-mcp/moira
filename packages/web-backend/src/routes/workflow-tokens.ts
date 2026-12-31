@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Public Workflow Token Routes
  * Upload/download workflows via temporary tokens (no auth middleware required)
@@ -6,14 +7,14 @@
 
 import { Router, Request, Response } from "express";
 import multer from "multer";
-import { DatabaseRepository, WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { WorkflowValidationService } from "../services/validation-service.js";
-import { TokenManager, createLogger, getWorkflowService } from "@mcp-moira/shared";
+import { TokenManager, createLogger } from "@mcp-moira/shared";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import { checkAdminRole } from "../utils/admin-utils.js";
 
 const router = Router();
-const repository = new DatabaseRepository();
+
 const logger = createLogger({ component: "WorkflowTokens" });
 
 // Multer configuration for file uploads
@@ -35,7 +36,7 @@ router.post(
     const { token } = req.params;
 
     // Validate token
-    const tokenManager = TokenManager.getInstance();
+    const tokenManager = webWorkflow().bindings.services.tokens;
     const tokenData = tokenManager.validateToken(token, "upload");
 
     if (!tokenData) {
@@ -109,7 +110,7 @@ router.post(
     }
 
     // Get workflow service (used for slug resolution and save)
-    const workflowService = getWorkflowService();
+    const workflowService = webWorkflow().bindings.services.workflow;
 
     // Admin override: resolve slug to find existing public workflow's UUID
     // This ensures the save operation updates the existing workflow instead of creating a duplicate
@@ -145,7 +146,7 @@ router.post(
     }
 
     // Validate workflow structure
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
     const validation = await validationService.validateWorkflow(workflowData);
 
     if (!validation.isValid) {
@@ -205,12 +206,13 @@ router.post(
 router.get(
   "/download/:token",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { token } = req.params;
 
     logger.debug("Download request received", { tokenPrefix: token.substring(0, 20) });
 
     // Validate token
-    const tokenManager = TokenManager.getInstance();
+    const tokenManager = webWorkflow().bindings.services.tokens;
     const tokenData = tokenManager.validateToken(token, "download");
 
     logger.debug("Token validation result", { valid: !!tokenData });

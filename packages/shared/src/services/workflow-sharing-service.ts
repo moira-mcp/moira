@@ -114,7 +114,7 @@ export class WorkflowSharingService {
   constructor(
     private sharingRepo: WorkflowSharingRepository,
     private workflowRepo: WorkflowRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     /** Who may share a workflow is decided centrally. */
     private authorization: AuthorizationService,
     private baseUrl?: string, // For generating invite URLs

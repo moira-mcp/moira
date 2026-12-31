@@ -1,4 +1,3 @@
-import { logger } from "../utils/logger.js";
 /**
  * Validation Service - Integration with Unified Validation System
  * Wraps GraphValidator using the unified validation API (validateUnified).
@@ -9,15 +8,13 @@ import { fileURLToPath } from "url";
 
 import { WorkflowGraph, WorkflowValidationStatus } from "../types/index.js";
 import type { ValidationIssue } from "../types/api-types.js";
-import { getWorkflowMutationService } from "@mcp-moira/shared";
 
 // Import unified validation system
 import {
-  GraphValidator,
+  type ExecutionBindings,
   BUILTIN_NODE_TYPES,
   classifyNodeType,
   describeNodeTypeClassification,
-  getActiveExtensionRegistry,
 } from "@mcp-moira/workflow-engine";
 import type { UnifiedValidationResult } from "@mcp-moira/workflow-engine";
 
@@ -40,33 +37,15 @@ function failedStatus(message: string): WorkflowValidationStatus {
  * Service for validating workflows using existing MCP validation system
  */
 export class WorkflowValidationService {
-  private validator: GraphValidator | null = null;
-  private initializationError: string | null = null;
-
-  constructor() {
-    try {
-      this.validator = new GraphValidator();
-      logger.info("✅ GraphValidator initialized successfully");
-    } catch (error) {
-      this.initializationError =
-        error instanceof Error ? error.message : "Unknown GraphValidator initialization error";
-      logger.error("❌ CRITICAL: Failed to initialize GraphValidator:", this.initializationError);
-      logger.error("❌ This will cause validation service to be unavailable");
-      logger.error("❌ Full error details:", error);
-    }
-  }
+  constructor(private readonly bindings: ExecutionBindings) {}
 
   /**
    * Validate workflow using unified validation API
    */
   async validateWorkflow(workflow: WorkflowGraph): Promise<WorkflowValidationStatus> {
     try {
-      if (!this.validator) {
-        throw new Error(`GraphValidator not available: ${this.initializationError}`);
-      }
-
       // Use unified validation API (single source of truth)
-      const result = await this.validator.validateUnified(workflow);
+      const result = await this.bindings.validator.validateUnified(workflow);
 
       return this.convertUnifiedToStatus(result, workflow);
     } catch (error) {
@@ -86,7 +65,10 @@ export class WorkflowValidationService {
     userId: string,
   ): Promise<WorkflowValidationStatus> {
     const status = await this.validateWorkflow(workflow);
-    const missing = await getWorkflowMutationService().missingPlaybookReferences(workflow, userId);
+    const missing = await this.bindings.services.workflowMutation.missingPlaybookReferences(
+      workflow,
+      userId,
+    );
     if (missing.length === 0) return status;
     const references = missing.map(({ reference, message }) => {
       const written = `{{playbook:${reference}}}`;
@@ -223,7 +205,7 @@ export class WorkflowValidationService {
     // long after it shipped. The classification also keeps "this installation lacks the extension"
     // apart from "this process cannot resolve custom types at all" — collapsing the two made the
     // same workflow valid for one caller and invalid for another.
-    const registry = getActiveExtensionRegistry();
+    const { registry } = this.bindings;
     workflow.nodes.forEach((node) => {
       const classification = classifyNodeType(node.type, registry);
 
@@ -344,21 +326,18 @@ export class WorkflowValidationService {
     error?: string;
   } {
     return {
-      available: this.validator !== null,
-      version: this.validator ? "0.1.0-mcp-integrated" : undefined,
-      error: this.initializationError || undefined,
-      features: this.validator
-        ? [
-            "Full MCP GraphValidator integration",
-            "JSON Schema validation with AJV",
-            "Advanced structure validation",
-            "Node type validation",
-            "Connection validation",
-            "References validation",
-            "Best practices warnings",
-            "Performance warnings",
-          ]
-        : [],
+      available: true,
+      version: "0.1.0-mcp-integrated",
+      features: [
+        "Full MCP GraphValidator integration",
+        "JSON Schema validation with AJV",
+        "Advanced structure validation",
+        "Node type validation",
+        "Connection validation",
+        "References validation",
+        "Best practices warnings",
+        "Performance warnings",
+      ],
     };
   }
 }

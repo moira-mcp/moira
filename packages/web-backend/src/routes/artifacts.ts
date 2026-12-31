@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Artifacts API Routes
  * User artifact management with authentication
@@ -8,7 +9,6 @@ import { Router, Request, Response } from "express";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import { AuthenticatedRequest } from "../types/express-types.js";
 import {
-  getArtifactService,
   ArtifactNotFoundError,
   ArtifactSizeExceededError,
   ArtifactQuotaExceededError,
@@ -19,7 +19,7 @@ import {
 } from "@mcp-moira/shared";
 
 const router = Router();
-const artifactService = getArtifactService();
+
 const _logger = createLogger({ component: "ArtifactsRoutes" });
 
 /**
@@ -31,6 +31,7 @@ const _logger = createLogger({ component: "ArtifactsRoutes" });
 router.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const artifactService = webWorkflow().bindings.services.artifact;
     const userId = (req as AuthenticatedRequest).userId;
     const { limit, offset } = req.query;
 
@@ -62,6 +63,7 @@ router.get(
 router.get(
   "/stats",
   asyncHandler(async (req: Request, res: Response) => {
+    const artifactService = webWorkflow().bindings.services.artifact;
     const userId = (req as AuthenticatedRequest).userId;
 
     const stats = await artifactService.getStats(userId);
@@ -80,6 +82,7 @@ router.get(
 router.get(
   "/:uuid",
   asyncHandler(async (req: Request, res: Response) => {
+    const artifactService = webWorkflow().bindings.services.artifact;
     const userId = (req as AuthenticatedRequest).userId;
     const { uuid } = req.params;
 
@@ -110,6 +113,7 @@ router.get(
 router.post(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const artifactService = webWorkflow().bindings.services.artifact;
     const userId = (req as AuthenticatedRequest).userId;
     const { name, content, executionId } = req.body;
 
@@ -151,6 +155,7 @@ router.post(
 router.put(
   "/:uuid",
   asyncHandler(async (req: Request, res: Response) => {
+    const artifactService = webWorkflow().bindings.services.artifact;
     const userId = (req as AuthenticatedRequest).userId;
     const { uuid } = req.params;
     const { content, name } = req.body;
@@ -188,6 +193,7 @@ router.put(
 router.delete(
   "/:uuid",
   asyncHandler(async (req: Request, res: Response) => {
+    const artifactService = webWorkflow().bindings.services.artifact;
     const userId = (req as AuthenticatedRequest).userId;
     const { uuid } = req.params;
 

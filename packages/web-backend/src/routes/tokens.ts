@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * User Token API Routes
  * Create, list, and revoke persistent API tokens
@@ -25,7 +26,6 @@ import {
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import { requireVerifiedAuth } from "../middleware/auth-middleware.js";
 import { AuthenticatedRequest } from "../types/express-types.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "TokenRoutes" });
 const router = Router();
@@ -95,7 +95,7 @@ router.post(
       }),
     );
 
-    const repository = new DatabaseRepository();
+    const repository = webWorkflow().repository;
     await logAuditEvent(repository, req, {
       userId,
       action: AuditAction.TOKEN_CREATE,
@@ -197,7 +197,7 @@ router.delete(
         db.update(apiToken).set({ revokedAt: now }).where(eq(apiToken.id, id)),
       );
 
-      const repository = new DatabaseRepository();
+      const repository = webWorkflow().repository;
       await logAuditEvent(repository, req, {
         userId,
         action: AuditAction.TOKEN_REVOKE,

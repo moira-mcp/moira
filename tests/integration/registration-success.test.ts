@@ -34,12 +34,11 @@ let publicationVisit: SharedRuntime["publicationVisit"];
 let publicationRegistration: SharedRuntime["publicationRegistration"];
 const consent = express();
 const publicationIds: string[] = [];
-let DatabaseRepository: EngineRuntime["DatabaseRepository"];
+let container: import("@mcp-moira/shared/services").ServiceContainer<
+  import("@mcp-moira/workflow-engine").WorkflowServices
+>;
 let TelegramClient: EngineRuntime["TelegramClient"];
 let notifyAdminsOfRegistration: EngineRuntime["notifyAdminsOfRegistration"];
-let resetClientFactory: EngineRuntime["resetClientFactory"];
-let setTestClientFactory: EngineRuntime["setTestClientFactory"];
-let getActiveUserCommunicationService: EngineRuntime["getActiveUserCommunicationService"];
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -226,14 +225,21 @@ beforeAll(async () => {
     const { publicationConsentRoutes } =
       await import("../../packages/web-backend/src/routes/publication-consent.js");
     consent.use("/api/public/publications", publicationConsentRoutes);
-    ({
-      DatabaseRepository,
-      TelegramClient,
-      notifyAdminsOfRegistration,
-      resetClientFactory,
-      setTestClientFactory,
-      getActiveUserCommunicationService,
-    } = await import("@mcp-moira/workflow-engine"));
+    const engine = await import("@mcp-moira/workflow-engine");
+    ({ TelegramClient, notifyAdminsOfRegistration } = engine);
+    const { ServiceContainer } = await import("@mcp-moira/shared/services");
+    container = new ServiceContainer(engine.installedWorkflowRegistrations).register(
+      "telegram",
+      (token, chatId) => {
+        if (!token || !chatId)
+          throw new Error("Registration fixture requires the configured bot and chat");
+        return new TelegramClient({
+          botToken: token,
+          defaultChatId: chatId,
+          apiUrl: `${providerUrl}/bot`,
+        });
+      },
+    );
   });
   resetFeatureResolver();
   await getDatabase()
@@ -250,7 +256,7 @@ beforeAll(async () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
-  const repository = new DatabaseRepository();
+  const repository = container.resolve("repository");
   await repository.setSetting(recipientId, "telegram.enabled", true);
   await repository.setSetting(
     recipientId,
@@ -268,15 +274,6 @@ beforeAll(async () => {
     .update(globalSetting)
     .set({ value: "true" })
     .where(eq(globalSetting.key, preference.key));
-  setTestClientFactory((token, chatId) => {
-    if (!token || !chatId)
-      throw new Error("Registration fixture requires the configured bot and chat");
-    return new TelegramClient({
-      botToken: token,
-      defaultChatId: chatId,
-      apiUrl: `${providerUrl}/bot`,
-    });
-  });
 });
 
 beforeEach(async () => {
@@ -311,7 +308,9 @@ beforeEach(async () => {
   auth = createAuth(createLogger({ component: "RegistrationIntegration" }), {
     onSuccessfulRegistration: (event) => {
       events.push(event);
-      const task = notifyAdminsOfRegistration(event);
+      const task = container.run(({ registrationNotifications }) =>
+        notifyAdminsOfRegistration(event, registrationNotifications),
+      );
       notificationTasks.push(task);
       return task;
     },
@@ -321,7 +320,7 @@ beforeEach(async () => {
   context.socialProviders = [
     github({ clientId: "fixture-client", clientSecret: "fixture-secret" }),
   ];
-  const communication = getActiveUserCommunicationService();
+  const communication = container.resolve("communication");
   const deliver = communication.deliverChannel.bind(communication);
   jest.spyOn(communication, "deliverChannel").mockImplementation(async (...args) => {
     const result = await deliver(...args);
@@ -341,7 +340,7 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 afterAll(async () => {
-  resetClientFactory();
+  await container.close();
   if (publicationIds.length) {
     await getDatabase()
       .delete(publicationRegistration)

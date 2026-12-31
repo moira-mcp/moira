@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { beforeAll, afterEach, describe, expect, jest, test } from "@jest/globals";
+import { stepMutationFingerprint, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { AuditAction, getDatabase, getSqliteInstance, user } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
-  InMemoryRepository,
-  stepMutationFingerprint,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
-import { getDatabase, getSqliteInstance, getWorkflowService, user } from "@mcp-moira/shared";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+  integrationTools,
+  memoryTools,
+  memoryContainer,
+  createTestMoira,
+} from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
+import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { manageSettings } from "../../packages/mcp-server/src/tools/manage-settings.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 
 const USER_ID = "replay-boundary-user";
@@ -15,7 +17,8 @@ const USER_ID = "replay-boundary-user";
 async function historicalUnknown(
   branch: "direct" | "conditional" | "authored" | "external" | "nested-playbook" = "direct",
 ) {
-  const repository = new InMemoryRepository();
+  const tools = memoryTools({ db: getDatabase() });
+  const { repository } = tools.workflow;
   const graph: WorkflowGraph = {
     id: `historical-unknown-${branch}`,
     metadata: { name: "Historical unknown", version: "1.0.0", description: "Retry fixture" },
@@ -87,7 +90,7 @@ async function historicalUnknown(
   } finally {
     saveClock.mockRestore();
   }
-  const engine = MCPEngine.getInstance(repository);
+  const engine = tools.engine;
   const executionId = await engine.executor.startWorkflow(graph, undefined, USER_ID);
   const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -118,7 +121,7 @@ async function historicalUnknown(
   });
   const submit = (answer = input) =>
     requestContext.run({ userId: USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input: answer }),
+      executeStep({ processId: executionId, attemptId, input: answer }, tools),
     );
   return { repository, graph, execution, executionId, attemptId, claim, submit };
 }
@@ -126,10 +129,9 @@ async function historicalUnknown(
 describe("replay-safe step MCP boundary", () => {
   afterEach(() => {
     jest.restoreAllMocks();
-    MCPEngine.resetInstance();
   });
 
-  test("SQLite resumes an original-format unknown attempt and durably fences its former owner", async () => {
+  beforeAll(async () => {
     const now = new Date().toISOString();
     await getDatabase()
       .insert(user)
@@ -141,7 +143,112 @@ describe("replay-safe step MCP boundary", () => {
         updatedAt: now,
       })
       .onConflictDoNothing();
-    const repository = new DatabaseRepository();
+  });
+
+  test("memory tools audit a completed run and a replay on their own connection", async () => {
+    const logOwner = createTestMoira();
+    const container = memoryContainer(getDatabase());
+    try {
+      const audit = logOwner.resolve("audit");
+      const now = new Date().toISOString();
+      await logOwner
+        .resolve("db")
+        .insert(user)
+        .values({
+          id: USER_ID,
+          email: USER_ID + "@example.test",
+          handle: USER_ID,
+          createdAt: now,
+          updatedAt: now,
+        });
+      const tools = container.register("audit", audit).resolve("tools");
+      const { repository } = tools.workflow;
+      const workflow: WorkflowGraph = {
+        id: "audit-memory-run",
+        metadata: {
+          name: "Memory audit",
+          version: "1.0.0",
+          description: "Audit without a durable run",
+        },
+        nodes: [
+          { type: "start", id: "start", connections: { default: "ask" } },
+          {
+            type: "agent-directive",
+            id: "ask",
+            directive: "Review",
+            completionCondition: "Ready",
+            connections: { success: "confirm" },
+          },
+          {
+            type: "agent-directive",
+            id: "confirm",
+            directive: "Confirm",
+            completionCondition: "Done",
+            connections: { success: "end" },
+          },
+          { type: "end", id: "end" },
+        ],
+      };
+      await repository.saveWorkflow(workflow, USER_ID);
+      await repository.createSettingDefinition({
+        key: "example.appearance",
+        label: "Appearance",
+        category: "example",
+        type: "string",
+        adminOnly: false,
+        protected: false,
+        required: false,
+      });
+      await requestContext.run({ userId: USER_ID }, async () => {
+        const key = "example.appearance";
+        expect(await manageSettings({ action: "set", key, value: "light" }, tools)).toMatchObject({
+          success: true,
+        });
+        expect(await manageSettings({ action: "get", key }, tools)).toMatchObject({
+          success: true,
+          data: { [key]: "light" },
+        });
+        const first = await tools.engine.startWorkflow(workflow.id!);
+        const id = first.match(/Process ID:\s*([a-f0-9-]+)/i)?.[1];
+        if (!id) throw new Error("Expected a started run");
+        const current = await getSessionInfo({ action: "current_step", executionId: id }, tools);
+        const attemptId = String(current.data).match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
+        if (!attemptId) throw new Error("Expected a current step");
+        const step = () => executeStep({ processId: id, attemptId, input: {} }, tools);
+        const original = await step();
+        expect(original.success).toBe(true);
+        expect(await step()).toEqual(original);
+        const next = (await repository.getCurrentExecutionAttempt(id, USER_ID))!;
+        expect(
+          (await executeStep({ processId: id, attemptId: next.attemptId, input: {} }, tools))
+            .success,
+        ).toBe(true);
+        expect(await audit.countByActionAndResourceId(AuditAction.EXECUTION_START, id)).toBe(1);
+        expect(await audit.countByActionAndResourceId(AuditAction.EXECUTION_STEP, id)).toBe(1);
+        const entries = await audit.list({ resourceId: id });
+        expect(
+          entries.some(
+            (e) =>
+              e.action === AuditAction.EXECUTION_STEP_ATTEMPT &&
+              JSON.parse(e.metadata!).outcome === "safe_replay",
+          ),
+        ).toBe(true);
+        const completed = entries.filter((e) => e.action === AuditAction.EXECUTION_COMPLETE);
+        expect(completed).toHaveLength(1);
+        expect(JSON.parse(completed[0].metadata!)).toMatchObject({ totalSteps: 1 });
+        expect(
+          getSqliteInstance().prepare("SELECT action FROM auditLog WHERE resourceId=?").all(id),
+        ).toEqual([]);
+      });
+    } finally {
+      await container.close();
+      await logOwner.close();
+    }
+  });
+
+  test("SQLite resumes an original-format unknown attempt and durably fences its former owner", async () => {
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
     const definition: WorkflowGraph = {
       metadata: {
         name: "SQLite historical retry",
@@ -173,14 +280,18 @@ describe("replay-safe step MCP boundary", () => {
       ],
     };
     const workflowId = (
-      await getWorkflowService().save({ graph: definition, userId: USER_ID, visibility: "private" })
+      await tools.workflow.bindings.services.workflow.save({
+        graph: definition,
+        userId: USER_ID,
+        visibility: "private",
+      })
     ).id;
     // The persisted historical definition predates its attempt, independently of machine speed.
     getSqliteInstance()
       .prepare("UPDATE workflow SET createdAt = ?, updatedAt = ? WHERE id = ?")
       .run(1_000, 1_000, workflowId);
     const graph = (await repository.getWorkflowGraph(workflowId, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const executionId = await engine.executor.startWorkflow(graph, undefined, USER_ID);
     const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -217,7 +328,7 @@ describe("replay-safe step MCP boundary", () => {
       inputFingerprint: fingerprint,
     });
     const result = await requestContext.run({ userId: USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId, input }),
+      executeStep({ processId: executionId, attemptId, input }, tools),
     );
     expect(result).toEqual(
       expect.objectContaining({
@@ -225,7 +336,7 @@ describe("replay-safe step MCP boundary", () => {
         data: expect.stringContaining("Continue persisted work"),
       }),
     );
-    const reopenedRepository = new DatabaseRepository();
+    const reopenedRepository = integrationTools().workflow.repository;
     const receipt = (await reopenedRepository.getExecutionAttempt(attemptId))!;
     expect(receipt).toMatchObject({
       state: "completed",
@@ -253,7 +364,7 @@ describe("replay-safe step MCP boundary", () => {
     expect(after).toMatchObject({ currentNodeId: "next", revision: execution.revision + 1 });
     expect(
       await requestContext.run({ userId: USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input }),
+        executeStep({ processId: executionId, attemptId, input }, tools),
       ),
     ).toEqual(result);
     expect(await repository.getExecution(executionId)).toEqual(after);
@@ -350,7 +461,8 @@ describe("replay-safe step MCP boundary", () => {
   });
 
   test("parses input, carries the attempt, replays exactly, and formats conflicts as MCP errors", async () => {
-    const repository = new InMemoryRepository();
+    const tools = memoryTools({ db: getDatabase() });
+    const { repository } = tools.workflow;
     const graph: WorkflowGraph = {
       id: "replay-boundary-workflow",
       metadata: { name: "Boundary", version: "1.0.0", description: "Boundary test" },
@@ -373,7 +485,7 @@ describe("replay-safe step MCP boundary", () => {
       ],
     };
     await repository.saveWorkflow(graph, USER_ID);
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const executionId = await engine.executor.startWorkflow(graph, undefined, USER_ID);
     const claims = jest.spyOn(repository, "claimExecutionAttempt");
     const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
@@ -393,7 +505,10 @@ describe("replay-safe step MCP boundary", () => {
     preHotfixMetadataState.note = "metadata changed by an older server";
     await repository.saveExecution(preHotfixMetadataState);
     const stale = await requestContext.run({ userId: USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId: attemptId!, input: { answer: "ok" } }),
+      executeStep(
+        { processId: executionId, attemptId: attemptId!, input: { answer: "ok" } },
+        tools,
+      ),
     );
     expect(stale.success).toBe(false);
     expect(stale.error).toContain("ATTEMPT_STALE");
@@ -406,22 +521,31 @@ describe("replay-safe step MCP boundary", () => {
     expect(recoveredAttemptId).toBe(attemptId);
 
     const original = await requestContext.run({ userId: USER_ID }, () =>
-      executeStep({
-        processId: executionId,
-        attemptId: recoveredAttemptId!,
-        input: "{answer: 'ok'}",
-      }),
+      executeStep(
+        {
+          processId: executionId,
+          attemptId: recoveredAttemptId!,
+          input: "{answer: 'ok'}",
+        },
+        tools,
+      ),
     );
     expect(original).toEqual(
       expect.objectContaining({ success: true, data: expect.stringContaining("completed") }),
     );
     const replay = await requestContext.run({ userId: USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId: attemptId!, input: { answer: "ok" } }),
+      executeStep(
+        { processId: executionId, attemptId: attemptId!, input: { answer: "ok" } },
+        tools,
+      ),
     );
     expect(replay).toEqual(original);
 
     const conflict = await requestContext.run({ userId: USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId: attemptId!, input: { answer: "changed" } }),
+      executeStep(
+        { processId: executionId, attemptId: attemptId!, input: { answer: "changed" } },
+        tools,
+      ),
     );
     expect(conflict.success).toBe(false);
     expect(conflict.error).toContain("ATTEMPT_CONFLICT");
@@ -439,7 +563,10 @@ describe("replay-safe step MCP boundary", () => {
     expect(await repository.getExecutionAttempt(initialAttemptId)).toBeNull();
     expect(await repository.getExecutionAttempt(attemptId!)).toBeNull();
     const expired = await requestContext.run({ userId: USER_ID }, () =>
-      executeStep({ processId: executionId, attemptId: attemptId!, input: { answer: "ok" } }),
+      executeStep(
+        { processId: executionId, attemptId: attemptId!, input: { answer: "ok" } },
+        tools,
+      ),
     );
     expect(expired.success).toBe(false);
     expect(expired.error).toContain("ATTEMPT_INVALID_OR_EXPIRED");

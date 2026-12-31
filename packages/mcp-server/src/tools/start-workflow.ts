@@ -7,7 +7,7 @@
  * - MCPEngine throws errors, this handler catches, logs, and formats response
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { startRequestSchema } from "./tool-schemas.js";
 import type { z } from "zod";
 import { ToolResult } from "./interfaces/tool-interface.js";
@@ -37,11 +37,7 @@ import {
   probeCommunicationChannelConfiguration,
   workflowGraphDigest,
 } from "@mcp-moira/workflow-engine";
-import type {
-  CommunicationChannelRegistry,
-  DatabaseRepository,
-  IDataRepository,
-} from "@mcp-moira/workflow-engine";
+import type { CommunicationChannelRegistry, IDataRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "StartWorkflow" });
 
@@ -146,7 +142,7 @@ async function logStartAttempt(
     }
 
     const engine = tools.engine;
-    await logAuditEventDirect(engine.repository as DatabaseRepository, {
+    await logAuditEventDirect(engine.audit, {
       userId,
       action: AuditAction.WORKFLOW_START_ATTEMPT,
       resource: "workflow",
@@ -257,7 +253,7 @@ export function formatLockTelegramPreflightResponse(
 
 export async function startWorkflow(
   rawParams: unknown,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<string>> {
   // Internal callers predating the public two-phase schema still use the exported library
   // function. Keep them on the same safe protocol by composing prepare and execute; MCP clients

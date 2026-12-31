@@ -1,7 +1,5 @@
 import {
   AgentMessageQueue,
-  GraphExecutionEngine,
-  InMemoryRepository,
   MaterializeHandler,
   renderMaterializeFiles,
   type WorkflowGraph,
@@ -135,8 +133,6 @@ describe("Robust Task cause-aware contract", () => {
 
   test("planning waits for all task guides in the intake workspace, including on retry", async () => {
     const materialize = node(workflow, "materialize-workflow-guide");
-    const repository = new InMemoryRepository();
-    const engine = new GraphExecutionEngine(repository);
     const context = {
       variables: { workspace_path: "./moira-ws/robust-task-example-20260821-2300/" },
       nodeStates: {},
@@ -174,8 +170,8 @@ describe("Robust Task cause-aware contract", () => {
         materialize,
         context,
         queue,
-        repository,
-        engine,
+        undefined,
+        undefined,
         undefined,
         workflow.variableRegistry,
       );
@@ -201,8 +197,8 @@ describe("Robust Task cause-aware contract", () => {
         materialize,
         context,
         new AgentMessageQueue(),
-        repository,
-        engine,
+        undefined,
+        undefined,
         undefined,
         workflow.variableRegistry,
       ),

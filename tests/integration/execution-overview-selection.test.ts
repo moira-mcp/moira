@@ -5,9 +5,7 @@ import {
   ExecutionNotificationRepository,
   WorkflowRepository,
   getDatabase,
-  getLockService,
   getSqliteInstance,
-  getWorkflowService,
   metadataRevision,
   user,
 } from "@mcp-moira/shared";
@@ -16,14 +14,12 @@ import {
   overviewPage,
   type OverviewRun,
 } from "../../packages/web-backend/src/services/execution-overview.js";
-import {
-  DatabaseRepository,
-  InMemoryRepository,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { InMemoryRepository, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+
+const tools = integrationTools();
 
 const OWNER = "overview-selection-owner";
 const OTHER = "overview-selection-other";
@@ -111,12 +107,15 @@ describe("current owned work before exact pagination", () => {
         })
         .onConflictDoNothing();
     workflowId = (
-      await getWorkflowService().save({ graph: definition, userId: OWNER, visibility: "private" })
+      await tools.workflow.bindings.services.workflow.save({
+        graph: definition,
+        userId: OWNER,
+        visibility: "private",
+      })
     ).id;
   });
   afterEach(() => {
     jest.restoreAllMocks();
-    MCPEngine.resetInstance();
     getSqliteInstance()
       .prepare("DELETE FROM workflowExecution WHERE executionId LIKE ?")
       .run(`${PREFIX}%`);
@@ -193,7 +192,6 @@ describe("current owned work before exact pagination", () => {
   });
 
   test("MCP counts and pages only matching owner locks while keeping completed and running filters distinct", async () => {
-    MCPEngine.getInstance(new DatabaseRepository());
     insert("ordinary", { created: NOW, note: "Payroll" });
     insert("done", { created: NOW - DAY, note: "Payroll", status: "completed" });
     insert("first", { created: NOW - 2 * DAY, note: "Payroll" });
@@ -201,7 +199,7 @@ describe("current owned work before exact pagination", () => {
     insert("unrelated", { note: "Accounting" });
     insert("foreign", { owner: OTHER, note: "Payroll" });
     for (const id of ["first", "second", "unrelated", "foreign"]) {
-      await getLockService().createLock({
+      await tools.workflow.bindings.services.lock.createLock({
         executionId: PREFIX + id,
         nodeId: "work",
         reason: "Review",
@@ -215,14 +213,17 @@ describe("current owned work before exact pagination", () => {
       offset = 0,
     ) {
       const result = await requestContext.run({ userId: OWNER }, () =>
-        getSessionInfo({
-          action: "executions",
-          status,
-          search: "Payroll",
-          sort: "createdAt",
-          limit,
-          offset,
-        }),
+        getSessionInfo(
+          {
+            action: "executions",
+            status,
+            search: "Payroll",
+            sort: "createdAt",
+            limit,
+            offset,
+          },
+          tools,
+        ),
       );
       expect(result.success).toBe(true);
       return result.data;
@@ -233,7 +234,7 @@ describe("current owned work before exact pagination", () => {
     expect(await list(["locked"], 1)).toMatchObject({ total: 2, executions: [first] });
     expect(await list(["locked"], 1, 1)).toMatchObject({ total: 2, executions: [second] });
     const detail = await requestContext.run({ userId: OWNER }, () =>
-      getSessionInfo({ action: "execution_context", executionId: second.executionId }),
+      getSessionInfo({ action: "execution_context", executionId: second.executionId }, tools),
     );
     expect(detail).toMatchObject({ success: true, data: { ...second, displayStatus: "locked" } });
     expect(await list(["locked"], 1, 2)).toMatchObject({ total: 2, executions: [] });
@@ -293,17 +294,19 @@ describe("current owned work before exact pagination", () => {
 
   test("the public title action refuses the same legacy marked row the overview publishes as stopped", async () => {
     insert("legacy-stopped", { status: "running", stopReason: "" });
-    const database = new DatabaseRepository();
-    MCPEngine.getInstance(database);
+    const database = tools.workflow.repository;
     const before = await database.getExecution(PREFIX + "legacy-stopped");
     const result = await requestContext.run({ userId: OWNER }, () =>
-      getSessionInfo({
-        action: "update-task-title",
-        executionId: PREFIX + "legacy-stopped",
-        taskTitle: "Rename terminal work",
-        expectedRevision: 0,
-        expectedTaskIdentityRevision: metadataRevision(null),
-      }),
+      getSessionInfo(
+        {
+          action: "update-task-title",
+          executionId: PREFIX + "legacy-stopped",
+          taskTitle: "Rename terminal work",
+          expectedRevision: 0,
+          expectedTaskIdentityRevision: metadataRevision(null),
+        },
+        tools,
+      ),
     );
     const stored = (await database.getExecution(PREFIX + "legacy-stopped"))!;
     expect({
@@ -324,7 +327,7 @@ describe("current owned work before exact pagination", () => {
 
   test("the in-memory naming guard refuses the same stopped marker without changing identity or activity", async () => {
     insert("legacy-stopped", { status: "running", stopReason: "" });
-    const database = new DatabaseRepository();
+    const database = tools.workflow.repository;
     const memory = new InMemoryRepository();
     await memory.saveExecution((await database.getExecution(PREFIX + "legacy-stopped"))!);
     const before = await memory.getExecution(PREFIX + "legacy-stopped");
@@ -344,7 +347,7 @@ describe("current owned work before exact pagination", () => {
     "%s stop refuses a legacy marked active row without overwriting its recorded reason or state",
     async (storage) => {
       insert("legacy-terminal", { status: "running", stopReason: "" });
-      const database = new DatabaseRepository();
+      const database = tools.workflow.repository;
       const original = (await database.getExecution(PREFIX + "legacy-terminal"))!;
       const repository = storage === "sql" ? database : new InMemoryRepository();
       if (storage === "memory") await repository.saveExecution(original);

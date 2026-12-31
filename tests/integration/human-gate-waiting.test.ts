@@ -1,18 +1,16 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import {
   getDatabase,
   getSqliteInstance,
-  getWorkflowService,
   user,
   WorkflowReconciliationRepository,
 } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   ExecutionMutationCoordinator,
   workflowGraphDigest,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
@@ -23,9 +21,11 @@ import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflo
  * answer from the graph alone — the stored flag is what list filters and notifications rely on.
  */
 
+const tools = integrationTools();
+
 const USER_ID = "human-gate-waiting-user";
 
-type Engine = ReturnType<typeof MCPEngine.getInstance>;
+type Engine = ReturnType<typeof integrationTools>["engine"];
 
 type GateOptions = {
   gated?: boolean;
@@ -141,14 +141,14 @@ function attemptIdOf(presentation: string): string {
 }
 
 async function saveWorkflow(name: string, options?: GateOptions) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const { repository } = tools.workflow;
+  const saved = await tools.workflow.bindings.services.workflow.save({
     graph: graph(name, options),
     userId: USER_ID,
     visibility: "private",
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  return { repository, stored, engine: MCPEngine.getInstance(repository) };
+  return { repository, stored, engine: tools.engine };
 }
 
 /** Start a run and let the engine present its first step, as the run page answer path does. */
@@ -181,8 +181,6 @@ describe("gateWaiting is stored by every writer of the execution row", () => {
   beforeAll(async () => {
     await createUser(USER_ID);
   });
-
-  afterEach(() => MCPEngine.resetInstance());
 
   test("an agent step into a gated step sets it and the step that leaves the gate clears it", async () => {
     const { engine, stored } = await saveWorkflow("gate-agent-step");
@@ -227,16 +225,19 @@ describe("gateWaiting is stored by every writer of the execution row", () => {
   test("a start whose first step is the gate stores it set", async () => {
     const { stored } = await saveWorkflow("gate-start", { firstStepGated: true });
     const prepared = await requestContext.run({ userId: USER_ID }, () =>
-      startWorkflow({
-        action: "prepare",
-        workflowId: stored.id!,
-        parentExecutionId: "none",
-        skipNotificationCheck: true,
-      }),
+      startWorkflow(
+        {
+          action: "prepare",
+          workflowId: stored.id!,
+          parentExecutionId: "none",
+          skipNotificationCheck: true,
+        },
+        tools,
+      ),
     );
     const startAttemptId = prepared.data!.match(/Start attempt ID:\s*([a-f0-9-]+)/i)![1];
     const started = await requestContext.run({ userId: USER_ID }, () =>
-      startWorkflow({ action: "execute", startAttemptId }),
+      startWorkflow({ action: "execute", startAttemptId }, tools),
     );
     const executionId = started.data!.match(/Process ID:\s*([a-f0-9-]+)/i)![1];
 
@@ -259,7 +260,7 @@ describe("gateWaiting is stored by every writer of the execution row", () => {
     );
 
     const result = await requestContext.run({ userId: USER_ID }, () =>
-      getSessionInfo({ action: "recover", executionId, nodeId: "approve" }),
+      getSessionInfo({ action: "recover", executionId, nodeId: "approve" }, tools),
     );
     expect(result.success).toBe(true);
     expect(storedGateWaiting(executionId)).toBe(1);
@@ -270,8 +271,6 @@ describe("the decision is taken when the run arrives at the gate", () => {
   beforeAll(async () => {
     await createUser(USER_ID);
   });
-
-  afterEach(() => MCPEngine.resetInstance());
 
   test("a refused answer on the gate keeps the arrival decision", async () => {
     const { engine, stored } = await saveWorkflow("gate-refused-answer", { requireDecision: true });
@@ -330,8 +329,6 @@ describe("a new definition re-decides runs already paused on the step", () => {
     await createUser(USER_ID);
   });
 
-  afterEach(() => MCPEngine.resetInstance());
-
   async function runPausedOnUnmarkedApproval(name: string) {
     const { engine, stored } = await saveWorkflow(name, { gated: false });
     const { executionId, presentation } = await startRun(engine, stored);
@@ -344,7 +341,7 @@ describe("a new definition re-decides runs already paused on the step", () => {
     const { engine, stored, executionId, atApproval } =
       await runPausedOnUnmarkedApproval("gate-version-mark");
     const marked = graph("gate-version-mark");
-    await getWorkflowService().save({
+    await tools.workflow.bindings.services.workflow.save({
       graph: { ...marked, id: stored.id, metadata: { ...marked.metadata, version: "1.1.0" } },
       userId: USER_ID,
       visibility: "private",
@@ -375,7 +372,7 @@ describe("a new definition re-decides runs already paused on the step", () => {
 
     const base = graph("gate-version-unrelated");
     const save = (definition: WorkflowGraph, version: string) =>
-      getWorkflowService().save({
+      tools.workflow.bindings.services.workflow.save({
         graph: { ...definition, id: stored.id, metadata: { ...definition.metadata, version } },
         userId: USER_ID,
         visibility: "private",
@@ -411,7 +408,7 @@ describe("a new definition re-decides runs already paused on the step", () => {
     expect(storedGateWaiting(executionId)).toBe(1);
 
     const unmarked = graph("gate-version-unmark", { gated: false });
-    await getWorkflowService().save({
+    await tools.workflow.bindings.services.workflow.save({
       graph: { ...unmarked, id: stored.id, metadata: { ...unmarked.metadata, version: "1.1.0" } },
       userId: USER_ID,
       visibility: "private",
@@ -466,8 +463,6 @@ describe("a run that ends while waiting at the gate", () => {
   beforeAll(async () => {
     await createUser(USER_ID);
   });
-
-  afterEach(() => MCPEngine.resetInstance());
 
   test("cancelling it clears the flag, so a completed run never claims to wait", async () => {
     const { engine, stored } = await saveWorkflow("gate-cancel");

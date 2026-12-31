@@ -1,6 +1,6 @@
+import { executionContainer } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { ConflictError, metadataRevision, ValidationError } from "@mcp-moira/shared";
-import { UniversalGraphExecutor } from "../../../packages/workflow-engine/src/core/universal-graph-executor.js";
 import { InMemoryRepository } from "../../../packages/workflow-engine/src/storage/in-memory-repository.js";
 import type { WorkflowGraph } from "../../../packages/workflow-engine/src/interfaces/core-interfaces.js";
 
@@ -47,7 +47,7 @@ describe("execution reminders", () => {
       }
     }
     const repository = new ConcurrentReminderRepository();
-    const executor = new UniversalGraphExecutor(repository);
+    const executor = executionContainer().register("repository", repository).resolve("executor");
     await repository.saveWorkflow(workflow, "owner");
     const executionId = await executor.startWorkflow(workflow, undefined, "owner");
     const intermediate = await executor.executeStep(executionId);
@@ -63,7 +63,7 @@ describe("execution reminders", () => {
     "returns active reminders only at completion for parent %s",
     async (parentExecutionId) => {
       const repository = new InMemoryRepository();
-      const executor = new UniversalGraphExecutor(repository);
+      const executor = executionContainer().register("repository", repository).resolve("executor");
       await repository.saveWorkflow(workflow, "owner");
       const executionId = await executor.startWorkflow(
         workflow,
@@ -109,7 +109,7 @@ describe("execution reminders", () => {
 
   test("add retry, update, cancellation and conflicts preserve exact siblings", async () => {
     const repository = new InMemoryRepository();
-    const executor = new UniversalGraphExecutor(repository);
+    const executor = executionContainer().register("repository", repository).resolve("executor");
     await repository.saveWorkflow(workflow, "owner");
     const executionId = await executor.startWorkflow(workflow, undefined, "owner");
     let state = await repository.getExecution(executionId);
@@ -197,7 +197,7 @@ describe("execution reminders", () => {
 
   test("ownership, running state, stale writes and bounds reject without mutation", async () => {
     const repository = new InMemoryRepository();
-    const executor = new UniversalGraphExecutor(repository);
+    const executor = executionContainer().register("repository", repository).resolve("executor");
     await repository.saveWorkflow(workflow, "owner");
     const executionId = await executor.startWorkflow(workflow, undefined, "owner");
     await expect(

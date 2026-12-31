@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * Sequential SubgraphNode Tests
  * Validates multiple subgraph nodes друг за другом

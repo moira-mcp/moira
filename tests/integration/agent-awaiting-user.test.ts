@@ -1,18 +1,11 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
-import {
-  getDatabase,
-  getSqliteInstance,
-  getWorkflowService,
-  metadataRevision,
-  user,
-} from "@mcp-moira/shared";
+import { beforeAll, describe, expect, test } from "@jest/globals";
+import { getDatabase, getSqliteInstance, metadataRevision, user } from "@mcp-moira/shared";
 import {
   adjustmentVisit,
-  DatabaseRepository,
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 
@@ -23,9 +16,11 @@ import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-
  * fail on an implementation that cleared always or never.
  */
 
+const tools = integrationTools();
+
 const USER_ID = "agent-awaiting-user";
 
-type Engine = ReturnType<typeof MCPEngine.getInstance>;
+type Engine = ReturnType<typeof integrationTools>["engine"];
 
 function graph(name: string): WorkflowGraph {
   return {
@@ -92,18 +87,18 @@ function attemptIdOf(presentation: string): string {
 }
 
 function session(params: Parameters<typeof getSessionInfo>[0]) {
-  return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params));
+  return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params, tools));
 }
 
 async function runAtQuestion(name: string) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const { repository } = tools.workflow;
+  const saved = await tools.workflow.bindings.services.workflow.save({
     graph: graph(name),
     userId: USER_ID,
     visibility: "private",
   });
   const definition = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  const engine = MCPEngine.getInstance(repository);
+  const engine = tools.engine;
   const executionId = await engine.executor.startWorkflow(definition, {}, USER_ID);
   const presentation = await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -144,8 +139,6 @@ describe("session await-user", () => {
   beforeAll(async () => {
     await createUser(USER_ID);
   });
-
-  afterEach(() => MCPEngine.resetInstance());
 
   test("raising keeps the step generation, so the agent's presented attempt still steps", async () => {
     const { engine, executionId, presentation } = await runAtQuestion("await-raise");
@@ -296,7 +289,7 @@ describe("session await-user", () => {
     expect(empty.success).toBe(false);
 
     const foreign = await requestContext.run({ userId: "someone-else" }, () =>
-      getSessionInfo({ action: "await-user", executionId, question: "Mine?" }),
+      getSessionInfo({ action: "await-user", executionId, question: "Mine?" }, tools),
     );
     expect(foreign.success).toBe(false);
 

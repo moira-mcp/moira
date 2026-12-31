@@ -1,3 +1,4 @@
+import { executionContainer } from "../../fixtures/execution.js";
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import {
   canonicalJson,
@@ -6,7 +7,6 @@ import {
   diagnoseContinuation,
   GraphValidator,
   InMemoryRepository,
-  UniversalGraphExecutor,
   type ContinuationDiagnosis,
   type AgentDirectiveNode,
   type ExecutionAttempt,
@@ -52,7 +52,7 @@ beforeEach(async () => {
   repository = new InMemoryRepository();
   const definition = graph();
   await repository.saveWorkflow(definition, USER_ID);
-  const executor = new UniversalGraphExecutor(repository);
+  const executor = executionContainer().register("repository", repository).resolve("executor");
   const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
   await executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -149,7 +149,7 @@ describe("every cause a paused run can be refused for", () => {
       ],
     };
     await candidate.saveWorkflow(definition, USER_ID);
-    const executor = new UniversalGraphExecutor(candidate);
+    const executor = executionContainer().register("repository", candidate).resolve("executor");
     const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
     await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -186,7 +186,7 @@ describe("every cause a paused run can be refused for", () => {
       ],
     };
     await candidate.saveWorkflow(definition, USER_ID);
-    const executor = new UniversalGraphExecutor(candidate);
+    const executor = executionContainer().register("repository", candidate).resolve("executor");
     const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
     await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -230,7 +230,7 @@ describe("every cause a paused run can be refused for", () => {
       ],
     };
     await candidate.saveWorkflow(definition, USER_ID);
-    const executor = new UniversalGraphExecutor(candidate);
+    const executor = executionContainer().register("repository", candidate).resolve("executor");
     const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
     await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -398,7 +398,7 @@ describe("every cause a paused run can be refused for", () => {
     };
     expect((await new GraphValidator().validateUnified(definition)).issues).toEqual([]);
     await candidate.saveWorkflow(definition, USER_ID);
-    const executor = new UniversalGraphExecutor(candidate);
+    const executor = executionContainer().register("repository", candidate).resolve("executor");
     const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
     await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -497,7 +497,7 @@ describe("every cause a paused run can be refused for", () => {
       ),
     };
     await referencing.saveWorkflow(definition, USER_ID);
-    const executor = new UniversalGraphExecutor(referencing);
+    const executor = executionContainer().register("repository", referencing).resolve("executor");
     const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
     await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,

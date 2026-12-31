@@ -38,7 +38,7 @@ export class UserService {
 
   constructor(
     private userRepo: UserRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     private accountApprovalRepo: AccountApprovalRepository,
   ) {}
 

@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * Essential Cases Test - Split Version (Memory Optimized)
  * Tests: Essential functionality with shared executor and memory management
@@ -11,7 +12,7 @@ describe("Essential Test Cases - Memory Optimized", () => {
   let executor: UniversalGraphExecutor;
 
   beforeAll(async () => {
-    const testEnv = await createTestExecutor();
+    const testEnv = await createTestExecutor("suite");
     repository = testEnv.repository;
     executor = testEnv.executor;
   });

@@ -10,19 +10,12 @@
  * - Teleport hints appear in system reminder
  */
 
+import { executionFixture } from "../fixtures/execution.js";
 import { describe, test, expect } from "@jest/globals";
-import { UniversalGraphExecutor } from "../../packages/workflow-engine/src/core/universal-graph-executor.js";
-import { InMemoryRepository } from "../../packages/workflow-engine/src/storage/in-memory-repository.js";
 import { WorkflowGraph } from "../../packages/workflow-engine/src/interfaces/core-interfaces.js";
 import { ValidationError } from "@mcp-moira/shared";
 
 const TEST_USER_ID = "test-user-teleport";
-
-async function createTestExecutor() {
-  const repository = new InMemoryRepository();
-  const executor = new UniversalGraphExecutor(repository);
-  return { repository, executor };
-}
 
 // Workflow with a teleport node for re-planning
 const WORKFLOW_WITH_TELEPORT: WorkflowGraph = {
@@ -78,7 +71,7 @@ const WORKFLOW_WITH_TELEPORT: WorkflowGraph = {
 
 describe("Teleport Execution", () => {
   test("should teleport to a teleport node and present its directive", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(WORKFLOW_WITH_TELEPORT, TEST_USER_ID);
 
     const executionId = await executor.startWorkflow(
@@ -98,7 +91,7 @@ describe("Teleport Execution", () => {
   });
 
   test("should throw ValidationError for non-existent teleport target", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(WORKFLOW_WITH_TELEPORT, TEST_USER_ID);
 
     const executionId = await executor.startWorkflow(
@@ -118,7 +111,7 @@ describe("Teleport Execution", () => {
   });
 
   test("should throw ValidationError when teleporting to non-teleport node", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(WORKFLOW_WITH_TELEPORT, TEST_USER_ID);
 
     const executionId = await executor.startWorkflow(
@@ -139,7 +132,7 @@ describe("Teleport Execution", () => {
   });
 
   test("should preserve execution context variables after teleport", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(WORKFLOW_WITH_TELEPORT, TEST_USER_ID);
 
     const executionId = await executor.startWorkflow(
@@ -164,7 +157,7 @@ describe("Teleport Execution", () => {
   });
 
   test("should include teleport hints in step response", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(WORKFLOW_WITH_TELEPORT, TEST_USER_ID);
 
     const executionId = await executor.startWorkflow(
@@ -181,7 +174,7 @@ describe("Teleport Execution", () => {
   });
 
   test("should not include teleport hints when workflow has no teleport nodes", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
 
     const simpleWorkflow: WorkflowGraph = {
       id: "test-no-teleport",
@@ -211,7 +204,7 @@ describe("Teleport Execution", () => {
   });
 
   test("should continue normal execution after teleport and input", async () => {
-    const { repository, executor } = await createTestExecutor();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(WORKFLOW_WITH_TELEPORT, TEST_USER_ID);
 
     const executionId = await executor.startWorkflow(

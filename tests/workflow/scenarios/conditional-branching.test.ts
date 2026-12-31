@@ -67,6 +67,29 @@ const workflow: WorkflowGraph = {
 };
 
 describe("Conditional Branching Scenarios", () => {
+  test("a missing required field shows its format and can be answered on the same visit", async () => {
+    const scenario: TestScenario = {
+      name: "missing-value",
+      mockInputs: { "get-input": [{}, { value: "yes" }] },
+      expect: { reaches: ["success-end"], avoids: ["failure-end"], status: "completed" },
+    };
+    const failed = await runScenario(workflow, scenario);
+    expect(failed.passed).toBe(false);
+    expect(failed.error).toContain("PROVIDED MOCK INPUT:\n{}");
+    expect(failed.error).toContain(
+      '"value": "string (required) - Value entered by the user, checked by the condition"',
+    );
+    expect(failed.error).toContain("Update mockInputs['get-input']");
+    expect(failed.visitedNodes).not.toContain("check-value");
+
+    const retried = await runScenario(workflow, {
+      ...scenario,
+      allowValidationErrorsAt: ["get-input"],
+    });
+    expect(retried.passed).toBe(true);
+    expect(retried.visitedNodes.filter((id) => id === "check-value")).toHaveLength(1);
+  });
+
   test("happy path: yes input reaches success-end", async () => {
     const scenario: TestScenario = {
       name: "happy-path-yes",

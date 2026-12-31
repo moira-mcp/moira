@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import * as schema from "../schema.js";
+import { transactionAudit, type AuditStore } from "./audit-repository.js";
 import type Database from "better-sqlite3";
 import { AuditAction } from "../../audit/actions.js";
 import { getAuditSource } from "../../logging/context.js";
@@ -15,7 +17,10 @@ export interface AccountApprovalTransitionResult {
  * duplicate concurrent approvals observable as one state change and one event.
  */
 export class AccountApprovalRepository {
-  constructor(private sqlite: Database.Database) {}
+  constructor(
+    private sqlite: Database.Database,
+    private readonly journal: Pick<AuditStore, "logInTransaction"> = transactionAudit,
+  ) {}
 
   approve(adminUserId: string, targetUserId: string): Promise<AccountApprovalTransitionResult> {
     return withSqliteWrite((): AccountApprovalTransitionResult => {
@@ -39,21 +44,14 @@ export class AccountApprovalRepository {
         .run(approvedAt, approvedAt, targetUserId);
 
       if (transition.changes === 1) {
-        this.sqlite
-          .prepare(
-            `INSERT INTO auditLog
-              (id, userId, action, resource, resourceId, source, changes, createdAt)
-             VALUES (?, ?, ?, 'user', ?, ?, ?, ?)`,
-          )
-          .run(
-            randomUUID(),
-            adminUserId,
-            AuditAction.ADMIN_APPROVE_USER,
-            targetUserId,
-            getAuditSource(),
-            JSON.stringify([{ field: "approvedAt", oldValue: null, newValue: approvedAt }]),
-            Date.now(),
-          );
+        this.journal.logInTransaction(drizzle(this.sqlite, { schema }), {
+          userId: adminUserId,
+          action: AuditAction.ADMIN_APPROVE_USER,
+          resource: "user",
+          resourceId: targetUserId,
+          source: getAuditSource(),
+          changes: JSON.stringify([{ field: "approvedAt", oldValue: null, newValue: approvedAt }]),
+        });
         return { status: "approved", approvedAt };
       }
 

@@ -29,11 +29,10 @@ import {
 } from "../middleware/error-middleware.js";
 import { WorkflowValidationService } from "../services/validation-service.js";
 import { buildWorkflowProcessResponse } from "../services/workflow-process.js";
-import { DatabaseRepository, WorkflowGraph, GraphNode } from "@mcp-moira/workflow-engine";
+import { WorkflowGraph, GraphNode } from "@mcp-moira/workflow-engine";
 import {
   ConflictError,
   WorkflowRevisionConflictError,
-  getWorkflowService,
   queryWorkflowVariables,
   normalizeSlug,
   validateSlug,
@@ -43,6 +42,7 @@ const router = Router();
 
 // Explicit identity namespaces keep history operations disjoint from definition readers.
 const historyWorkflowId = async (req: Request): Promise<string> => {
+  const workflowService = webWorkflow().bindings.services.workflow;
   const userId = (req as AuthenticatedRequest).userId;
   if (req.params.id !== undefined) {
     if (!z.string().uuid().safeParse(req.params.id).success)
@@ -64,6 +64,7 @@ const historyWorkflowId = async (req: Request): Promise<string> => {
 router.get(
   ["/by-id/:id/history", "/by-reference/:handle/:slug/history", "/by-slug/:slug/history"],
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const id = await historyWorkflowId(req);
     const revisions = await workflowService.history(id, (req as AuthenticatedRequest).userId);
     res.json({ success: true, data: { revisions }, timestamp: new Date().toISOString() });
@@ -77,6 +78,7 @@ router.get(
     "/by-slug/:slug/revisions/:revision",
   ],
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const id = await historyWorkflowId(req);
     const stored = await workflowService.getRevision(
       id,
@@ -91,6 +93,7 @@ router.get(
 router.get(
   ["/by-id/:id/compare", "/by-reference/:handle/:slug/compare", "/by-slug/:slug/compare"],
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const id = await historyWorkflowId(req);
     const comparison = await workflowService.compareRevisions(
       id,
@@ -106,6 +109,7 @@ router.get(
 router.post(
   ["/by-id/:id/rollback", "/by-reference/:handle/:slug/rollback", "/by-slug/:slug/rollback"],
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const id = await historyWorkflowId(req);
     const restored = await workflowService.rollback(
       id,
@@ -148,7 +152,7 @@ router.get(
   "/:id/process",
   asyncHandler(async (req: Request, res: Response) => {
     const userId = (req as AuthenticatedRequest).userId;
-    const repository = new DatabaseRepository();
+    const repository = webWorkflow().repository;
     const resolved = await repository.resolveWorkflow(req.params.id, userId);
     const info = resolved ? await repository.getWorkflow(resolved.workflowId, userId) : null;
     if (!info) throw createApiError.notFound("Workflow not found");
@@ -160,7 +164,7 @@ router.get(
   "/:id/variables",
   asyncHandler(async (req: Request, res: Response) => {
     const userId = (req as AuthenticatedRequest).userId;
-    const repository = new DatabaseRepository();
+    const repository = webWorkflow().repository;
     const resolved = await repository.resolveWorkflow(req.params.id, userId);
     const info = resolved ? await repository.getWorkflow(resolved.workflowId, userId) : null;
     if (!info) throw createApiError.notFound("Workflow not found");
@@ -191,17 +195,12 @@ router.get(
   }),
 );
 
-// Create repository instance (uses shared database singleton)
-const repository = new DatabaseRepository();
-
-// Get WorkflowService for operations with automatic audit
-const workflowService = getWorkflowService();
-
 /**
  * Helper to resolve workflow identifier (UUID, slug, or handle/slug) to actual UUID
  * Used for mutation operations that need the real workflow ID
  */
 async function resolveWorkflowId(identifier: string, userId: string): Promise<string | null> {
+  const workflowService = webWorkflow().bindings.services.workflow;
   // Check if this is a handle/slug reference (contains exactly one slash)
   if (identifier.includes("/") && identifier.split("/").length === 2) {
     // Use getByReference for handle/slug format
@@ -236,6 +235,7 @@ const MAX_LIST_SLUGS = 50;
 router.get(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const query: WorkflowListRequest = req.query as WorkflowListRequest;
     const userId = (req as AuthenticatedRequest).userId; // From requireAuth middleware
 
@@ -333,6 +333,7 @@ router.get(
 router.get(
   "/by-slug/:slug",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { slug } = req.params;
     const userId = (req as AuthenticatedRequest).userId;
 
@@ -348,7 +349,7 @@ router.get(
       throw createApiError.notFound(`Workflow not found: ${slug}`);
     }
 
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
     const validation = await validationService.validateWorkflow(workflow);
 
     const fileInfo = {
@@ -388,6 +389,7 @@ router.get(
 router.get(
   "/by-reference/:handle/:slug",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { handle, slug } = req.params;
     const userId = (req as AuthenticatedRequest).userId;
     const reference = `${handle}/${slug}`;
@@ -395,7 +397,7 @@ router.get(
     // Get workflow by global reference
     const { workflow, info } = await workflowService.getByReference(reference, userId);
 
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
     const validation = await validationService.validateWorkflow(workflow);
 
     const fileInfo = {
@@ -443,6 +445,8 @@ router.get(
     id: paramValidators.workflowId,
   }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const query: WorkflowDetailRequest = req.query as WorkflowDetailRequest;
     const userId = (req as AuthenticatedRequest).userId;
@@ -451,7 +455,7 @@ router.get(
     const offset = query.offset !== undefined ? parseInt(String(query.offset), 10) : undefined;
     const limit = query.limit !== undefined ? parseInt(String(query.limit), 10) : undefined;
 
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
 
     try {
       // Get workflow data - try by ID first, then by slug
@@ -574,6 +578,7 @@ router.get(
 router.get(
   "/:handle/:slug",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { handle, slug } = req.params;
     const query: WorkflowDetailRequest = req.query as WorkflowDetailRequest;
     const userId = (req as AuthenticatedRequest).userId;
@@ -586,7 +591,7 @@ router.get(
     // Construct reference in handle/slug format
     const reference = `${handle}/${slug}`;
 
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
 
     try {
       // Use getByReference which handles handle resolution and access check
@@ -697,6 +702,8 @@ router.get(
     id: paramValidators.workflowId,
   }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const userId = (req as AuthenticatedRequest).userId;
 
@@ -752,11 +759,13 @@ router.post(
     id: paramValidators.workflowId,
   }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const validationRequest: WorkflowValidationRequest = req.body;
     const userId = (req as AuthenticatedRequest).userId;
 
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
 
     let workflow: WorkflowGraph;
 
@@ -851,6 +860,7 @@ router.post(
 router.post(
   "/",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { id, slug, workflow, overwrite, visibility } = req.body;
     const userId = (req as AuthenticatedRequest).userId;
 
@@ -931,6 +941,7 @@ router.put(
     id: paramValidators.workflowId,
   }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { id } = req.params;
     const userId = (req as AuthenticatedRequest).userId;
     const { workflow: incoming, expectedRevision } = req.body ?? {};
@@ -962,7 +973,7 @@ router.put(
       throw createApiError.forbidden("Only the owner can edit a workflow");
     }
     const graph: WorkflowGraph = { ...(incoming as WorkflowGraph), id: info.id };
-    const validationService = new WorkflowValidationService();
+    const validationService = new WorkflowValidationService(webWorkflow().bindings);
     const validation = await validationService.validateForAuthor(graph, userId);
     if (!validation.isValid) {
       throw createApiError.validationFailed("The workflow definition is invalid", {
@@ -1014,6 +1025,7 @@ router.delete(
   "/:id",
   validateParams({ id: paramValidators.workflowId }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { id } = req.params;
     const userId = (req as AuthenticatedRequest).userId;
 
@@ -1048,6 +1060,8 @@ router.post(
   "/:id/copy",
   validateParams({ id: paramValidators.workflowId }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
+    const repository = webWorkflow().repository;
     const { id } = req.params;
     const { newName } = req.body;
     const userId = (req as AuthenticatedRequest).userId;
@@ -1119,6 +1133,7 @@ router.patch(
   "/:id/visibility",
   validateParams({ id: paramValidators.workflowId }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { id } = req.params;
     const { visibility } = req.body;
     const userId = (req as AuthenticatedRequest).userId;
@@ -1157,6 +1172,7 @@ router.patch(
 router.patch(
   "/:handle/:slug/visibility",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { handle, slug } = req.params;
     const { visibility } = req.body;
     const userId = (req as AuthenticatedRequest).userId;
@@ -1201,6 +1217,7 @@ router.patch(
 router.delete(
   "/:handle/:slug",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { handle, slug } = req.params;
     const userId = (req as AuthenticatedRequest).userId;
 
@@ -1239,6 +1256,7 @@ router.delete(
 router.post(
   "/:handle/:slug/copy",
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { handle, slug } = req.params;
     const { newName } = req.body;
     const userId = (req as AuthenticatedRequest).userId;
@@ -1302,6 +1320,7 @@ router.patch(
   "/:id/slug",
   validateParams({ id: paramValidators.workflowId }),
   asyncHandler(async (req: Request, res: Response) => {
+    const workflowService = webWorkflow().bindings.services.workflow;
     const { id } = req.params;
     const { slug } = req.body;
     const userId = (req as AuthenticatedRequest).userId;

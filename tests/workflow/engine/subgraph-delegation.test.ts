@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../../fixtures/execution.js";
 /**
  * SubgraphNode Step Delegation Architecture Tests
  * Comprehensive testing of step delegation functionality
@@ -19,6 +20,7 @@ import {
 } from "@mcp-moira/workflow-engine";
 
 describe("SubgraphNode Step Delegation", () => {
+  let engine: GraphExecutionEngine;
   let executor: UniversalGraphExecutor;
   let repository: InMemoryRepository;
   let subgraphHandler: SubgraphNodeHandler;
@@ -27,6 +29,7 @@ describe("SubgraphNode Step Delegation", () => {
     const setup = await createTestExecutor();
     repository = setup.repository;
     executor = setup.executor;
+    engine = new GraphExecutionEngine(repository, { bindings: setup.bindings });
     subgraphHandler = new SubgraphNodeHandler();
 
     // Load real simple-linear-test workflow
@@ -136,7 +139,6 @@ describe("SubgraphNode Step Delegation", () => {
 
     // Use storage from beforeEach (has simple-linear-test workflow)
     const mockQueue = new AgentMessageQueue();
-    const engine = new GraphExecutionEngine(repository);
     const result = await subgraphHandler.execute(
       subgraphNode,
       parentContext,
@@ -258,8 +260,6 @@ describe("SubgraphNode Step Delegation", () => {
 
     // Act
     const mockQueue = new AgentMessageQueue();
-    // Use global storage from beforeEach
-    const engine = new GraphExecutionEngine(repository);
     const result = await subgraphHandler.execute(
       subgraphNode,
       parentContext,
@@ -303,8 +303,6 @@ describe("SubgraphNode Step Delegation", () => {
 
     // Act
     const mockQueue = new AgentMessageQueue();
-    // Use global storage from beforeEach
-    const engine = new GraphExecutionEngine(repository);
     const result = await subgraphHandler.execute(
       subgraphNode,
       parentContext,

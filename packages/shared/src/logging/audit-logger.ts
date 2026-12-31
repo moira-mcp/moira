@@ -6,7 +6,7 @@
 import geoip from "geoip-lite";
 import type { Request } from "express";
 import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
-import type { AuditRepository, AuditLogEntry } from "../database/repositories/audit-repository.js";
+import type { AuditStore, AuditLogEntry } from "../database/repositories/audit-repository.js";
 import { getAuditSource } from "./context.js";
 import { auditActionsTotal } from "../metrics/index.js";
 
@@ -104,7 +104,9 @@ export async function logAuditEvent(
  * - AuditRepository (has log method) - for Services
  */
 async function writeAuditEventDirect(
-  repository: DatabaseRepository | AuditRepository,
+  repository:
+    | Pick<DatabaseRepository, "logAudit">
+    | (Pick<AuditStore, "log"> & Partial<Pick<AuditStore, "logOnce">>),
   context: AuditContext & { ip?: string; country?: string; userAgent?: string; source?: string },
 ): Promise<boolean> {
   // Get source from global service if not explicitly provided
@@ -125,7 +127,7 @@ async function writeAuditEventDirect(
 
   // Use appropriate method based on repository type
   let inserted = true;
-  if (context.dedupeKey !== undefined && "logOnce" in repository) {
+  if (context.dedupeKey !== undefined && "logOnce" in repository && repository.logOnce) {
     inserted = (await repository.logOnce({ ...entry, dedupeKey: context.dedupeKey })).inserted;
   } else if ("logAudit" in repository) {
     await repository.logAudit(entry);
@@ -140,7 +142,9 @@ async function writeAuditEventDirect(
 }
 
 export async function logAuditEventDirect(
-  repository: DatabaseRepository | AuditRepository,
+  repository:
+    | Pick<DatabaseRepository, "logAudit">
+    | (Pick<AuditStore, "log"> & Partial<Pick<AuditStore, "logOnce">>),
   context: AuditContext & { ip?: string; country?: string; userAgent?: string; source?: string },
 ): Promise<void> {
   await writeAuditEventDirect(repository, context);
@@ -151,7 +155,7 @@ export async function logAuditEventDirect(
  * This narrower API lets a domain metric follow the same exactly-once boundary as the audit row.
  */
 export async function logAuditEventDirectOnce(
-  repository: AuditRepository,
+  repository: AuditStore,
   context: AuditContext & {
     dedupeKey: string;
     ip?: string;

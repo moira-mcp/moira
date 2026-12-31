@@ -1,3 +1,4 @@
+import { resolveMaterializeDelivery } from "@mcp-moira/workflow-engine";
 /**
  * Workflow File Token Integration Tests
  * Tests token lifecycle: create, validate, use, expire
@@ -657,7 +658,11 @@ describe("Workflow File Tokens", () => {
       .run(JSON.stringify(execution.globalContext), execution.executionId);
     const app = express().use(
       "/api/public/executions",
-      createExecutionMaterializeRoutes(tokenManager, repository),
+      createExecutionMaterializeRoutes(() => ({
+        tokens: tokenManager,
+        repository,
+        materialize: (token) => resolveMaterializeDelivery(token, tokenManager, repository),
+      })),
     );
     const token = tokenManager.createMaterializeToken(
       "materialize-token-execution",

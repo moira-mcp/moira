@@ -15,7 +15,7 @@ export class SettingsService {
 
   constructor(
     private settingsRepo: SettingsRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
   ) {}
 
   /**

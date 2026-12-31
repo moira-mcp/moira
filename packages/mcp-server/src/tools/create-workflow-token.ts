@@ -3,7 +3,7 @@
  * Generate tokens for workflow upload/download with action-based routing
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { ToolResult } from "./interfaces/tool-interface.js";
 import { getUserContext } from "../core/request-context.js";
 import { ERRORS, formatError, formatErrorWithAgentInstructions } from "../messages/index.js";
@@ -14,7 +14,6 @@ import {
   normalizeError,
   isOperationalError,
 } from "@mcp-moira/shared";
-import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "CreateWorkflowToken" });
 
@@ -43,7 +42,7 @@ interface TokenData {
 
 export async function createWorkflowToken(
   params: CreateWorkflowTokenParams,
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<TokenData>> {
   try {
     const { userId } = getUserContext();
@@ -66,8 +65,7 @@ export async function createWorkflowToken(
         const uploadUrl = `${baseUrl}/api/public/workflows/upload/${token}`;
 
         // Audit log for token creation
-        const repository = tools.engine.repository;
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_TOKEN_CREATE,
           resource: "token",
@@ -120,7 +118,7 @@ export async function createWorkflowToken(
         const downloadUrl = `${baseUrl}/api/public/workflows/download/${token}`;
 
         // Audit log for token creation
-        await logAuditEventDirect(repository as DatabaseRepository, {
+        await logAuditEventDirect(tools.engine.audit, {
           userId,
           action: AuditAction.MCP_TOKEN_CREATE,
           resource: "token",

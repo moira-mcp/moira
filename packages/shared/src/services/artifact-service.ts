@@ -184,7 +184,7 @@ export class ArtifactService {
 
   constructor(
     private artifactRepo: ArtifactRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     private quotaOverrides?: QuotaOverrides,
     private globalSettingsService?: GlobalSettingsService,
     private userQuotaProvider?: UserQuotaProvider,

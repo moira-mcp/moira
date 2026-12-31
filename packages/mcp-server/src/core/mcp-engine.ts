@@ -9,8 +9,6 @@
 import {
   UniversalGraphExecutor,
   type WorkflowRuntime,
-  createInstalledWorkflowRuntime,
-  isCurrentInstallation,
   IDataRepository,
   DatabaseRepository,
   ExecutionMutationCoordinator,
@@ -63,9 +61,14 @@ class MCPEngineClass {
   private readonly mutationCoordinator: ExecutionMutationCoordinator;
   private logger: ServiceLogger;
 
-  readonly workflow?: WorkflowRuntime;
+  // Repository-only callers predate runtime injection and own their audit adapter.
+  get audit() {
+    return this.workflow ? this.workflow.audit : (this.repository as DatabaseRepository);
+  }
 
-  constructor(source: IDataRepository | WorkflowRuntime = createInstalledWorkflowRuntime()) {
+  readonly workflow?: WorkflowRuntime<IDataRepository>;
+
+  constructor(source: IDataRepository | WorkflowRuntime<IDataRepository>) {
     this.logger = createLogger({ component: "MCPEngine" });
     if ("bindings" in source) {
       this.workflow = source;
@@ -239,7 +242,7 @@ class MCPEngineClass {
       lease = await this.mutationCoordinator.openLease(startAttemptId, claim.fence, claim.ownerId);
       activeExecutionsGauge.inc();
       workflowExecutionsTotal.inc({ status: "started", workflow_id: execution.workflowId });
-      await logAuditEventDirect(this.repository as DatabaseRepository, {
+      await logAuditEventDirect(this.audit, {
         userId,
         action: AuditAction.EXECUTION_START,
         resource: "execution",
@@ -503,7 +506,7 @@ class MCPEngineClass {
     operation: "step" | "start" = "step",
   ): Promise<void> {
     try {
-      await logAuditEventDirect(this.repository as DatabaseRepository, {
+      await logAuditEventDirect(this.audit, {
         userId,
         action: AuditAction.EXECUTION_STEP_ATTEMPT,
         resource: "execution_attempt",
@@ -532,7 +535,7 @@ class MCPEngineClass {
     },
   ): Promise<void> {
     try {
-      await logAuditEventDirect(this.repository as DatabaseRepository, {
+      await logAuditEventDirect(this.audit, {
         userId,
         action: AuditAction.EXECUTION_STEP,
         resource: "execution",
@@ -567,11 +570,11 @@ class MCPEngineClass {
   ): Promise<void> {
     try {
       // Count execution steps from audit log
-      const dbRepo = this.repository as DatabaseRepository;
-      const totalSteps = await dbRepo.countAuditByActionAndResourceId(
-        AuditAction.EXECUTION_STEP,
-        processId,
-      );
+      const audit = this.audit;
+      const totalSteps =
+        "countByActionAndResourceId" in audit
+          ? await audit.countByActionAndResourceId(AuditAction.EXECUTION_STEP, processId)
+          : await audit.countAuditByActionAndResourceId(AuditAction.EXECUTION_STEP, processId);
 
       // Calculate duration
       const durationMs =
@@ -579,7 +582,7 @@ class MCPEngineClass {
           ? context.completedAt - context.createdAt
           : undefined;
 
-      await logAuditEventDirect(dbRepo, {
+      await logAuditEventDirect(audit, {
         userId,
         action: AuditAction.EXECUTION_COMPLETE,
         resource: "execution",
@@ -620,7 +623,7 @@ class MCPEngineClass {
       // Sanitize input for audit logging (removes sensitive data, truncates large values)
       const { inputData: sanitizedInput } = sanitizeInput(context.input);
 
-      await logAuditEventDirect(this.repository as DatabaseRepository, {
+      await logAuditEventDirect(this.audit, {
         userId,
         action: AuditAction.EXECUTION_STEP_ATTEMPT,
         resource: "execution",
@@ -662,7 +665,7 @@ class MCPEngineClass {
       // Sanitize input for audit logging (removes sensitive data, truncates large values)
       const { inputData: sanitizedInput } = sanitizeInput(input);
 
-      await logAuditEventDirect(this.repository as DatabaseRepository, {
+      await logAuditEventDirect(this.audit, {
         userId,
         action: AuditAction.EXECUTION_STEP_FAIL,
         resource: "execution",
@@ -763,21 +766,4 @@ class MCPEngineClass {
   }
 }
 
-// Direct library clients can still supply their own repository. Servers bind a runtime explicitly.
-let instance: MCPEngineClass | null = null;
-
-export const MCPEngine = {
-  getInstance(repository?: IDataRepository): MCPEngineClass {
-    if (!instance || (instance.workflow && !isCurrentInstallation(instance.workflow))) {
-      instance = new MCPEngineClass(repository);
-    }
-    return instance;
-  },
-
-  resetInstance(): void {
-    instance = null;
-  },
-};
-
-// Export class for testing
 export { MCPEngineClass };

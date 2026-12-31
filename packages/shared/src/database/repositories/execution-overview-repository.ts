@@ -127,7 +127,6 @@ export class ExecutionOverviewRepository {
     if (query.search)
       conditions.push(`(moira_lower(m.note) LIKE @search ESCAPE '\\'
       OR moira_lower(m.executionId) LIKE @search ESCAPE '\\'
-      OR moira_lower(w.name) LIKE @search ESCAPE '\\'
       OR m.executionId IN (SELECT executionId FROM heading_matches))`);
     const order =
       query.sort === "created"
@@ -145,7 +144,7 @@ export class ExecutionOverviewRepository {
       ),
       heading_matches AS MATERIALIZED (SELECT value AS executionId FROM json_each(@headingMatches)),
       potential AS MATERIALIZED (
-        SELECT m.executionId FROM mine m LEFT JOIN workflow w ON w.id=m.workflowId
+        SELECT m.executionId FROM mine m
         WHERE ${conditions.join(" AND ")}
       ),
       idle_tree(rootId,executionId) AS (

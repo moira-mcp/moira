@@ -1,12 +1,10 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import {
   executionActivity,
   ExecutionRepository,
   getDatabase,
-  getLockService,
   getSqliteInstance,
-  getWorkflowService,
   metadataRevision,
   user,
 } from "@mcp-moira/shared";
@@ -17,7 +15,7 @@ import {
   workflowGraphDigest,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 
@@ -28,10 +26,12 @@ import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-
  * it stored, one that should not leaves the sentinel.
  */
 
+const tools = integrationTools();
+
 const USER_ID = "execution-activity-user";
 const SENTINEL = 1;
 
-type Engine = ReturnType<typeof MCPEngine.getInstance>;
+type Engine = ReturnType<typeof integrationTools>["engine"];
 
 function graph(name: string): WorkflowGraph {
   return {
@@ -106,14 +106,14 @@ function attemptIdOf(presentation: string): string {
 }
 
 async function saveWorkflow(name: string) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const { repository } = tools.workflow;
+  const saved = await tools.workflow.bindings.services.workflow.save({
     graph: graph(name),
     userId: USER_ID,
     visibility: "private",
   });
   const workflow = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  return { repository, workflow, engine: MCPEngine.getInstance(repository) };
+  return { repository, workflow, engine: tools.engine };
 }
 
 async function startRun(engine: Engine, workflow: WorkflowGraph) {
@@ -129,8 +129,6 @@ describe("the stored activity columns follow the writes that change their facts"
   beforeAll(async () => {
     await createUser(USER_ID);
   });
-
-  afterEach(() => MCPEngine.resetInstance());
 
   test("a start stores both from the start's own facts", async () => {
     const { engine, workflow } = await saveWorkflow("activity-start");
@@ -201,7 +199,7 @@ describe("the stored activity columns follow the writes that change their facts"
           USER_ID,
         );
         const result = await requestContext.run({ userId: USER_ID }, () =>
-          getSessionInfo({ action: "recover", executionId, nodeId: "review" }),
+          getSessionInfo({ action: "recover", executionId, nodeId: "review" }, tools),
         );
         expect(result.success).toBe(true);
       },
@@ -320,7 +318,7 @@ describe("the stored activity columns follow the writes that change their facts"
     [
       "a lock",
       async ({ executionId }: Moved) => {
-        await getLockService().createLock({
+        await tools.workflow.bindings.services.lock.createLock({
           executionId,
           nodeId: "draft",
           reason: "Confirm the release",
@@ -332,7 +330,7 @@ describe("the stored activity columns follow the writes that change their facts"
       "the agent's question",
       async ({ executionId }: Moved) => {
         const result = await requestContext.run({ userId: USER_ID }, () =>
-          getSessionInfo({ action: "await-user", executionId, question: "Ship on Friday?" }),
+          getSessionInfo({ action: "await-user", executionId, question: "Ship on Friday?" }, tools),
         );
         expect(result.success).toBe(true);
       },

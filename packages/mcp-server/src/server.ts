@@ -3,8 +3,8 @@
 /**
  * MCP Server for Moira Workflow Engine
  */
-import { createMcpApplication } from "./application.js";
-import { installedAdapters } from "./core/tool-context.js";
+import type { MoiraServices } from "./application.js";
+import { installation as container } from "./installation.js";
 import express, { Request, Response } from "express";
 import cors from "cors";
 import {
@@ -41,7 +41,6 @@ import {
   getWorkflowReconciliationStatusSummary,
   formatWorkflowReconciliationNotice,
   projectPublicCodespaceReadiness,
-  getArtifactService,
 } from "@mcp-moira/shared";
 import {
   getCodespaceObservabilityService,
@@ -71,7 +70,6 @@ import {
   initializeExtensionsForProcess,
   getExtensionRunnerUrl,
   HttpExtensionRunnerClient,
-  createInstalledWorkflowRuntime,
   ExecutionAttemptMaintenance,
 } from "@mcp-moira/workflow-engine";
 import { mcpLimiter } from "./middleware/rate-limit-middleware.js";
@@ -82,7 +80,7 @@ import { readAuthenticatedMcpRequest } from "./authenticated-request.js";
 
 // Initialize logger
 const logger = createLogger({ component: "MCPServer" });
-let application: ReturnType<typeof createMcpApplication>;
+let application: MoiraServices["mcp"];
 
 function parseBearerToken(authorization: string | undefined): string | undefined {
   if (!authorization || authorization.length > 4096) return undefined;
@@ -314,13 +312,19 @@ const app = express();
 // Derive req.ip only through the proxies TRUST_PROXY names (the in-container nginx by default)
 applyTrustProxy(app);
 
-initializeCommunicationFileOwner();
+initializeCommunicationFileOwner(() => container.resolve("runtime"));
 
 // Owner credentials and fixed provider secrets are handled before general request logging/parsing.
 app.use(
   "/api/communication/owner",
   createCommunicationOwnerRoutes(
     new CommunicationOwnerTransport({
+      get repository() {
+        return container.resolve("repository");
+      },
+      get registry() {
+        return container.resolve("channels");
+      },
       authenticate: authenticateCommunicationOwner,
       authorize: authorizeCommunicationOwner,
     }),
@@ -389,7 +393,7 @@ app.post("/mcp", mcpLimiter, async (req: Request, res: Response) => {
       req,
       res,
       authenticatePrincipal,
-      (admitted) => getArtifactService().getMaxFileSize(admitted.identity.userId),
+      (admitted) => container.resolve("artifact").getMaxFileSize(admitted.identity.userId),
     );
     if (!principal) return;
     // Log MCP request with tool context (for debugging)
@@ -478,8 +482,9 @@ async function main() {
     // This process is the only sender of «waiting for you» notifications; every writer queues them.
     // It starts after the extension channels are registered, so a notification due at startup is
     // not recorded as having no channel for a person whose channel comes from an extension.
-    const runtime = createInstalledWorkflowRuntime();
-    application = createMcpApplication(runtime, installedAdapters());
+    const runtime = container.resolve("runtime");
+    application = container.resolve("mcp");
+    const tokens = container.resolve("tokens");
     const stopAttemptMaintenance = await new ExecutionAttemptMaintenance(
       runtime.repository,
     ).start();
@@ -518,7 +523,9 @@ async function main() {
       const drained = Promise.all([stopAttemptMaintenance(), stopWaitingNotifications()]);
       httpServer.close(async () => {
         try {
-          await Promise.all([drained, application.close()]);
+          await drained;
+          await container.close();
+          await tokens.stopCleanup();
           closeDatabase();
           logger.info("Database closed successfully");
           process.exit(0);

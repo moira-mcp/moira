@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * SubgraphNode Agent Transparency Tests
  * Validates that agent sees child workflow steps as normal parent steps

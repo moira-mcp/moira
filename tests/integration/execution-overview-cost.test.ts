@@ -6,18 +6,16 @@ import {
   ConflictError,
   getDatabase,
   getSqliteInstance,
-  getWorkflowService,
   user,
   WorkflowRepository,
   metadataRevision,
 } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   projectExecutionRun,
   progressReadDependencies,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import {
   overviewPage,
   overviewRows,
@@ -123,14 +121,15 @@ describe("the overview's cost does not grow with the page", () => {
         updatedAt: now,
       })
       .onConflictDoNothing();
-    const repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: graph(),
       userId: USER_ID,
       visibility: "private",
     });
     const workflow = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     for (let index = 0; index < 50; index += 1) {
       const executionId = await engine.executor.startWorkflow(
         workflow,
@@ -149,7 +148,6 @@ describe("the overview's cost does not grow with the page", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    MCPEngine.resetInstance();
   });
 
   async function countedPage(limit: number) {
@@ -190,14 +188,15 @@ describe("the overview's cost does not grow with the page", () => {
         default: marker.repeat(1000),
       },
     };
-    const repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: definition,
       userId: USER_ID,
       visibility: "private",
     });
     const authored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const ids: string[] = [];
     for (let index = 0; index < 3; index++) {
       ids.push(
@@ -254,14 +253,15 @@ describe("the overview's cost does not grow with the page", () => {
     const definition = graph();
     definition.metadata.name = "Heading generation fixture";
     definition.progress!.title = "{{task_request}}";
-    const repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: definition,
       userId: USER_ID,
       visibility: "private",
     });
     const authored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    const id = await MCPEngine.getInstance(repository).executor.startWorkflow(
+    const id = await tools.engine.executor.startWorkflow(
       authored,
       { task_request: "Obsolete visible heading" },
       USER_ID,
@@ -323,8 +323,9 @@ describe("the overview's cost does not grow with the page", () => {
     const definition = graph();
     definition.metadata.name = "Earlier schema heading fixture";
     definition.progress!.title = "{{task_text}}";
-    const repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const tools = integrationTools();
+    const { repository } = tools.workflow;
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: definition,
       userId: USER_ID,
       visibility: "private",
@@ -333,7 +334,7 @@ describe("the overview's cost does not grow with the page", () => {
     const ids: string[] = [];
     for (let index = 0; index < 2; index++)
       ids.push(
-        await MCPEngine.getInstance(repository).executor.startWorkflow(
+        await tools.engine.executor.startWorkflow(
           authored,
           {
             task_text: "Literal {{secret}} reference",
@@ -375,14 +376,15 @@ describe("the overview's cost does not grow with the page", () => {
       const definition = graph();
       definition.metadata.name = `Independent ${mutation} heading fixture`;
       definition.progress!.title = "{{task_request}}";
-      const repository = new DatabaseRepository();
-      const saved = await getWorkflowService().save({
+      const tools = integrationTools();
+      const { repository } = tools.workflow;
+      const saved = await tools.workflow.bindings.services.workflow.save({
         graph: definition,
         userId: USER_ID,
         visibility: "private",
       });
       const authored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-      const id = await MCPEngine.getInstance(repository).executor.startWorkflow(
+      const id = await tools.engine.executor.startWorkflow(
         authored,
         { task_request: "Earlier heading generation" },
         USER_ID,

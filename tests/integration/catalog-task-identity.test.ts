@@ -1,30 +1,34 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, beforeAll, describe, expect, test } from "@jest/globals";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { getDatabase, getMcpTextService, getWorkflowService, user } from "@mcp-moira/shared";
+import { getDatabase, user } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   GraphTemplateProcessor,
-  MaterializeHandler,
-  UserCommunicationService,
-  UserNotificationHandler,
-  diagnoseContinuation,
-  recoverContinuation,
   isMaterializeNode,
   renderMaterializeBasePath,
   type ReminderMutationResult,
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 import { getToolDefinition } from "../../packages/mcp-server/src/tools/tool-definitions.js";
 import { catalogGraph } from "../helpers/catalog-graphs.js";
+import { captureChannel, createTestMoira } from "../fixtures/runtime.js";
+let instance: ReturnType<typeof createTestMoira>;
+beforeEach(() => {
+  instance = createTestMoira()
+    .register("db", getDatabase())
+    .register("baseUrl", "https://moira.example");
+});
+afterEach(async () => {
+  await instance.close();
+});
+const tools = () => instance.resolve("tools");
 
 const USER_ID = "catalog-task-identity-user";
 const callerWorkspaces: string[] = [];
@@ -44,7 +48,7 @@ function earlierGraph(slug = SLUG, version?: string): WorkflowGraph {
   // Keep versioned snapshots byte-for-byte, outside the JSON formatter's file selection.
   const file = version ? `${slug}-${version}.json.fixture` : `${slug}.json`;
   return JSON.parse(
-    readFileSync(`tests/fixtures/task-identity-earlier/${file}`, "utf8"),
+    readFileSync(new URL(`../fixtures/task-identity-earlier/${file}`, import.meta.url), "utf8"),
   ) as WorkflowGraph;
 }
 
@@ -84,7 +88,7 @@ function stepProgress(execution: WorkflowExecution, owner: "execute-step" | "rev
 }
 
 function session(params: Parameters<typeof getSessionInfo>[0]) {
-  return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params));
+  return requestContext.run({ userId: USER_ID }, () => getSessionInfo(params, tools()));
 }
 
 async function inspect(executionId: string) {
@@ -131,39 +135,21 @@ async function rename(executionId: string, taskTitle: string) {
 }
 
 async function start(graph: WorkflowGraph, notifications?: string[]) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  if (notifications)
+    instance.register(
+      "channels",
+      captureChannel((text) => {
+        notifications.push(text);
+      }),
+    );
+  const repository = tools().workflow.repository;
+  const saved = await tools().workflow.bindings.services.workflow.save({
     graph: { ...graph, id: randomUUID() },
     userId: USER_ID,
     visibility: "private",
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  const engine = MCPEngine.getInstance(repository);
-  const internal = engine.executor as unknown as {
-    graphEngine: { nodeHandlers: Map<string, MaterializeHandler | UserNotificationHandler> };
-  };
-  internal.graphEngine.nodeHandlers.set(
-    "materialize",
-    new MaterializeHandler(undefined, () => "https://moira.example"),
-  );
-  if (notifications) {
-    const channel = new UserCommunicationService([
-      {
-        id: "catalog-test",
-        provider: "catalog-test",
-        capabilities: { text: true, image: false, document: false, trusted: false },
-        metadata: { title: "Catalog test", origin: "builtin", settingKeys: [] },
-        isConfigured: async () => true,
-        deliver: async ({ text }) => {
-          notifications.push(text);
-        },
-      },
-    ]);
-    internal.graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler(channel),
-    );
-  }
+  const engine = tools().engine;
   const executionId = await engine.executor.startWorkflow(
     stored,
     undefined,
@@ -212,7 +198,7 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
   }
   async function guideSource(variableName: string, current: WorkflowGraph) {
     const source = await requestContext.run({ userId: USER_ID }, () =>
-      manageWorkflow({ action: "get-variable", workflowId: saved.id, variableName }),
+      manageWorkflow({ action: "get-variable", workflowId: saved.id, variableName }, tools()),
     );
     expect(source.success).toBe(true);
     const { value } = source.data as { value: string };
@@ -255,7 +241,7 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
 
   async function acknowledgeGuidance(before: WorkflowExecution) {
     const source = await requestContext.run({ userId: USER_ID }, () =>
-      manageWorkflow({ action: "get", workflowId: saved.id, includeValidation: false }),
+      manageWorkflow({ action: "get", workflowId: saved.id, includeValidation: false }, tools()),
     );
     expect(source.success).toBe(true);
     const { metadata, nodes } = source.data as WorkflowGraph;
@@ -360,7 +346,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
   }
 
   test("delivers guides before intake and renames the revised task without repeating completed units", async () => {
-    const globalReminder = await getMcpTextService().getSystemReminder();
+    const globalReminder = await tools().workflow.bindings.services.mcpText.getSystemReminder();
     expect(globalReminder.length).toBeGreaterThan(0);
     const run = await start(currentGraph("quick-task"));
     const files = paths(run.executionId);
@@ -952,7 +938,6 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
   });
 });
 afterEach(() => {
-  MCPEngine.resetInstance();
   for (const root of callerWorkspaces.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -1034,8 +1019,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const run = await start(earlier);
     await run.repository.saveWorkflow({ ...currentGraph(), id: run.stored.id }, USER_ID);
     const paused = (await run.repository.getExecution(run.executionId))!;
-    const diagnosis = await diagnoseContinuation(
-      run.repository,
+    const diagnosis = await tools().workflow.diagnose(
       paused,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
@@ -1052,13 +1036,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(legacyIntake)).rejects.toThrow("ATTEMPT_STALE");
     expect(await run.repository.getExecution(run.executionId)).toEqual(confirmed);
-    const recovered = await recoverContinuation(
-      run.repository,
-      confirmed,
-      "get-action-type",
-      {},
-      run.present,
-    );
+    const recovered = await tools().workflow.recover(confirmed, "get-action-type", {});
     expect(recovered.outcome).toBe("recovered");
     if (recovered.outcome !== "recovered") throw new Error("Recovery failed");
     expect(recovered.result.presentation).toContain("update-task-title");
@@ -1089,8 +1067,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     expect(copiedGuide).toBe(run.stored.variableRegistry!.workflow_reference_progress.default);
     const current = currentGraph();
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
-    const diagnosis = await diagnoseContinuation(
-      run.repository,
+    const diagnosis = await tools().workflow.diagnose(
       paused,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
@@ -1377,8 +1354,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     ).toBe(current.variableRegistry!.workflow_guide.default);
     expect(readFileSync(run.guidePath, "utf8")).toBe(oldGuide);
     const before = (await run.repository.getExecution(run.executionId))!;
-    const diagnosis = await diagnoseContinuation(
-      run.repository,
+    const diagnosis = await tools().workflow.diagnose(
       before,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
@@ -1449,7 +1425,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
       current.variableRegistry?.workflow_guide.default,
     );
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
-    const diagnosis = await diagnoseContinuation(run.repository, paused, original);
+    const diagnosis = await tools().workflow.diagnose(paused, original);
     expect({ continuable: diagnosis.continuable, causes: diagnosis.causes }).toEqual({
       continuable: false,
       causes: [
@@ -1468,11 +1444,15 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     const { value, archive } = await refreshChecklist(run, current);
     const confirmed = await run.acknowledgeGuidance(paused);
     const recovery = await requestContext.run({ userId: USER_ID }, () =>
-      invokeToolDefinition(getToolDefinition("execution"), {
-        action: "recover",
-        executionId: run.executionId,
-        nodeId: "execute-task",
-      }),
+      invokeToolDefinition(
+        getToolDefinition("execution"),
+        {
+          action: "recover",
+          executionId: run.executionId,
+          nodeId: "execute-task",
+        },
+        tools(),
+      ),
     );
     expect(recovery.isError).not.toBe(true);
     const recoveryText = recovery.content.find((part) => part.type === "text");
@@ -1514,15 +1494,19 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(readFileSync(archive, "utf8")).toBe(deliveredOldGuide);
     expect(readFileSync(run.guidePath, "utf8")).toBe(value);
     const completion = await requestContext.run({ userId: USER_ID }, () =>
-      invokeToolDefinition(getToolDefinition("execution"), {
-        action: "step",
-        processId: run.executionId,
-        attemptId: freshAttemptId,
-        input: {
-          evidence: "Draft directly inspected",
-          progress_execution_outcome: "Release notes drafted",
+      invokeToolDefinition(
+        getToolDefinition("execution"),
+        {
+          action: "step",
+          processId: run.executionId,
+          attemptId: freshAttemptId,
+          input: {
+            evidence: "Draft directly inspected",
+            progress_execution_outcome: "Release notes drafted",
+          },
         },
-      }),
+        tools(),
+      ),
     );
     expect(completion.isError).not.toBe(true);
     const continued = (await run.repository.getExecution(run.executionId))!;

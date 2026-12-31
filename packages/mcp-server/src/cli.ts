@@ -6,7 +6,8 @@
  * Console output is intentional for user-facing terminal interface
  */
 
-import { MCPEngine } from "./core/mcp-engine.js";
+import { createMoiraContainer } from "./application.js";
+import { installedWorkflowRegistrations } from "@mcp-moira/workflow-engine";
 import readline from "readline";
 
 const rl = readline.createInterface({
@@ -25,9 +26,10 @@ function prompt(question: string): Promise<string> {
 async function runWorkflow(workflowId: string) {
   console.log("🚀 Simplified Moira Workflow Runner\n");
 
+  const container = createMoiraContainer(installedWorkflowRegistrations);
   try {
-    // Use singleton MCPEngine to start workflow by ID
-    let responseText = await MCPEngine.getInstance().startWorkflow(workflowId);
+    const engine = container.resolve("engine");
+    let responseText = await engine.startWorkflow(workflowId);
 
     // Parse processId from the response text
     const processIdMatch = responseText.match(/Process ID:\s*([a-f0-9-]+)/i);
@@ -69,12 +71,7 @@ async function runWorkflow(workflowId: string) {
 
         // Execute step
         if (!attemptId) throw new Error("Failed to extract step attempt ID from response");
-        responseText = await MCPEngine.getInstance().executeStep(
-          processId,
-          input,
-          undefined,
-          attemptId,
-        );
+        responseText = await engine.executeStep(processId, input, undefined, attemptId);
         attemptId = responseText.match(/Step attempt ID:\s*([a-f0-9-]+)/i)?.[1];
         console.log("\n", responseText);
       } catch (stepError) {
@@ -87,8 +84,9 @@ async function runWorkflow(workflowId: string) {
     }
   } catch (error) {
     console.error("❌ Error:", error instanceof Error ? error.message : error);
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
+    await container.close();
     rl.close();
   }
 }

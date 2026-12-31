@@ -577,6 +577,12 @@ fan-out requires an intentional workflow migration.
 With `attachProgressImage`, a nondefault chat or a reply keyboard uses the ordinary text message
 so the intended chat and keyboard are preserved.
 
+If Moira cannot read the Telegram settings, the node sends nothing and follows
+`error` if defined, otherwise `default`. Disabling the channel skips delivery.
+Before sending text in place of an unavailable image, Moira checks the channel,
+bot token and destination again. Changed credentials or a changed destination
+prevent the fallback. A partial or unconfirmed delivery never triggers a second send.
+
 ## Teleport Node
 
 Jump target reachable only via explicit teleport, not via normal connections. Behaves like agent-directive (pauses for input, validates schema) but is only reachable when the agent explicitly requests a teleport jump.

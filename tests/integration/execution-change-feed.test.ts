@@ -1,13 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
 import Database from "better-sqlite3";
 import {
   deleteUserAccount,
   ExecutionChangeRepository,
   ExecutionRepository,
   getDatabase,
-  getLockService,
   getSqliteInstance,
-  getWorkflowService,
   metadataRevision,
   user,
   WorkflowReconciliationRepository,
@@ -17,7 +15,7 @@ import {
   DatabaseRepository,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
@@ -28,9 +26,11 @@ import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflo
  * read-only connection to the same database — as the web backend reads what the MCP server wrote.
  */
 
+const tools = integrationTools();
+
 const USER_ID = "execution-change-feed-user";
 
-type Engine = ReturnType<typeof MCPEngine.getInstance>;
+type Engine = ReturnType<typeof integrationTools>["engine"];
 
 function graph(name: string, gated = false): WorkflowGraph {
   return {
@@ -81,14 +81,14 @@ function kindsAfter(executionId: string, seq: number): string[] {
 }
 
 async function saveWorkflow(name: string, gated = false) {
-  const repository = new DatabaseRepository();
-  const saved = await getWorkflowService().save({
+  const { repository } = tools.workflow;
+  const saved = await tools.workflow.bindings.services.workflow.save({
     graph: graph(name, gated),
     userId: USER_ID,
     visibility: "private",
   });
   const workflow = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  return { repository, workflow, engine: MCPEngine.getInstance(repository) };
+  return { repository, workflow, engine: tools.engine };
 }
 
 async function startRun(engine: Engine, workflow: WorkflowGraph) {
@@ -122,7 +122,6 @@ describe("the change feed records every write of a run", () => {
   afterAll(() => {
     reader.close();
   });
-  afterEach(() => MCPEngine.resetInstance());
 
   test("a start records the run as created", async () => {
     const { engine, workflow } = await saveWorkflow("feed-start");
@@ -135,16 +134,19 @@ describe("the change feed records every write of a run", () => {
     const { workflow } = await saveWorkflow("feed-mcp-start");
     const before = feed.latestSeq();
     const prepared = await requestContext.run({ userId: USER_ID }, () =>
-      startWorkflow({
-        action: "prepare",
-        workflowId: workflow.id!,
-        parentExecutionId: "none",
-        skipNotificationCheck: true,
-      }),
+      startWorkflow(
+        {
+          action: "prepare",
+          workflowId: workflow.id!,
+          parentExecutionId: "none",
+          skipNotificationCheck: true,
+        },
+        tools,
+      ),
     );
     const startAttemptId = prepared.data!.match(/Start attempt ID:\s*([a-f0-9-]+)/i)![1];
     const started = await requestContext.run({ userId: USER_ID }, () =>
-      startWorkflow({ action: "execute", startAttemptId }),
+      startWorkflow({ action: "execute", startAttemptId }, tools),
     );
     const executionId = started.data!.match(/Process ID:\s*([a-f0-9-]+)/i)![1];
     expect(kindsAfter(executionId, before)[0]).toBe("created");
@@ -200,7 +202,7 @@ describe("the change feed records every write of a run", () => {
           USER_ID,
         );
         const result = await requestContext.run({ userId: USER_ID }, () =>
-          getSessionInfo({ action: "recover", executionId, nodeId: "approve" }),
+          getSessionInfo({ action: "recover", executionId, nodeId: "approve" }, tools),
         );
         expect(result.success).toBe(true);
       },
@@ -265,7 +267,7 @@ describe("the change feed records every write of a run", () => {
       "status",
       async ({ executionId }: Setup) => {
         const result = await requestContext.run({ userId: USER_ID }, () =>
-          getSessionInfo({ action: "await-user", executionId, question: "Which currency?" }),
+          getSessionInfo({ action: "await-user", executionId, question: "Which currency?" }, tools),
         );
         expect(result.success).toBe(true);
       },
@@ -282,13 +284,13 @@ describe("the change feed records every write of a run", () => {
     const { engine, workflow } = await saveWorkflow("feed-lock");
     const { executionId } = await startRun(engine, workflow);
     const before = feed.latestSeq();
-    const created = await getLockService().createLock({
+    const created = await tools.workflow.bindings.services.lock.createLock({
       executionId,
       nodeId: "draft",
       reason: "Confirm the import",
       lockedBy: USER_ID,
     });
-    await getLockService().ownerUnlock(created.lockId, USER_ID);
+    await tools.workflow.bindings.services.lock.ownerUnlock(created.lockId, USER_ID);
     expect(kindsAfter(executionId, before)).toEqual(["lock", "lock"]);
   });
 
@@ -315,7 +317,7 @@ describe("the change feed records every write of a run", () => {
     });
     const before = feed.latestSeq();
     const marked = graph("feed-version", true);
-    await getWorkflowService().save({
+    await tools.workflow.bindings.services.workflow.save({
       graph: { ...marked, id: workflow.id, metadata: { ...marked.metadata, version: "1.1.0" } },
       userId: USER_ID,
       visibility: "private",
@@ -350,7 +352,6 @@ describe("every way a run disappears records it as deleted first", () => {
   afterAll(() => {
     reader.close();
   });
-  afterEach(() => MCPEngine.resetInstance());
 
   test("deleting a run", async () => {
     const { engine, workflow } = await saveWorkflow("feed-delete-run");
@@ -375,7 +376,7 @@ describe("every way a run disappears records it as deleted first", () => {
     const { engine, workflow } = await saveWorkflow("feed-hard-delete");
     const { executionId } = await startRun(engine, workflow);
     const before = feed.latestSeq();
-    await getWorkflowService().hardDelete(workflow.id!, USER_ID);
+    await tools.workflow.bindings.services.workflow.hardDelete(workflow.id!, USER_ID);
     expect(kindsAfter(executionId, before)).toEqual(["deleted"]);
   });
 
@@ -405,14 +406,14 @@ describe("every way a run disappears records it as deleted first", () => {
   test("deleting the user, including another user's runs of the user's workflow", async () => {
     const owner = "execution-change-feed-owner";
     await createUser(owner);
-    const repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const { repository } = tools.workflow;
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: graph("feed-user-delete"),
       userId: owner,
       visibility: "public",
     });
     const workflow = (await repository.getWorkflowGraph(saved.id, owner))!;
-    const engine = MCPEngine.getInstance(repository);
+    const engine = tools.engine;
     const own = await engine.executor.startWorkflow(workflow, {}, owner);
     const others = await engine.executor.startWorkflow(workflow, {}, USER_ID);
     const before = feed.latestSeq();

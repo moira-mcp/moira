@@ -77,6 +77,102 @@ does not isolate algorithm cost. Use controlled clocks for deadline behavior. Di
 of a timeout before changing its limit. Test failures caused by shared state need isolation, not
 repeated runs until green.
 
+## Replace one service
+
+Use [createTestMoira](fixtures/runtime.ts) for a local MCP application with its own
+migrated SQLite database. For example, given a test journal:
+
+```ts
+import { createTestMoira } from "../fixtures/runtime.js";
+
+const container = createTestMoira();
+try {
+  container.register("audit", journal);
+  const app = container.resolve("mcp");
+  const server = await app.createServer({ userId });
+  await server.close();
+} finally {
+  await container.close();
+}
+```
+
+Seed the actor before an audited call. For a write with an atomic audit record, the
+journal must write through the transaction's own SQLite connection. Supply a factory
+when it needs the instance database. For an independent variation, use `container.fork()`
+and register the new value before resolving anything. The [SDK tests](integration/moira-container.test.ts)
+show how to check the actual destination of writes and substitute workflow read permissions
+for single resources, batches and paged SQL listings.
+
+Register values before the first `resolve` or `run`. A fork inherits factories.
+Supply borrowed values again and close each container when its clients finish.
+
+To test a workflow's own reminder, call
+`container.register("workflowRemindersEnabled", () => true)` before resolving the runtime.
+Isolated runtimes default to disabled. Only the installed registrations read
+`MOIRA_ENABLE_WORKFLOW_REMINDERS`. An executor constructed without runtime bindings
+adds no configured reminder. The language guidance is independent.
+See [reminder priority and replay](workflow/engine/system-reminder-priority.test.ts).
+
+To observe exceptions that reach the MCP registration wrapper, register a
+`toolLogger` with `error` and `warn` methods. The [embedded client test](integration/moira-container.test.ts)
+also registers `adapters` with a test `staticDomain` and a `workspace` factory that
+throws `new Error("ENOENT")`. Resolve `mcp`, connect a client and call `codespace`
+with `{ action: "list", provider: "local-sandboxes" }`. Check that the instance's
+logger received the original exception once and the client received
+`Error: Internal server error`. Use a second instance to check isolation.
+
+A tool that handles an exception itself can return a domain refusal without
+invoking the wrapper. Check that tool's contract before assuming a particular
+error message or log entry.
+
+## Observe delivery locally
+
+For a handler or executor test, [executionContainer](fixtures/execution.ts) owns an
+in-memory workflow store and closes it after the test. Register `"channels"` with
+`captureChannel(deliver)` from [runtime.ts](fixtures/runtime.ts) to collect outgoing
+text. This channel cannot deliver a trusted PIN.
+
+To check recipient selection with saved settings, use
+`createTestMoira().register("telegram", clientFactory)` and supply an instance
+encryption key before resolving services. The [lock cases](workflow/scenarios/lock-node.test.ts)
+show how to configure an actor and check the destination without network access.
+For [registration notices](integration/workflow-runtime.test.ts), also register
+`"features"` with the intended deployment policy, for example
+`new ModeFeatureResolver("self-host")` from `@mcp-moira/shared/services`.
+
+## Exercise a tool with the integration database
+
+Use [integrationTools](fixtures/runtime.ts) when a direct call must share data with a web
+handler or SQL query. Prepare the data through `tools.workflow`. Inside the authenticated
+request pass `tools` last to the handler or `invokeToolDefinition`. For repeated calls,
+`bindTool(tools, manageWorkflow)` keeps the same services while the caller can change.
+Provide an instance encryption key for encrypted test settings.
+
+For tests of the installed server's wiring, create `const getTools = testInstallation()`
+once per suite, or per test if you replace methods on the selected services. Restore any
+shared spies after each test. Call `getTools()` after setup to select the current installation. It uses
+installed adapters, including webhook registration. For isolated tests, use the container
+and inject the specific adapters the scenario needs.
+
+For [attempts held in memory](integration/replay-safe-step-mcp-boundary.test.ts), use
+`memoryTools({ db: getDatabase() })` or register a service on `memoryContainer(db)` before
+resolving `tools`. Both are for direct calls. Seed the actor in the supplied database first.
+The default journal still writes there. Use separate databases for independent audit histories. Exercise real transactions
+and recovery after reopening with the database implementation.
+
+## Exercise a graph or a paused attempt
+
+For transitions and authored messages, use [workflow scenarios](docs/workflow-scenarios.md).
+To exercise a handler's own contract, pass the inputs it consumes directly. This does
+not check how an executor chooses the handler or saves a pause.
+
+For stateful tests import [executionFixture](fixtures/execution.ts) to use a fresh
+executor with an in-memory repository. Use `executionContainer()` for overrides before
+resolving `runtime`, or `await createTestExecutor()` for the shared JSON examples.
+Each test releases its services and private database. Use the explicit suite lifetime
+only for a deliberately shared fixture. A materialization marker exercises presentation
+without granting access. For redemption, transactions or SDK clients, use a scenario copy.
+
 ## Start two clients at the same visit
 
 Use [openScenario](fixtures/workflow-scenario.ts) for local tests of permissions, attempts,

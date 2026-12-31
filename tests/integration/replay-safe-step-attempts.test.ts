@@ -1,14 +1,13 @@
+import { executionContainer, executionFixture } from "../fixtures/execution.js";
+import { captureChannel } from "../fixtures/runtime.js";
 import { describe, expect, jest, test } from "@jest/globals";
 import {
+  InMemoryRepository,
   ExecutionAttemptMaintenance,
   ExecutionMutationCoordinator,
-  InMemoryRepository,
-  MaterializeHandler,
   stepMutationFingerprint,
   continuationFacts,
   continuationSurfaceDigest,
-  UniversalGraphExecutor,
-  UserNotificationHandler,
   workflowGraphDigest,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -77,10 +76,10 @@ function twoEmptyStepsGraph(id: string): WorkflowGraph {
 }
 
 async function setup(id: string) {
-  const repository = new InMemoryRepository();
+  const { repository, executor } = executionFixture();
   const graph = twoEmptyStepsGraph(id);
   await repository.saveWorkflow(graph, USER_ID);
-  const executor = new UniversalGraphExecutor(repository);
+
   const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
   const first = await executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -185,10 +184,10 @@ describe("replay-safe workflow step attempts", () => {
   });
 
   test("current_step rebinds a revision-only stale presentation without advancing", async () => {
-    const repository = new InMemoryRepository();
+    const { repository, executor } = executionFixture();
     const graph = twoEmptyStepsGraph("replay-recover-stale-presentation");
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
+
     const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
     await executor.executeStep(executionId);
     const execution = (await repository.getExecution(executionId))!;
@@ -224,10 +223,10 @@ describe("replay-safe workflow step attempts", () => {
     // distinguishes a narrowed refresh path from one still comparing the whole definition: a
     // presentation left behind at an older revision of the same node, then a benign redeploy that
     // changes only catalog metadata, then continuation.
-    const repository = new InMemoryRepository();
+    const { repository, executor } = executionFixture();
     const graph = twoEmptyStepsGraph("replay-revision-stale-metadata-only");
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
+
     const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
     await executor.executeStep(executionId);
     const execution = (await repository.getExecution(executionId))!;
@@ -365,7 +364,6 @@ describe("replay-safe workflow step attempts", () => {
       ],
     };
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
     let deliveries = 0;
     let markDeliveryStarted!: () => void;
     const deliveryStarted = new Promise<void>((resolve) => {
@@ -375,25 +373,17 @@ describe("replay-safe workflow step attempts", () => {
     const barrier = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const graphEngine = (
-      executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler({
-        deliver: async () => {
-          deliveries += 1;
+    const executor = executionContainer()
+      .register("repository", repository)
+      .register(
+        "channels",
+        captureChannel(async () => {
+          deliveries++;
           markDeliveryStarted();
           await barrier;
-          return {
-            status: "delivered",
-            configuredChannels: 1,
-            deliveredChannels: 1,
-            channels: [{ channelId: "test-provider", status: "delivered" }],
-          };
-        },
-      } as never),
-    );
+        }),
+      )
+      .resolve("executor");
     const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
     const first = await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -430,10 +420,10 @@ describe("replay-safe workflow step attempts", () => {
   });
 
   test("different executions are not serialized behind one global queue", async () => {
-    const repository = new InMemoryRepository();
+    const { repository, executor } = executionFixture();
     const graph = twoEmptyStepsGraph("replay-parallel-executions");
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
+
     const executionIds = await Promise.all([
       executor.startWorkflow(graph, undefined, USER_ID),
       executor.startWorkflow(graph, undefined, USER_ID),
@@ -775,20 +765,10 @@ describe("replay-safe workflow step attempts", () => {
       ],
     };
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
     let grants = 0;
-    const graphEngine = (
-      executor as unknown as {
-        graphEngine: { nodeHandlers: Map<string, unknown> };
-      }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "materialize",
-      new MaterializeHandler(
-        { createMaterializeToken: () => `refresh-token-${++grants}` },
-        () => "https://moira.example",
-      ),
-    );
+    const executor = executionContainer(() => `refresh-token-${++grants}`)
+      .register("repository", repository)
+      .resolve("executor");
     const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
     const first = await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -817,7 +797,7 @@ describe("replay-safe workflow step attempts", () => {
   });
 
   test("teleport intent replays exactly, conflicts safely, and cannot cross executions", async () => {
-    const repository = new InMemoryRepository();
+    const { repository, executor } = executionFixture();
     const graph: WorkflowGraph = {
       ...twoEmptyStepsGraph("replay-teleport-attempt"),
       nodes: [
@@ -834,7 +814,7 @@ describe("replay-safe workflow step attempts", () => {
       ],
     };
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
+
     const executionIds = await Promise.all([
       executor.startWorkflow(graph, undefined, USER_ID),
       executor.startWorkflow(graph, undefined, USER_ID),
@@ -915,10 +895,10 @@ describe("replay-safe workflow step attempts", () => {
     let stop: (() => void) | undefined;
     try {
       let now = 1_000;
-      const repository = new InMemoryRepository();
+      const { repository, executor } = executionFixture();
       const graph = twoEmptyStepsGraph("replay-recurring-reconciler");
       await repository.saveWorkflow(graph, USER_ID);
-      const executor = new UniversalGraphExecutor(repository);
+
       const startMetricsBefore = await attemptOutcomeMetric("start");
       const stepMetricsBefore = await attemptOutcomeMetric("step");
       const executionIds = await Promise.all([
@@ -1107,25 +1087,16 @@ describe("replay-safe workflow step attempts", () => {
       ],
     };
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
     let deliveries = 0;
-    const graphEngine = (
-      executor as unknown as { graphEngine: { nodeHandlers: Map<string, unknown> } }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler({
-        deliver: async () => {
-          deliveries += 1;
-          return {
-            status: "delivered",
-            configuredChannels: 1,
-            deliveredChannels: 1,
-            channels: [{ channelId: "test-provider", status: "delivered" }],
-          };
-        },
-      } as never),
-    );
+    const executor = executionContainer()
+      .register("repository", repository)
+      .register(
+        "channels",
+        captureChannel(async () => {
+          deliveries++;
+        }),
+      )
+      .resolve("executor");
     const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
     const first = await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,
@@ -1192,20 +1163,10 @@ describe("replay-safe workflow step attempts", () => {
       ],
     };
     await repository.saveWorkflow(graph, USER_ID);
-    const executor = new UniversalGraphExecutor(repository);
     let grants = 0;
-    const graphEngine = (
-      executor as unknown as {
-        graphEngine: { nodeHandlers: Map<string, unknown> };
-      }
-    ).graphEngine;
-    graphEngine.nodeHandlers.set(
-      "materialize",
-      new MaterializeHandler(
-        { createMaterializeToken: () => `race-token-${++grants}` },
-        () => "https://moira.example",
-      ),
-    );
+    const executor = executionContainer(() => `race-token-${++grants}`)
+      .register("repository", repository)
+      .resolve("executor");
     const executionId = await executor.startWorkflow(graph, undefined, USER_ID);
     const first = await executor.executeStep(executionId, undefined, undefined, {
       userId: USER_ID,

@@ -3,13 +3,11 @@
  * and the run projection asserted on what the engine actually recorded.
  */
 
+import { executionFixture } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { metadataRevision } from "@mcp-moira/shared";
 import {
-  InMemoryRepository,
   adjustmentVisit,
-  MaterializeHandler,
-  UniversalGraphExecutor,
   projectExecutionRun,
   renderExecutionProgressImage,
   TELEPORT_EXIT_KEY,
@@ -25,19 +23,8 @@ function bundled(slug: string): WorkflowGraph {
 }
 
 async function runner(workflow: WorkflowGraph) {
-  const repository = new InMemoryRepository();
+  const { repository, executor } = executionFixture(() => "route-test-token");
   await repository.saveWorkflow(workflow, USER, "public");
-  const executor = new UniversalGraphExecutor(repository);
-  const graphEngine = (
-    executor as unknown as { graphEngine: { nodeHandlers: Map<string, MaterializeHandler> } }
-  ).graphEngine;
-  graphEngine.nodeHandlers.set(
-    "materialize",
-    new MaterializeHandler(
-      { createMaterializeToken: () => "route-test-token" },
-      () => "https://moira.example",
-    ),
-  );
   const executionId = await executor.startWorkflow(workflow, undefined, USER);
   const step = async (input?: unknown, teleportTo?: string) =>
     executor.executeStep(executionId, input, teleportTo);

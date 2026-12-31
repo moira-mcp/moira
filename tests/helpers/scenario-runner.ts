@@ -1,75 +1,12 @@
-/**
- * Scenario-based Workflow Test Runner
- * Uses GraphExecutionEngine directly for accurate node tracking
- *
- * ## Directive Validation
- *
- * After each step execution, validates rendered directives for:
- * - **Unrendered templates**: `{{variable}}`, `{{#if}}`, `{{/if}}` remaining in output
- * - **Missing values**: GraphTemplateProcessor.UNDEFINED_PLACEHOLDER in rendered text
- *
- * This catches workflow design errors at test time:
- * - Missing variables in initialData
- * - Typos in variable names
- * - Unclosed conditional blocks
- * - Variables used before they're defined by previous nodes
- *
- * Example failures:
- * ```
- * Error: Unrendered template in node 'task' directive: {{undefined_var}}
- * Error: Undefined variable in node 'task' directive
- * ```
- *
- * ## Input Validation (Fail-Fast)
- *
- * When mockInput doesn't match node's inputSchema, the runner:
- * - Detects validation error immediately (no 100-iteration loops)
- * - Throws with clear diagnostics: provided input, expected format, fix hint
- * - Reports which field is missing or wrong
- *
- * Example failure:
- * ```
- * Input validation failed for node 'get-action-type'
- *
- * PROVIDED MOCK INPUT:
- * { "action_type": "create" }
- *
- * EXPECTED FORMAT:
- * { "action_type": "string (required)", "has_web_access": "boolean (required)" }
- *
- * FIX: Update mockInputs['get-action-type'] in your test scenario to match the schema.
- * ```
- *
- * ## Loop Detection
- *
- * If scenario hits maxSteps limit, provides diagnostics:
- * - Detected loop pattern (e.g., "A → B → A")
- * - Most repeated nodes with visit counts
- * - Nodes visited without mockInput defined
- * - Unused mockInputs (never reached)
- */
-
+/** Test expectations and input selection over the same frames as the YAML scenarios. */
 import {
-  GraphExecutionEngine,
-  InMemoryRepository,
-  AgentMessageQueue,
-  AgentMessageType,
-  GraphTemplateProcessor,
-  teleportTarget,
-  type WorkflowGraph,
-  type ExecutionContext,
-  type DirectiveMessage,
+  GraphSimulation,
   type EngineVisit,
+  type SimulationFrame,
+  type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { randomUUID } from "crypto";
 import { migrateWorkflowGraph } from "@mcp-moira/workflow-engine/migration";
 
-/**
- * User ID used by scenario runner for workflow execution.
- * Tests that need database access (e.g., write-note nodes) must ensure
- * this user exists in the database before running scenarios.
- */
-export const TEST_USER_ID = "workflow-test-user";
 const MAX_STEPS_DEFAULT = 100;
 
 /** A single answer or a sequence that cycles on repeated answers to the same node. */
@@ -134,140 +71,65 @@ export interface LoopDiagnostics {
   detectedLoop?: string;
 }
 
-/**
- * Options for runScenario
- */
-export interface RunScenarioOptions {
-  /** Callback to customize engine after creation (e.g., override node handlers for testing) */
-  engineSetup?: (engine: GraphExecutionEngine) => void;
-}
-
-/**
- * Run a single scenario against a workflow
- */
 export async function runScenario(
   workflow: WorkflowGraph,
   scenario: TestScenario,
-  options?: RunScenarioOptions,
 ): Promise<ScenarioResult> {
   const startTime = Date.now();
   const allVisitedNodes: string[] = [];
   const visits: EngineVisit[] = [];
   const maxSteps = scenario.expect.maxSteps ?? MAX_STEPS_DEFAULT;
-
-  // Create fresh repository and engine for each scenario
-  const repository = new InMemoryRepository();
-  const engine = new GraphExecutionEngine(repository);
-
-  // Allow test-specific engine customization (e.g., injecting mock NoteService)
-  if (options?.engineSetup) {
-    options.engineSetup(engine);
-  }
-
-  // Save workflow
-  // Definitions reach the engine in their current schema shape, as they do through every server
-  // ingress; an inline or file-read fixture in an older shape is migrated the same way here.
-  workflow = migrateWorkflowGraph(workflow).graph;
-  await repository.saveWorkflow(workflow, TEST_USER_ID);
-
-  // Find start node
-  const startNode = workflow.nodes.find((n) => n.type === "start");
-  if (!startNode) {
-    return {
-      scenario: scenario.name,
-      passed: false,
-      visitedNodes: [],
-      visits,
-      finalContext: {},
-      stepCount: 0,
-      executionTime: Date.now() - startTime,
-      status: "failed",
-      error: "No start node found",
-    };
-  }
-
-  // Create initial context
-  const executionId = randomUUID();
-  let context: ExecutionContext = {
-    variables: {},
-    nodeStates: {},
-    executionId,
-    workflowId: workflow.id ?? "scenario-workflow",
-    userId: TEST_USER_ID,
-  };
-
-  // Only answered visits advance a retry sequence.
   const nodeVisitCounts: Record<string, number> = {};
-
+  let stepCount = 0;
+  let finalContext: Record<string, unknown> = {};
   try {
-    let stepCount = 0;
-    let currentNodeId = startNode.id;
-    let status: ScenarioResult["status"] = "running";
+    const graph = migrateWorkflowGraph(workflow).graph;
+    let current = graph.nodes.find((n) => n.type === "start")?.id;
+    if (!current) throw new Error("No start node found");
+    const simulate = new GraphSimulation(graph);
     let jump = scenario.teleportAfter;
-    let presentJump = false;
-
-    // Execute steps until completion or max steps
-    while (stepCount < maxSteps && status !== "completed" && status !== "failed") {
-      const messageQueue = new AgentMessageQueue();
-
-      // An explicit jump presents its target before consuming an answer.
-      const visitCount = nodeVisitCounts[currentNodeId] ?? 0;
-      const mockInput = presentJump
-        ? undefined
-        : resolveMockInput(scenario.mockInputs[currentNodeId], visitCount);
-      if (mockInput) nodeVisitCounts[currentNodeId] = visitCount + 1;
-      presentJump = false;
-
-      // Execute graph from current node
-      const result = await engine.executeGraph(
-        workflow,
-        context,
-        messageQueue,
-        currentNodeId,
-        mockInput,
-      );
-
-      // Preserve executed observations even if runner diagnostics reject this cycle.
-      allVisitedNodes.push(...(result.visitedNodes ?? []));
-      visits.push(...(result.visits ?? []));
-
-      const directives = messageQueue
-        .flush(executionId)
-        .messages.filter((message) => message.type === AgentMessageType.DIRECTIVE);
-      if (!scenario.allowValidationErrorsAt?.includes(currentNodeId)) {
-        checkForValidationError(directives, currentNodeId, mockInput ?? {});
-      }
-      validateRenderedDirectives(directives);
-
-      // Update context
-      context = result.context;
-
-      // Handle result
-      // The engine reports only "pause" and "complete": an error is recorded on
-      // the execution and the run stays alive for a retry, so there is no error action to handle.
-      switch (result.action) {
-        case "complete":
-          status = "completed";
-          break;
-        case "pause":
-          if (result.nextNodeId) {
-            currentNodeId = result.nextNodeId;
-            if (jump && allVisitedNodes.includes(jump.afterNode)) {
-              currentNodeId = teleportTarget(workflow, jump.teleportTo).id;
-              presentJump = true;
-              jump = undefined;
-            }
-          } else {
-            status = "failed";
-          }
-          break;
-      }
-
+    let status: ScenarioResult["status"] = "running";
+    while (stepCount < maxSteps) {
+      const redirect =
+        jump && allVisitedNodes.includes(jump.afterNode) ? jump.teleportTo : undefined;
+      const answered = nodeVisitCounts[current] ?? 0;
+      const input = resolveMockInput(scenario.mockInputs[current], answered);
+      if (redirect === undefined) nodeVisitCounts[current] = answered + 1;
+      else jump = undefined;
+      const frame: SimulationFrame =
+        stepCount === 0
+          ? await simulate.start(input)
+          : await simulate.advance(redirect === undefined ? { input } : { teleportTo: redirect });
       stepCount++;
+      visits.push(...frame.visits);
+      allVisitedNodes.push(...frame.visits.map((v) => v.nodeId));
+      finalContext = frame.variables;
+      if (frame.status === "completed") {
+        status = "completed";
+        break;
+      }
+      if (frame.status === "stopped") {
+        const reason = frame.reason ?? "Scenario stopped";
+        if (reason.includes("Missing template variable"))
+          throw new Error("UNDEFINED_VARIABLE: " + reason);
+        if (reason.includes("Unsupported or unresolved template"))
+          throw new Error("Unrendered template: " + reason);
+        throw new Error(reason);
+      }
+      if (frame.status === "rejected" && !scenario.allowValidationErrorsAt?.includes(current)) {
+        throw new Error(
+          [
+            "Input validation failed for node '" + current + "'",
+            frame.directive ?? frame.reason,
+            "PROVIDED MOCK INPUT:",
+            JSON.stringify(input, null, 2),
+            "FIX: Update mockInputs['" + current + "'] in your test scenario to match the schema.",
+          ].join("\n"),
+        );
+      }
+      if (!frame.nodeId) throw new Error("Missing next node");
+      current = frame.nodeId;
     }
-
-    const finalContext = context.variables as Record<string, unknown>;
-
     // Check expectations
     const failedExpectations = checkExpectations(
       scenario.expect,
@@ -310,8 +172,8 @@ export async function runScenario(
       passed: false,
       visitedNodes: allVisitedNodes,
       visits,
-      finalContext: {},
-      stepCount: 0,
+      finalContext,
+      stepCount,
       executionTime: Date.now() - startTime,
       status: "failed",
       error: errorStack ? `${errorMessage}\n\nStack trace:\n${errorStack}` : errorMessage,
@@ -378,46 +240,6 @@ function checkExpectations(
   }
 
   return failures;
-}
-
-/**
- * Check for input validation errors in the message queue.
- * If validation failed, throw immediately instead of continuing to loop.
- *
- * @throws Error with validation details and provided mockInput
- */
-function checkForValidationError(
-  directives: DirectiveMessage[],
-  nodeId: string,
-  mockInput: Record<string, unknown>,
-): void {
-  for (const { directive } of directives) {
-    // Check for validation error markers
-    const hasValidationError =
-      directive.includes("EXPECTED INPUT FORMAT:") || directive.includes("VALIDATION ERROR");
-
-    if (hasValidationError) {
-      // Extract the expected format section for cleaner error
-      const formatMatch = directive.match(
-        /EXPECTED INPUT FORMAT:\n([\s\S]*?)(?:\n\nYOUR INPUT:|$)/,
-      );
-      const expectedFormat = formatMatch ? formatMatch[1].trim() : "See full error below";
-
-      const errorLines: string[] = [
-        `Input validation failed for node '${nodeId}'`,
-        "",
-        "PROVIDED MOCK INPUT:",
-        JSON.stringify(mockInput, null, 2),
-        "",
-        "EXPECTED FORMAT:",
-        expectedFormat,
-        "",
-        `FIX: Update mockInputs['${nodeId}'] in your test scenario to match the schema.`,
-      ];
-
-      throw new Error(errorLines.join("\n"));
-    }
-  }
 }
 
 /**
@@ -528,76 +350,4 @@ function formatLoopError(diag: LoopDiagnostics, maxSteps: number): string {
   }
 
   return lines.join("\n");
-}
-
-/**
- * Validate rendered directives for unrendered template patterns.
- *
- * Called after each executeGraph() step to catch template errors early.
- * Checks all directive messages in the queue for:
- *
- * 1. **Unrendered templates** (`{{...}}`):
- *    - `{{variable}}` - variable not substituted
- *    - `{{#if condition}}` - unclosed conditional block
- *    - `{{/if}}` - orphaned closing tag
- *    - `{{else}}` - orphaned else
- *
- * 2. **Missing values**: GraphTemplateProcessor.UNDEFINED_PLACEHOLDER indicates
- *    that template resolution could not supply a value.
- *
- * Skips system validation messages (contain "EXPECTED INPUT FORMAT:").
- *
- * @throws Error with node ID and problematic content excerpt
- */
-function validateRenderedDirectives(directives: DirectiveMessage[]): void {
-  for (const { directive, completionCondition, nodeId } of directives) {
-    // Skip system/validation error messages (contain schema validation output)
-    if (directive.includes("EXPECTED INPUT FORMAT:") || directive.includes("Validation failed:")) {
-      continue;
-    }
-
-    // Check directive field
-    validateTemplateField(directive, nodeId, "directive");
-
-    // Check completionCondition field
-    validateTemplateField(completionCondition, nodeId, "completionCondition");
-  }
-}
-
-/**
- * Validate a single template field for unrendered patterns.
- *
- * @param content - Rendered directive or completionCondition text
- * @param nodeId - Node ID for error reporting
- * @param fieldName - Field name ("directive" or "completionCondition")
- * @throws Error if unrendered templates or the undefined-value placeholder are found
- */
-function validateTemplateField(content: string, nodeId: string, fieldName: string): void {
-  if (!content) return;
-
-  // Pattern 1: Unrendered template variables {{...}}
-  // Matches: {{variable}}, {{#if condition}}, {{/if}}, {{else}}, etc.
-  // Excludes Go/Docker format strings like {{.Names}}, {{.Status}} (start with dot)
-  const unrenderedPattern = /\{\{(?!\.[A-Z])[^}]+\}\}/g;
-  const unrenderedMatches = content.match(unrenderedPattern);
-
-  if (unrenderedMatches) {
-    throw new Error(
-      `Unrendered template in node '${nodeId}' ${fieldName}: ${unrenderedMatches.slice(0, 3).join(", ")}` +
-        (unrenderedMatches.length > 3 ? ` ... and ${unrenderedMatches.length - 3} more` : ""),
-    );
-  }
-
-  // Pattern 2: Check for UNDEFINED_PLACEHOLDER from GraphTemplateProcessor
-  // This is the reliable indicator of undefined/null variable
-  const placeholder = GraphTemplateProcessor.UNDEFINED_PLACEHOLDER;
-  if (content.includes(placeholder)) {
-    // Extract context around placeholder for better error message
-    const placeholderIndex = content.indexOf(placeholder);
-    const contextStart = Math.max(0, placeholderIndex - 20);
-    const contextEnd = Math.min(content.length, placeholderIndex + placeholder.length + 20);
-    const context = content.substring(contextStart, contextEnd);
-
-    throw new Error(`Undefined variable in node '${nodeId}' ${fieldName}: "...${context}..."`);
-  }
 }

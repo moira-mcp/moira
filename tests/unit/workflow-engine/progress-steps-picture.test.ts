@@ -1,3 +1,4 @@
+import { executionContainer } from "../../fixtures/execution.js";
 /**
  * The picture a notification attaches reads on a phone: the run as a list of its blocks, drawn at
  * the phone width at the phone type scale, never scaled — unlike the map, whose cards and lanes
@@ -19,8 +20,6 @@ import {
   progressTextWidth,
   projectExecutionRun,
   renderExecutionProgressStepsImage,
-  resetClientFactory,
-  setTestClientFactory,
   type IDataRepository,
   type IGraphExecutionEngine,
   type ProgressStepsModel,
@@ -503,37 +502,35 @@ describe("the notification hands the steps picture to server delivery", () => {
       widths.push((await sharp(image!.buffer).metadata()).width!);
     });
     const text = jest.fn(async () => ({ ok: true }));
-    setTestClientFactory(() => ({ getDefaultChatId: () => "42", sendMessage: text }) as never);
-    try {
-      const repository = {
-        getSetting: async (_user: string, key: string) =>
-          key === "telegram.bot_token" ? "123:token" : key === "telegram.chat_id" ? "42" : null,
-        getWorkflow: async () => ({ metadata: graph.metadata }),
-        getWorkflowGraph: async () => graph,
-        getExecution: async () => live,
-      } as unknown as IDataRepository;
-      const result = await new TelegramNotificationHandler(fixture.delivery).execute(
-        graph.nodes[1] as never,
-        {
-          variables: {},
-          nodeStates: {},
-          executionId: live.executionId,
-          workflowId: live.workflowId,
-          userId: live.userId,
-        },
-        new AgentMessageQueue(),
-        repository,
-        {} as IGraphExecutionEngine,
-        undefined,
-        undefined,
-        notificationLiveRun({ execution: live }, [], {}, "notify"),
-      );
-      expect(result.data?.telegramNotificationSent).toBe(true);
-      expect(text).not.toHaveBeenCalled();
-      expect(fixture.submitted).toHaveLength(1);
-      expect(widths).toEqual([PROGRESS_STEPS_WIDTH * PROGRESS_STEPS_DENSITY]);
-    } finally {
-      resetClientFactory();
-    }
+    const bindings = executionContainer()
+      .register("telegram", () => ({ getDefaultChatId: () => "42", sendMessage: text }))
+      .resolve("bindings");
+    const repository = {
+      getSetting: async (_user: string, key: string) =>
+        key === "telegram.bot_token" ? "123:token" : key === "telegram.chat_id" ? "42" : null,
+      getWorkflow: async () => ({ metadata: graph.metadata }),
+      getWorkflowGraph: async () => graph,
+      getExecution: async () => live,
+    } as unknown as IDataRepository;
+    const result = await new TelegramNotificationHandler(fixture.delivery, bindings).execute(
+      graph.nodes[1] as never,
+      {
+        variables: {},
+        nodeStates: {},
+        executionId: live.executionId,
+        workflowId: live.workflowId,
+        userId: live.userId,
+      },
+      new AgentMessageQueue(),
+      repository,
+      {} as IGraphExecutionEngine,
+      undefined,
+      undefined,
+      notificationLiveRun({ execution: live }, [], {}, "notify"),
+    );
+    expect(result.data?.telegramNotificationSent).toBe(true);
+    expect(text).not.toHaveBeenCalled();
+    expect(fixture.submitted).toHaveLength(1);
+    expect(widths).toEqual([PROGRESS_STEPS_WIDTH * PROGRESS_STEPS_DENSITY]);
   });
 });

@@ -14,8 +14,6 @@ import {
 } from "@mcp-moira/shared";
 import {
   ExtensionCommunicationChannelAdapter,
-  getActiveCommunicationChannelRegistry,
-  DatabaseRepository,
   type CommunicationChannelRegistry,
   type IDataRepository,
   TELEGRAM_PHOTO_MAX_BYTES,
@@ -48,17 +46,17 @@ type Channel = {
 export class CommunicationVendorTransport {
   constructor(
     protected readonly dependencies: {
-      repository?: IDataRepository;
-      registry?: CommunicationChannelRegistry;
+      repository: IDataRepository;
+      registry: CommunicationChannelRegistry;
       fetch?: typeof fetch;
-    } = {},
+    },
   ) {}
 
   private get registry() {
-    return this.dependencies.registry ?? getActiveCommunicationChannelRegistry();
+    return this.dependencies.registry;
   }
   private get repository() {
-    return this.dependencies.repository ?? new DatabaseRepository();
+    return this.dependencies.repository;
   }
 
   async channel(userId: string, channelId: string, signal?: AbortSignal): Promise<Channel> {
@@ -394,8 +392,8 @@ export class CommunicationOwnerTransport extends CommunicationVendorTransport {
     private readonly authority: {
       authenticate(bearer: string): Promise<void> | void;
       authorize(bearer: string, scope: CommunicationOwnerScope): Promise<string> | string;
-      repository?: IDataRepository;
-      registry?: CommunicationChannelRegistry;
+      repository: IDataRepository;
+      registry: CommunicationChannelRegistry;
       fetch?: typeof fetch;
     },
   ) {

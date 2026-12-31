@@ -6,17 +6,9 @@
  * signature reaches the suites rather than being absorbed by `any`.
  */
 
-import type {
-  createTestRepository as createTestRepositoryHelper,
-  createTestExecutor as createTestExecutorHelper,
-  createTestMCPEngine as createTestMCPEngineHelper,
-  TestUtils as TestUtilsHelper,
-} from "./utils/test-helpers.js";
+import type { TestUtils as TestUtilsHelper } from "./utils/test-helpers.js";
 
 declare global {
-  const createTestRepository: typeof createTestRepositoryHelper;
-  const createTestExecutor: typeof createTestExecutorHelper;
-  const createTestMCPEngine: typeof createTestMCPEngineHelper;
   const TestUtils: typeof TestUtilsHelper;
   const TEST_USER_ID: string;
   const TEST_WORKFLOWS_PATH: string;

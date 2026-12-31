@@ -12,14 +12,11 @@ import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
 import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import {
-  DatabaseRepository,
-  registerActiveCommunicationChannel,
-  unregisterActiveCommunicationChannel,
-  type CommunicationChannelAdapter,
-} from "@mcp-moira/workflow-engine";
+import { DatabaseRepository, type CommunicationChannelAdapter } from "@mcp-moira/workflow-engine";
 import { getDatabase, user } from "@mcp-moira/shared";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { testInstallation } from "../fixtures/runtime.js";
+const tools = testInstallation();
 
 const TEST_USER_ID = "test-telegram-preflight";
 const TEST_USER_CONFIGURED = "test-telegram-configured";
@@ -147,7 +144,7 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
   let userNotificationWorkflowId: string;
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
+    repository = tools().workflow.repository;
     const db = getDatabase();
     const now = new Date().toISOString();
 
@@ -191,51 +188,66 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
       },
       async deliver() {},
     };
-    registerActiveCommunicationChannel(extensionAdapter);
+    tools().workflow.bindings.channels.register(extensionAdapter);
 
     // Create test workflows
     const createResult1 = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-      return manageWorkflow({
-        action: "create",
-        workflow: { ...workflowWithTelegram, visibility: "public" },
-        overwrite: true,
-      });
+      return manageWorkflow(
+        {
+          action: "create",
+          workflow: { ...workflowWithTelegram, visibility: "public" },
+          overwrite: true,
+        },
+        tools(),
+      );
     });
     telegramWorkflowId = createResult1.data.workflowId;
 
     const createResult2 = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-      return manageWorkflow({
-        action: "create",
-        workflow: workflowWithoutTelegram,
-        overwrite: true,
-      });
+      return manageWorkflow(
+        {
+          action: "create",
+          workflow: workflowWithoutTelegram,
+          overwrite: true,
+        },
+        tools(),
+      );
     });
     noTelegramWorkflowId = createResult2.data.workflowId;
 
     const createResult3 = await runWithMCPContext({ userId: TEST_USER_ID }, async () =>
-      manageWorkflow({
-        action: "create",
-        workflow: { ...workflowWithLock, visibility: "public" },
-        overwrite: true,
-      }),
+      manageWorkflow(
+        {
+          action: "create",
+          workflow: { ...workflowWithLock, visibility: "public" },
+          overwrite: true,
+        },
+        tools(),
+      ),
     );
     lockWorkflowId = createResult3.data.workflowId;
 
     const createResult4 = await runWithMCPContext({ userId: TEST_USER_ID }, async () =>
-      manageWorkflow({
-        action: "create",
-        workflow: { ...workflowWithNotificationAndLock, visibility: "public" },
-        overwrite: true,
-      }),
+      manageWorkflow(
+        {
+          action: "create",
+          workflow: { ...workflowWithNotificationAndLock, visibility: "public" },
+          overwrite: true,
+        },
+        tools(),
+      ),
     );
     combinedWorkflowId = createResult4.data.workflowId;
 
     const createResult5 = await runWithMCPContext({ userId: TEST_USER_ID }, async () =>
-      manageWorkflow({
-        action: "create",
-        workflow: { ...workflowWithUserNotification, visibility: "public" },
-        overwrite: true,
-      }),
+      manageWorkflow(
+        {
+          action: "create",
+          workflow: { ...workflowWithUserNotification, visibility: "public" },
+          overwrite: true,
+        },
+        tools(),
+      ),
     );
     userNotificationWorkflowId = createResult5.data.workflowId;
   });
@@ -250,17 +262,20 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
     } catch {
       // Ignore cleanup errors
     } finally {
-      unregisterActiveCommunicationChannel(TEST_EXTENSION_CHANNEL);
+      tools().workflow.bindings.channels.unregister(TEST_EXTENSION_CHANNEL);
     }
   });
 
   describe("Workflow with telegram nodes, no telegram settings", () => {
     test("returns synthetic directive response (no execution created)", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-        return startWorkflow({
-          workflowId: telegramWorkflowId,
-          parentExecutionId: "none",
-        });
+        return startWorkflow(
+          {
+            workflowId: telegramWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        );
       });
 
       expect(result.success).toBe(true);
@@ -275,10 +290,13 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
     test("synthetic response includes a directly usable setup workflow command", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-        return startWorkflow({
-          workflowId: telegramWorkflowId,
-          parentExecutionId: "none",
-        });
+        return startWorkflow(
+          {
+            workflowId: telegramWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        );
       });
 
       expect(result.success).toBe(true);
@@ -290,10 +308,13 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
     test("synthetic response includes the workflow ID for skip hint", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-        return startWorkflow({
-          workflowId: telegramWorkflowId,
-          parentExecutionId: "none",
-        });
+        return startWorkflow(
+          {
+            workflowId: telegramWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        );
       });
 
       expect(result.success).toBe(true);
@@ -308,16 +329,22 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
     async (channel) => {
       const workflowId = channel === "telegram" ? telegramWorkflowId : userNotificationWorkflowId;
       await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-        const parent = await startWorkflow({
-          workflowId: noTelegramWorkflowId,
-          parentExecutionId: "none",
-        });
+        const parent = await startWorkflow(
+          {
+            workflowId: noTelegramWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        );
         const parentExecutionId = parent.data?.match(/Process ID: ([\da-f-]+)/)?.[1];
         expect(parentExecutionId).toBeDefined();
-        const prepared = await startWorkflow({ action: "prepare", workflowId, parentExecutionId });
+        const prepared = await startWorkflow(
+          { action: "prepare", workflowId, parentExecutionId },
+          tools(),
+        );
         const reserved = prepared.data?.match(/Process ID: ([\da-f-]+)/)?.[1];
         const startAttemptId = prepared.data?.match(/Start attempt ID: ([\da-f-]+)/)?.[1];
-        const refusal = await startWorkflow({ action: "execute", startAttemptId });
+        const refusal = await startWorkflow({ action: "execute", startAttemptId }, tools());
         expect(refusal.data).toContain("START_PRECONDITION_CHANGED");
         expect(await repository.getExecution(reserved!)).toBeNull();
 
@@ -326,16 +353,22 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
           /workflowId: "([^"]+)", skipNotificationCheck: true, parentExecutionId: "([^"]+)"/,
         );
         expect(retry?.[1]).toBe(workflowId);
-        const next = await startWorkflow({
-          action: "prepare",
-          workflowId: retry![1],
-          parentExecutionId: retry![2],
-          skipNotificationCheck: true,
-        });
-        const started = await startWorkflow({
-          action: "execute",
-          startAttemptId: next.data?.match(/Start attempt ID: ([\da-f-]+)/)?.[1],
-        });
+        const next = await startWorkflow(
+          {
+            action: "prepare",
+            workflowId: retry![1],
+            parentExecutionId: retry![2],
+            skipNotificationCheck: true,
+          },
+          tools(),
+        );
+        const started = await startWorkflow(
+          {
+            action: "execute",
+            startAttemptId: next.data?.match(/Start attempt ID: ([\da-f-]+)/)?.[1],
+          },
+          tools(),
+        );
         const childId = started.data?.match(/Process ID: ([\da-f-]+)/)?.[1];
         expect(childId).toBeDefined();
         expect((await repository.getExecution(childId!))?.parentExecutionId).toBe(
@@ -348,11 +381,14 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
   describe("skipTelegramCheck flag", () => {
     test("bypasses check and starts workflow normally", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-        return startWorkflow({
-          workflowId: telegramWorkflowId,
-          parentExecutionId: "none",
-          skipTelegramCheck: true,
-        });
+        return startWorkflow(
+          {
+            workflowId: telegramWorkflowId,
+            parentExecutionId: "none",
+            skipTelegramCheck: true,
+          },
+          tools(),
+        );
       });
 
       expect(result.success).toBe(true);
@@ -364,11 +400,14 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
     test("cannot bypass mandatory delivery for a lock-only workflow", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        startWorkflow({
-          workflowId: lockWorkflowId,
-          parentExecutionId: "none",
-          skipTelegramCheck: true,
-        }),
+        startWorkflow(
+          {
+            workflowId: lockWorkflowId,
+            parentExecutionId: "none",
+            skipTelegramCheck: true,
+          },
+          tools(),
+        ),
       );
 
       expect(result.success).toBe(true);
@@ -380,11 +419,14 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
     test("cannot bypass a lock when notification and lock nodes are combined", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        startWorkflow({
-          workflowId: combinedWorkflowId,
-          parentExecutionId: "none",
-          skipNotificationCheck: true,
-        }),
+        startWorkflow(
+          {
+            workflowId: combinedWorkflowId,
+            parentExecutionId: "none",
+            skipNotificationCheck: true,
+          },
+          tools(),
+        ),
       );
 
       expect(result.success).toBe(true);
@@ -396,10 +438,13 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
   describe("Workflow without telegram nodes", () => {
     test("starts normally regardless of telegram settings", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
-        return startWorkflow({
-          workflowId: noTelegramWorkflowId,
-          parentExecutionId: "none",
-        });
+        return startWorkflow(
+          {
+            workflowId: noTelegramWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        );
       });
 
       expect(result.success).toBe(true);
@@ -414,10 +459,13 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
   describe("Workflow with telegram nodes, configured settings", () => {
     test("starts normally when telegram is configured", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_CONFIGURED }, async () => {
-        return startWorkflow({
-          workflowId: telegramWorkflowId,
-          parentExecutionId: "none",
-        });
+        return startWorkflow(
+          {
+            workflowId: telegramWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        );
       });
 
       expect(result.success).toBe(true);
@@ -432,10 +480,13 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
   describe("Workflow with provider-neutral notification nodes", () => {
     test("returns channel-neutral guidance when no channel is configured", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        startWorkflow({
-          workflowId: userNotificationWorkflowId,
-          parentExecutionId: "none",
-        }),
+        startWorkflow(
+          {
+            workflowId: userNotificationWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        ),
       );
 
       expect(result.success).toBe(true);
@@ -448,10 +499,13 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
     test("starts when only a non-Telegram channel is configured", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_EXTENSION }, () =>
-        startWorkflow({
-          workflowId: userNotificationWorkflowId,
-          parentExecutionId: "none",
-        }),
+        startWorkflow(
+          {
+            workflowId: userNotificationWorkflowId,
+            parentExecutionId: "none",
+          },
+          tools(),
+        ),
       );
 
       expect(result.success).toBe(true);
@@ -461,21 +515,27 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
 
     test("accepts either skip name but rejects contradictory values", async () => {
       const canonical = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        startWorkflow({
-          workflowId: userNotificationWorkflowId,
-          parentExecutionId: "none",
-          skipNotificationCheck: true,
-        }),
+        startWorkflow(
+          {
+            workflowId: userNotificationWorkflowId,
+            parentExecutionId: "none",
+            skipNotificationCheck: true,
+          },
+          tools(),
+        ),
       );
       expect(canonical.data).toContain("Process ID:");
 
       const contradictory = await runWithMCPContext({ userId: TEST_USER_ID }, () =>
-        startWorkflow({
-          workflowId: userNotificationWorkflowId,
-          parentExecutionId: "none",
-          skipNotificationCheck: true,
-          skipTelegramCheck: false,
-        }),
+        startWorkflow(
+          {
+            workflowId: userNotificationWorkflowId,
+            parentExecutionId: "none",
+            skipNotificationCheck: true,
+            skipTelegramCheck: false,
+          },
+          tools(),
+        ),
       );
       expect(contradictory.success).toBe(false);
       expect(contradictory.error).toContain("must not disagree");
@@ -485,7 +545,7 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
   describe("Workflow with lock nodes", () => {
     test("starts when trusted Telegram configuration has a valid shape", async () => {
       const result = await runWithMCPContext({ userId: TEST_USER_CONFIGURED }, () =>
-        startWorkflow({ workflowId: lockWorkflowId, parentExecutionId: "none" }),
+        startWorkflow({ workflowId: lockWorkflowId, parentExecutionId: "none" }, tools()),
       );
 
       expect(result.success).toBe(true);
@@ -497,11 +557,14 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
       await repository.setSetting(TEST_USER_CONFIGURED, "telegram.bot_token", "malformed");
       try {
         const result = await runWithMCPContext({ userId: TEST_USER_CONFIGURED }, () =>
-          startWorkflow({
-            workflowId: lockWorkflowId,
-            parentExecutionId: "none",
-            skipTelegramCheck: true,
-          }),
+          startWorkflow(
+            {
+              workflowId: lockWorkflowId,
+              parentExecutionId: "none",
+              skipTelegramCheck: true,
+            },
+            tools(),
+          ),
         );
         expect(result.success).toBe(true);
         expect(result.data).toContain("configuration is invalid");

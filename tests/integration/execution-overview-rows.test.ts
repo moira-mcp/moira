@@ -1,22 +1,20 @@
-import { afterEach, beforeAll, describe, expect, test } from "@jest/globals";
+import { beforeAll, describe, expect, test } from "@jest/globals";
 import {
   ExecutionNotificationRepository,
   ExecutionOverviewRepository,
   ExecutionRepository,
   getDatabase,
   getSqliteInstance,
-  getWorkflowService,
   user,
   WorkflowRepository,
   metadataRevision,
 } from "@mcp-moira/shared";
 import {
-  DatabaseRepository,
   projectExecutionRun,
   resolveExecutionTaskTitle,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { MCPEngine } from "../../packages/mcp-server/src/core/mcp-engine.js";
+import { integrationTools } from "../fixtures/runtime.js";
 import {
   overviewRows,
   overviewPage,
@@ -28,6 +26,8 @@ import {
  * item, and the current step named as people read it — never a node id — with the moment its
  * directive was shown.
  */
+
+const tools = integrationTools();
 
 const USER_ID = "execution-overview-rows-user";
 const STEPS = Array.from({ length: 8 }, (_, index) => ({ title: `Import batch ${index + 1}` }));
@@ -87,8 +87,8 @@ function deps() {
 
 describe("an overview row", () => {
   let workflow: WorkflowGraph;
-  let engine: ReturnType<typeof MCPEngine.getInstance>;
-  let repository: DatabaseRepository;
+  const { engine } = tools;
+  const { repository } = tools.workflow;
 
   beforeAll(async () => {
     const now = new Date().toISOString();
@@ -102,8 +102,7 @@ describe("an overview row", () => {
         updatedAt: now,
       })
       .onConflictDoNothing();
-    repository = new DatabaseRepository();
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: graph(),
       userId: USER_ID,
       visibility: "private",
@@ -111,10 +110,7 @@ describe("an overview row", () => {
     workflow = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
   });
 
-  afterEach(() => MCPEngine.resetInstance());
-
   async function runAt(current: number): Promise<{ executionId: string; row: OverviewRun }> {
-    engine = MCPEngine.getInstance(repository);
     const executionId = await engine.executor.startWorkflow(
       workflow,
       { plan_steps: STEPS, current_step: current },
@@ -191,13 +187,13 @@ describe("an overview row", () => {
       type: "string",
       description: "The original task request",
     };
-    const saved = await getWorkflowService().save({
+    const saved = await tools.workflow.bindings.services.workflow.save({
       graph: definition,
       userId: USER_ID,
       visibility: "private",
     });
     const legacyWorkflow = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-    engine = MCPEngine.getInstance(repository);
+
     const request = "🧭".repeat(501);
     const note = "Investigating the source request independently";
     const executionId = await engine.executor.startWorkflow(

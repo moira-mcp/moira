@@ -89,6 +89,11 @@ provided by the caller when needed. Missing adapters do not select the installed
 An unavailable optional picture permits text delivery. A lost reply after submission requires
 collecting the original operation before considering any further action.
 
+For direct tool tests, `createWorkflowRuntime(options, "memory")` keeps the workflow repository
+in memory. It uses the supplied registry and settings encryption. Application services and the
+MCP audit log still use the caller's migrated database. A test user must exist there before
+an audited call. Use the default database runtime for embedded servers and durable operations.
+
 Use the returned executor and its companion operations for diagnosis, recovery and materialization.
 The caller authorizes each request and supplies the current owned execution. Reuse the returned
 `statistics` service across requests. It shares the repository cache and resolves run links in
@@ -216,22 +221,29 @@ actions and [workflow CLI](../reference/workflow-cli.md) for local authored file
 
 ## Embedding the MCP server
 
-Import [`createMcpApplication`](../../packages/mcp-server/src/application.ts) from
-`@mcp-moira/mcp-server/application`. The package root starts the HTTP server.
-Build a separate workflow runtime for each store. Supply the artifact domain used in help
-and public URLs, plus the [adapters](../../packages/mcp-server/src/core/tool-context.ts)
-available to this application. For example, with a migrated database and an SDK transport
-for a caller you have authenticated:
+Use [the application entry point](../../packages/mcp-server/src/application.ts). Importing
+the package root starts the HTTP server. Create one container per application. Given a
+migrated Drizzle connection, an authenticated caller and an SDK transport, use:
 
 ```ts
-import { createWorkflowRuntime } from "@mcp-moira/workflow-engine";
-import { createMcpApplication } from "@mcp-moira/mcp-server/application";
+import { createMoiraContainer } from "@mcp-moira/mcp-server/application";
 
-const runtime = createWorkflowRuntime({ db, baseUrl, appPrefix });
-const app = createMcpApplication(runtime, { staticDomain });
+const container = createMoiraContainer()
+  .register("db", db)
+  .register("baseUrl", baseUrl)
+  .register("appPrefix", appPrefix)
+  .register("adapters", { staticDomain });
+const app = container.resolve("mcp");
 const server = await app.createServer({ userId, agent, model });
 await server.connect(transport);
 ```
+
+Services are built on first use and shared within that container. Register replacements
+before the first `resolve` or `run`. A registered value, including a function, belongs to
+the caller. Use `registerFactory` to build a service per instance and register cleanup
+with the factory's second argument. `fork()` copies the factories, so provide any
+borrowed inputs again. Keep construction in registrations and pass the selected
+dependencies to consumers. See the [test example](../../tests/TESTING-GUIDE.md#replace-one-service).
 
 Supply a nonempty `staticDomain` for the application's artifact links and help. A getter
 must keep returning a domain when those tools run. Upload resolves it before creating the artifact.
@@ -239,19 +251,41 @@ must keep returning a domain when those tools run. Upload resolves it before cre
 Create a server for each authenticated session. The host supplies identity and client context.
 Initialization reads the current prompt. Tool calls use the shared registry and check permissions
 against the instance's data. Pass the tool context through each binding when adding a handler.
-Calling a handler directly without that context selects the installed application.
+For direct calls, resolve `tools` from the same container and pass it as the last argument.
+Handlers have no implicit installation. The server binds the registry to its own context.
+The request scope covers dispatch and failure handling. For exceptions reaching the registration wrapper
+or the reconciliation failure handler, both paths use the instance's `toolLogger`. The [failure handler](../../packages/mcp-server/src/core/tool-failure.ts)
+keeps the original exception for diagnosis, omits contextual arguments and resource IDs
+from that log entry, and sanitizes the client response. Keep access to server logs restricted.
+If the advisory reconciliation read fails after a tool call, the server logs the failure
+and returns the original tool result without retrying the action.
 
 For controller or workspace file delivery, provide both the runtime's `fileOwner` and the
 application's `workspace` adapter so the caller can recover an interrupted operation.
 Cloud delivery uses the runtime's `delivery` adapter. Setting a bot token can register a webhook
-only when the application supplies `registerWebhook`.
+only with explicit permission. Set `adapters.registerWebhook` to `true` to use the runtime's
+Telegram client or supply a callback to handle registration. Omitting this option keeps
+registration disabled even if a messaging client is available.
+
+The [web server](../../packages/web-backend/src/server.ts) mounts the account
+registration handler. Its [successful-registration callback](../../packages/web-backend/src/auth.ts)
+uses the web container. The `registrationNotifications` service selects the
+deployment policy, recipients, settings and communication channels from that instance.
+Embedded callers must register `features` before resolving this service. Using
+`container.run` lets shutdown wait for pending delivery while the sign-up response
+can return immediately. See [registration semantics](../reference/authentication.md#sessions-and-client-authentication).
 
 To keep service logs off a protocol stream, construct the runtime and application inside
 [`withoutServiceLogs`](../../packages/shared/src/logging/context.ts). The policy follows
-deferred SDK calls. Audit records still go to the instance's database. Process metrics remain
-shared. Close the transport and await `app.close()` before closing the database. The application
-rejects new work and waits for pending calls and token cleanup. The host owns periodic jobs
-and must await their stop functions before releasing storage.
+deferred SDK calls. Process metrics remain shared. Stop accepting sessions and close
+transports. Await direct calls on resolved objects before releasing their dependencies.
+For direct work that can overlap shutdown use `container.run(({ note }) => note.list(userId))`.
+Await `container.close()` to drain the embedded MCP and tracked operations and run cleanup.
+Stop any host jobs before releasing borrowed storage.
+
+If you already own a workflow runtime, `createMcpApplication(runtime, adapters)` borrows
+it. Its `close()` drains that MCP client. The runtime owner remains responsible for
+token cleanup and the database, including when several clients share a runtime.
 
 Installed servers activate extensions before constructing the executor. The
 [web answer handler](../../packages/web-backend/src/routes/execution-answer.ts) checks access,

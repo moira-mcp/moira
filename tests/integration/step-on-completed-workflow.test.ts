@@ -8,6 +8,7 @@
  * - Error message indicates no children when none exist
  */
 
+import { executionFixture } from "../fixtures/execution.js";
 import { describe, test, expect, beforeEach } from "@jest/globals";
 import { UniversalGraphExecutor } from "../../packages/workflow-engine/src/core/universal-graph-executor.js";
 import { InMemoryRepository } from "../../packages/workflow-engine/src/storage/in-memory-repository.js";
@@ -15,12 +16,6 @@ import { WorkflowGraph } from "../../packages/workflow-engine/src/interfaces/cor
 import { ValidationError } from "@mcp-moira/shared";
 
 const TEST_USER_ID = "test-user-completed-step";
-
-async function createTestExecutor() {
-  const repository = new InMemoryRepository();
-  const executor = new UniversalGraphExecutor(repository);
-  return { repository, executor };
-}
 
 // Simple workflow that completes in one step (no input required)
 const SIMPLE_WORKFLOW: WorkflowGraph = {
@@ -81,7 +76,7 @@ describe("Step on Completed Workflow (#429)", () => {
   let executor: UniversalGraphExecutor;
 
   beforeEach(async () => {
-    const setup = await createTestExecutor();
+    const setup = executionFixture();
     repository = setup.repository;
     executor = setup.executor;
   });

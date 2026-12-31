@@ -69,6 +69,18 @@ interface IsolatedExecution {
   failure(reason: string, invalidInput: boolean): void;
 }
 
+/** Handlers that only need graph state and the caller's template policy. */
+export function graphHandlers(templates?: GraphTemplateProcessor): INodeHandler[] {
+  return [
+    new StartNodeHandler(),
+    new EndNodeHandler(),
+    new AgentDirectiveHandler(templates),
+    new ConditionHandler(),
+    new ExpressionHandler(),
+    new TeleportHandler(templates),
+  ];
+}
+
 export class GraphExecutionEngine implements IGraphExecutionEngine {
   private nodeHandlers: Map<string, INodeHandler> = new Map();
   /** Custom node types known to this instance; null when no extensions are configured. */
@@ -93,9 +105,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
     this.logger = createLogger({ component: "GraphExecutionEngine" });
     if (options.isolated) {
       this.isolated = options.isolated;
-      for (const handler of options.isolated.handlers) {
-        this.nodeHandlers.set(handler.getNodeType(), handler);
-      }
+      this.registerHandlers(options.isolated.handlers);
       return;
     }
     // Without a registry no custom node types can be resolved.
@@ -124,35 +134,24 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
     }
   }
 
-  /**
-   * Initialize all handlers inside engine constructor
-   */
+  private registerHandlers(handlers: readonly INodeHandler[]) {
+    for (const handler of handlers) this.nodeHandlers.set(handler.getNodeType(), handler);
+  }
+
   private initializeAllHandlers(): void {
     const env = this.bindings;
     const templates = env?.templates;
-    this.nodeHandlers.set("start", new StartNodeHandler());
-    this.nodeHandlers.set("end", new EndNodeHandler());
-    this.nodeHandlers.set("agent-directive", new AgentDirectiveHandler(templates));
-    this.nodeHandlers.set("condition", new ConditionHandler());
-    this.nodeHandlers.set(
-      "telegram-notification",
+    this.registerHandlers([
+      ...graphHandlers(templates),
       new TelegramNotificationHandler(env?.attachments, env),
-    );
-    this.nodeHandlers.set(
-      "user-notification",
       new UserNotificationHandler(env?.communication, env?.attachments, env),
-    );
-    this.nodeHandlers.set("subgraph", new SubgraphNodeHandler());
-    this.nodeHandlers.set("expression", new ExpressionHandler());
-    this.nodeHandlers.set("read-note", new ReadNoteHandler(env?.services.note, templates));
-    this.nodeHandlers.set("write-note", new WriteNoteHandler(env?.services.note, templates));
-    this.nodeHandlers.set("upsert-note", new UpsertNoteHandler(env?.services.note, templates));
-    this.nodeHandlers.set("lock", new LockHandler(env));
-    this.nodeHandlers.set("teleport", new TeleportHandler(templates));
-    this.nodeHandlers.set(
-      "materialize",
+      new SubgraphNodeHandler(),
+      new ReadNoteHandler(env?.services.note, templates),
+      new WriteNoteHandler(env?.services.note, templates),
+      new UpsertNoteHandler(env?.services.note, templates),
+      new LockHandler(env),
       new MaterializeHandler(env?.services.tokens, env?.baseUrl, templates),
-    );
+    ]);
 
     this.logger.info("All handlers initialized inside engine", {
       handlerCount: this.nodeHandlers.size,

@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * User Profile Management API Routes
  * Handles profile data, password changes, and email verification
@@ -15,7 +16,6 @@ import {
   AuditAction,
   getBaseUrl,
   getAppPrefix,
-  getUserService,
   validateHandle,
   HandleConflictError,
   UserNotFoundError,
@@ -25,7 +25,6 @@ import { user, session, oauthAccessToken, oauthRefreshToken } from "@mcp-moira/s
 import { eq, and, ne } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { toHeaders } from "../utils/headers.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 const router = Router();
 
@@ -128,7 +127,7 @@ router.patch(
     }
 
     // Use UserService for profile update with audit
-    const userService = getUserService();
+    const userService = webWorkflow().bindings.services.user;
     await userService.updateProfile(userId, { name: name || null });
 
     res.json({
@@ -214,7 +213,7 @@ router.post(
       );
 
       // Audit log entry
-      const repository = new DatabaseRepository();
+      const repository = webWorkflow().repository;
       await logAuditEvent(repository, req, {
         userId,
         action: AuditAction.USER_PASSWORD_CHANGED,
@@ -290,7 +289,7 @@ router.post(
       throw authError;
     }
 
-    const repository = new DatabaseRepository();
+    const repository = webWorkflow().repository;
     await logAuditEvent(repository, req, {
       userId,
       action: AuditAction.USER_PASSWORD_CHANGED,
@@ -384,7 +383,7 @@ router.get("/handle", apiLimiter, requireAuth, async (req: Request, res: Respons
       });
     }
 
-    const userService = getUserService();
+    const userService = webWorkflow().bindings.services.user;
     const handle = await userService.getHandle(userId);
 
     if (handle === null) {
@@ -440,7 +439,7 @@ router.patch("/handle", apiLimiter, requireAuth, async (req: Request, res: Respo
     }
 
     // Update handle via service (handles validation and audit automatically)
-    const userService = getUserService();
+    const userService = webWorkflow().bindings.services.user;
     const success = await userService.updateHandle(userId, handle);
 
     if (!success) {

@@ -1,4 +1,4 @@
-import { getTelegramClient } from "./telegram-client-factory.js";
+import type { TelegramFactory } from "../core/workflow-runtime.js";
 import type {
   CommunicationChannelAdapter,
   CommunicationConfigurationResolver,
@@ -8,6 +8,8 @@ import { CommunicationChannelError } from "./user-communication.js";
 import { TELEGRAM_TEXT_MAX_LENGTH } from "../types/telegram-types.js";
 
 export class TelegramCommunicationAdapter implements CommunicationChannelAdapter {
+  constructor(private readonly client: TelegramFactory) {}
+
   readonly id = "telegram";
   readonly provider = "telegram";
   readonly textLimit = TELEGRAM_TEXT_MAX_LENGTH;
@@ -53,7 +55,7 @@ export class TelegramCommunicationAdapter implements CommunicationChannelAdapter
       ]);
       if (enabled === false || !token || !chatId)
         throw new CommunicationChannelError("configuration_changed");
-      const client = getTelegramClient(token, chatId);
+      const client = this.client(token, chatId);
       if (!client) throw new CommunicationChannelError("provider_unavailable");
       const parseMode =
         request.format === "markdown" ? "Markdown" : request.format === "html" ? "HTML" : undefined;

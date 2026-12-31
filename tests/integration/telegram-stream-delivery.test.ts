@@ -11,6 +11,7 @@ import { Readable } from "node:stream";
 import {
   CommunicationChannelRegistry,
   TelegramCommunicationAdapter,
+  getTelegramClient,
   type IDataRepository,
 } from "@mcp-moira/workflow-engine";
 import { CommunicationOwnerTransport } from "../../packages/web-backend/src/services/communication-owner-transport.js";
@@ -69,7 +70,9 @@ describe("Telegram streamed attachment HTTP transport", () => {
           throw new Error("Foreign owner");
         return "owner";
       },
-      registry: new CommunicationChannelRegistry([new TelegramCommunicationAdapter()]),
+      registry: new CommunicationChannelRegistry([
+        new TelegramCommunicationAdapter(getTelegramClient),
+      ]),
       repository: {
         getSetting: async (_user: string, key: string) =>
           (

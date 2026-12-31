@@ -4,13 +4,7 @@ import {
   type StepCommit,
   type WorkflowRuntime,
 } from "@mcp-moira/workflow-engine";
-import {
-  AuditAction,
-  ConflictError,
-  getAuthorizationService,
-  logAuditEventDirect,
-  RESOURCE_TYPES,
-} from "@mcp-moira/shared";
+import { AuditAction, ConflictError, logAuditEventDirect, RESOURCE_TYPES } from "@mcp-moira/shared";
 import type { AuthenticatedRequest } from "../types/express-types.js";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 
@@ -22,7 +16,7 @@ import { asyncHandler, createApiError } from "../middleware/error-middleware.js"
 export async function mayReachExecution(
   userId: string,
   execution: { executionId: string; userId: string },
-  authorization = getAuthorizationService(),
+  authorization: WorkflowRuntime["bindings"]["services"]["authorization"],
 ): Promise<boolean> {
   return authorization.canAny(userId, ["view", "use", "administer"], {
     type: RESOURCE_TYPES.execution,

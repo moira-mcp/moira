@@ -1,13 +1,7 @@
+import { executionFixture } from "../fixtures/execution.js";
 import { expect } from "@jest/globals";
 import { readFileSync } from "node:fs";
-import {
-  diagnoseContinuation,
-  type GraphExecutionEngine,
-  InMemoryRepository,
-  recoverContinuation,
-  UniversalGraphExecutor,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
 
 /** An already open question must not acquire an automatic reminder on save or recovery. */
 export async function resumeEarlierQuestion(
@@ -18,18 +12,18 @@ export async function resumeEarlierQuestion(
     /** A newly marked question may wait for a person without scheduling a message. */
     gateWaitingAfterUpdate?: boolean;
     answers: (Record<string, unknown> | undefined)[];
-    engineSetup?: (engine: GraphExecutionEngine) => void;
     variables?: Record<string, unknown>;
     response: Record<string, unknown>;
   },
 ) {
   const earlier = JSON.parse(
-    readFileSync(`tests/fixtures/task-identity-earlier/${options.fixture}.json.fixture`, "utf8"),
+    readFileSync(
+      new URL(`../fixtures/task-identity-earlier/${options.fixture}.json.fixture`, import.meta.url),
+      "utf8",
+    ),
   ) as WorkflowGraph;
   const userId = "question-owner";
-  const repository = new InMemoryRepository();
-  const executor = new UniversalGraphExecutor(repository);
-  options.engineSetup?.((executor as unknown as { graphEngine: GraphExecutionEngine }).graphEngine);
+  const { repository, executor, diagnose, recover } = executionFixture();
   await repository.saveWorkflow(earlier, userId);
   const executionId = await executor.startWorkflow(earlier, undefined, userId);
   const present = (id: string) =>
@@ -57,20 +51,14 @@ export async function resumeEarlierQuestion(
   await expect(step(response)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
   await repository.acknowledgeGuidance(executionId, userId, current.metadata.version);
   const confirmed = await read();
-  expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+  expect(await diagnose(confirmed, attempt)).toMatchObject({
     continuable: false,
     causes: expect.arrayContaining([
       expect.objectContaining({ kind: "continuation_changed", blocks: true }),
     ]),
   });
   await expect(step(response)).rejects.toThrow("ATTEMPT_STALE");
-  const recovered = await recoverContinuation(
-    repository,
-    confirmed,
-    nodeId,
-    options.variables ?? {},
-    present,
-  );
+  const recovered = await recover(confirmed, nodeId, options.variables ?? {});
   if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
   expect(await read()).toMatchObject(wait);
   const next = await step(response);

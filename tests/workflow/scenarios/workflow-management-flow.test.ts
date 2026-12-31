@@ -1,22 +1,20 @@
+import { fileURLToPath } from "node:url";
+import { executionFixture } from "../../fixtures/execution.js";
 /** Authored routing and process projection contracts for workflow-management-flow. */
 
-import {
-  appendEngineVisits,
-  InMemoryRepository,
-  planListLines,
-  projectExecutionRun,
-  UniversalGraphExecutor,
-} from "@mcp-moira/workflow-engine";
+import { appendEngineVisits, planListLines, projectExecutionRun } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { loadCases, runCase } from "../../helpers/simulation-cases.js";
 
 const workflow = catalogGraph("workflow-management-flow");
-const { cases } = loadCases("tests/workflow/cases/workflow-management-flow.yaml");
+const { cases } = loadCases(
+  fileURLToPath(new URL("../cases/workflow-management-flow.yaml", import.meta.url)),
+);
 
 /** Project the actual pause before its answer replaces any list or outcome. */
 async function progressOf(id: string) {
   const example = cases.find((item) => item.id === id)!;
-  const executor = new UniversalGraphExecutor(new InMemoryRepository());
+  const { executor } = executionFixture();
   const run = executor.createWorkflowExecution(workflow, example.given, "simulation");
   const result = await runCase(workflow, example, true, run.executionId);
   expect(result.error).toBeUndefined();

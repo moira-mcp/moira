@@ -14,8 +14,8 @@
 import { executeDrizzleWrite, withDrizzleWrite } from "../drizzle-write.js";
 import { eq, and, like } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { randomUUID } from "node:crypto";
-import { auditLog, extensionSettingValue } from "../schema.js";
+import { transactionAudit, type AuditStore } from "./audit-repository.js";
+import { extensionSettingValue } from "../schema.js";
 import {
   installedSettingsEncryption,
   type SettingsEncryption,
@@ -35,6 +35,7 @@ export class ExtensionSettingsRepository {
   constructor(
     private db: BetterSQLite3Database<typeof schema>,
     private readonly encryption: SettingsEncryption = installedSettingsEncryption,
+    private readonly journal: Pick<AuditStore, "logInTransaction"> = transactionAudit,
   ) {}
 
   /** Stored value exactly as it sits in the database — ciphertext for an encrypted setting. */
@@ -105,19 +106,7 @@ export class ExtensionSettingsRepository {
             set: { value: stored, encrypted, updatedAt: now },
           })
           .run();
-        tx.insert(auditLog)
-          .values({
-            id: randomUUID(),
-            userId,
-            action: audit.action,
-            resource: audit.resource,
-            resourceId: audit.resourceId,
-            source: audit.source ?? null,
-            metadata: audit.metadata ?? null,
-            changes: audit.changes ?? null,
-            createdAt: now,
-          })
-          .run();
+        this.journal.logInTransaction(this.db, { ...audit, userId });
       }),
     );
   }
@@ -139,7 +128,6 @@ export class ExtensionSettingsRepository {
     key: string,
     audit: ExtensionSettingAuditEntry,
   ): Promise<void> {
-    const now = new Date();
     await withDrizzleWrite(this.db, () =>
       this.db.transaction((tx) => {
         tx.delete(extensionSettingValue)
@@ -150,19 +138,7 @@ export class ExtensionSettingsRepository {
             ),
           )
           .run();
-        tx.insert(auditLog)
-          .values({
-            id: randomUUID(),
-            userId,
-            action: audit.action,
-            resource: audit.resource,
-            resourceId: audit.resourceId,
-            source: audit.source ?? null,
-            metadata: audit.metadata ?? null,
-            changes: audit.changes ?? null,
-            createdAt: now,
-          })
-          .run();
+        this.journal.logInTransaction(this.db, { ...audit, userId });
       }),
     );
   }

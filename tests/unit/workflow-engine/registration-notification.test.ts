@@ -4,19 +4,18 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import path from "node:path";
 import fs from "node:fs";
-import { GlobalSettingsRepository, UserRepository, resetFeatureResolver } from "@mcp-moira/shared";
+import { GlobalSettingsRepository, UserRepository, ModeFeatureResolver } from "@mcp-moira/shared";
 import * as schema from "../../../packages/shared/src/database/schema.js";
 import {
   InMemoryRepository,
   TelegramCommunicationAdapter,
+  getTelegramClient,
   UserCommunicationService,
   notifyAdminsOfRegistration,
   REGISTRATION_NOTIFICATION_SETTING,
-  resetClientFactory,
   type RegistrationNotificationDependencies,
 } from "@mcp-moira/workflow-engine";
 
-const originalMode = process.env.DEPLOYMENT_MODE;
 let sqlite: Database.Database;
 let settings: GlobalSettingsRepository;
 let recipients: UserRepository;
@@ -32,9 +31,6 @@ const event = {
 };
 
 beforeEach(async () => {
-  process.env.DEPLOYMENT_MODE = "self-host";
-  resetFeatureResolver();
-  resetClientFactory();
   sqlite = new Database(":memory:");
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.join(process.cwd(), "packages/web-backend/drizzle") });
@@ -67,7 +63,9 @@ beforeEach(async () => {
   await repository.setSetting("admin", "telegram.enabled", true);
   await repository.setSetting("admin", "telegram.bot_token", "123:fixture-token");
   await repository.setSetting("admin", "telegram.chat_id", "admin-chat");
-  communication = new UserCommunicationService([new TelegramCommunicationAdapter()]);
+  communication = new UserCommunicationService([
+    new TelegramCommunicationAdapter(getTelegramClient),
+  ]);
   accepted = [];
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     expect(String(input)).toBe("https://api.telegram.org/bot123:fixture-token/sendMessage");
@@ -79,6 +77,7 @@ beforeEach(async () => {
     });
   });
   dependencies = {
+    features: new ModeFeatureResolver("self-host"),
     getEnabled: () => settings.getValue<boolean>(REGISTRATION_NOTIFICATION_SETTING),
     getRecipients: () => recipients.getAdminNotificationRecipients(),
     createRepository: () => repository,
@@ -93,10 +92,6 @@ afterEach(() => {
   sqlite.close();
   jest.restoreAllMocks();
   jest.useRealTimers();
-  resetClientFactory();
-  if (originalMode === undefined) delete process.env.DEPLOYMENT_MODE;
-  else process.env.DEPLOYMENT_MODE = originalMode;
-  resetFeatureResolver();
 });
 
 test("a confirmed registration reaches the real Telegram transport as plain text, without extension fan-out", async () => {
@@ -109,7 +104,7 @@ test("a confirmed registration reaches the real Telegram transport as plain text
     deliver: jest.fn(async () => {}),
   };
   dependencies.communication = new UserCommunicationService([
-    new TelegramCommunicationAdapter(),
+    new TelegramCommunicationAdapter(getTelegramClient),
     extension,
   ]);
   await notifyAdminsOfRegistration(event, dependencies);
@@ -170,8 +165,7 @@ test.each(["blocked", "pending", "not-admin"] as const)(
 test.each(["self-host", "saas"] as const)(
   "unverified administrator follows %s admission policy",
   async (mode) => {
-    process.env.DEPLOYMENT_MODE = mode;
-    resetFeatureResolver();
+    dependencies.features = new ModeFeatureResolver(mode);
     sqlite.prepare("UPDATE user SET emailVerified=0 WHERE id='admin'").run();
     await notifyAdminsOfRegistration(event, dependencies);
     expect(accepted).toHaveLength(mode === "self-host" ? 1 : 0);
@@ -236,7 +230,9 @@ test("a held provider outcome is not declared failed or retried before the actua
 });
 
 test("selected-channel delivery and channel testing both reach the configured provider", async () => {
-  const service = new UserCommunicationService([new TelegramCommunicationAdapter()]);
+  const service = new UserCommunicationService([
+    new TelegramCommunicationAdapter(getTelegramClient),
+  ]);
   expect(
     await service.deliverChannel(
       "telegram",

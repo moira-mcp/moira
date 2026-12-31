@@ -1075,13 +1075,6 @@ describe("GraphTemplateProcessor", () => {
     function createMockNoteService() {
       return {
         get: jest.fn<NoteService["get"]>(),
-        list: jest.fn<NoteService["list"]>(),
-        save: jest.fn<NoteService["save"]>(),
-        exists: jest.fn<NoteService["exists"]>(),
-        delete: jest.fn<NoteService["delete"]>(),
-        getVersion: jest.fn(),
-        getVersions: jest.fn(),
-        getStats: jest.fn<NoteService["getStats"]>(),
       };
     }
 

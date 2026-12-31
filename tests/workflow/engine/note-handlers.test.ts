@@ -63,10 +63,6 @@ function createMockNoteService() {
     get: jest.fn<NoteService["get"]>(),
     save: jest.fn<NoteService["save"]>(),
     exists: jest.fn<NoteService["exists"]>(),
-    delete: jest.fn<NoteService["delete"]>(),
-    getWithVersion: jest.fn<NoteService["getWithVersion"]>(),
-    getHistory: jest.fn<NoteService["getHistory"]>(),
-    getStats: jest.fn<NoteService["getStats"]>(),
   };
 }
 

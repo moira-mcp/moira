@@ -25,11 +25,7 @@ export * from "./services/index.js";
 export * from "./materialize/index.js";
 
 // Factory patterns
-export {
-  getTelegramClient,
-  setTestClientFactory,
-  resetClientFactory,
-} from "./services/telegram-client-factory.js";
+export { getTelegramClient, configureTelegramWebhook } from "./services/telegram-client-factory.js";
 export {
   checkTrustedLockDeliveryConfiguration,
   createTrustedExecutionLock,

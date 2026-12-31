@@ -3,15 +3,20 @@
  * Tests required parentExecutionId field with "none" and UUID validation
  */
 
+import { bindTool, integrationTools } from "../fixtures/runtime.js";
 import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import { and, desc, eq } from "drizzle-orm";
-import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
-import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
-import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
+import { startWorkflow as callStartWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
+import { getSessionInfo as callGetSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
+import { manageWorkflow as callManageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { auditLog, ConflictError, getDatabase, metadataRevision, user } from "@mcp-moira/shared";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+
+const tools = integrationTools();
+const manageWorkflow = bindTool(tools, callManageWorkflow);
+const startWorkflow = bindTool(tools, callStartWorkflow);
+const getSessionInfo = bindTool(tools, callGetSessionInfo);
 
 const TEST_USER_ID = "test-parent-execution";
 
@@ -41,12 +46,10 @@ const testWorkflow: WorkflowGraph = {
 };
 
 describe("Start Workflow parentExecutionId Tests", () => {
-  let repository: DatabaseRepository;
+  const { repository } = tools.workflow;
   let testWorkflowId: string;
 
   beforeAll(async () => {
-    repository = new DatabaseRepository();
-
     const db = getDatabase();
     const now = new Date().toISOString();
 

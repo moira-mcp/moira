@@ -1,3 +1,8 @@
+import { createTestMoira } from "../fixtures/runtime.js";
+import {
+  createSettingsEncryption,
+  generateEncryptionKey,
+} from "@mcp-moira/shared/settings-encryption";
 /**
  * Settings declared by an extension manifest, from the screen's path to the handler's.
  *
@@ -19,7 +24,6 @@ import {
   ExtensionRegistry,
   EXTENSION_API_VERSION,
   validateExtensionManifest,
-  setActiveExtensionRegistry,
   extensionSettingDefinitions,
   extensionSettingDefinition,
   mergeSettingDefinitions,
@@ -133,11 +137,9 @@ describe("Extension settings: definitions come from the manifest and stay there"
     sqlite = createDatabase();
     registry = new ExtensionRegistry();
     registry.register(MANIFEST);
-    setActiveExtensionRegistry(registry);
   });
 
   afterEach(() => {
-    setActiveExtensionRegistry(null);
     sqlite.close();
   });
 
@@ -450,51 +452,29 @@ describe("The value an administrator saves is the value the handler receives", (
    * produces a setting that is visible and editable while the value is refused on the way in or
    * comes back empty on the way out — which reads exactly like an unfilled setting.
    */
-  let sqlite: ReturnType<typeof Database>;
+  let instance: ReturnType<typeof createTestMoira>;
   let registry: ExtensionRegistry;
-  let repository: SettingsBackedRepository;
-
-  /**
-   * The part of `DatabaseRepository` this path uses, on a database of our own: the production class
-   * takes the process-wide connection, which an integration test must not adopt. The routing rule
-   * under test — a declared key goes to the extension store, a stored key to the ordinary one — is
-   * the same code path shape, and the end-to-end assertion below is what makes it meaningful.
-   */
-  class SettingsBackedRepository {
-    constructor(private readonly values: ExtensionSettingsRepository) {}
-
-    async setSetting(userId: string, key: string, value: unknown): Promise<void> {
-      const declared = extensionSettingDefinition(key);
-      if (!declared) throw new Error(`not an extension setting: ${key}`);
-      const problems = validateExtensionSettingValue(declared, value);
-      if (problems) throw new Error(`invalid value for ${key}: ${problems}`);
-      const serialised = typeof value === "object" ? JSON.stringify(value) : String(value);
-      await this.values.setValue(userId, key, serialised, declared.type === "encrypted");
-    }
-
-    async getSetting<T>(userId: string, key: string): Promise<T | null> {
-      const declared = extensionSettingDefinition(key);
-      if (!declared) return null;
-      const stored = await this.values.getValue(userId, key);
-      if (stored === null) return null;
-      return (declared.type === "json" ? JSON.parse(stored) : stored) as T;
-    }
-  }
+  let repository: import("@mcp-moira/workflow-engine").DatabaseRepository;
 
   beforeEach(() => {
-    sqlite = createDatabase();
     registry = new ExtensionRegistry();
     registry.register(MANIFEST);
-    setActiveExtensionRegistry(registry);
-    repository = new SettingsBackedRepository(
-      new ExtensionSettingsRepository(drizzle(sqlite, { schema })),
-    );
+    const key = generateEncryptionKey();
+    instance = createTestMoira()
+      .register("registry", registry)
+      .register(
+        "encryption",
+        createSettingsEncryption(() => key),
+      );
+    instance
+      .resolve("services")
+      .sqlite.prepare(
+        "INSERT INTO user (id,email,handle,isAdmin,createdAt,updatedAt) VALUES ('user-1','admin@example.test','admin',1,'now','now')",
+      )
+      .run();
+    repository = instance.resolve("repository");
   });
-
-  afterEach(() => {
-    setActiveExtensionRegistry(null);
-    sqlite.close();
-  });
+  afterEach(() => instance.close());
 
   test("a granted alias reaches the handler with the saved value, an ungranted one is not sent", async () => {
     await repository.setSetting("user-1", "corporate-messenger.token", "saved-by-admin");
@@ -522,12 +502,20 @@ describe("The value an administrator saves is the value the handler receives", (
         userId: "user-1",
       } as never,
       new AgentMessageQueue(),
-      repository as never,
+      repository,
       {} as never,
     );
 
     // The granted alias carries the very value that was saved through the write path above.
     expect(seen!.secrets).toEqual({ "corporate-messenger.token": "saved-by-admin" });
+    const stored = await repository.getRawSettingValue("user-1", "corporate-messenger.token");
+    expect(stored).toBeTruthy();
+    expect(stored).not.toContain("saved-by-admin");
+    expect(
+      await instance
+        .resolve("audit")
+        .countByActionAndResourceId("settings:set", "corporate-messenger.token"),
+    ).toBe(1);
     // Not granted, therefore not sent: the runner refuses such an alias by name, and a value
     // delivered here would make that refusal unreachable.
     expect(Object.keys(seen!.secrets!)).not.toContain("corporate-messenger.routing");
@@ -558,7 +546,6 @@ describe("The value an administrator saves is the value the handler receives", (
         },
       ],
     });
-    setActiveExtensionRegistry(twoNodes);
 
     const invoked: string[] = [];
     const handler = new ExtensionNodeHandler(twoNodes, {
@@ -579,7 +566,7 @@ describe("The value an administrator saves is the value the handler receives", (
           userId: "user-1",
         } as never,
         new AgentMessageQueue(),
-        repository as never,
+        repository,
         {} as never,
       );
 
@@ -623,7 +610,7 @@ describe("The value an administrator saves is the value the handler receives", (
         userId: "user-1",
       } as never,
       new AgentMessageQueue(),
-      repository as never,
+      repository,
       {} as never,
     );
 
@@ -643,7 +630,6 @@ describe("The value an administrator saves is the value the handler receives", (
     // registered permissions directly.
     const registered = smuggling.get("corporate-messenger.send")!;
     (registered.permissions.secrets as string[]).push("telegram.bot_token");
-    setActiveExtensionRegistry(smuggling);
 
     const handler = new ExtensionNodeHandler(smuggling, {
       async invoke(request) {
@@ -668,7 +654,7 @@ describe("The value an administrator saves is the value the handler receives", (
         userId: "user-1",
       } as never,
       new AgentMessageQueue(),
-      repository as never,
+      repository,
       {} as never,
     );
 
@@ -685,7 +671,6 @@ describe("The value an administrator saves is the value the handler receives", (
     smuggling.register(JSON.parse(JSON.stringify(MANIFEST)) as ExtensionManifest);
     const registered = smuggling.get("corporate-messenger.send")!;
     (registered.permissions.secrets as string[]).push("corporate-messenger.never-declared");
-    setActiveExtensionRegistry(smuggling);
 
     const handler = new ExtensionNodeHandler(smuggling, {
       async invoke(request) {
@@ -710,7 +695,7 @@ describe("The value an administrator saves is the value the handler receives", (
         userId: "user-1",
       } as never,
       new AgentMessageQueue(),
-      repository as never,
+      repository,
       {} as never,
     );
 
@@ -726,8 +711,10 @@ describe("The value an administrator saves is the value the handler receives", (
       ...(JSON.parse(JSON.stringify(MANIFEST)) as ExtensionManifest),
       permissions: { secrets: ["corporate-messenger.routing"] },
     });
-    setActiveExtensionRegistry(granting);
-    await repository.setSetting("user-1", "corporate-messenger.routing", { default: "ops" });
+    await repository.setSetting("user-1", "corporate-messenger.routing", '{ "default": "ops" }');
+    expect(await repository.getSetting("user-1", "corporate-messenger.routing")).toEqual({
+      default: "ops",
+    });
 
     const handler = new ExtensionNodeHandler(granting, {
       async invoke(request) {
@@ -752,7 +739,7 @@ describe("The value an administrator saves is the value the handler receives", (
         userId: "user-1",
       } as never,
       new AgentMessageQueue(),
-      repository as never,
+      repository,
       {} as never,
     );
 
@@ -762,7 +749,7 @@ describe("The value an administrator saves is the value the handler receives", (
   test("a value refused by the declared schema is a named failure, not a silent no-op", async () => {
     await expect(
       repository.setSetting("user-1", "corporate-messenger.routing", { overrides: [] }),
-    ).rejects.toThrow(/invalid value for corporate-messenger.routing/);
+    ).rejects.toThrow(/Value for setting 'corporate-messenger\.routing'.*schema/);
 
     expect(await repository.getSetting("user-1", "corporate-messenger.routing")).toBeNull();
   });

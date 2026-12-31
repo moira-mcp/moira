@@ -1,3 +1,4 @@
+import { createTestMoira } from "../../fixtures/runtime.js";
 import { describe, expect, jest, test } from "@jest/globals";
 import {
   CommunicationChannelRegistry,
@@ -7,6 +8,7 @@ import {
   getActiveCommunicationChannelRegistry,
   getActiveUserCommunicationService,
   initializeExtensionsForProcess,
+  installedWorkflowRegistrations,
   TrustedExtensionChannelApprovalService,
   TrustedExtensionChannelEligibilityService,
   UserCommunicationService,
@@ -125,6 +127,35 @@ describe("extension communication channel integration", () => {
         ]),
       });
       expect(deliverCommunicationChannel).toHaveBeenCalledTimes(1);
+      const instance = createTestMoira()
+        .registerFactory("channels", installedWorkflowRegistrations.channels)
+        .registerFactory("registry", installedWorkflowRegistrations.registry);
+      const offline = instance.fork().register("runner", null);
+      const sent = jest.fn(
+        async (_request: ExtensionCommunicationChannelRequest, _signal?: AbortSignal) => {},
+      );
+      instance.register("runner", runner({ deliverCommunicationChannel: sent }));
+      try {
+        const message = { userId: "process-channel-user", text: "only selected" };
+        const send = () => instance.resolve("communication").deliver(message, repository);
+        expect((await send()).status).toBe("delivered");
+        expect(sent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: expect.objectContaining({ text: "only selected" }),
+            secrets: { "probe.token": "secret" },
+          }),
+          expect.anything(),
+        );
+        expect(
+          (await offline.resolve("communication").deliver(message, repository)).deliveredChannels,
+        ).toBe(0);
+        instance.resolve("registry")!.replaceAll([]);
+        expect((await send()).deliveredChannels).toBe(0);
+        expect(sent).toHaveBeenCalledTimes(1);
+        expect(deliverCommunicationChannel).toHaveBeenCalledTimes(1);
+      } finally {
+        await Promise.all([instance.close(), offline.close()]);
+      }
     } finally {
       await initializeExtensionsForProcess({
         runnerUrl: null,

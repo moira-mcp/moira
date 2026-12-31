@@ -1,18 +1,15 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /** User-scoped communication channel discovery and test delivery. */
 
 import { Router, Request, Response } from "express";
 import { asyncHandler, createApiError } from "../middleware/error-middleware.js";
 import {
   CommunicationChannelRegistry,
-  DatabaseRepository,
-  getActiveCommunicationChannelRegistry,
-  getActiveUserCommunicationService,
   probeCommunicationChannelConfiguration,
   TrustedExtensionChannelApprovalService,
   type IDataRepository,
   type UserCommunicationService,
 } from "@mcp-moira/workflow-engine";
-import { getGlobalSettingsService } from "@mcp-moira/shared";
 import { AuthenticatedRequest } from "../types/express-types.js";
 
 export interface NotificationRouteDependencies {
@@ -120,9 +117,15 @@ export function createNotificationsRouter(dependencies: NotificationRouteDepende
 }
 
 export default createNotificationsRouter({
-  registry: getActiveCommunicationChannelRegistry(),
-  communicationService: getActiveUserCommunicationService(),
-  createRepository: () => new DatabaseRepository(),
+  get registry() {
+    return webWorkflow().bindings.channels;
+  },
+  get communicationService() {
+    return webWorkflow().bindings.communication;
+  },
+  createRepository: () => webWorkflow().repository,
   isTrustedApproved: (channelId) =>
-    new TrustedExtensionChannelApprovalService(getGlobalSettingsService()).isApproved(channelId),
+    new TrustedExtensionChannelApprovalService(
+      webWorkflow().bindings.services.globalSettings,
+    ).isApproved(channelId),
 });

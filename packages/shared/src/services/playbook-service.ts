@@ -38,7 +38,7 @@ export class PlaybookService {
 
   constructor(
     private playbookRepo: PlaybookRepository,
-    private auditRepo: AuditRepository,
+    private auditRepo: Pick<AuditRepository, "log">,
     private authorization: AuthorizationService,
     private userRepo: UserRepository,
   ) {}

@@ -1,3 +1,4 @@
+import { webWorkflow } from "../services/web-workflow.js";
 /**
  * Administrator analytics: bounded SQL projections with common periods and exclusions.
  */
@@ -13,13 +14,12 @@ import {
   parseAnalyticsQuery,
   analyticsBounds,
 } from "@mcp-moira/shared";
-import { DatabaseRepository } from "@mcp-moira/workflow-engine";
 import { and, gte, lt, count, desc, sql, eq, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AuthenticatedRequest } from "../types/express-types.js";
 import { withExecutionTaskTitles } from "../utils/execution-task-titles.js";
 import { publicationCsv } from "../utils/publication-export.js";
 const router = Router();
-const repository = new DatabaseRepository();
+
 const analytics = () => new AdminAnalyticsRepository(getDatabase());
 const publicationLabel = z
   .string()
@@ -127,7 +127,7 @@ router.get(
 router.get(
   "/attention",
   asyncHandler(async (req: Request, res: Response) => {
-    const data = await withExecutionTaskTitles((db) =>
+    const data = await withExecutionTaskTitles(webWorkflow().bindings, (db) =>
       new AdminAnalyticsRepository(db).attention(
         parseAnalyticsQuery(req.query, "week"),
         (req as AuthenticatedRequest).userId,
@@ -272,6 +272,7 @@ router.get(
 router.get(
   "/workflow-quality/:workflowId",
   asyncHandler(async (req: Request, res: Response) => {
+    const repository = webWorkflow().repository;
     const { workflowId } = req.params;
     const range = (req.query.range as string) || "month";
     const { start, end } = getTimeRange(range);

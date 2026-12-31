@@ -22,7 +22,7 @@ import { ExecutionAttemptRepository } from "@mcp-moira/shared/database/repositor
 import { SettingsRepository } from "@mcp-moira/shared/database/repositories/settings-repository";
 import { ExtensionSettingsRepository } from "@mcp-moira/shared/database/repositories/extension-settings-repository";
 import {
-  AuditRepository,
+  type AuditStore,
   type AuditLogEntry,
   type AuditLogFilter,
 } from "@mcp-moira/shared/database/repositories/audit-repository";
@@ -89,7 +89,7 @@ export class DatabaseRepository implements IDataRepository {
   private executionAttemptRepo: ExecutionAttemptRepository;
   private settingsRepo: SettingsRepository;
   private extensionSettingsRepo: ExtensionSettingsRepository;
-  private auditRepo: AuditRepository;
+  private auditRepo: AuditStore;
 
   // Services for write operations (with automatic audit)
   private workflowService: WorkflowService;
@@ -106,17 +106,17 @@ export class DatabaseRepository implements IDataRepository {
   constructor(...args: [] | [services: ApplicationServices, registry: ExtensionRegistry | null]) {
     const [services = getApplicationServices(), registry] = args;
     this.registry = registry;
-    const { db, sqlite } = services;
+    const { sqlite } = services;
     this.sqlite = sqlite;
     this.encryption = services.encryption;
 
     // Initialize repositories for read operations
-    this.workflowRepo = new WorkflowRepository(db);
-    this.executionRepo = new ExecutionRepository(db);
-    this.executionAttemptRepo = new ExecutionAttemptRepository(this.sqlite);
-    this.settingsRepo = new SettingsRepository(db, this.encryption);
-    this.extensionSettingsRepo = new ExtensionSettingsRepository(db, this.encryption);
-    this.auditRepo = new AuditRepository(db);
+    this.workflowRepo = services.workflows;
+    this.executionRepo = services.executions;
+    this.executionAttemptRepo = services.attempts;
+    this.settingsRepo = services.settingsRepository;
+    this.extensionSettingsRepo = services.extensionSettings;
+    this.auditRepo = services.audit;
 
     // Writes and the attempt journal must use the same database as reads.
     this.workflowService = services.workflow;

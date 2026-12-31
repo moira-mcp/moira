@@ -3,7 +3,7 @@
  * Pure library function - no CLI behavior
  */
 
-import { installedTools, type ToolContext } from "../core/tool-context.js";
+import type { ToolContext } from "../core/tool-context.js";
 import { listWorkflowsSchema } from "./tool-schemas.js";
 export { listWorkflowsSchema };
 import {
@@ -20,13 +20,12 @@ import {
   normalizeError,
   isOperationalError,
 } from "@mcp-moira/shared";
-import type { DatabaseRepository } from "@mcp-moira/workflow-engine";
 
 const logger = createLogger({ component: "ListWorkflows" });
 
 export async function listWorkflows(
   params: ListWorkflowsParams = {},
-  tools: ToolContext = installedTools(),
+  tools: ToolContext,
 ): Promise<ToolResult<ListWorkflowsResult>> {
   try {
     // Get authenticated user context
@@ -55,7 +54,7 @@ export async function listWorkflows(
     };
 
     // Audit log for workflow list
-    await logAuditEventDirect(engine.repository as DatabaseRepository, {
+    await logAuditEventDirect(engine.audit, {
       userId,
       action: AuditAction.MCP_WORKFLOW_LIST,
       resource: "workflow",

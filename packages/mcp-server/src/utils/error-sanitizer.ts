@@ -8,42 +8,43 @@
 /**
  * Patterns that indicate sensitive information in error messages
  */
+// Repeated calls must classify the same input independently. Keep these expressions stateless.
 const SENSITIVE_PATTERNS = [
   // Environment variables
-  /\b[A-Z][A-Z0-9_]*_KEY\b/gi,
-  /\b[A-Z][A-Z0-9_]*_SECRET\b/gi,
-  /\b[A-Z][A-Z0-9_]*_TOKEN\b/gi,
-  /\b[A-Z][A-Z0-9_]*_PASSWORD\b/gi,
-  /environment variable/gi,
-  /process\.env/gi,
+  /\b[A-Z][A-Z0-9_]*_KEY\b/i,
+  /\b[A-Z][A-Z0-9_]*_SECRET\b/i,
+  /\b[A-Z][A-Z0-9_]*_TOKEN\b/i,
+  /\b[A-Z][A-Z0-9_]*_PASSWORD\b/i,
+  /environment variable/i,
+  /process\.env/i,
 
   // File system paths
-  /\/Users\/[^/\s]+/gi,
-  /\/home\/[^/\s]+/gi,
-  /C:\\Users\\[^\\]+/gi,
-  /\/var\/[^/\s]+/gi,
-  /\/etc\/[^/\s]+/gi,
-  /\/opt\/[^/\s]+/gi,
+  /\/Users\/[^/\s]+/i,
+  /\/home\/[^/\s]+/i,
+  /C:\\Users\\[^\\]+/i,
+  /\/var\/[^/\s]+/i,
+  /\/etc\/[^/\s]+/i,
+  /\/opt\/[^/\s]+/i,
 
   // Database details
-  /SQLITE_ERROR/gi,
-  /ENOENT/gi,
-  /EACCES/gi,
-  /EPERM/gi,
-  /table\s+['"`]?\w+['"`]?\s+(not found|doesn't exist)/gi,
-  /no such table/gi,
-  /no such column/gi,
+  /SQLITE_ERROR/i,
+  /ENOENT/i,
+  /EACCES/i,
+  /EPERM/i,
+  /table\s+['"`]?\w+['"`]?\s+(not found|doesn't exist)/i,
+  /no such table/i,
+  /no such column/i,
 
   // Internal service names and ports
-  /localhost:\d+/gi,
-  /127\.0\.0\.1:\d+/gi,
+  /localhost:\d+/i,
+  /127\.0\.0\.1:\d+/i,
 
   // Stack trace indicators
-  /at\s+[\w.]+\s+\([^)]+:\d+:\d+\)/g,
-  /^\s+at\s+/gm,
+  /at\s+[\w.]+\s+\([^)]+:\d+:\d+\)/,
+  /^\s+at\s+/m,
 
   // Module internals
-  /node_modules/gi,
+  /node_modules/i,
 ];
 
 /**
