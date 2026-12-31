@@ -220,10 +220,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
       answer: {
         planned_changes: [{ title: "Collect titles" }],
         progress_requirements_outcome: "Titles only, private",
-        progress_design_outcome: "No separate design",
-        progress_build_outcome: "New build pending",
-        progress_review_outcome: "Light review pending",
-        progress_delivery_outcome: "On hold",
+        revision_base: "current",
       },
       next: "create-workflow-json",
       reference: `${WORKSPACE.workspace_path}/workflow-requirements.md`,
@@ -235,10 +232,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
       prior: [{ quality_review_outcome: "repair", progress_review_outcome: "Check the refusal" }],
       answer: {
         repair_outcome: "not_reproduced",
-        root_cause_class: "Review used a previous edition",
-        changed_knowledge: "The current approval step blocks delivery on refusal.",
         progress_review_outcome: "Counterevidence awaits independent review",
-        progress_delivery_outcome: "On hold",
       },
       next: "review-workflow-quality",
       reference: `${WORKSPACE.workspace_path}/workflow-quality-review.md`,
@@ -412,6 +406,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
     expect(recovered.result.presentation).toContain(request);
     const decision = await step(recovered.result.presentation, {
       ...earlierAnswer,
+      additional_edit_scope: "none",
       audit_predecided: true,
     });
     expect(await repository.getExecution(executionId)).toMatchObject({
@@ -613,9 +608,7 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
       ...earlierDecline,
       delivery_ref: "./moira-ws/wmf/delivery.md",
       upload_method: "none",
-      upload_success: "declined",
       sync_authorized: false,
-      repository_result: "not_requested",
     });
     const finished = (await repository.getExecution(executionId))!;
     expect(finished).toMatchObject({ executionId, workflowVersion: "6.19.3", status: "completed" });

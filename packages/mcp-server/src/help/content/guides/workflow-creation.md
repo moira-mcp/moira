@@ -16,10 +16,24 @@ use one if the impact cannot be bounded. Resolve conflicting limits before actin
 
 ### Design for the next agent
 
+Define observable success for each part and for the whole, including how the parts work
+together. Compare the cost of discovering an error late with the cost of repeating a check.
+Test a risky assumption before other work relies on it or as soon as evidence becomes available.
+Let the author revisit an architecture the evidence rules out. Have a significant plan
+independently checked before announcing it or acting on it. Keep simple work in the existing
+build and light review.
+
 Give each step its goal, applicable constraints, source and observable result. On a return,
 pass the cause and relevant observation from this attempt. The incoming route identifies
 the path. A saved answer may belong to an earlier visit. Make the current decision available
-to the worker without the chat or a search through the run history.
+to the worker without the chat or a search through the run history. Let the workflow
+compute values already determined by a decision. If a reference is mistyped, verify the original
+result against an authoritative source and correct the reference without repeating the work.
+
+After a pause, locate the original assignment and check its outcome before acting. Resume
+ongoing work and reuse confirmed results. If the outcome is unknown, investigate without
+repeating the operation. Start a replacement only after establishing the outcome, confirming
+the original run has stopped and obtaining authority for the remaining work.
 
 Use the presented step, do the work and submit the answer. Reserve targeted reads for a
 missing fact, recovery, diagnosis, conflicting changes, management or a direct request.

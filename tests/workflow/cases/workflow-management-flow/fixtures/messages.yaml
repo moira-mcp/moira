@@ -28,9 +28,6 @@ answers:
     at: review-workflow-minimum
     input:
       progress_review_outcome: Pending
-      progress_build_outcome: Pending
-      progress_delivery_outcome: Pending
-      light_repair_pending: ""
       light_review_outcome: pass
   approve-before-delivery:
     at: user-final-review
@@ -47,9 +44,7 @@ answers:
       delivery_ref: ./moira-ws/release-checklist/delivery.md
       upload_confirmed: false
       upload_method: none
-      upload_success: declined
       sync_authorized: false
-      repository_result: not_requested
       decision_summary: No upload was authorized for this run
   request-auto-simple-create:
     at: get-action-type
@@ -83,9 +78,6 @@ answers:
     input:
       progress_requirements_outcome: Pending
       complexity_tier: standard
-      planned_changes:
-        - title: Collect the release items
-        - title: Check each item
   design-checklist:
     at: design-workflow-structure
     input:
@@ -110,8 +102,6 @@ answers:
     at: review-workflow-quality
     input:
       progress_review_outcome: Pending
-      progress_build_outcome: Pending
-      progress_delivery_outcome: Pending
       quality_review_outcome: pass
   request-auto-standard-create:
     at: get-action-type
@@ -142,12 +132,12 @@ answers:
     at: prepare-edit-workflow
     input:
       progress_source_outcome: Pending
-      escalation_reason: ""
       local_workflow_path: ""
       workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-simple-interactive/workflow.json
   plan-simple-edit:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: Pending
       recorded_tier: simple
       complexity_tier: simple
@@ -174,19 +164,16 @@ answers:
     at: prepare-edit-workflow
     input:
       progress_source_outcome: Pending
-      escalation_reason: ""
       local_workflow_path: ""
       workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-standard-interactive/workflow.json
   plan-standard-edit:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: Pending
       recorded_tier: standard
       complexity_tier: standard
       audit_predecided: false
-      planned_changes:
-        - title: Collect the release items
-        - title: Check each item
   decline-full-audit:
     at: ask-full-antipattern-audit
     input:
@@ -218,7 +205,6 @@ answers:
     at: prepare-edit-workflow
     input:
       progress_source_outcome: Pending
-      escalation_reason: ""
       local_workflow_path: ""
       workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-standard-autonomous/workflow.json
   request-auto-simple-edit:
@@ -236,7 +222,6 @@ answers:
     at: prepare-edit-workflow
     input:
       progress_source_outcome: Pending
-      escalation_reason: ""
       local_workflow_path: ""
       workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-simple-autonomous/workflow.json
   audit-without-additions:
@@ -247,12 +232,12 @@ answers:
     at: prepare-edit-workflow
     input:
       progress_source_outcome: Pending
-      escalation_reason: ""
       local_workflow_path: workflows/release-checklist.json
       workflow_artifact_path: ./moira-ws/release-checklist/workflow.json
   standard-edit-audit-settled:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: Pending
       recorded_tier: standard
       complexity_tier: standard
@@ -271,6 +256,7 @@ answers:
   simple-edit-audit-settled:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: Pending
       recorded_tier: simple
       complexity_tier: simple
@@ -282,9 +268,6 @@ answers:
     at: review-workflow-minimum
     input:
       progress_review_outcome: Pending
-      progress_build_outcome: Pending
-      progress_delivery_outcome: Pending
-      light_repair_pending: ""
       light_review_outcome: escalate
       complexity_tier: standard
       audit_predecided: true
@@ -303,9 +286,7 @@ answers:
       delivery_ref: ./moira-ws/release-checklist/delivery.md
       upload_confirmed: true
       upload_method: standard
-      upload_success: pending
       sync_authorized: true
-      repository_result: authorized
       decision_summary: The task asked for the new workflow to be published
   confirm-server-save:
     at: save-workflow-to-target
@@ -321,9 +302,7 @@ answers:
       delivery_ref: ./moira-ws/release-checklist/delivery.md
       upload_confirmed: true
       upload_method: standard
-      upload_success: pending
       sync_authorized: false
-      repository_result: not_requested
       decision_summary: The task asked for the new workflow to be published
   server-unavailable:
     at: save-workflow-to-target
@@ -347,9 +326,7 @@ answers:
       delivery_ref: ./moira-ws/release-checklist/delivery.md
       upload_confirmed: true
       upload_method: standard
-      upload_success: pending
       sync_authorized: false
-      repository_result: not_requested
       decision_summary: The owner authorized this operation
   lose-save-reply:
     at: save-workflow-to-target
@@ -598,6 +575,7 @@ sequences:
 observations:
   message-create-started:
     - notify: notify-create-started
+      firstLine: ▶️ *Ready to build the workflow.* The stages are listed below.
       includes:
         - |-
           📝 0/2
@@ -620,6 +598,7 @@ observations:
         - 🔁 *Decision* — keeping this revision off the server. No upload was authorized for this run
   message-edit-started:
     - notify: notify-edit-started
+      firstLine: ▶️ *Ready to apply the changes.* The changes are listed below.
       includes:
         - |-
           📝 0/2

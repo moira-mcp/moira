@@ -43,9 +43,7 @@ cases:
           delivery_ref: ./moira-ws/release-checklist/delivery.md
           upload_confirmed: false
           upload_method: none
-          upload_success: declined
           sync_authorized: true
-          repository_result: authorized
           decision_summary: No upload was authorized for this run
       - confirm-project-update
       - notify: notify-finished
@@ -126,13 +124,8 @@ cases:
         teleportTo: teleport-revise-process
       - at: teleport-revise-process
         input:
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
-          progress_design_outcome: Pending
           progress_requirements_outcome: Pending
-          progress_review_outcome: Pending
           revision_base: audit
-          light_repair_pending: ""
           additional_edit_scope: none
           audit_predecided: true
           planned_changes:
@@ -140,6 +133,7 @@ cases:
             - title: Check each item
       - at: gather-edit-requirements
         input:
+          additional_edit_scope: none
           progress_requirements_outcome: Pending
           recorded_tier: simple
           complexity_tier: standard
@@ -187,15 +181,10 @@ cases:
       - at: review-workflow-minimum
         input:
           progress_review_outcome: Pending
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
-          light_repair_pending: ""
           light_review_outcome: repair
       - at: fix-light-review-findings
         input:
           progress_review_outcome: Pending
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
           repair_outcome: escalate
           light_repair_pending: ""
           complexity_tier: standard
@@ -272,10 +261,6 @@ cases:
       - at: reassess-design-contract
         input:
           progress_requirements_outcome: Pending
-          progress_design_outcome: Pending
-          progress_build_outcome: Pending
-          progress_review_outcome: Pending
-          progress_delivery_outcome: Pending
           planned_changes:
             - title: Collect the release items
             - title: Check each item
@@ -319,11 +304,8 @@ cases:
       - revise-simple-basis
       - at: revise-create-requirements
         input:
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
-          progress_design_outcome: Pending
+          revision_base: current
           progress_requirements_outcome: Pending
-          progress_review_outcome: Pending
           planned_changes:
             - title: Collect the release items
             - title: Check each item
@@ -381,11 +363,8 @@ cases:
       - revise-basis
       - at: revise-create-requirements
         input:
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
-          progress_design_outcome: Pending
+          revision_base: current
           progress_requirements_outcome: Pending
-          progress_review_outcome: Pending
           planned_changes:
             - title: Collect the release items
             - title: Sign off the release
@@ -434,13 +413,8 @@ cases:
         teleportTo: teleport-revise-process
       - at: teleport-revise-process
         input:
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
-          progress_design_outcome: Pending
           progress_requirements_outcome: Pending
-          progress_review_outcome: Pending
           revision_base: current
-          light_repair_pending: ""
           additional_edit_scope: none
           planned_changes:
             - title: Collect the release items
@@ -494,11 +468,8 @@ cases:
             - title: List the release items
       - at: revise-create-requirements
         input:
-          progress_build_outcome: Pending
-          progress_delivery_outcome: Pending
-          progress_design_outcome: Pending
+          revision_base: current
           progress_requirements_outcome: Pending
-          progress_review_outcome: Pending
           planned_changes:
             - title: List the release items
       - notify: notify-create-started

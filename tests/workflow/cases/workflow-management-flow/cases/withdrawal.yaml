@@ -18,13 +18,18 @@ cases:
     checks:
       - &first-plan
         at: create-edit-plan
+        variables:
+          planned_done: 0
+          planned_changes: []
+          additional_edit_scope: Check the release date. Add the release notes
+        directive: [Check the release date. Add the release notes]
+      - at: review-workflow-design
         variables: &both-open
           planned_done: 0
           additional_edit_scope: Check the release date. Add the release notes
           planned_changes: &both
             - title: Check the release date
             - title: Add the release notes
-        directive: [Check the release date. Add the release notes]
       - at: revise-edit-plan
         variables: *both-open
       - &apply-date

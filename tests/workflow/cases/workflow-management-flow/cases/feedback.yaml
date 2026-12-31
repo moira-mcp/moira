@@ -23,13 +23,14 @@ cases:
       - at: audit-complete-workflow
         visit: 2
         variables:
-          planned_done: 2
+          planned_done: 0
+          planned_changes: []
           complexity_tier: complex
           progress_requirements_outcome: Each release item now needs its own process
-          progress_design_outcome: Design the handoff and integration
-          progress_build_outcome: Build after the new design is approved
-          progress_review_outcome: Review the combined result
-          progress_delivery_outcome: Await acceptance of the expanded checklist
+          progress_design_outcome: Pending
+          progress_build_outcome: Pending
+          progress_review_outcome: Pending
+          progress_delivery_outcome: Pending
         directive: [Assess impact on every complex edit]
       - at: create-edit-plan
         visit: 2
@@ -111,7 +112,7 @@ cases:
         variables:
           progress_build_outcome: The revised checklist stops on refusal
           fix-quality-issues:
-            changed_knowledge: With the corrected exit the rejected request stops before sign-off.
+            repair_outcome: changed
     expect:
       status: completed
       at: end
@@ -159,13 +160,16 @@ cases:
         with: &wrong-edition
           repair_outcome: not_reproduced
           progress_review_outcome: Compare the refusal traces before accepting
-          root_cause_class: Archived edition
-          changed_knowledge: Only the archived edition reaches sign-off on refusal.
-        without: [changed_knowledge]
+        without: [progress_review_outcome]
         reject:
           rule: required
-          field: changed_knowledge
-          because: A disputed finding needs new evidence from the current edition.
+          field: progress_review_outcome
+          because: The next review must show the unresolved dispute.
+      - answer: fix-quality-issues-reassess
+        with:
+          repair_outcome: not_reproduced
+          progress_build_outcome: Rebuilt the disputed edition
+        reject: { rule: not, because: A dispute cannot claim a new build. }
       - answer: fix-quality-issues-reassess
         with: *wrong-edition
       - review-workflow-quality-pass
@@ -176,8 +180,7 @@ cases:
         directive: [Weigh any not_reproduced response independently, Hold an unchanged dispute]
         variables:
           fix-quality-issues:
-            root_cause_class: Archived edition
-            changed_knowledge: Only the archived edition reaches sign-off on refusal.
+            repair_outcome: not_reproduced
           progress_review_outcome: Compare the refusal traces before accepting
       - at: user-final-review
         visit: 2
@@ -255,8 +258,6 @@ cases:
         with:
           repair_outcome: not_reproduced
           progress_design_outcome: Recheck the existing refusal exit
-          root_cause_class: The reviewer followed the approval exit
-          changed_knowledge: The proposed refusal exit stops before sign-off.
       - review-workflow-design-pass
       - notify: notify-structure-approval
       - accept-proposed-structure
@@ -277,7 +278,7 @@ cases:
         directive: [Weigh any not_reproduced response independently]
         variables:
           fix-create-design:
-            changed_knowledge: The proposed refusal exit stops before sign-off.
+            repair_outcome: not_reproduced
       - exits: { fix-create-design: [dispute] }
     expect:
       status: completed
@@ -302,8 +303,6 @@ cases:
         with: &dispute-plan
           repair_outcome: not_reproduced
           progress_design_outcome: Recheck the revised plan
-          root_cause_class: Superseded plan
-          changed_knowledge: The third item stops sign-off in the revised plan.
         reject: { rule: not, because: A rebuttal cannot replace the plan under review. }
       - answer: fix-edit-plan-changed
         with: *dispute-plan
@@ -323,7 +322,7 @@ cases:
         visit: 3
         variables:
           planned_changes: *new-plan
-          fix-edit-plan: { changed_knowledge: The third item stops sign-off in the revised plan. }
+          fix-edit-plan: { repair_outcome: not_reproduced }
       - exits: { fix-edit-plan: [dispute] }
     expect: standard-edit
 
@@ -400,7 +399,7 @@ cases:
       - keep-checklist
     checks:
       - at: ask-full-antipattern-audit
-        variables: { audit_predecided: true, complexity_tier: standard, planned_done: 2 }
+        variables: { audit_predecided: true, complexity_tier: standard, planned_done: 0 }
       - at: create-edit-plan
         variables: { ask-full-antipattern-audit: { full_antipattern_audit: no } }
     expect: standard-edit

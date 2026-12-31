@@ -3,9 +3,6 @@ answers:
     at: gather-workflow-requirements
     input:
       progress_requirements_outcome: "requirements: gather-workflow-requirements result accepted"
-      planned_changes:
-        - title: Capture the request
-        - title: Check the result
       complexity_tier: standard
   design-workflow-structure:
     at: design-workflow-structure
@@ -31,14 +28,11 @@ answers:
       progress_source_outcome: "source: prepare-edit-workflow result accepted"
       local_workflow_path: workflows/archived-checklist.json
       workflow_artifact_path: ./moira-ws/workflow-management-flow-correct-source-edit/archived.json
-      escalation_reason: ""
   edit-standard:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
-      planned_changes:
-        - title: Capture the request
-        - title: Check the result
       recorded_tier: standard
       complexity_tier: standard
       audit_predecided: false
@@ -55,14 +49,11 @@ answers:
       progress_source_outcome: "source: prepare-edit-workflow result accepted"
       local_workflow_path: workflows/current-checklist.json
       workflow_artifact_path: ./moira-ws/workflow-management-flow-correct-source-edit/workflow.json
-      escalation_reason: ""
   edit-complex:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
-      planned_changes:
-        - title: Capture the request
-        - title: Check the result
       recorded_tier: complex
       complexity_tier: complex
       audit_predecided: false
@@ -77,10 +68,8 @@ answers:
   edit-unrated:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
-      planned_changes:
-        - title: Capture the request
-        - title: Check the result
       recorded_tier: none
       complexity_tier: standard
       audit_predecided: false
@@ -90,7 +79,6 @@ answers:
       progress_source_outcome: "source: prepare-edit-workflow result accepted"
       local_workflow_path: workflows/checklist.json
       workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
-      escalation_reason: ""
   approve-with-settled-delivery:
     at: user-final-review
     input:
@@ -115,7 +103,6 @@ answers:
       progress_delivery_outcome: "Upload recovery selected: cancel"
       decision_summary: Decided on the evidence at hand
       error_action: cancel
-      repository_result: cancelled
   lost-upload-reply:
     at: save-workflow-to-target
     input:
@@ -169,6 +156,7 @@ answers:
   edit-simple:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
       planned_changes:
         - title: Capture the request
@@ -185,6 +173,7 @@ answers:
   edit-simple-settled:
     at: gather-edit-requirements
     input:
+      additional_edit_scope: none
       progress_requirements_outcome: "requirements: gather-edit-requirements result accepted"
       planned_changes:
         - title: Capture the request
@@ -196,17 +185,12 @@ answers:
     at: gather-workflow-requirements
     input:
       progress_requirements_outcome: "requirements: gather-workflow-requirements result accepted"
-      planned_changes:
-        - title: Capture the request
-        - title: Check the result
       complexity_tier: complex
   refine-structure:
     at: refine-structure
     input:
-      progress_build_outcome: Pending — invalidated by refine-structure
-      progress_delivery_outcome: Pending — invalidated by refine-structure
+      revision_base: current
       progress_design_outcome: "design: refine-structure result accepted"
-      progress_review_outcome: Pending — invalidated by refine-structure
       progress_requirements_outcome: Pending — invalidated by refine-structure
       planned_changes:
         - title: Capture the request
@@ -249,4 +233,3 @@ answers:
       progress_source_outcome: "source: prepare-edit-workflow result accepted"
       local_workflow_path: ""
       workflow_artifact_path: ./moira-ws/workflow-management-flow-checklist-edit/workflow.json
-      escalation_reason: ""

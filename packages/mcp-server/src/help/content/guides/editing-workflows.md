@@ -228,7 +228,8 @@ requirements. It preserves unaffected decisions, records the basis for each with
 compares the result with the preserved source to remove withdrawn changes, even from an
 earlier build. Changing the list of fixes alone leaves the audit decision intact. Changing that
 decision reopens it before planning. A different source or destination requires fresh comparison
-and a check of the requirements and level. An interrupted check resumes before dependent work.
+and a check of the requirements and level. After a source change, retain only applicable agreed
+fixes and reassess audit scope. If the assignment expands, check the level before building.
 
 The plan describes outcomes, affected contracts, invariants, acceptance criteria, evidence methods,
 and risks. Before it requires a validation or proof mechanism, it must identify the required state,
@@ -243,12 +244,17 @@ Required procedures and safeguards still apply. The executor can add stronger ch
 
 At every level the author validates the file with the official CLI before independent review
 of the complete workflow. Standard and complex edits also require independent review of the plan
-before editing. Reviewers must have no part in writing or repairing the work they check. They
-read the original discussion first, look for omissions in the requirements, then check the plan
-or workflow. They verify that the revision stays fixed throughout the review. If the reviewer,
-the revision or a material source is unavailable, the review stays open.
+before the plan is announced or used. For each first assessment use a fresh independent
+reviewer who reads the original decisions, checks for omissions and examines the fixed edition
+before seeing earlier findings or the author's conclusions. Keep the review open if the edition,
+a material source or independent review is unavailable.
 
-The agent records findings in the workspace and checks which earlier findings still apply.
+The author traces shared causes, checks similar cases and repairs the work. The reviewer
+who raised a finding checks a bounded fix across all changes since their reviewed edition,
+including after a pause. On an unchanged edition, that reviewer assesses new evidence for a
+dispute. Repeat the full review in the original order with a fresh reviewer if the basis or
+architecture changes, impact is uncertain, the reviewer is unavailable or loses context or
+independence, or either side requests it. Preserve the findings and required checks.
 Repair a missed implementation detail within the approved plan. Revisit the decision that
 defined a faulty requirement, dependency or criterion, even when a test exposed it. Preserve
 independent review and required repeats. Stop unchanged retries until new evidence is available.
@@ -264,7 +270,10 @@ Approving the result or identifying a project file grants no write permission. Y
 reviewed file in the workspace, authorize an update to one existing project file, authorize a
 server save, or authorize both. For example, “Update the project file only” leaves the server
 unchanged. The agent checks the target and preserves its identity during synchronization.
-In autonomous mode it skips any write your request does not authorize.
+In either mode, supply a missing path only for the verified, authorized existing target.
+Never replace a path recorded at `prepare-edit-workflow`. After a pause or changed decision,
+reconcile both operations and recheck each permission before acting. Continue an open question
+without a duplicate notice. Revocation stops pending writes and preserves earlier effects.
 
 Before requesting an upload URL with `workflow({ action: "upload" })`, verify the account, owner,
 target and authorized visibility. POST the reviewed JSON as the `workflow` file in a multipart
@@ -285,10 +294,15 @@ Use `delivery_ref` to find the record of this revision and its operations. Compa
 (`upload_success`, `repository_result`). For a server save, verify ID, owner, slug, visibility, version and full
 definition against the authorized request. For a copy, also verify the original is unchanged.
 
+With `repository_result=written_unverified`, the project file was written. Compare it with
+the reviewed edition and finish the required checks without writing again. Only `synced`
+confirms successful verification. Keep the history when the edition changes and establish
+the new edition's results separately.
+
 If a reply is lost, check the original operation and destination without writing. An unresolved
 result (`unknown`) blocks retries and dependent updates. Reuse a verified success. Retry only
 after confirming no write occurred and identifying a reason to expect success. Keep the last
-authorized method across interruptions. Skipping a failed upload allows a separately authorized
+authorized method only while the permission still applies. Skipping a failed upload allows a separately authorized
 project update. Cancelling stops remaining writes and leaves completed ones in place.
 
 ## Change Types

@@ -23,12 +23,10 @@ cases:
       - open-standard-edit
       - at: gather-edit-requirements
         input:
+          additional_edit_scope: none
           progress_requirements_outcome: Pending
           recorded_tier: standard
           complexity_tier: standard
-          planned_changes:
-            - title: Collect the release items
-            - title: Check each item
         reject:
           rule: required
           field: audit_predecided
@@ -132,9 +130,7 @@ cases:
           delivery_ref: ./moira-ws/release-checklist/delivery.md
           upload_confirmed: false
           upload_method: none
-          upload_success: declined
           sync_authorized: false
-          repository_result: not_requested
         reject:
           rule: required
           field: decision_summary
@@ -154,9 +150,7 @@ cases:
           delivery_ref: ./moira-ws/release-checklist/delivery.md
           upload_confirmed: false
           upload_method: none
-          upload_success: declined
           sync_authorized: false
-          repository_result: not_requested
           decision_summary: No upload was authorized for this run
         reject:
           rule: required
@@ -177,9 +171,7 @@ cases:
           workflow_version: 1.2.0
           upload_confirmed: false
           upload_method: none
-          upload_success: declined
           sync_authorized: false
-          repository_result: not_requested
           decision_summary: No upload was authorized for this run
         reject:
           rule: required
@@ -202,8 +194,6 @@ cases:
           delivery_ref: ./moira-ws/release-checklist/delivery.md
           upload_confirmed: false
           upload_method: none
-          upload_success: declined
-          repository_result: not_requested
           decision_summary: No upload was authorized for this run
         reject:
           rule: required
@@ -225,9 +215,7 @@ cases:
           delivery_ref: ./moira-ws/release-checklist/delivery.md
           upload_confirmed: false
           upload_method: copy_new
-          upload_success: declined
           sync_authorized: false
-          repository_result: not_requested
           decision_summary: No upload was authorized for this run
         reject:
           rule: const
@@ -237,7 +225,7 @@ cases:
       status: rejected
       at: ask-upload
 
-  - id: notice-missing-ask-upload-repository-result
+  - id: notice-forged-repository-result
     title: Reject a project update authorized only for server upload
     steps:
       - report-auto-project-edit
@@ -249,13 +237,11 @@ cases:
           delivery_ref: ./moira-ws/release-checklist/delivery.md
           upload_confirmed: true
           upload_method: standard
-          upload_success: pending
           sync_authorized: false
           repository_result: authorized
           decision_summary: The task asked for the new workflow to be published
         reject:
-          rule: const
-          field: repository_result
+          rule: additionalProperties
           because: A server save cannot grant permission to overwrite a project file.
     expect:
       status: rejected

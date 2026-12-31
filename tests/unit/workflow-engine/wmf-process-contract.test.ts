@@ -213,6 +213,52 @@ describe("Resumable work within one assignment", () => {
   });
 });
 
+describe("Review after correction or counterevidence", () => {
+  test("the delivered policy distinguishes a bounded return, a dispute and a fresh assessment", () => {
+    const review = guide("review").replace(/\s+/gu, " ");
+    expect(review).toContain("## Checking a correction");
+    expect(review).toContain(
+      "return to the critic who raised the finding if the impact is demonstrably bounded",
+    );
+    expect(review).toContain("cumulative change since the edition they examined");
+    expect(review).toContain(
+      "For an objection on unchanged work, give that critic the disputed premise and new discriminating evidence",
+    );
+    expect(review).toContain("Restart Check the original assignment from the first exchange");
+    expect(review).toContain("Withhold previous conclusions, replies and findings until the third");
+    expect(review).not.toContain(
+      "one fresh independent critic for each review, including a return",
+    );
+  });
+
+  test.each(["review-workflow-minimum", "review-workflow-design", "review-workflow-quality"])(
+    "%s stages a fresh review and returns bounded changes to the finding author",
+    (id) => {
+      const text = directive(id);
+      expect(text).toContain(
+        "{{workspace_path}}/reference/review.md → Check the original assignment and Checking a correction",
+      );
+      expect(text).toContain(
+        "On a bounded correction or new counterevidence return to the finding author with the full affected delta",
+      );
+      expect(text).toContain(
+        "Restore fresh full review if the basis changed, reach is uncertain, context or independence is lost, the critic is unavailable or either side requests it",
+      );
+    },
+  );
+
+  test.each([
+    "fix-light-review-findings",
+    "fix-create-design",
+    "fix-edit-plan",
+    "fix-quality-issues",
+  ])("%s uses the same policy for returns", (id) => {
+    expect(directive(id)).toContain(
+      "{{workspace_path}}/reference/review.md → Checking a correction",
+    );
+  });
+});
+
 describe("Response fields in design, review and repair", () => {
   test("each role points to the same delivered section for fields without a downstream reader", () => {
     const section = "Response fields and file paths";
@@ -233,7 +279,9 @@ describe("Response fields in design, review and repair", () => {
       expect(text).toContain("{{workspace_path}}/reference/");
       expect(text).toContain("review.md");
       expect(text).toContain("artifacts.md");
-      expect(text).toContain("independent reviewer");
+      expect(text).toContain(
+        "For a fresh independent review wait for expectations, then investigation of the fixed subject, before sharing reports",
+      );
     },
   );
 });
