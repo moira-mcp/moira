@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * Validation Loop Tests - Creator-Validator Pattern
  * Tests improvement cycles with feedback loops

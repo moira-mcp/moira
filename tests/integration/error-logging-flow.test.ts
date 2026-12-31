@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * Error Logging Flow Integration Tests (Issue #386)
  * Tests that errors are logged to execution.errors array without failing execution

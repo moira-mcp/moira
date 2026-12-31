@@ -3,17 +3,12 @@
  * Start on the complete earlier definition and continue the same run with an ordinary step.
  */
 
+import { executionFixture } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import {
-  diagnoseContinuation,
   InMemoryRepository,
-  MaterializeHandler,
-  recoverContinuation,
   renderMaterializeFiles,
-  UniversalGraphExecutor,
-  UserCommunicationService,
-  UserNotificationHandler,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
@@ -29,7 +24,10 @@ const internalNodes = new Set(
 function earlierDefinition(version: string): WorkflowGraph {
   return JSON.parse(
     readFileSync(
-      `tests/fixtures/task-identity-earlier/workflow-management-flow-${version}.json.fixture`,
+      new URL(
+        `../../fixtures/task-identity-earlier/workflow-management-flow-${version}.json.fixture`,
+        import.meta.url,
+      ),
       "utf8",
     ),
   ) as WorkflowGraph;
@@ -84,38 +82,12 @@ const ANSWERS: Record<string, Record<string, unknown>> = {
   "audit-complete-workflow": { additional_edit_scope: "none" },
 };
 
-/**
- * An executor over the in-memory repository. Materialize grants live in the token store, which a
- * workflow scenario has no database for; the bootstrap step only needs to pass.
- */
-function executorFor(repository: InMemoryRepository): UniversalGraphExecutor {
-  const executor = new UniversalGraphExecutor(repository);
-  const engine = (
-    executor as unknown as {
-      graphEngine: { nodeHandlers: Map<string, MaterializeHandler | UserNotificationHandler> };
-    }
-  ).graphEngine;
-  engine.nodeHandlers.set(
-    "materialize",
-    new MaterializeHandler(
-      { createMaterializeToken: () => "compatibility-token" },
-      () => "https://moira.example",
-    ),
-  );
-  engine.nodeHandlers.set(
-    "user-notification",
-    new UserNotificationHandler(new UserCommunicationService([])),
-  );
-  return executor;
-}
-
 async function startAtBootstrap(
   before: WorkflowGraph,
   action: "create" | "edit" = "create",
   requestBasis?: string,
 ) {
-  const repository = new InMemoryRepository();
-  const executor = executorFor(repository);
+  const { repository, executor, diagnose, recover } = executionFixture();
   await repository.saveWorkflow(before, USER_ID);
   const executionId = await executor.startWorkflow(before, undefined, USER_ID, "Release list");
   const present = (id: string) =>
@@ -140,7 +112,7 @@ async function startAtBootstrap(
   expect((await repository.getExecution(executionId))!.currentNodeId).toBe(
     "materialize-workspace-bootstrap",
   );
-  return { repository, executionId, present, step, bootstrap };
+  return { repository, executionId, diagnose, recover, step, bootstrap };
 }
 
 async function refreshGuidance(repository: InMemoryRepository, executionId: string) {
@@ -205,7 +177,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
   };
 
   test("the original bootstrap continues after refreshing the guides and templates", async () => {
-    const { repository, executionId, step, bootstrap } = await startAtBootstrap(
+    const { repository, executionId, diagnose, step, bootstrap } = await startAtBootstrap(
       beforeFeedback,
       "create",
       request,
@@ -214,7 +186,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
     await expect(step(bootstrap)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
     const { files, confirmed } = await refreshGuidance(repository, executionId);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+    expect(await diagnose(confirmed, attempt)).toMatchObject({
       continuable: true,
       causes: [],
     });
@@ -274,7 +246,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
     },
   ])("recovers $nodeId and continues to $next on the same run", async (scenario) => {
     const { nodeId, changed, prior, answer, next, reference, preserved } = scenario;
-    const { repository, executionId, step, bootstrap, present } = await startAtBootstrap(
+    const { repository, executionId, diagnose, recover, step, bootstrap } = await startAtBootstrap(
       beforeFeedback,
       "create",
       request,
@@ -289,7 +261,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
     await repository.saveWorkflow(current, USER_ID);
     const { confirmed } = await refreshGuidance(repository, executionId);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+    expect(await diagnose(confirmed, attempt)).toMatchObject({
       continuable: false,
       causes: expect.arrayContaining([
         expect.objectContaining({
@@ -300,7 +272,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
       ]),
     });
     await expect(step(pause, answer)).rejects.toThrow("ATTEMPT_STALE");
-    const recovered = await recoverContinuation(repository, confirmed, nodeId, {}, present);
+    const recovered = await recover(confirmed, nodeId, {});
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     const handoff = await step(recovered.result.presentation, answer);
     expect(handoff).toContain(reference);
@@ -329,7 +301,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
   ])(
     "updating at the 7.3.1 audit question keeps the same wait and visit ($choice)",
     async ({ predecided, revisit, waiting }) => {
-      const { repository, executionId, present, step, requirements } =
+      const { repository, executionId, diagnose, recover, step, requirements } =
         await startEarlierEditAtRequirements();
       const nodeId = "ask-full-antipattern-audit";
       let question = await step(requirements, { ...earlierAnswer, audit_predecided: predecided });
@@ -371,7 +343,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       expect(await repository.getExecution(executionId)).toMatchObject(open);
       const { confirmed } = await refreshGuidance(repository, executionId);
       const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-      expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+      expect(await diagnose(confirmed, attempt)).toMatchObject({
         continuable: false,
         causes: expect.arrayContaining([
           expect.objectContaining({
@@ -385,7 +357,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         ? { full_antipattern_audit: "yes", decision_summary: "The owner requested a full audit." }
         : declineAudit;
       await expect(step(question, answer)).rejects.toThrow("ATTEMPT_STALE");
-      const recovered = await recoverContinuation(repository, confirmed, nodeId, {}, present);
+      const recovered = await recover(confirmed, nodeId, {});
       if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
       expect(await repository.getExecution(executionId)).toMatchObject(open);
       await step(recovered.result.presentation, answer);
@@ -403,7 +375,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
   );
 
   test("a 7.3.1 edit needs its original request to recover and honors a settled audit choice", async () => {
-    const { repository, executionId, present, step, requirements } =
+    const { repository, executionId, diagnose, recover, step, requirements } =
       await startEarlierEditAtRequirements();
     const nodeId = "gather-edit-requirements";
     const paused = (await repository.getExecution(executionId))!;
@@ -415,7 +387,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
     await expect(step(requirements, earlierAnswer)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
     const { confirmed } = await refreshGuidance(repository, executionId);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+    expect(await diagnose(confirmed, attempt)).toMatchObject({
       continuable: false,
       causes: expect.arrayContaining([
         expect.objectContaining({
@@ -426,20 +398,16 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       ]),
     });
     await expect(step(requirements, earlierAnswer)).rejects.toThrow("ATTEMPT_STALE");
-    expect(await recoverContinuation(repository, confirmed, nodeId, {}, present)).toMatchObject({
+    expect(await recover(confirmed, nodeId, {})).toMatchObject({
       outcome: "refused",
       refusal: { kind: "missing_variables", references: ["get-action-type.request_basis"] },
     });
 
     // Recovery replaces a whole node-local value. Keep the saved identity and source permissions.
     const request = "Add sign-off to the release list. Skip the optional full audit.";
-    const recovered = await recoverContinuation(
-      repository,
-      confirmed,
-      nodeId,
-      { "get-action-type": { ...intake, request_basis: request } },
-      present,
-    );
+    const recovered = await recover(confirmed, nodeId, {
+      "get-action-type": { ...intake, request_basis: request },
+    });
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     expect(recovered.result.presentation).toContain(request);
     const decision = await step(recovered.result.presentation, {
@@ -479,10 +447,8 @@ describe("Workflow Management Flow runs started before the authoring rules chang
   ] as const)(
     "the 6.19.3 %s run paused at %s receives the current %s guide on direct recovery",
     async (action, nodeId, topic) => {
-      const { repository, executionId, present, step, bootstrap } = await startAtBootstrap(
-        beforeDelivery,
-        action,
-      );
+      const { repository, executionId, diagnose, recover, step, bootstrap } =
+        await startAtBootstrap(beforeDelivery, action);
       const path = action === "create" ? createPath : editPath;
       const index = path.indexOf(nodeId);
       let presentation = await step(bootstrap);
@@ -494,7 +460,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       await repository.saveWorkflow(current, USER_ID);
       const { files, confirmed } = await refreshGuidance(repository, executionId);
       const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-      expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+      expect(await diagnose(confirmed, attempt)).toMatchObject({
         continuable: false,
         causes: expect.arrayContaining([
           expect.objectContaining({
@@ -505,7 +471,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         ]),
       });
 
-      const recovered = await recoverContinuation(repository, confirmed, nodeId, {}, present);
+      const recovered = await recover(confirmed, nodeId, {});
       if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
       presentation = recovered.result.presentation;
       expect(presentation).not.toContain(`Step attempt ID: ${attempt!.attemptId}`);
@@ -538,7 +504,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         },
       },
     };
-    const { repository, executionId, step, bootstrap } = await startAtBootstrap(
+    const { repository, executionId, diagnose, step, bootstrap } = await startAtBootstrap(
       before,
       "create",
       "Collect release items for approval",
@@ -547,7 +513,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
 
     await repository.saveWorkflow(current, USER_ID);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-    const diagnosis = await diagnoseContinuation(repository, paused, attempt);
+    const diagnosis = await diagnose(paused, attempt);
     expect({ continuable: diagnosis.continuable, causes: diagnosis.causes }).toEqual({
       continuable: true,
       causes: [],
@@ -562,7 +528,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
 
 describe("Workflow Management Flow runs paused on 6.19.3", () => {
   test("the changed file list blocks the original bootstrap even after a guidance refresh", async () => {
-    const { repository, executionId, step, bootstrap, present } =
+    const { repository, executionId, diagnose, recover, step, bootstrap } =
       await startAtBootstrap(beforeDelivery);
     await repository.saveWorkflow(current, USER_ID);
     await expect(step(bootstrap)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
@@ -575,18 +541,12 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
       content: current.variableRegistry!.workflow_reference_reporting.default,
     });
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
-    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+    expect(await diagnose(confirmed, attempt)).toMatchObject({
       continuable: false,
       causes: [{ kind: "continuation_changed", blocks: true, changed: ["node.files"] }],
     });
     await expect(step(bootstrap)).rejects.toThrow("ATTEMPT_STALE");
-    const recovered = await recoverContinuation(
-      repository,
-      confirmed,
-      "materialize-workspace-bootstrap",
-      {},
-      present,
-    );
+    const recovered = await recover(confirmed, "materialize-workspace-bootstrap", {});
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     await step(recovered.result.presentation);
     expect(await repository.getExecution(executionId)).toMatchObject({
@@ -597,7 +557,7 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
   });
 
   test("a changed upload decision is diagnosed, recovered and declined on the same run", async () => {
-    const { repository, executionId, present, step, bootstrap } =
+    const { repository, executionId, diagnose, recover, step, bootstrap } =
       await startAtBootstrap(beforeDelivery);
     const requirements = await step(bootstrap);
     const build = await step(requirements, {
@@ -619,7 +579,7 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
     expect(paused.currentNodeId).toBe("ask-upload");
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
     await repository.saveWorkflow(current, USER_ID);
-    expect(await diagnoseContinuation(repository, paused, attempt)).toMatchObject({
+    expect(await diagnose(paused, attempt)).toMatchObject({
       continuable: false,
       causes: expect.arrayContaining([
         expect.objectContaining({
@@ -639,7 +599,7 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
       progress_delivery_outcome: "Kept only in the workspace",
     };
     await expect(step(upload, earlierDecline)).rejects.toThrow("ATTEMPT_STALE");
-    const recovered = await recoverContinuation(repository, confirmed, "ask-upload", {}, present);
+    const recovered = await recover(confirmed, "ask-upload", {});
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     for (const topic of ["authority", "delivery"]) {
       const path = `reference/${topic}.md`;

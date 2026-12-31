@@ -345,10 +345,12 @@ Reuse `loadCases` and `runCase` from [simulation-cases.ts](../helpers/simulation
 when a technical assertion needs the visits of a catalog example.
 
 The [synthetic scenario runner](../helpers/scenario-runner.ts) serves engine tests with small
-graphs built for a single property. See [coverage measurements](../workflow/scenarios/coverage.test.ts)
-and [lock handling](../workflow/scenarios/lock-node.test.ts). Use the returned engine observations
-to diagnose a failed expectation. Inspect the first failed request or unexpected exit before
-changing a test bound.
+graphs built for a single property. It drives the same simulation frames as YAML cases.
+Use [branching scenarios](../workflow/scenarios/conditional-branching.test.ts) for an
+example of a missing field and an allowed retry. Check the rejected input against the
+engine's format before changing a step bound. A teleport does not consume an answer.
+See [coverage measurements](../workflow/scenarios/coverage.test.ts) for visit assertions.
+The dedicated lock fixture supplies its own handler and cannot prove PIN enforcement.
 
 ## Coverage and its limits
 

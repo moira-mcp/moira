@@ -1,9 +1,9 @@
+import { executionContainer } from "../../fixtures/execution.js";
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import {
   diagnoseContinuation,
   InMemoryRepository,
   recoverContinuation,
-  UniversalGraphExecutor,
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
@@ -62,7 +62,7 @@ beforeEach(async () => {
   repository = new InMemoryRepository();
   const definition = graph();
   await repository.saveWorkflow(definition, USER_ID);
-  const executor = new UniversalGraphExecutor(repository);
+  const executor = executionContainer().register("repository", repository).resolve("executor");
   const executionId = await executor.startWorkflow(definition, undefined, USER_ID);
   await executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -88,7 +88,7 @@ async function breakRun(): Promise<void> {
 }
 
 async function pauseInChild(retry: boolean, expressions?: string[]) {
-  const executor = new UniversalGraphExecutor(repository);
+  const executor = executionContainer().register("repository", repository).resolve("executor");
   const child = graph();
   child.id = "nested-review";
   const task = child.nodes.find((node) => node.id === "task");

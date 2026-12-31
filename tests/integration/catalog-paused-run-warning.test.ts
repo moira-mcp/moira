@@ -1,20 +1,15 @@
+import { integrationTools } from "../fixtures/runtime.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "@jest/globals";
 import {
   getDatabase,
   getSqliteInstance,
-  getWorkflowMutationService,
   installCatalogEntries,
   UserRepository,
   user,
   WorkflowReconciliationRepository,
   type CatalogEntry,
 } from "@mcp-moira/shared";
-import {
-  DatabaseRepository,
-  UniversalGraphExecutor,
-  wouldInvalidatePausedRun,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
+import { wouldInvalidatePausedRun, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 
 const OWNER = "catalog-warning-owner";
 
@@ -60,9 +55,10 @@ function attemptIdOf(presentation: string): string {
 }
 
 describe("warning about paused runs a catalog update would invalidate", () => {
+  const { workflow: runtime } = integrationTools();
   let deps: {
     userRepo: UserRepository;
-    mutationService: ReturnType<typeof getWorkflowMutationService>;
+    mutationService: typeof runtime.bindings.services.workflowMutation;
     wouldInvalidatePausedRun: (input: {
       incomingGraph: WorkflowGraph;
       nodeId: string;
@@ -87,7 +83,7 @@ describe("warning about paused runs a catalog update would invalidate", () => {
       .onConflictDoNothing();
     deps = {
       userRepo: new UserRepository(db),
-      mutationService: getWorkflowMutationService(),
+      mutationService: runtime.bindings.services.workflowMutation,
       // The same function the deploy path injects, not a copy of it.
       wouldInvalidatePausedRun,
     };
@@ -114,9 +110,8 @@ describe("warning about paused runs a catalog update would invalidate", () => {
       [slug],
     )!.id;
 
-    const repository = new DatabaseRepository();
+    const { repository, executor } = runtime;
     const graph = (await repository.getWorkflowGraph(workflowId, OWNER))!;
-    const executor = new UniversalGraphExecutor(repository);
 
     const onFirst = await executor.startWorkflow(graph, undefined, OWNER);
     await executor.executeStep(onFirst, undefined, undefined, {

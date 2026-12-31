@@ -32,16 +32,7 @@ describe("SubgraphNodeHandler - Basic Tests", () => {
             { type: "end", id: "end" },
           ],
         }),
-      getWorkflow: jest.fn(),
-      saveWorkflow: jest.fn(),
-      listWorkflows: jest.fn(),
-      deleteWorkflow: jest.fn(),
-      getExecution: jest.fn(),
-      saveExecution: jest.fn(),
-      deleteExecution: jest.fn(),
-      listExecutions: jest.fn(),
-      listUserExecutions: jest.fn(),
-      // A partial double: the subgraph handler reaches only these methods.
+      // Only child graph lookup crosses the repository boundary.
     } as unknown as IDataRepository;
 
     // Create mock engine with proper typing

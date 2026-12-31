@@ -24,6 +24,11 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
+[Branching](workflow/scenarios/conditional-branching.test.ts) covers rejected input and
+retry through simulation. [Earlier questions](helpers/resume-earlier-question.ts) exercise
+guidance changes and recovery with saved attempts. [Materialization](workflow/engine/materialize-node.test.ts)
+distinguishes presenting the same step again from advancing it.
+
 [Container tests](integration/moira-container.test.ts) exercise audit substitution through
 MCP and direct calls, transactional rollback, workflow visibility, isolated forks and shutdown
 with pending operations and borrowed resources.

@@ -96,6 +96,22 @@ export function runtimeDatabase(sqlite: Database.Database) {
   return db;
 }
 
+/** Observe the real notification pipeline at the local transport boundary. */
+export function captureChannel(deliver: (text: string) => void | Promise<void>) {
+  return new CommunicationChannelRegistry([
+    {
+      id: "capture",
+      provider: "capture",
+      capabilities: { text: true, image: false, document: false, trusted: false },
+      metadata: { title: "Capture", origin: "extension", settingKeys: [] },
+      isConfigured: async () => true,
+      deliver: async ({ text }) => {
+        await deliver(text);
+      },
+    },
+  ]);
+}
+
 export function makeInstance(
   sqlite: Database.Database,
   name: string,
@@ -120,18 +136,11 @@ export function makeInstance(
       "INSERT OR REPLACE INTO globalSetting (key,value,type,label,category,sortOrder,updatedAt) VALUES (?,?,'text','Reminder','mcp',0,?)",
     )
     .run(MCP_TEXT_KEYS.systemReminder, "Only " + name, Date.now());
-  const channels = new CommunicationChannelRegistry();
-  if (messages)
-    channels.register({
-      id: "capture",
-      provider: "capture",
-      capabilities: { text: true, image: false, document: false, trusted: false },
-      metadata: { title: "Capture", origin: "extension", settingKeys: [] },
-      isConfigured: async () => true,
-      deliver: async ({ text }) => {
+  const channels = messages
+    ? captureChannel((text) => {
         messages.push(text);
-      },
-    });
+      })
+    : new CommunicationChannelRegistry();
   return createWorkflowRuntime({
     db,
     baseUrl: "https://" + name + ".test",

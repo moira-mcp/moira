@@ -1,36 +1,14 @@
-import { afterAll, beforeAll, afterEach, describe, expect, jest, test } from "@jest/globals";
+import { executionContainer, executionFixture } from "../../fixtures/execution.js";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { randomUUID } from "node:crypto";
-import {
-  getMcpTextService,
-  McpTextService,
-  MCP_TEXT_KEYS,
-  type GlobalSettingsRepository,
-  closeDatabase,
-} from "@mcp-moira/shared";
+import { MCP_TEXT_KEYS } from "@mcp-moira/shared";
 import { runWithContextAsync } from "@mcp-moira/shared/logging/context";
-import {
-  AGENT_LANGUAGE_REMINDER,
-  InMemoryRepository,
-  recoverContinuation,
-  UniversalGraphExecutor,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
-import { MCPEngineClass } from "../../../packages/mcp-server/src/core/mcp-engine.js";
+import { AGENT_LANGUAGE_REMINDER, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { requestContext } from "../../../packages/mcp-server/src/core/request-context.js";
 
 afterEach(() => {
   jest.restoreAllMocks();
 });
-const originalDbPath = process.env.DB_PATH;
-beforeAll(() => {
-  process.env.DB_PATH = ":memory:";
-});
-afterAll(() => {
-  closeDatabase();
-  if (originalDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = originalDbPath;
-});
-
 function graph(systemReminder?: string): WorkflowGraph {
   return {
     id: randomUUID(),
@@ -60,13 +38,12 @@ function graph(systemReminder?: string): WorkflowGraph {
   };
 }
 function settings(values: Record<string, string>) {
-  const service = new McpTextService({
-    getValue: async <T>(key: string): Promise<T | null> =>
-      Object.hasOwn(values, key) ? (values[key] as T) : null,
-  } as unknown as GlobalSettingsRepository);
-  return jest
-    .spyOn(getMcpTextService(), "getSystemReminderWithOverride")
-    .mockImplementation((context) => service.getSystemReminderWithOverride(context));
+  const container = executionContainer();
+  jest
+    .spyOn(container.resolve("globals"), "getValue")
+    .mockImplementation(async (key) => values[key] ?? null);
+  const lookup = jest.spyOn(container.resolve("mcpText"), "getSystemReminderWithOverride");
+  return { lookup, ...container.resolve("runtime") };
 }
 const defaults = {
   [MCP_TEXT_KEYS.systemReminder]: "GLOBAL SENTINEL",
@@ -117,11 +94,9 @@ describe("Actual execution reminder presentation", () => {
   ])(
     "$name keeps reminder selection while adding universal language guidance",
     async ({ values, context, authored, selected }) => {
-      const lookup = settings(values);
-      const repository = new InMemoryRepository(),
-        workflow = graph(authored);
+      const { lookup, repository, executor } = settings(values);
+      const workflow = graph(authored);
       await repository.saveWorkflow(workflow, "user");
-      const executor = new UniversalGraphExecutor(repository);
       const executionId = await executor.startWorkflow(workflow, undefined, "user");
       const response = await runWithContextAsync(context ?? {}, () =>
         executor.executeStep(executionId),
@@ -162,7 +137,7 @@ describe("Actual execution reminder presentation", () => {
   ] as const)(
     "heads the directive with its own label and puts jumps before reminders",
     async (fields, heading) => {
-      const repository = new InMemoryRepository();
+      const { repository, executor } = executionFixture();
       const workflow = graph("AUTHORED REMINDER");
       workflow.progress = { nodes: [{ id: "work", label: "Work", content: { summary: "Work" } }] };
       Object.assign(workflow.nodes[1], { progressNodeId: "work" }, fields);
@@ -175,7 +150,6 @@ describe("Actual execution reminder presentation", () => {
         connections: { success: "task" },
       });
       await repository.saveWorkflow(workflow, "user");
-      const executor = new UniversalGraphExecutor(repository);
       const executionId = await executor.startWorkflow(workflow, { subject: "draft" }, "user");
       const response = await executor.executeStep(executionId);
       expect(response).toContain(
@@ -188,7 +162,7 @@ describe("Actual execution reminder presentation", () => {
   );
 
   test("a return shows the latest selected outcome across routing steps without replaying answers", async () => {
-    const repository = new InMemoryRepository();
+    const { repository, executor, recover } = executionFixture();
     const workflow = graph("Keep working");
     const task = workflow.nodes[1];
     if (task.type !== "agent-directive") throw new Error("Missing task");
@@ -223,7 +197,6 @@ describe("Actual execution reminder presentation", () => {
       },
     );
     await repository.saveWorkflow(workflow, "user");
-    const executor = new UniversalGraphExecutor(repository);
     const id = await executor.startWorkflow(workflow, undefined, "user");
     const first = await executor.executeStep(id, undefined, undefined, {
       userId: "user",
@@ -256,12 +229,7 @@ describe("Actual execution reminder presentation", () => {
     const condition = workflow.nodes.find((node) => node.id === "decision")!;
     condition.connectionLabels = { default: "Revise the draft" };
     await repository.saveWorkflow(workflow, "user");
-    const recovered = await recoverContinuation(repository, paused, "task", {}, (executionId) =>
-      executor.executeStep(executionId, undefined, undefined, {
-        userId: "user",
-        createPresentation: true,
-      }),
-    );
+    const recovered = await recover(paused, "task", {});
     expect(recovered).toMatchObject({
       outcome: "recovered",
       result: { presentation: expect.stringContaining("decision.default") },
@@ -296,9 +264,8 @@ describe("Actual execution reminder presentation", () => {
         connectionLabels: { repair: label, default: label },
       });
     }
-    const repository = new InMemoryRepository();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(workflow, "user");
-    const executor = new UniversalGraphExecutor(repository);
     const id = await executor.startWorkflow(workflow, undefined, "user");
     await executor.executeStep(id);
     const repair = await executor.executeStep(id, { answer: "decision" });
@@ -309,21 +276,21 @@ describe("Actual execution reminder presentation", () => {
   });
 
   test("lookup failure cannot remove universal language guidance", async () => {
-    settings({}).mockRejectedValue(new Error("Controlled settings outage"));
-    const repository = new InMemoryRepository(),
-      workflow = graph();
+    const { lookup, repository, executor } = settings({});
+    lookup.mockRejectedValue(new Error("Controlled settings outage"));
+    const workflow = graph();
     await repository.saveWorkflow(workflow, "user");
-    const executor = new UniversalGraphExecutor(repository);
     const executionId = await executor.startWorkflow(workflow, undefined, "user");
     expect(await executor.executeStep(executionId)).toContain(AGENT_LANGUAGE_REMINDER);
   });
 
   test("normal, resumed and replayed responses preserve durable bytes and original attempt identity", async () => {
-    settings({});
-    const repository = new InMemoryRepository(),
-      workflow = graph("AUTHORED REMINDER");
+    const {
+      engine,
+      workflow: { repository, executor },
+    } = executionContainer().resolve("tools");
+    const workflow = graph("AUTHORED REMINDER");
     await repository.saveWorkflow(workflow, "user");
-    const executor = new UniversalGraphExecutor(repository);
     const executionId = await executor.startWorkflow(workflow, undefined, "user");
     const normal = await executor.executeStep(executionId, undefined, undefined, {
       userId: "user",
@@ -336,7 +303,6 @@ describe("Actual execution reminder presentation", () => {
     expect(original.response).not.toContain(AGENT_LANGUAGE_REMINDER);
     expect(await executor.presentCurrentStep(executionId)).toBe(normal);
     expect(await executor.presentCurrentStep(executionId)).toBe(normal);
-    const engine = new MCPEngineClass(repository);
     expect(
       await requestContext.run({ userId: "user" }, () => engine.getCurrentStep(executionId)),
     ).toBe(normal);
@@ -363,10 +329,12 @@ describe("Actual execution reminder presentation", () => {
   });
 
   test("prepared-start receipt presentation adds guidance without rewriting its stored result", async () => {
-    const repository = new InMemoryRepository(),
-      workflow = graph();
+    const {
+      engine,
+      workflow: { repository },
+    } = executionContainer().resolve("tools");
+    const workflow = graph();
     await repository.saveWorkflow(workflow, "user");
-    const engine = new MCPEngineClass(repository);
     await requestContext.run({ userId: "user" }, async () => {
       const prepared = await engine.prepareWorkflowStart(workflow.id!, {
         note: null,

@@ -5,31 +5,15 @@
  * before mutation, verifies each logical mutation class, and keeps every delivery outcome distinct.
  */
 
-import {
-  GraphExecutionEngine,
-  GraphTemplateProcessor,
-  MaterializeHandler,
-} from "@mcp-moira/workflow-engine";
+import { GraphTemplateProcessor } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { resumeEarlierQuestion } from "../../helpers/resume-earlier-question.js";
 
 const reportUrl = "https://audit.static.moira-mcp.com/";
 
-function useMaterializeGrant(engine: GraphExecutionEngine): void {
-  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
-    .nodeHandlers;
-  handlers.set(
-    "materialize",
-    new MaterializeHandler(
-      { createMaterializeToken: () => "test-suite-audit-token" },
-      () => "https://moira.example",
-    ),
-  );
-}
-
 describe("test-suite-audit", () => {
   const workflow = catalogGraph("test-suite-audit");
-  const earlier = { fixture: "test-suite-audit-4.2.1", engineSetup: useMaterializeGrant };
+  const earlier = { fixture: "test-suite-audit-4.2.1" };
   const earlierInventory = [{}, undefined];
   const earlierRecommendations = [
     ...earlierInventory,

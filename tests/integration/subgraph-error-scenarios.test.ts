@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * SubgraphNode Error Handling Scenario Tests
  * Validates error propagation and resource cleanup in delegation

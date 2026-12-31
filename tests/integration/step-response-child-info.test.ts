@@ -5,6 +5,7 @@
  * when parent workflow has running children.
  */
 
+import { executionFixture } from "../fixtures/execution.js";
 import { describe, test, expect, beforeEach, afterEach } from "@jest/globals";
 import { UniversalGraphExecutor } from "../../packages/workflow-engine/src/core/universal-graph-executor.js";
 import { InMemoryRepository } from "../../packages/workflow-engine/src/storage/in-memory-repository.js";
@@ -20,18 +21,12 @@ const SIMPLE_RESULT_SCHEMA = {
   additionalProperties: false,
 };
 
-async function createTestExecutor() {
-  const repository = new InMemoryRepository();
-  const executor = new UniversalGraphExecutor(repository);
-  return { repository, executor };
-}
-
 describe("Step Response Child Workflow Info (#429)", () => {
   let repository: InMemoryRepository;
   let executor: UniversalGraphExecutor;
 
   beforeEach(async () => {
-    const setup = await createTestExecutor();
+    const setup = executionFixture();
     repository = setup.repository;
     executor = setup.executor;
   });

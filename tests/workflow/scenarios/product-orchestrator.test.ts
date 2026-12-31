@@ -1,29 +1,10 @@
+import { executionFixture } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
-import {
-  diagnoseContinuation,
-  type GraphExecutionEngine,
-  InMemoryRepository,
-  MaterializeHandler,
-  recoverContinuation,
-  UniversalGraphExecutor,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
 const workflow = catalogGraph("product-orchestrator");
-
-function useMaterializeGrant(engine: GraphExecutionEngine): void {
-  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
-    .nodeHandlers;
-  handlers.set(
-    "materialize",
-    new MaterializeHandler(
-      { createMaterializeToken: () => "product-scenario-token" },
-      () => "https://moira.example",
-    ),
-  );
-}
 
 const ready = { intake_outcome: "ready", operating_mode: "autonomous" };
 const request = {
@@ -89,14 +70,15 @@ describe("product-orchestrator", () => {
   test("a 2.0.0 final pause without a plan must recover the program before delivery", async () => {
     const earlier = JSON.parse(
       readFileSync(
-        "tests/fixtures/task-identity-earlier/product-orchestrator-2.0.0.json.fixture",
+        new URL(
+          "../../fixtures/task-identity-earlier/product-orchestrator-2.0.0.json.fixture",
+          import.meta.url,
+        ),
         "utf8",
       ),
     ) as WorkflowGraph;
     const userId = "product-owner";
-    const repository = new InMemoryRepository();
-    const executor = new UniversalGraphExecutor(repository);
-    useMaterializeGrant((executor as unknown as { graphEngine: GraphExecutionEngine }).graphEngine);
+    const { repository, executor, diagnose, recover } = executionFixture();
     await repository.saveWorkflow(earlier, userId);
     const executionId = await executor.startWorkflow(earlier, undefined, userId);
     const present = (id: string) =>
@@ -130,7 +112,7 @@ describe("product-orchestrator", () => {
     expect(await repository.getExecution(executionId)).toMatchObject(wait);
     await repository.acknowledgeGuidance(executionId, userId, workflow.metadata.version);
     const confirmed = (await repository.getExecution(executionId))!;
-    expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+    expect(await diagnose(confirmed, attempt)).toMatchObject({
       continuable: false,
       causes: expect.arrayContaining([
         expect.objectContaining({ kind: "continuation_changed", blocks: true }),
@@ -142,9 +124,7 @@ describe("product-orchestrator", () => {
         attemptId: attempt.attemptId,
       }),
     ).rejects.toThrow("ATTEMPT_STALE");
-    expect(
-      await recoverContinuation(repository, confirmed, "verify-outcome", {}, present),
-    ).toMatchObject({
+    expect(await recover(confirmed, "verify-outcome", {})).toMatchObject({
       outcome: "refused",
       refusal: {
         kind: "missing_variables",
@@ -153,17 +133,11 @@ describe("product-orchestrator", () => {
     });
 
     // The assignment is known, but no independent position was closed in this run.
-    const recovered = await recoverContinuation(
-      repository,
-      confirmed,
-      "revise-product",
-      {
-        program_parts: [],
-        accepted_parts: 0,
-        selection_basis: "",
-      },
-      present,
-    );
+    const recovered = await recover(confirmed, "revise-product", {
+      program_parts: [],
+      accepted_parts: 0,
+      selection_basis: "",
+    });
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     const model = "requirements/001.md#pickup";
     for (const answer of [

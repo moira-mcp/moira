@@ -6,8 +6,11 @@ process.env.MOIRA_HOST ??= "localhost";
 process.env.BETTER_AUTH_SECRET ??= "subgraph-memory-benchmark-secret-32";
 process.env.TELEGRAM_ENCRYPTION_KEY ??=
   "a1b2c3d4e5f6789012345678901234567890abcdef1234567890abcdef123456";
-const { createTestExecutor } = await import("../utils/test-helpers.js");
-const { executor, repository } = await createTestExecutor();
+const { default: Database } = await import("better-sqlite3");
+const { memoryContainer, runtimeDatabase } = await import("../fixtures/runtime.js");
+const sqlite = new Database(":memory:");
+const container = memoryContainer(runtimeDatabase(sqlite));
+const { executor, repository } = container.resolve("runtime");
 
 const childWorkflow: WorkflowGraph = {
   id: "memory-child",
@@ -74,4 +77,6 @@ for (let index = 0; index < 10; index += 1) {
 
 global.gc();
 const after = process.memoryUsage().heapUsed;
+await container.close();
+sqlite.close();
 process.stdout.write(`${JSON.stringify({ heapGrowth: after - before })}\n`);

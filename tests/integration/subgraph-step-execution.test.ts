@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * SubgraphNode Step Delegation Integration Tests
  * End-to-end testing of step delegation functionality

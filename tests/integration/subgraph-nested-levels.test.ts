@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * Nested SubgraphNode Tests
  * Validates multi-level nesting: parent → child → grandchild workflows

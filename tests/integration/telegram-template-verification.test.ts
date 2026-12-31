@@ -1,3 +1,4 @@
+import { executionContainer } from "../fixtures/execution.js";
 /**
  * Telegram Template Verification Tests
  * Mock telegram service to verify exact message content sent to API
@@ -8,17 +9,15 @@ import { UniversalGraphExecutor } from "@mcp-moira/workflow-engine";
 import { TelegramClient } from "@mcp-moira/workflow-engine";
 import { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { TelegramConfig } from "@mcp-moira/workflow-engine";
-import { setTestClientFactory, resetClientFactory } from "@mcp-moira/workflow-engine";
+import {
+  createSettingsEncryption,
+  generateEncryptionKey,
+} from "@mcp-moira/shared/settings-encryption";
 import type { InMemoryRepository } from "@mcp-moira/workflow-engine";
-
-// Mock fetch to capture exact message content
-const mockFetch = jest.fn() as jest.MockedFunction<typeof fetch>;
-global.fetch = mockFetch;
 
 describe("Telegram Template Verification", () => {
   let executor: UniversalGraphExecutor;
   let repository: InMemoryRepository;
-  let mockClient: TelegramClient;
   let sentMessages: any[] = [];
 
   const validConfig: TelegramConfig = {
@@ -27,7 +26,16 @@ describe("Telegram Template Verification", () => {
   };
 
   beforeEach(async () => {
-    const setup = await createTestExecutor();
+    const key = generateEncryptionKey();
+    const setup = executionContainer()
+      .register(
+        "encryption",
+        createSettingsEncryption(() => key),
+      )
+      .register("telegram", (botToken, defaultChatId) =>
+        botToken ? new TelegramClient({ botToken, defaultChatId }) : null,
+      )
+      .resolve("runtime");
     executor = setup.executor;
     repository = setup.repository;
 
@@ -76,8 +84,7 @@ describe("Telegram Template Verification", () => {
     sentMessages = [];
 
     // Mock fetch to capture message content
-    mockFetch.mockClear();
-    mockFetch.mockImplementation(async (url, options) => {
+    jest.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
       const body = JSON.parse((options as RequestInit).body as string);
       sentMessages.push({
         url: url.toString(),
@@ -96,15 +103,10 @@ describe("Telegram Template Verification", () => {
         },
       });
     });
-
-    // Create mock client and set factory
-    mockClient = new TelegramClient(validConfig);
-    setTestClientFactory(() => mockClient);
   });
 
   afterEach(() => {
-    // Reset factory to default for clean test isolation
-    resetClientFactory();
+    jest.restoreAllMocks();
   });
 
   describe("Template Processing Issues Verification", () => {

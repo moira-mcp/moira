@@ -6,11 +6,6 @@ import { basename, dirname, join } from "node:path";
 import { getDatabase, user } from "@mcp-moira/shared";
 import {
   GraphTemplateProcessor,
-  MaterializeHandler,
-  UserCommunicationService,
-  UserNotificationHandler,
-  diagnoseContinuation,
-  recoverContinuation,
   isMaterializeNode,
   renderMaterializeBasePath,
   type ReminderMutationResult,
@@ -23,11 +18,17 @@ import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workf
 import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 import { getToolDefinition } from "../../packages/mcp-server/src/tools/tool-definitions.js";
 import { catalogGraph } from "../helpers/catalog-graphs.js";
-import { testInstallation } from "../fixtures/runtime.js";
-let tools: ReturnType<typeof testInstallation>;
+import { captureChannel, createTestMoira } from "../fixtures/runtime.js";
+let instance: ReturnType<typeof createTestMoira>;
 beforeEach(() => {
-  tools = testInstallation();
+  instance = createTestMoira()
+    .register("db", getDatabase())
+    .register("baseUrl", "https://moira.example");
 });
+afterEach(async () => {
+  await instance.close();
+});
+const tools = () => instance.resolve("tools");
 
 const USER_ID = "catalog-task-identity-user";
 const callerWorkspaces: string[] = [];
@@ -47,7 +48,7 @@ function earlierGraph(slug = SLUG, version?: string): WorkflowGraph {
   // Keep versioned snapshots byte-for-byte, outside the JSON formatter's file selection.
   const file = version ? `${slug}-${version}.json.fixture` : `${slug}.json`;
   return JSON.parse(
-    readFileSync(`tests/fixtures/task-identity-earlier/${file}`, "utf8"),
+    readFileSync(new URL(`../fixtures/task-identity-earlier/${file}`, import.meta.url), "utf8"),
   ) as WorkflowGraph;
 }
 
@@ -134,6 +135,13 @@ async function rename(executionId: string, taskTitle: string) {
 }
 
 async function start(graph: WorkflowGraph, notifications?: string[]) {
+  if (notifications)
+    instance.register(
+      "channels",
+      captureChannel((text) => {
+        notifications.push(text);
+      }),
+    );
   const repository = tools().workflow.repository;
   const saved = await tools().workflow.bindings.services.workflow.save({
     graph: { ...graph, id: randomUUID() },
@@ -142,31 +150,6 @@ async function start(graph: WorkflowGraph, notifications?: string[]) {
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
   const engine = tools().engine;
-  const internal = engine.executor as unknown as {
-    graphEngine: { nodeHandlers: Map<string, MaterializeHandler | UserNotificationHandler> };
-  };
-  internal.graphEngine.nodeHandlers.set(
-    "materialize",
-    new MaterializeHandler(undefined, () => "https://moira.example"),
-  );
-  if (notifications) {
-    const channel = new UserCommunicationService([
-      {
-        id: "catalog-test",
-        provider: "catalog-test",
-        capabilities: { text: true, image: false, document: false, trusted: false },
-        metadata: { title: "Catalog test", origin: "builtin", settingKeys: [] },
-        isConfigured: async () => true,
-        deliver: async ({ text }) => {
-          notifications.push(text);
-        },
-      },
-    ]);
-    internal.graphEngine.nodeHandlers.set(
-      "user-notification",
-      new UserNotificationHandler(channel),
-    );
-  }
   const executionId = await engine.executor.startWorkflow(
     stored,
     undefined,
@@ -1036,8 +1019,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const run = await start(earlier);
     await run.repository.saveWorkflow({ ...currentGraph(), id: run.stored.id }, USER_ID);
     const paused = (await run.repository.getExecution(run.executionId))!;
-    const diagnosis = await diagnoseContinuation(
-      run.repository,
+    const diagnosis = await tools().workflow.diagnose(
       paused,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
@@ -1054,13 +1036,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(legacyIntake)).rejects.toThrow("ATTEMPT_STALE");
     expect(await run.repository.getExecution(run.executionId)).toEqual(confirmed);
-    const recovered = await recoverContinuation(
-      run.repository,
-      confirmed,
-      "get-action-type",
-      {},
-      run.present,
-    );
+    const recovered = await tools().workflow.recover(confirmed, "get-action-type", {});
     expect(recovered.outcome).toBe("recovered");
     if (recovered.outcome !== "recovered") throw new Error("Recovery failed");
     expect(recovered.result.presentation).toContain("update-task-title");
@@ -1091,8 +1067,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     expect(copiedGuide).toBe(run.stored.variableRegistry!.workflow_reference_progress.default);
     const current = currentGraph();
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
-    const diagnosis = await diagnoseContinuation(
-      run.repository,
+    const diagnosis = await tools().workflow.diagnose(
       paused,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
@@ -1379,8 +1354,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     ).toBe(current.variableRegistry!.workflow_guide.default);
     expect(readFileSync(run.guidePath, "utf8")).toBe(oldGuide);
     const before = (await run.repository.getExecution(run.executionId))!;
-    const diagnosis = await diagnoseContinuation(
-      run.repository,
+    const diagnosis = await tools().workflow.diagnose(
       before,
       await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID),
     );
@@ -1451,7 +1425,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
       current.variableRegistry?.workflow_guide.default,
     );
     await run.repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
-    const diagnosis = await diagnoseContinuation(run.repository, paused, original);
+    const diagnosis = await tools().workflow.diagnose(paused, original);
     expect({ continuable: diagnosis.continuable, causes: diagnosis.causes }).toEqual({
       continuable: false,
       causes: [

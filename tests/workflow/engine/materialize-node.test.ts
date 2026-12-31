@@ -3,18 +3,16 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "@jest/globals";
+import { executionFixture } from "../../fixtures/execution.js";
+import { describe, expect, jest, test } from "@jest/globals";
 import { DatabaseError } from "@mcp-moira/shared";
 import {
   AgentMessageQueue,
   GraphValidator,
-  InMemoryRepository,
   MaterializeHandler,
   quotePosixShellArgument,
   renderMaterializeFiles,
-  UniversalGraphExecutor,
   type ExecutionContext,
-  type INodeHandler,
   type MaterializeNode,
   type VariableRegistry,
   type WorkflowGraph,
@@ -306,7 +304,7 @@ const owner = "Moira";
     );
     const queue = new AgentMessageQueue();
 
-    await handler.execute(node, context, queue, {} as never, {} as never);
+    await handler.execute(node, context, queue, undefined, undefined);
     const message = queue.flush("execution-1").messages[0];
     if (message.type !== "directive") throw new Error("Expected directive");
 
@@ -343,8 +341,8 @@ const owner = "Moira";
       { ...node, basePath: hostileBasePath },
       context,
       queue,
-      {} as never,
-      {} as never,
+      undefined,
+      undefined,
     );
     expect(result.action).toBe("pause");
     const message = queue.flush("execution-1").messages[0];
@@ -431,19 +429,19 @@ const owner = "Moira";
       rmSync(captureDirectory, { recursive: true, force: true });
     }
     await expect(
-      handler.execute(node, context, new AgentMessageQueue(), {} as never, {} as never, null),
+      handler.execute(node, context, new AgentMessageQueue(), undefined, undefined, null),
     ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
 
     const objectContext = { ...context, nodeStates: {} };
-    await handler.execute(node, objectContext, new AgentMessageQueue(), {} as never, {} as never);
+    await handler.execute(node, objectContext, new AgentMessageQueue(), undefined, undefined);
     await expect(
-      handler.execute(node, objectContext, new AgentMessageQueue(), {} as never, {} as never, {}),
+      handler.execute(node, objectContext, new AgentMessageQueue(), undefined, undefined, {}),
     ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
 
     const invalidContext = { ...context, nodeStates: {} };
-    await handler.execute(node, invalidContext, new AgentMessageQueue(), {} as never, {} as never);
+    await handler.execute(node, invalidContext, new AgentMessageQueue(), undefined, undefined);
     await expect(
-      handler.execute(node, invalidContext, new AgentMessageQueue(), {} as never, {} as never, {
+      handler.execute(node, invalidContext, new AgentMessageQueue(), undefined, undefined, {
         extra: true,
       }),
     ).rejects.toThrow("null or {}");
@@ -470,8 +468,8 @@ const owner = "Moira";
           { ...node, basePath: "{{invalidBase}}", connections: { success: "end" } },
           invalidContext,
           new AgentMessageQueue(),
-          {} as never,
-          {} as never,
+          undefined,
+          undefined,
         ),
       ).rejects.toThrow(/non-empty|NUL/);
       await expect(
@@ -483,8 +481,8 @@ const owner = "Moira";
           },
           invalidContext,
           new AgentMessageQueue(),
-          {} as never,
-          {} as never,
+          undefined,
+          undefined,
         ),
       ).resolves.toMatchObject({ action: "continue", outputPath: "error" });
     }
@@ -502,25 +500,12 @@ const owner = "Moira";
         { id: "end", type: "end" },
       ],
     };
-    const repository = new InMemoryRepository();
-    await repository.saveWorkflow(workflow, "user-1");
-    const executor = new UniversalGraphExecutor(repository);
-    const graphEngine = (
-      executor as unknown as { graphEngine: { nodeHandlers: Map<string, MaterializeHandler> } }
-    ).graphEngine;
     let grants = 0;
-    graphEngine.nodeHandlers.set(
-      "materialize",
-      new MaterializeHandler(
-        {
-          createMaterializeToken: () => {
-            grants++;
-            return "fresh-reentry-token";
-          },
-        },
-        () => "https://moira.example",
-      ),
-    );
+    const { repository, executor } = executionFixture(() => {
+      grants++;
+      return "fresh-reentry-token";
+    });
+    await repository.saveWorkflow(workflow, "user-1");
     const executionId = await executor.startWorkflow(workflow, undefined, "user-1");
     const reentered = await repository.getExecution(executionId);
     if (!reentered) throw new Error("Expected seeded execution");
@@ -558,29 +543,13 @@ const owner = "Moira";
         { id: "end", type: "end" },
       ],
     };
-    const repository = new InMemoryRepository();
-    await repository.saveWorkflow(workflow, "user-1");
-    const executor = new UniversalGraphExecutor(repository);
-    const graphEngine = (
-      executor as unknown as { graphEngine: { nodeHandlers: Map<string, INodeHandler> } }
-    ).graphEngine;
     let firstGrant = true;
-    graphEngine.nodeHandlers.set(
-      "materialize",
-      new MaterializeHandler(
-        {
-          createMaterializeToken: () => {
-            if (!firstGrant) {
-              throw new DatabaseError("grant repository unavailable");
-            }
-            firstGrant = false;
-            return "presentation-token";
-          },
-        },
-        () => "https://moira.example",
-      ),
-    );
-
+    const { repository, executor, bindings } = executionFixture(() => {
+      if (!firstGrant) throw new DatabaseError("grant repository unavailable");
+      firstGrant = false;
+      return "presentation-token";
+    });
+    await repository.saveWorkflow(workflow, "user-1");
     const executionId = await executor.startWorkflow(workflow, undefined, "user-1");
     await expect(executor.executeStep(executionId)).resolves.toContain("presentation-token");
     const beforePresentation = await repository.getExecution(executionId);
@@ -589,15 +558,13 @@ const owner = "Moira";
       waitingForInputNodeId: "materialize",
     });
 
-    graphEngine.nodeHandlers.set("agent-directive", {
-      getNodeType: () => "agent-directive",
-      execute: async () => {
-        throw new Error("materialize error successor was executed");
-      },
-    });
+    const render = jest.spyOn(bindings.templates, "processDirectiveAsyncWithReport");
 
     await expect(executor.presentCurrentStep(executionId)).rejects.toThrow(
       "Materialize node 'materialize' could not be presented: grant repository unavailable",
+    );
+    expect(render.mock.calls.map(([text]) => text)).not.toContain(
+      "Recovery must not execute during presentation",
     );
     await expect(repository.getExecution(executionId)).resolves.toEqual(beforePresentation);
   });
@@ -624,20 +591,8 @@ const owner = "Moira";
         { id: "end", type: "end" },
       ],
     };
-    const repository = new InMemoryRepository();
+    const { repository, executor } = executionFixture();
     await repository.saveWorkflow(workflow, "user-1");
-    const executor = new UniversalGraphExecutor(repository);
-    const graphEngine = (
-      executor as unknown as { graphEngine: { nodeHandlers: Map<string, MaterializeHandler> } }
-    ).graphEngine;
-    const handlers = graphEngine.nodeHandlers;
-    handlers.set(
-      "materialize",
-      new MaterializeHandler(
-        { createMaterializeToken: () => "scenario-token" },
-        () => "https://moira.example",
-      ),
-    );
     const executionId = await executor.startWorkflow(workflow, undefined, "user-1");
     const paused = await executor.executeStep(executionId);
     expect(paused).toContain("scenario-token");
@@ -677,8 +632,8 @@ const owner = "Moira";
         { ...node, connections: { success: "end", error: "recover" } },
         context,
         new AgentMessageQueue(),
-        {} as never,
-        {} as never,
+        undefined,
+        undefined,
       ),
     ).resolves.toMatchObject({ action: "continue", outputPath: "error" });
 
@@ -695,8 +650,8 @@ const owner = "Moira";
         { ...node, connections: { success: "end", error: "recover" } },
         context,
         new AgentMessageQueue(),
-        {} as never,
-        {} as never,
+        undefined,
+        undefined,
       ),
     ).rejects.toThrow("unexpected programmer defect");
   });

@@ -112,7 +112,8 @@ request pass `tools` last to the handler or `invokeToolDefinition`. For repeated
 Provide an instance encryption key for encrypted test settings.
 
 For tests of the installed server's wiring, create `const getTools = testInstallation()`
-once per suite. Call `getTools()` after setup to select the current installation. It uses
+once per suite, or per test if you replace methods on the selected services. Restore any
+shared spies after each test. Call `getTools()` after setup to select the current installation. It uses
 installed adapters, including webhook registration. For isolated tests, use the container
 and inject the specific adapters the scenario needs.
 
@@ -121,6 +122,19 @@ For [attempts held in memory](integration/replay-safe-step-mcp-boundary.test.ts)
 resolving `tools`. Both are for direct calls. Seed the actor in the supplied database first.
 The default journal still writes there. Use separate databases for independent audit histories. Exercise real transactions
 and recovery after reopening with the database implementation.
+
+## Exercise a graph or a paused attempt
+
+For transitions and authored messages, use [workflow scenarios](docs/workflow-scenarios.md).
+To exercise a handler's own contract, pass the inputs it consumes directly. This does
+not check how an executor chooses the handler or saves a pause.
+
+For stateful tests import [executionFixture](fixtures/execution.ts) to use a fresh
+executor with an in-memory repository. Use `executionContainer()` for overrides before
+resolving `runtime`, or `await createTestExecutor()` for the shared JSON examples.
+Each test releases its services and private database. Use the explicit suite lifetime
+only for a deliberately shared fixture. A materialization marker exercises presentation
+without granting access. For redemption, transactions or SDK clients, use a scenario copy.
 
 ## Start two clients at the same visit
 

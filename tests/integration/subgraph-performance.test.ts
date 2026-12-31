@@ -1,3 +1,4 @@
+import { createTestExecutor } from "../fixtures/execution.js";
 /**
  * SubgraphNode Performance and Memory Tests
  * Validates delegation overhead and resource management
@@ -5,7 +6,7 @@
 
 import { describe, test, expect, beforeEach, afterEach } from "@jest/globals";
 import { spawnSync } from "node:child_process";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import type { UniversalGraphExecutor, InMemoryRepository } from "@mcp-moira/workflow-engine";
 
@@ -149,9 +150,9 @@ describe("SubgraphNode Performance Validation", () => {
         "--expose-gc",
         "--import",
         "tsx",
-        path.resolve("tests/helpers/subgraph-memory-benchmark.ts"),
+        fileURLToPath(new URL("../helpers/subgraph-memory-benchmark.ts", import.meta.url)),
       ],
-      { cwd: process.cwd(), encoding: "utf8", timeout: 30_000 },
+      { cwd: fileURLToPath(new URL("../../", import.meta.url)), encoding: "utf8", timeout: 30_000 },
     );
     expect(benchmark.error).toBeUndefined();
     expect(benchmark.status).toBe(0);

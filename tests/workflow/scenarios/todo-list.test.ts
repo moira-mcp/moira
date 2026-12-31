@@ -1,7 +1,5 @@
 import {
   AgentMessageQueue,
-  GraphExecutionEngine,
-  InMemoryRepository,
   MaterializeHandler,
   projectExecutionRun,
   type WorkflowExecution,
@@ -187,8 +185,6 @@ describe("todo-list minimal sequential checklist", () => {
       throw new Error("materialize-workflow-guide missing");
     }
 
-    const repository = new InMemoryRepository();
-    const engine = new GraphExecutionEngine(repository);
     const context = {
       variables: {},
       nodeStates: {},
@@ -206,8 +202,8 @@ describe("todo-list minimal sequential checklist", () => {
       materialize,
       context,
       firstQueue,
-      repository,
-      engine,
+      undefined,
+      undefined,
       undefined,
       workflow.variableRegistry,
     );
@@ -229,8 +225,8 @@ describe("todo-list minimal sequential checklist", () => {
       materialize,
       context,
       retryQueue,
-      repository,
-      engine,
+      undefined,
+      undefined,
       undefined,
       workflow.variableRegistry,
     );
@@ -250,8 +246,8 @@ describe("todo-list minimal sequential checklist", () => {
         materialize,
         context,
         new AgentMessageQueue(),
-        repository,
-        engine,
+        undefined,
+        undefined,
         undefined,
         workflow.variableRegistry,
       ),

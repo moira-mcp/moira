@@ -58,8 +58,8 @@ export class MaterializeHandler implements INodeHandler {
     node: GraphNode,
     context: ExecutionContext,
     messageQueue: AgentMessageQueue,
-    _repository: IDataRepository,
-    _engine: IGraphExecutionEngine,
+    _repository?: IDataRepository,
+    _engine?: IGraphExecutionEngine,
     input?: unknown,
     variableRegistry?: VariableRegistry,
   ): Promise<NodeExecutionResult> {

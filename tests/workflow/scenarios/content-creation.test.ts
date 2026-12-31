@@ -1,4 +1,3 @@
-import { GraphExecutionEngine, MaterializeHandler } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { resumeEarlierQuestion } from "../../helpers/resume-earlier-question.js";
 
@@ -36,18 +35,6 @@ const preparation = {
   "validate-package": { validation_outcome: "pass" },
 };
 
-function configureMaterialize(engine: GraphExecutionEngine): void {
-  const handlers = (engine as unknown as { nodeHandlers: Map<string, MaterializeHandler> })
-    .nodeHandlers;
-  handlers.set(
-    "materialize",
-    new MaterializeHandler(
-      { createMaterializeToken: () => "token" },
-      () => "https://moira.example",
-    ),
-  );
-}
-
 describe("content-creation", () => {
   test("a 2.2.1 acceptance pause takes rework on the same visit without a new reminder", async () => {
     const request = "Separate customer assertions from verified claims.";
@@ -55,7 +42,6 @@ describe("content-creation", () => {
       fixture: "content-creation-2.2.1",
       nodeId: "interactive-acceptance",
       gateWaitingAfterUpdate: true,
-      engineSetup: configureMaterialize,
       answers: [interactive, undefined, ...Object.values(preparation), { review_outcome: "pass" }],
       response: { user_decision: "rework", rework_owner: "evidence", revision_request: request },
     });

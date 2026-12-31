@@ -1,13 +1,7 @@
+import { executionFixture } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
-import {
-  diagnoseContinuation,
-  InMemoryRepository,
-  MaterializeHandler,
-  recoverContinuation,
-  UniversalGraphExecutor,
-  type WorkflowGraph,
-} from "@mcp-moira/workflow-engine";
+import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
 const slug = "agentic-screencast-video";
@@ -63,24 +57,16 @@ describe("Agentic Screencast Video", () => {
     async (nodeId) => {
       const earlier = JSON.parse(
         readFileSync(
-          "tests/fixtures/task-identity-earlier/agentic-screencast-video-3.0.1.json.fixture",
+          new URL(
+            "../../fixtures/task-identity-earlier/agentic-screencast-video-3.0.1.json.fixture",
+            import.meta.url,
+          ),
           "utf8",
         ),
       ) as WorkflowGraph;
       const current = catalogGraph(slug);
       const userId = "film-owner";
-      const repository = new InMemoryRepository();
-      const executor = new UniversalGraphExecutor(repository);
-      const { graphEngine } = executor as unknown as {
-        graphEngine: { nodeHandlers: Map<string, MaterializeHandler> };
-      };
-      graphEngine.nodeHandlers.set(
-        "materialize",
-        new MaterializeHandler(
-          { createMaterializeToken: () => "scenario-token" },
-          () => "https://moira.example",
-        ),
-      );
+      const { repository, executor, diagnose, recover } = executionFixture();
       await repository.saveWorkflow(earlier, userId);
       const executionId = await executor.startWorkflow(earlier, undefined, userId);
       const present = (id: string) =>
@@ -116,7 +102,7 @@ describe("Agentic Screencast Video", () => {
       await repository.acknowledgeGuidance(executionId, userId, current.metadata.version);
       const confirmed = (await repository.getExecution(executionId))!;
       expect(confirmed).toMatchObject(wait);
-      expect(await diagnoseContinuation(repository, confirmed, attempt)).toMatchObject({
+      expect(await diagnose(confirmed, attempt)).toMatchObject({
         continuable: false,
         causes: expect.arrayContaining([
           expect.objectContaining({ kind: "continuation_changed", blocks: true }),
@@ -128,7 +114,7 @@ describe("Agentic Screencast Video", () => {
           attemptId: attempt.attemptId,
         }),
       ).rejects.toThrow("ATTEMPT_STALE");
-      const recovery = await recoverContinuation(repository, confirmed, nodeId, {}, present);
+      const recovery = await recover(confirmed, nodeId, {});
       expect(recovery).toMatchObject({ outcome: "recovered" });
       expect(await repository.getExecution(executionId)).toMatchObject(wait);
       await step({ choice: draft ? "stage" : "sound" });
