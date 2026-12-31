@@ -1,7 +1,9 @@
+import { ModeFeatureResolver } from "@mcp-moira/shared/services";
 import { expect, jest, test } from "@jest/globals";
 import Database from "better-sqlite3";
 import {
   createTestMoira,
+  configureTelegram,
   makeInstance,
   memoryTools,
   runtimeDatabase,
@@ -12,6 +14,8 @@ import {
   generateEncryptionKey,
 } from "@mcp-moira/shared/settings-encryption";
 import {
+  notifyAdminsOfRegistration,
+  REGISTRATION_NOTIFICATION_SETTING,
   type WorkflowGraph,
   type WorkflowRuntime,
   CommunicationChannelRegistry,
@@ -239,37 +243,26 @@ test("a nested directive and a custom node share the instance templates and runn
   }
 });
 
-async function configureTelegram(a: WorkflowRuntime) {
-  for (const [key, type] of [
-    ["telegram.bot_token", "encrypted"],
-    ["telegram.chat_id", "string"],
-  ] as const) {
-    if (!(await a.repository.getSettingDefinition(key)))
-      await a.repository.createSettingDefinition({
-        key,
-        type,
-        category: "telegram",
-        label: key,
-        required: false,
-        adminOnly: false,
-        protected: false,
-      });
-    await a.repository.setSetting(userId, key, key.endsWith("chat_id") ? "1234" : "test-provider");
-  }
-}
-
 test("registered Telegram delivery uses the instance client once across replay", async () => {
+  await checkTelegramReplay(true);
+});
+
+test("replacing Telegram alone selects the built-in channel for the entire run", async () => {
+  await checkTelegramReplay(false);
+});
+
+async function checkTelegramReplay(customRegistry: boolean) {
   const unavailable = jest.fn(() => null);
-  const channels = new CommunicationChannelRegistry([
-    new TelegramCommunicationAdapter(unavailable),
-  ]);
   const secret = generateEncryptionKey();
-  const container = createTestMoira()
-    .register(
-      "encryption",
-      createSettingsEncryption(() => secret),
-    )
-    .register("channels", channels);
+  const container = createTestMoira().register(
+    "encryption",
+    createSettingsEncryption(() => secret),
+  );
+  if (customRegistry)
+    container.register(
+      "channels",
+      new CommunicationChannelRegistry([new TelegramCommunicationAdapter(unavailable)]),
+    );
   const sent: Array<{ chatId: string; text: string }> = [];
   container.register("telegram", (token, chatId) => {
     expect([token, chatId]).toEqual(["test-provider", "1234"]);
@@ -308,7 +301,7 @@ test("registered Telegram delivery uses the instance client once across replay",
   } finally {
     await container.close();
   }
-});
+}
 
 test("the lock stays in its own store and its trusted provider is not called on re-presentation", async () => {
   const sqlite = new Database(":memory:");
@@ -443,5 +436,72 @@ test("a mandatory attachment with no delivery service is unavailable without a p
     expect(messages).toEqual([]);
   } finally {
     sqlite.close();
+  }
+});
+
+test("registration observes each owner's admission mode and drains accepted delivery before closing", async () => {
+  let markStarted!: () => void;
+  let release!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const delivered: string[] = [];
+  const make = (mode: "self-host" | "saas") => {
+    const key = generateEncryptionKey();
+    return createTestMoira()
+      .register("features", new ModeFeatureResolver(mode))
+      .register(
+        "encryption",
+        createSettingsEncryption(() => key),
+      )
+      .register("telegram", () => ({
+        getDefaultChatId: () => "1234",
+        async sendMessage({ text }) {
+          delivered.push(mode + " " + text);
+          markStarted();
+          if (mode === "self-host") await barrier;
+          return { ok: true };
+        },
+      }));
+  };
+  const local = make("self-host");
+  const cloud = make("saas");
+  const notify = (instance: typeof local) =>
+    instance.run(({ registrationNotifications }) =>
+      notifyAdminsOfRegistration(
+        { id: "new", email: "user@example.test", name: "User", createdAt: 1 },
+        registrationNotifications,
+      ),
+    );
+  try {
+    for (const instance of [local, cloud]) {
+      const { sqlite, globals } = instance.resolve("services");
+      sqlite
+        .prepare(
+          "INSERT INTO user (id,email,handle,isAdmin,blocked,emailVerified,approvedAt,createdAt,updatedAt) VALUES (?,?,?,1,0,0,'now','now','now')",
+        )
+        .run(userId, "admin@example.test", userId);
+      await globals.setValue(REGISTRATION_NOTIFICATION_SETTING, "true", userId);
+      await configureTelegram(instance.resolve("runtime"));
+    }
+    const sqlite = local.resolve("services").sqlite;
+    const sending = notify(local);
+    const denied = notify(cloud);
+    await Promise.race([started, sending]);
+    expect(delivered).toEqual([expect.stringMatching(/^self-host .*New account registered/s)]);
+    const closing = local.close();
+    await denied;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(sqlite.open).toBe(true);
+    release();
+    await Promise.all([sending, closing]);
+    expect(sqlite.open).toBe(false);
+    expect(delivered).toHaveLength(1);
+  } finally {
+    release();
+    await Promise.all([local.close(), cloud.close()]);
   }
 });

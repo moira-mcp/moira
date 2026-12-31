@@ -1,3 +1,8 @@
+import {
+  REGISTRATION_NOTIFICATION_SETTING,
+  type RegistrationNotificationDependencies,
+} from "../services/registration-notification.js";
+import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { diagnoseContinuation } from "../services/continuation-diagnosis.js";
 import { recoverContinuation } from "../services/continuation-recovery.js";
 import type { IDataRepository } from "../interfaces/data-repository.js";
@@ -26,6 +31,9 @@ import {
   applicationView,
   ServiceContainer,
   type Registrations,
+  type FeatureResolver,
+  getFeatureResolver,
+  requiredService,
   TokenManager,
   type ApplicationServices,
   type ApplicationDependencies,
@@ -135,6 +143,8 @@ export interface WorkflowServices<R extends IDataRepository = DatabaseRepository
   runUrl: ExecutionBindings["runUrl"];
   template: ExecutionBindings["template"];
   templates: GraphTemplateProcessor;
+  features: FeatureResolver;
+  registrationNotifications: RegistrationNotificationDependencies;
   runtime: WorkflowRuntime<R>;
 }
 
@@ -254,6 +264,25 @@ export function workflowRegistrations<R extends IDataRepository>(
           bindings,
           diagnose,
         ),
+    features: () => requiredService("features"),
+    registrationNotifications: ({
+      features,
+      globalSettings,
+      users,
+      repository,
+      communication,
+      baseUrl,
+      appPrefix,
+    }) => ({
+      features,
+      getEnabled: () => globalSettings.getValue<boolean>(REGISTRATION_NOTIFICATION_SETTING),
+      getRecipients: () => users.getAdminNotificationRecipients(),
+      createRepository: () => repository,
+      communication,
+      getBaseUrl: () => baseUrl,
+      getAppPrefix: () => appPrefix,
+      logger: createLogger({ component: "RegistrationNotification" }),
+    }),
     runtime: ({
       audit,
       bindings,
@@ -328,6 +357,7 @@ export function isCurrentInstallation({ bindings }: Pick<WorkflowRuntime, "bindi
 export const installedWorkflowRegistrations: Registrations<WorkflowServices> = {
   ...databaseRegistrations,
   db: getDatabase,
+  features: getFeatureResolver,
   encryption: () => installedSettingsEncryption,
   tokens: ({ services }) => TokenManager.getInstance(services.sqlite),
   baseUrl: getBaseUrl,

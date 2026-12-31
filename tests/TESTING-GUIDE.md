@@ -103,6 +103,21 @@ and register the new value before resolving anything. The [SDK tests](integratio
 show how to check the actual destination of writes and substitute workflow read permissions
 for single resources, batches and paged SQL listings.
 
+## Observe delivery locally
+
+For a handler or executor test, [executionContainer](fixtures/execution.ts) owns an
+in-memory workflow store and closes it after the test. Register `"channels"` with
+`captureChannel(deliver)` from [runtime.ts](fixtures/runtime.ts) to collect outgoing
+text. This channel cannot deliver a trusted PIN.
+
+To check recipient selection with saved settings, use
+`createTestMoira().register("telegram", clientFactory)` and supply an instance
+encryption key before resolving services. The [lock cases](workflow/scenarios/lock-node.test.ts)
+show how to configure an actor and check the destination without network access.
+For [registration notices](integration/workflow-runtime.test.ts), also register
+`"features"` with the intended deployment policy, for example
+`new ModeFeatureResolver("self-host")` from `@mcp-moira/shared/services`.
+
 ## Exercise a tool with the integration database
 
 Use [integrationTools](fixtures/runtime.ts) when a direct call must share data with a web

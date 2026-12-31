@@ -8,11 +8,15 @@ import {
 
 // Resolve after boot. Existing requests retain the services they started with.
 let container: ServiceContainer<WorkflowServices> | undefined;
-export function webWorkflow(): WorkflowRuntime {
+export function webContainer() {
   if (!container || !isCurrentInstallation(container.resolve("runtime"))) {
     container = new ServiceContainer(installedWorkflowRegistrations);
   }
-  return container.resolve("runtime");
+  return container;
+}
+
+export function webWorkflow(): WorkflowRuntime {
+  return webContainer().resolve("runtime");
 }
 
 export async function closeWebWorkflow() {

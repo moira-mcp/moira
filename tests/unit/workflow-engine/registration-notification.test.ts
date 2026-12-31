@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import path from "node:path";
 import fs from "node:fs";
-import { GlobalSettingsRepository, UserRepository, resetFeatureResolver } from "@mcp-moira/shared";
+import { GlobalSettingsRepository, UserRepository, ModeFeatureResolver } from "@mcp-moira/shared";
 import * as schema from "../../../packages/shared/src/database/schema.js";
 import {
   InMemoryRepository,
@@ -13,11 +13,9 @@ import {
   UserCommunicationService,
   notifyAdminsOfRegistration,
   REGISTRATION_NOTIFICATION_SETTING,
-  resetClientFactory,
   type RegistrationNotificationDependencies,
 } from "@mcp-moira/workflow-engine";
 
-const originalMode = process.env.DEPLOYMENT_MODE;
 let sqlite: Database.Database;
 let settings: GlobalSettingsRepository;
 let recipients: UserRepository;
@@ -33,9 +31,6 @@ const event = {
 };
 
 beforeEach(async () => {
-  process.env.DEPLOYMENT_MODE = "self-host";
-  resetFeatureResolver();
-  resetClientFactory();
   sqlite = new Database(":memory:");
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.join(process.cwd(), "packages/web-backend/drizzle") });
@@ -82,6 +77,7 @@ beforeEach(async () => {
     });
   });
   dependencies = {
+    features: new ModeFeatureResolver("self-host"),
     getEnabled: () => settings.getValue<boolean>(REGISTRATION_NOTIFICATION_SETTING),
     getRecipients: () => recipients.getAdminNotificationRecipients(),
     createRepository: () => repository,
@@ -96,10 +92,6 @@ afterEach(() => {
   sqlite.close();
   jest.restoreAllMocks();
   jest.useRealTimers();
-  resetClientFactory();
-  if (originalMode === undefined) delete process.env.DEPLOYMENT_MODE;
-  else process.env.DEPLOYMENT_MODE = originalMode;
-  resetFeatureResolver();
 });
 
 test("a confirmed registration reaches the real Telegram transport as plain text, without extension fan-out", async () => {
@@ -173,8 +165,7 @@ test.each(["blocked", "pending", "not-admin"] as const)(
 test.each(["self-host", "saas"] as const)(
   "unverified administrator follows %s admission policy",
   async (mode) => {
-    process.env.DEPLOYMENT_MODE = mode;
-    resetFeatureResolver();
+    dependencies.features = new ModeFeatureResolver(mode);
     sqlite.prepare("UPDATE user SET emailVerified=0 WHERE id='admin'").run();
     await notifyAdminsOfRegistration(event, dependencies);
     expect(accepted).toHaveLength(mode === "self-host" ? 1 : 0);

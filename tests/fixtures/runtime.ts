@@ -17,6 +17,7 @@ import {
   createWorkflowRuntime,
   CommunicationChannelRegistry,
   type WorkflowRuntimeOptions,
+  type WorkflowRuntime,
   memoryRegistrations,
   installedWorkflowRegistrations,
   isCurrentInstallation,
@@ -148,4 +149,23 @@ export function makeInstance(
     channels,
     ...extra,
   });
+}
+
+export async function configureTelegram(a: WorkflowRuntime) {
+  for (const [key, type] of [
+    ["telegram.bot_token", "encrypted"],
+    ["telegram.chat_id", "string"],
+  ] as const) {
+    if (!(await a.repository.getSettingDefinition(key)))
+      await a.repository.createSettingDefinition({
+        key,
+        type,
+        category: "telegram",
+        label: key,
+        required: false,
+        adminOnly: false,
+        protected: false,
+      });
+    await a.repository.setSetting(userId, key, key.endsWith("chat_id") ? "1234" : "test-provider");
+  }
 }

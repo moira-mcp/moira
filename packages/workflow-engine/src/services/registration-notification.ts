@@ -1,19 +1,15 @@
+import type { FeatureResolver } from "@mcp-moira/shared/services";
 import { createLogger } from "@mcp-moira/shared/logging/logger";
 import { getAccountAccessDenial } from "@mcp-moira/shared/auth/account-admission";
-import { getAppPrefix } from "@mcp-moira/shared/config/env";
-import { getBaseUrl } from "@mcp-moira/shared/urls";
-import { getDatabase } from "@mcp-moira/shared/database/connection";
-import { getGlobalSettingsService } from "@mcp-moira/shared/services";
-import { UserRepository } from "@mcp-moira/shared/database/repositories/user-repository";
+import type { UserRepository } from "@mcp-moira/shared/database/repositories/user-repository";
 import type { SuccessfulRegistration } from "@mcp-moira/shared/auth";
 import type { IDataRepository } from "../interfaces/data-repository.js";
-import { DatabaseRepository } from "../storage/database-repository.js";
-import { getActiveUserCommunicationService } from "./user-communication-provider.js";
 import type { UserCommunicationService } from "./user-communication.js";
 
 export const REGISTRATION_NOTIFICATION_SETTING = "system.notify_admins_on_registration";
 
 export interface RegistrationNotificationDependencies {
+  features: FeatureResolver;
   getEnabled(): Promise<boolean | null>;
   getRecipients(): ReturnType<UserRepository["getAdminNotificationRecipients"]>;
   createRepository(): IDataRepository;
@@ -23,27 +19,13 @@ export interface RegistrationNotificationDependencies {
   logger: Pick<ReturnType<typeof createLogger>, "info" | "warn">;
 }
 
-function defaultDependencies(): RegistrationNotificationDependencies {
-  return {
-    getEnabled: () =>
-      getGlobalSettingsService().getValue<boolean>(REGISTRATION_NOTIFICATION_SETTING),
-    getRecipients: () => new UserRepository(getDatabase()).getAdminNotificationRecipients(),
-    createRepository: () => new DatabaseRepository(),
-    communication: getActiveUserCommunicationService(),
-    getBaseUrl,
-    getAppPrefix,
-    logger: createLogger({ component: "RegistrationNotification" }),
-  };
-}
-
 /** A confirmed creation is attempted once per admitted administrator; provider failure never escapes. */
 export async function notifyAdminsOfRegistration(
   registration: SuccessfulRegistration,
-  suppliedDependencies?: RegistrationNotificationDependencies,
+  dependencies: RegistrationNotificationDependencies,
 ): Promise<void> {
   let logger: RegistrationNotificationDependencies["logger"] | undefined;
   try {
-    const dependencies = suppliedDependencies ?? defaultDependencies();
     logger = dependencies.logger;
     if ((await dependencies.getEnabled()) !== true) return;
     const recipients = await dependencies.getRecipients();
@@ -71,6 +53,7 @@ export async function notifyAdminsOfRegistration(
         getAccountAccessDenial(
           { ...recipient, userId: recipient.id },
           { requireEmailVerified: true },
+          dependencies.features,
         )
       )
         continue;

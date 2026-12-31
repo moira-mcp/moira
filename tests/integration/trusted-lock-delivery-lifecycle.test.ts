@@ -13,9 +13,10 @@ import {
   AGENT_LANGUAGE_REMINDER,
   createTrustedExecutionLock,
   prepareExecutionVariablePathWrite,
-  resetClientFactory,
+  getTelegramClient,
   runPageUrl,
-  setTestClientFactory,
+  installedWorkflowRegistrations,
+  type TelegramFactory,
   type ContinuationDiagnosis,
   type ContinuationRecoveryResult,
   type WorkflowGraph,
@@ -24,8 +25,13 @@ import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-co
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { manageLocks } from "../../packages/mcp-server/src/tools/manage-locks.js";
-import { testInstallation } from "../fixtures/runtime.js";
-const tools = testInstallation();
+import { createMoiraContainer } from "../../packages/mcp-server/src/application.js";
+import { installedAdapters } from "../../packages/mcp-server/src/core/tool-context.js";
+const telegram = jest.fn<TelegramFactory>(() => null);
+const instance = createMoiraContainer(installedWorkflowRegistrations)
+  .registerFactory("adapters", installedAdapters)
+  .register("telegram", telegram);
+const tools = () => instance.resolve("tools");
 
 const suffix = `${Date.now()}`;
 const TEST_USER_ID = `trusted-lock-${suffix}`;
@@ -89,7 +95,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
-    resetClientFactory();
+    telegram.mockReset().mockReturnValue(null);
     await repository.deleteUserSettingValue(TEST_USER_ID, "telegram.bot_token");
     await repository.deleteUserSettingValue(TEST_USER_ID, "telegram.chat_id");
   });
@@ -100,7 +106,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     }
     await repository.deleteWorkflow(workflowId, TEST_USER_ID);
     for (const id of extraWorkflowIds) await repository.deleteWorkflow(id, TEST_USER_ID);
-    resetClientFactory();
+    await instance.close();
   });
 
   async function newExecution(): Promise<string> {
@@ -121,10 +127,10 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     if (kind === "malformed") {
       await repository.setSetting(TEST_USER_ID, "telegram.bot_token", "malformed-token");
       await repository.setSetting(TEST_USER_ID, "telegram.chat_id", CHAT_ID);
-      resetClientFactory();
+      telegram.mockImplementation(getTelegramClient);
     } else if (kind === "send") {
       await configureValidTelegram();
-      setTestClientFactory(
+      telegram.mockImplementation(
         () =>
           ({
             sendMessage: async ({ text }: { text: string }) => {
@@ -175,7 +181,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
     await configureValidTelegram();
     let deliveredPin = "";
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async ({ chatId, text }: { chatId: string; text: string }) => {
@@ -360,7 +366,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
   test("a hold during delivery suppresses jumps on recovery and reread", async () => {
     const { executionId } = await changedLock("Approve staging", "new");
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async () => {
@@ -1127,7 +1133,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const executionId = await executor.startWorkflow(stored, undefined, TEST_USER_ID);
     executionIds.push(executionId);
     const deliveries: string[] = [];
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async ({ text }: { text: string }) => {
@@ -1193,7 +1199,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
 
     await configureValidTelegram();
     let failedPin = "";
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async ({ text }: { text: string }) => {
@@ -1204,13 +1210,17 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     );
 
     await expect(
-      createTrustedExecutionLock(repository, {
-        executionId,
-        workflowId,
-        nodeId: "later-agent-lock",
-        reason: "Later failed agent attempt",
-        userId: TEST_USER_ID,
-      }),
+      createTrustedExecutionLock(
+        repository,
+        {
+          executionId,
+          workflowId,
+          nodeId: "later-agent-lock",
+          reason: "Later failed agent attempt",
+          userId: TEST_USER_ID,
+        },
+        tools().workflow.bindings.locks,
+      ),
     ).rejects.toThrow("Trusted Telegram PIN delivery failed");
 
     const reloaded = await repository.getExecution(executionId);
@@ -1232,7 +1242,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const executionId = await newExecution();
     await configureValidTelegram();
     let deliveredPin = "";
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async ({ chatId, text }: { chatId: string; text: string }) => {
@@ -1272,7 +1282,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     const executionId = await newExecution();
     await configureValidTelegram();
     let failedPin = "";
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async ({ text }: { text: string }) => {
@@ -1332,7 +1342,7 @@ describe("production LockHandler trusted-delivery lifecycle", () => {
     executionIds.push(executionId);
     await configureValidTelegram();
     let delivered = "";
-    setTestClientFactory(
+    telegram.mockImplementation(
       () =>
         ({
           sendMessage: async ({ text }: { text: string }) => {

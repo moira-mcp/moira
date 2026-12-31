@@ -350,7 +350,11 @@ Use [branching scenarios](../workflow/scenarios/conditional-branching.test.ts) f
 example of a missing field and an allowed retry. Check the rejected input against the
 engine's format before changing a step bound. A teleport does not consume an answer.
 See [coverage measurements](../workflow/scenarios/coverage.test.ts) for visit assertions.
-The dedicated lock fixture supplies its own handler and cannot prove PIN enforcement.
+
+For PIN enforcement, use the [lock cases](../workflow/scenarios/lock-node.test.ts).
+They start a saved graph in isolated SQLite, capture the PIN through a local Telegram
+client and check the stored lock after wrong and correct answers. This exercises the
+real lock handler without sending a message to Telegram.
 
 ## Coverage and its limits
 

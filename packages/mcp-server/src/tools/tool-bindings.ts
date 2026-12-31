@@ -126,13 +126,14 @@ export async function invokeToolDefinition(
   definition: AnyToolDefinition,
   params: unknown,
   tools: ToolContext,
+  bindings: typeof TOOL_BINDINGS = TOOL_BINDINGS,
 ): Promise<CallToolResult> {
   const resolved = resolvePublicTool(definition.name, params);
   const original = getInternalToolDefinition(resolved.purpose);
   // The public branch already validated the complete input. Re-parsing the former broad
   // published schema would strip authored graph extension fields before their owner sees them.
   const parsed = resolved.params;
-  const invoke = TOOL_BINDINGS[original.name] as (
+  const invoke = bindings[original.name] as (
     validated: unknown,
     tools: ToolContext,
   ) => Promise<ToolInvocationResult>;

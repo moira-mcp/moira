@@ -1,3 +1,4 @@
+import { executionContainer } from "../../fixtures/execution.js";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import {
   AgentMessageQueue,
@@ -5,9 +6,7 @@ import {
   CommunicationChannelRegistry,
   GraphValidator,
   GraphExecutionEngine,
-  InMemoryRepository,
   TelegramCommunicationAdapter,
-  getTelegramClient,
   TelegramErrorType,
   UserCommunicationService,
   UserNotificationHandler,
@@ -15,11 +14,10 @@ import {
   renderProgressStepsSvg,
   builtinNodeTypeDescriptors,
   projectExecutionRun,
+  type TelegramFactory,
   runPageUrl,
   getActiveCommunicationChannelRegistry,
   getActiveUserCommunicationService,
-  resetClientFactory,
-  setTestClientFactory,
   notificationLiveRun,
 } from "@mcp-moira/workflow-engine";
 import type {
@@ -36,7 +34,6 @@ import type {
 const repository = {} as IDataRepository;
 
 afterEach(() => {
-  resetClientFactory();
   jest.useRealTimers();
 });
 
@@ -290,22 +287,20 @@ describe("TelegramCommunicationAdapter", () => {
   test("fits workflow text only for the selected provider and preserves the full extension message", async () => {
     const telegramTexts: string[] = [],
       extensionTexts: string[] = [];
-    setTestClientFactory(
-      () =>
-        ({
-          sendMessage: async ({ text }: { text: string }) => {
-            telegramTexts.push(text);
-            return { ok: true };
-          },
-        }) as never,
-    );
+    const client: TelegramFactory = () =>
+      ({
+        sendMessage: async ({ text }: { text: string }) => {
+          telegramTexts.push(text);
+          return { ok: true };
+        },
+      }) as never;
     const repo = {
       getSetting: async (_u: string, key: string) =>
         key === "telegram.bot_token" ? "123:token" : key === "telegram.chat_id" ? "chat" : null,
       getWorkflow: async () => null,
     } as unknown as IDataRepository;
     const service = new UserCommunicationService([
-      new TelegramCommunicationAdapter(getTelegramClient),
+      new TelegramCommunicationAdapter(client),
       adapter("extension", async (message) => {
         extensionTexts.push(message.text);
       }),
@@ -332,15 +327,13 @@ describe("TelegramCommunicationAdapter", () => {
   test("fans out one aggregate through configured Telegram and a second channel", async () => {
     const telegramCalls: string[] = [];
     const secondCalls: PortableCommunicationMessage[] = [];
-    setTestClientFactory(
-      () =>
-        ({
-          sendMessage: async ({ text }: { text: string }) => {
-            telegramCalls.push(text);
-            return { ok: true };
-          },
-        }) as never,
-    );
+    const client: TelegramFactory = () =>
+      ({
+        sendMessage: async ({ text }: { text: string }) => {
+          telegramCalls.push(text);
+          return { ok: true };
+        },
+      }) as never;
     const repo = {
       getSetting: async (_userId: string, key: string) => {
         if (key === "telegram.enabled") return true;
@@ -350,7 +343,7 @@ describe("TelegramCommunicationAdapter", () => {
       },
     } as unknown as IDataRepository;
     const service = new UserCommunicationService([
-      new TelegramCommunicationAdapter(getTelegramClient),
+      new TelegramCommunicationAdapter(client),
       adapter("second", async (message) => void secondCalls.push(message)),
     ]);
 
@@ -376,7 +369,7 @@ describe("TelegramCommunicationAdapter", () => {
       filename?: string;
       disableLinkPreview?: boolean;
     }> = [];
-    setTestClientFactory((token, defaultChatId) => {
+    const client: TelegramFactory = (token, defaultChatId) => {
       expect(token).toBe("123:secret-token");
       expect(defaultChatId).toBe("private-recipient");
       return {
@@ -392,7 +385,7 @@ describe("TelegramCommunicationAdapter", () => {
           return { ok: true };
         },
       } as never;
-    });
+    };
     const repo = {
       getSetting: async (_userId: string, key: string) => {
         if (key === "telegram.enabled") return true;
@@ -401,7 +394,7 @@ describe("TelegramCommunicationAdapter", () => {
         return null;
       },
     } as unknown as IDataRepository;
-    const telegram = new TelegramCommunicationAdapter(getTelegramClient);
+    const telegram = new TelegramCommunicationAdapter(client);
     const service = new UserCommunicationService([telegram]);
 
     await service.deliver({ userId: "u", text: "hello" }, repo);
@@ -412,16 +405,14 @@ describe("TelegramCommunicationAdapter", () => {
   });
 
   test("maps provider errors to a stable reason without returning provider text", async () => {
-    setTestClientFactory(
-      () =>
-        ({
-          sendMessage: async () => {
-            const error = new Error("secret provider response") as Error & { type: string };
-            error.type = TelegramErrorType.INVALID_TOKEN;
-            throw error;
-          },
-        }) as never,
-    );
+    const client: TelegramFactory = () =>
+      ({
+        sendMessage: async () => {
+          const error = new Error("secret provider response") as Error & { type: string };
+          error.type = TelegramErrorType.INVALID_TOKEN;
+          throw error;
+        },
+      }) as never;
     const repo = {
       getSetting: async (_userId: string, key: string) => {
         if (key === "telegram.enabled") return true;
@@ -431,7 +422,7 @@ describe("TelegramCommunicationAdapter", () => {
       },
     } as unknown as IDataRepository;
     const result = await new UserCommunicationService([
-      new TelegramCommunicationAdapter(getTelegramClient),
+      new TelegramCommunicationAdapter(client),
     ]).deliver({ userId: "u", text: "private message" }, repo);
     expect(result).toMatchObject({
       status: "all_failed",
@@ -628,53 +619,51 @@ describe("UserNotificationHandler", () => {
 
   test("executes the canonical node through real engine dispatch and traversal", async () => {
     const calls: PortableCommunicationMessage[] = [];
-    const registry = getActiveCommunicationChannelRegistry();
     const channelId = "test.engine-channel";
-    registry.register(adapter(channelId, async (message) => void calls.push(message)));
-    try {
-      const engine = new GraphExecutionEngine(new InMemoryRepository());
-      const result = await engine.executeGraph(
-        {
-          metadata: { name: "Engine notification", version: "1.0.0", description: "test" },
-          nodes: [
-            { type: "start", id: "start", connections: { default: "notify" } },
-            {
-              type: "user-notification",
-              id: "notify",
-              message: "Engine delivery",
-              connections: { default: "end" },
-            },
-            { type: "end", id: "end", finalOutput: ["notify"] },
-          ],
-        },
-        {
-          variables: {},
-          nodeStates: {},
-          executionId: "engine-notification-execution",
-          workflowId: "engine-notification-workflow",
-          userId: "engine-notification-user",
-        },
-        new AgentMessageQueue(),
-        "start",
-      );
-      expect(result).toMatchObject({
-        action: "complete",
-        visitedNodes: ["start", "notify", "end"],
-        context: {
-          variables: {
-            notify: {
-              userNotificationStatus: "delivered",
-              configuredChannels: 1,
-              deliveredChannels: 1,
-            },
+    const registry = new CommunicationChannelRegistry([
+      adapter(channelId, async (message) => void calls.push(message)),
+    ]);
+    const runtime = executionContainer().register("channels", registry).resolve("runtime");
+    const engine = new GraphExecutionEngine(runtime.repository, { bindings: runtime.bindings });
+    const result = await engine.executeGraph(
+      {
+        metadata: { name: "Engine notification", version: "1.0.0", description: "test" },
+        nodes: [
+          { type: "start", id: "start", connections: { default: "notify" } },
+          {
+            type: "user-notification",
+            id: "notify",
+            message: "Engine delivery",
+            connections: { default: "end" },
+          },
+          { type: "end", id: "end", finalOutput: ["notify"] },
+        ],
+      },
+      {
+        variables: {},
+        nodeStates: {},
+        executionId: "engine-notification-execution",
+        workflowId: "engine-notification-workflow",
+        userId: "engine-notification-user",
+      },
+      new AgentMessageQueue(),
+      "start",
+    );
+    expect(result).toMatchObject({
+      action: "complete",
+      visitedNodes: ["start", "notify", "end"],
+      context: {
+        variables: {
+          notify: {
+            userNotificationStatus: "delivered",
+            configuredChannels: 1,
+            deliveredChannels: 1,
           },
         },
-      });
-      expect(calls).toHaveLength(1);
-      expect(calls[0].text).toContain("Engine delivery");
-    } finally {
-      registry.unregister(channelId);
-    }
+      },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].text).toContain("Engine delivery");
   });
 
   test("hands the current progress descriptor to server delivery and preserves partial text delivery when the optional image is refused", async () => {

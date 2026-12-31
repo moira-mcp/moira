@@ -1,3 +1,4 @@
+import { executionContainer } from "../../fixtures/execution.js";
 /**
  * Unit tests for TelegramNotificationHandler error handling
  *
@@ -8,17 +9,16 @@
  * - Handler notifies about missing Telegram configuration
  */
 
-import { describe, test, expect, beforeEach, afterEach, jest } from "@jest/globals";
+import { describe, test, expect, beforeEach, jest } from "@jest/globals";
 import {
   TelegramNotificationHandler,
   AgentMessageQueue,
   buildProgressStepsModel,
   renderProgressStepsSvg,
   projectExecutionRun,
-  runPageUrl,
+  type TelegramFactory,
+  type ExecutionBindings,
   TelegramErrorType,
-  setTestClientFactory,
-  resetClientFactory,
   notificationLiveRun,
 } from "@mcp-moira/workflow-engine";
 import type {
@@ -60,6 +60,8 @@ function createContext(overrides: Partial<ExecutionContext> = {}): ExecutionCont
 
 describe("TelegramNotificationHandler Error Handling", () => {
   let handler: TelegramNotificationHandler;
+  let bindings: ExecutionBindings;
+  let client: jest.Mock<TelegramFactory>;
   let messageQueue: AgentMessageQueue;
   let mockEngine: IGraphExecutionEngine;
 
@@ -67,7 +69,9 @@ describe("TelegramNotificationHandler Error Handling", () => {
   let mockRepository: IDataRepository;
 
   beforeEach(() => {
-    handler = new TelegramNotificationHandler();
+    client = jest.fn<TelegramFactory>(() => null);
+    bindings = executionContainer().register("telegram", client).resolve("bindings");
+    handler = new TelegramNotificationHandler(null, bindings);
     messageQueue = new AgentMessageQueue();
 
     mockEngine = {} as IGraphExecutionEngine;
@@ -85,13 +89,9 @@ describe("TelegramNotificationHandler Error Handling", () => {
     } as unknown as IDataRepository;
   });
 
-  afterEach(() => {
-    resetClientFactory();
-  });
-
   test("adds notification with actionable message when INVALID_CHAT_ID error occurs", async () => {
     // Mock TelegramClient that throws INVALID_CHAT_ID error
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -152,8 +152,8 @@ describe("TelegramNotificationHandler Error Handling", () => {
         lastVisitNode: execution.visits?.at(-1)?.nodeId,
       });
     });
-    handler = new TelegramNotificationHandler(fixture.delivery);
-    setTestClientFactory(
+    handler = new TelegramNotificationHandler(fixture.delivery, bindings);
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -229,7 +229,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
       ],
     };
     mockRepository.getWorkflowGraph = jest.fn(async () => gated);
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -260,7 +260,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
     expect(pictures.at(-1)).toContain("waiting for you");
     expect(pictures.at(-1)).not.toContain("agent on the step");
 
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -271,19 +271,22 @@ describe("TelegramNotificationHandler Error Handling", () => {
           },
         }) as any,
     );
-    handler = new TelegramNotificationHandler({
-      ...fixture.delivery,
-      async deliver(_userId, input) {
-        return {
-          requestId: input.requestId,
-          state: "completed",
-          outcome: {
-            ok: false,
-            error: { code: "SOURCE_REFUSED", message: "Image unavailable before admission" },
-          },
-        };
+    handler = new TelegramNotificationHandler(
+      {
+        ...fixture.delivery,
+        async deliver(_userId, input) {
+          return {
+            requestId: input.requestId,
+            state: "completed",
+            outcome: {
+              ok: false,
+              error: { code: "SOURCE_REFUSED", message: "Image unavailable before admission" },
+            },
+          };
+        },
       },
-    });
+      bindings,
+    );
     const failureQueue = new AgentMessageQueue();
     const failure = await handler.execute(
       createTelegramNode({ progressNodeId: "notify", attachProgressImage: true }),
@@ -306,12 +309,17 @@ describe("TelegramNotificationHandler Error Handling", () => {
     ).toEqual(["attachment_unavailable", TelegramErrorType.INVALID_CHAT_ID]);
 
     const text = jest.fn();
-    setTestClientFactory(() => ({ getDefaultChatId: () => "12345", sendMessage: text }) as any);
-    const lostReply = new TelegramNotificationHandler({
-      deliver: async () => {
-        throw new Error("Reply lost after submission");
+    client.mockImplementation(
+      () => ({ getDefaultChatId: () => "12345", sendMessage: text }) as any,
+    );
+    const lostReply = new TelegramNotificationHandler(
+      {
+        deliver: async () => {
+          throw new Error("Reply lost after submission");
+        },
       },
-    });
+      bindings,
+    );
     const uncertain = await lostReply.execute(
       createTelegramNode({ progressNodeId: "notify", attachProgressImage: true }),
       createContext(),
@@ -376,7 +384,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
 
   async function deliveredText(graph: any, execution: any): Promise<string> {
     const sent: string[] = [];
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -516,14 +524,16 @@ describe("TelegramNotificationHandler Error Handling", () => {
       visits: [{ seq: 0, nodeId: "start", exitKey: "default", changes: {} }],
     });
     expect(
-      text.startsWith(`Example\n${runPageUrl({ executionId: createContext().executionId })}\n\n`),
+      text.startsWith(
+        `Example\n${bindings.runUrl({ executionId: createContext().executionId })}\n\n`,
+      ),
     ).toBe(true);
     expect(text).not.toContain("📝");
   });
 
   test("keeps an explicit legacy chatId as the Telegram recipient", async () => {
     const recipients: string[] = [];
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "default-chat",
@@ -547,7 +557,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
 
   test("does not emit legacy destination or message content in log metadata", async () => {
     const debug = jest.spyOn(ServiceLogger.prototype, "debug").mockImplementation(() => undefined);
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "default-chat",
@@ -573,7 +583,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
   });
 
   test("adds notification with actionable message when INVALID_TOKEN error occurs", async () => {
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -608,7 +618,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
   });
 
   test("adds notification with actionable message when NETWORK_ERROR occurs", async () => {
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -679,7 +689,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
   });
 
   test("uses error connection when available and error occurs", async () => {
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",
@@ -708,7 +718,7 @@ describe("TelegramNotificationHandler Error Handling", () => {
   });
 
   test("uses default connection when no error connection and error occurs", async () => {
-    setTestClientFactory(
+    client.mockImplementation(
       () =>
         ({
           getDefaultChatId: () => "12345",

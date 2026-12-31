@@ -1,11 +1,8 @@
 /** Test expectations and input selection over the same frames as the YAML scenarios. */
 import {
   GraphSimulation,
-  GraphExecutionEngine,
-  AgentMessageQueue,
-  InMemoryRepository,
   type EngineVisit,
-  type ExecutionContext,
+  type SimulationFrame,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { migrateWorkflowGraph } from "@mcp-moira/workflow-engine/migration";
@@ -74,41 +71,9 @@ export interface LoopDiagnostics {
   detectedLoop?: string;
 }
 
-/**
- * Options for runScenario
- */
-export interface RunScenarioOptions {
-  /** Callback to customize engine after creation (e.g., override node handlers for testing) */
-  engineSetup?: (engine: GraphExecutionEngine) => void;
-}
-
-// Only the legacy lock suite supplies an engine override. Its behavior is exercised separately.
-function lockFixture(graph: WorkflowGraph, setup: NonNullable<RunScenarioOptions["engineSetup"]>) {
-  const engine = new GraphExecutionEngine(new InMemoryRepository());
-  setup(engine);
-  let context: ExecutionContext = {
-    variables: {},
-    nodeStates: {},
-    userId: "workflow-test-user",
-    workflowId: "lock",
-    executionId: "lock-fixture",
-  };
-  return async (id: string, input: Record<string, unknown>) => {
-    const result = await engine.executeGraph(graph, context, new AgentMessageQueue(), id, input);
-    context = result.context;
-    return {
-      visits: result.visits ?? [],
-      variables: context.variables,
-      nodeId: result.nextNodeId,
-      status: result.action === "complete" ? ("completed" as const) : ("waiting" as const),
-    };
-  };
-}
-
 export async function runScenario(
   workflow: WorkflowGraph,
   scenario: TestScenario,
-  options?: RunScenarioOptions,
 ): Promise<ScenarioResult> {
   const startTime = Date.now();
   const allVisitedNodes: string[] = [];
@@ -122,7 +87,6 @@ export async function runScenario(
     let current = graph.nodes.find((n) => n.type === "start")?.id;
     if (!current) throw new Error("No start node found");
     const simulate = new GraphSimulation(graph);
-    const lock = options?.engineSetup && lockFixture(graph, options.engineSetup);
     let jump = scenario.teleportAfter;
     let status: ScenarioResult["status"] = "running";
     while (stepCount < maxSteps) {
@@ -132,9 +96,8 @@ export async function runScenario(
       const input = resolveMockInput(scenario.mockInputs[current], answered);
       if (redirect === undefined) nodeVisitCounts[current] = answered + 1;
       else jump = undefined;
-      const frame: import("@mcp-moira/workflow-engine").SimulationFrame = lock
-        ? { ...(await lock(current, input)), notifications: [] }
-        : stepCount === 0
+      const frame: SimulationFrame =
+        stepCount === 0
           ? await simulate.start(input)
           : await simulate.advance(redirect === undefined ? { input } : { teleportTo: redirect });
       stepCount++;

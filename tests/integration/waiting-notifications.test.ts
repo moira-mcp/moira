@@ -10,10 +10,7 @@ import {
   adjustmentVisit,
   DatabaseRepository,
   recoverContinuation,
-  getActiveCommunicationChannelRegistry,
-  registerActiveCommunicationChannel,
   UserCommunicationService,
-  unregisterActiveCommunicationChannel,
   WaitingNotificationSender,
   type PortableCommunicationMessage,
   type WorkflowExecution,
@@ -22,8 +19,13 @@ import {
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
-import { testInstallation } from "../fixtures/runtime.js";
-const tools = testInstallation();
+import { createTestMoira } from "../fixtures/runtime.js";
+const instance = createTestMoira()
+  .register("db", getDatabase())
+  .register("baseUrl", "https://queue.example.test")
+  .register("appPrefix", "/work");
+const tools = () => instance.resolve("tools");
+afterAll(() => instance.close());
 
 /**
  * «Waiting for you» notifications, observed where they live: the queue table the writers fill in
@@ -156,16 +158,17 @@ describe("waiting-for-you notifications", () => {
   const delivered: Array<{ text: string }> = [];
   const channelId = `test.waiting-notifications.${Math.random().toString(36).slice(2)}`;
   let clock = 0;
-  const communication = new UserCommunicationService(getActiveCommunicationChannelRegistry());
+  const { communication, runUrl } = tools().workflow.bindings;
   const sender = () =>
     new WaitingNotificationSender(tools().workflow.repository, queue(), {
       now: () => clock,
+      runUrl,
       communication,
     });
 
   beforeAll(async () => {
     await createUser(USER_ID);
-    registerActiveCommunicationChannel({
+    tools().workflow.bindings.channels.register({
       id: channelId,
       provider: channelId,
       capabilities: { text: true, image: true, document: true, trusted: false },
@@ -178,7 +181,7 @@ describe("waiting-for-you notifications", () => {
   });
 
   afterAll(() => {
-    unregisterActiveCommunicationChannel(channelId);
+    tools().workflow.bindings.channels.unregister(channelId);
   });
 
   afterEach(() => {
@@ -199,6 +202,18 @@ describe("waiting-for-you notifications", () => {
       .map((message) => message.text)
       .filter((text) => text.includes(`/executions/${executionId}`));
   }
+
+  test("the registered sender uses this application's address and records one receipt", async () => {
+    const { executionId } = await runAtGate("notify-instance");
+    const waiting = instance.resolve("waiting");
+    expect(rows(executionId)).toMatchObject([{ state: "pending" }]);
+    await waiting.tick();
+    await waiting.tick();
+    expect(deliveredFor(executionId)).toEqual([
+      expect.stringContaining(`https://queue.example.test/work/executions/${executionId}`),
+    ]);
+    expect(rows(executionId)).toMatchObject([{ state: "sent", deliveredChannels: [channelId] }]);
+  });
 
   test("a step into a gate queues one notification; repeats queue none; the sender delivers it", async () => {
     const { engine, executionId, presentation } = await runAtGate("notify-step");
@@ -227,7 +242,9 @@ describe("waiting-for-you notifications", () => {
     await sender().tick();
     expect(deliveredFor(executionId)).toHaveLength(1);
     expect(deliveredFor(executionId)[0]).toContain("notify-step · Release 4.2");
-    expect(deliveredFor(executionId)[0]).toContain(`/executions/${executionId}`);
+    expect(deliveredFor(executionId)[0]).toContain(
+      `https://queue.example.test/work/executions/${executionId}`,
+    );
     expect(deliveredFor(executionId)[0]).toContain(
       "Waiting for your decision: Approve the release plan",
     );
@@ -260,6 +277,7 @@ describe("waiting-for-you notifications", () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
     const stop = new WaitingNotificationSender(tools().workflow.repository, jobs, {
       now: () => clock,
+      runUrl,
       communication,
       intervalMs: 10,
     }).start();
@@ -335,6 +353,7 @@ describe("waiting-for-you notifications", () => {
       at(0);
       await new WaitingNotificationSender(loading, queue(), {
         now: () => clock,
+        runUrl,
         communication: service,
       }).tick();
       const own = texts.filter((text) => text.includes(executionId));
@@ -653,6 +672,7 @@ describe("waiting-for-you notifications", () => {
     at(0);
     await new WaitingNotificationSender(failing, queue(), {
       now: () => clock,
+      runUrl,
       communication,
     }).tick();
     expect(deliveredFor(healthy.executionId)).toHaveLength(1);
@@ -927,6 +947,7 @@ describe("waiting-for-you notifications", () => {
       at(0);
       await new WaitingNotificationSender(loading, queue(), {
         now: () => clock,
+        runUrl,
         communication,
       }).tick();
       expect(injected).toBe(true);
@@ -948,7 +969,7 @@ describe("waiting-for-you notifications", () => {
   });
 
   test("without configured channels the row records that nobody could be told", async () => {
-    unregisterActiveCommunicationChannel(channelId);
+    tools().workflow.bindings.channels.unregister(channelId);
     try {
       const { executionId } = await runAtGate("notify-no-channels");
       at(0);
@@ -960,7 +981,7 @@ describe("waiting-for-you notifications", () => {
         expect.objectContaining({ deliveryStatus: "no_configured_channels" }),
       );
     } finally {
-      registerActiveCommunicationChannel({
+      tools().workflow.bindings.channels.register({
         id: channelId,
         provider: channelId,
         capabilities: { text: true, image: true, document: true, trusted: false },

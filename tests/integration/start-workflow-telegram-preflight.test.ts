@@ -12,12 +12,7 @@ import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import { startWorkflow } from "../../packages/mcp-server/src/tools/start-workflow.js";
 import { manageWorkflow } from "../../packages/mcp-server/src/tools/manage-workflow.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import {
-  DatabaseRepository,
-  registerActiveCommunicationChannel,
-  unregisterActiveCommunicationChannel,
-  type CommunicationChannelAdapter,
-} from "@mcp-moira/workflow-engine";
+import { DatabaseRepository, type CommunicationChannelAdapter } from "@mcp-moira/workflow-engine";
 import { getDatabase, user } from "@mcp-moira/shared";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { testInstallation } from "../fixtures/runtime.js";
@@ -193,7 +188,7 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
       },
       async deliver() {},
     };
-    registerActiveCommunicationChannel(extensionAdapter);
+    tools().workflow.bindings.channels.register(extensionAdapter);
 
     // Create test workflows
     const createResult1 = await runWithMCPContext({ userId: TEST_USER_ID }, async () => {
@@ -267,7 +262,7 @@ describe("Start Workflow Telegram Pre-flight Check", () => {
     } catch {
       // Ignore cleanup errors
     } finally {
-      unregisterActiveCommunicationChannel(TEST_EXTENSION_CHANNEL);
+      tools().workflow.bindings.channels.unregister(TEST_EXTENSION_CHANNEL);
     }
   });
 

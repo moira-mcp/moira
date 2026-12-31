@@ -3,8 +3,8 @@
 /**
  * MCP Server for Moira Workflow Engine
  */
-import { createMoiraContainer, type MoiraServices } from "./application.js";
-import { installedAdapters } from "./core/tool-context.js";
+import type { MoiraServices } from "./application.js";
+import { installation as container } from "./installation.js";
 import express, { Request, Response } from "express";
 import cors from "cors";
 import {
@@ -70,7 +70,6 @@ import {
   initializeExtensionsForProcess,
   getExtensionRunnerUrl,
   HttpExtensionRunnerClient,
-  installedWorkflowRegistrations,
   ExecutionAttemptMaintenance,
 } from "@mcp-moira/workflow-engine";
 import { mcpLimiter } from "./middleware/rate-limit-middleware.js";
@@ -81,10 +80,6 @@ import { readAuthenticatedMcpRequest } from "./authenticated-request.js";
 
 // Initialize logger
 const logger = createLogger({ component: "MCPServer" });
-const container = createMoiraContainer(installedWorkflowRegistrations).registerFactory(
-  "adapters",
-  installedAdapters,
-);
 let application: MoiraServices["mcp"];
 
 function parseBearerToken(authorization: string | undefined): string | undefined {

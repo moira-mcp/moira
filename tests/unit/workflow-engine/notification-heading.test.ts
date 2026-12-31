@@ -1,3 +1,4 @@
+import { executionContainer } from "../../fixtures/execution.js";
 /**
  * The frame of every notification: a heading that names the flow and the run's task and links to
  * the run page, the message with its values written for the format, the plan folded to the
@@ -5,7 +6,7 @@
  * last pause.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, test } from "@jest/globals";
 import {
   AgentMessageQueue,
   ContextMapper,
@@ -14,14 +15,11 @@ import {
   UserNotificationHandler,
   TelegramNotificationHandler,
   UserCommunicationService as CommunicationService,
-  setTestClientFactory,
-  resetClientFactory,
   composeNotification,
   notificationHeading,
-  registerActiveCommunicationChannel,
+  CommunicationChannelRegistry,
   runPageUrl,
   textEscaper,
-  unregisterActiveCommunicationChannel,
   type IDataRepository,
   type IGraphExecutionEngine,
   type PortableCommunicationMessage,
@@ -29,8 +27,6 @@ import {
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
-import { UniversalGraphExecutor } from "../../../packages/workflow-engine/src/core/universal-graph-executor.js";
-import { InMemoryRepository } from "../../../packages/workflow-engine/src/storage/in-memory-repository.js";
 import { metadataRevision } from "@mcp-moira/shared";
 import { cloudDeliveryFixture } from "../../fixtures/cloud-delivery.js";
 import {
@@ -190,8 +186,9 @@ describe("current identity at notification delivery", () => {
           },
         },
       ]);
-      if (kind === "telegram")
-        setTestClientFactory(
+      const bindings = executionContainer()
+        .register(
+          "telegram",
           () =>
             ({
               getDefaultChatId: () => "42",
@@ -202,25 +199,23 @@ describe("current identity at notification delivery", () => {
                 return { ok: true };
               },
             }) as never,
-        );
-      try {
-        const handler =
-          kind === "user"
-            ? new UserNotificationHandler(communication, attachment.delivery)
-            : new TelegramNotificationHandler(attachment.delivery);
-        await handler.execute(
-          node as never,
-          context,
-          new AgentMessageQueue(),
-          repository,
-          {} as IGraphExecutionEngine,
-          undefined,
-          undefined,
-          notificationLiveRun({ execution: live }, [], context.variables, "notify"),
-        );
-      } finally {
-        resetClientFactory();
-      }
+        )
+        .resolve("bindings");
+      const handler =
+        kind === "user"
+          ? new UserNotificationHandler(communication, attachment.delivery)
+          : new TelegramNotificationHandler(attachment.delivery, bindings);
+      await handler.execute(
+        node as never,
+        context,
+        new AgentMessageQueue(),
+        repository,
+        {} as IGraphExecutionEngine,
+        undefined,
+        undefined,
+        notificationLiveRun({ execution: live }, [], context.variables, "notify"),
+      );
+
       expect(delivered).toHaveLength(1);
       expect(delivered[0].text).toContain("Own flow · Current task");
       expect(delivered[0].text).toContain("Unsaved plan");
@@ -502,26 +497,6 @@ describe("planList", () => {
 });
 
 describe("a notification reads the run as of the node that sends it", () => {
-  const delivered: PortableCommunicationMessage[] = [];
-  const channelId = "test.capturing-notifications";
-
-  beforeEach(() => {
-    delivered.length = 0;
-    registerActiveCommunicationChannel({
-      id: channelId,
-      provider: channelId,
-      capabilities: { text: true, image: true, document: true, trusted: false },
-      metadata: { title: "Capturing", origin: "builtin", settingKeys: [] },
-      isConfigured: async () => true,
-      deliver: async (message) => {
-        delivered.push(message);
-      },
-    });
-  });
-  afterEach(() => {
-    unregisterActiveCommunicationChannel(channelId);
-  });
-
   function planWorkflow(): WorkflowGraph {
     return {
       id: "plan-flow",
@@ -634,8 +609,22 @@ describe("a notification reads the run as of the node that sends it", () => {
   });
 
   test("independent task identity accompanies the unsaved live plan; arbitrary notes never head it", async () => {
-    const repository = new InMemoryRepository();
-    const executor = new UniversalGraphExecutor(repository);
+    const delivered: PortableCommunicationMessage[] = [];
+    const channels = new CommunicationChannelRegistry([
+      {
+        id: "test.capturing-notifications",
+        provider: "test.capturing-notifications",
+        capabilities: { text: true, image: true, document: true, trusted: false },
+        metadata: { title: "Capturing", origin: "builtin", settingKeys: [] },
+        isConfigured: async () => true,
+        deliver: async (message) => {
+          delivered.push(message);
+        },
+      },
+    ]);
+    const { repository, executor } = executionContainer()
+      .register("channels", channels)
+      .resolve("runtime");
     const workflow = planWorkflow();
     await repository.saveWorkflow(workflow, "owner");
     const executionId = await executor.startWorkflow(workflow, undefined, "owner");
@@ -658,7 +647,7 @@ describe("a notification reads the run as of the node that sends it", () => {
     expect(delivered).toHaveLength(1);
     expect(delivered[0].text).toBe(
       [
-        `[Plan Flow · Ship the_parser](${runPageUrl({ executionId })})`,
+        `[Plan Flow · Ship the_parser](https://moira.example/executions/${executionId})`,
         "Plan approved, work started.",
         "📝 0/2\n▶ 1. Parse\n○ 2. Ship\\_it",
         "⏳ agent on the step: Work",

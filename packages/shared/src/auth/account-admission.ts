@@ -1,4 +1,4 @@
-import { getFeatureResolver } from "../services/index.js";
+import { getFeatureResolver, type FeatureResolver } from "../services/index.js";
 
 export const ACCOUNT_APPROVAL_REQUIRED_CODE = "ACCOUNT_APPROVAL_REQUIRED";
 
@@ -30,8 +30,9 @@ export interface AccountAccessOptions {
 export function getAccountAdmission(
   approvedAt: string | null | undefined,
   userId?: string,
+  features: FeatureResolver = getFeatureResolver(),
 ): AccountAdmission {
-  const approvalRequired = getFeatureResolver().isEnabled("accountApproval", { userId });
+  const approvalRequired = features.isEnabled("accountApproval", { userId });
   const approved = typeof approvedAt === "string" && approvedAt.length > 0;
 
   return {
@@ -45,15 +46,16 @@ export function getAccountAdmission(
 export function getAccountAccessDenial(
   state: AccountAccessState,
   options: AccountAccessOptions = {},
+  features: FeatureResolver = getFeatureResolver(),
 ): AccountAccessDenial {
   if (state.blocked) return "blocked";
 
-  const admission = getAccountAdmission(state.approvedAt, state.userId);
+  const admission = getAccountAdmission(state.approvedAt, state.userId, features);
   if (!options.allowPendingApproval && !admission.admitted) return "approval";
 
   if (
     options.requireEmailVerified &&
-    getFeatureResolver().isEnabled("emailVerificationGate", { userId: state.userId }) &&
+    features.isEnabled("emailVerificationGate", { userId: state.userId }) &&
     !state.emailVerified
   ) {
     return "email-verification";

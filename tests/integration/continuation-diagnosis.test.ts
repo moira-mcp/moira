@@ -5,8 +5,6 @@ import {
   EXTENSION_API_VERSION,
   ExtensionInvocationError,
   ExtensionRegistry,
-  setActiveExtensionRegistry,
-  setActiveExtensionRunnerClient,
   type ContinuationCause,
   type ContinuationDiagnosis,
   type ContinuationRecoveryResult,
@@ -15,7 +13,7 @@ import {
 import { requestContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
 import { getSessionInfo } from "../../packages/mcp-server/src/tools/get-session-info.js";
-import { testInstallation } from "../fixtures/runtime.js";
+import { createTestMoira, testInstallation } from "../fixtures/runtime.js";
 const tools = testInstallation();
 
 const USER_ID = "continuation-diagnosis-user";
@@ -61,15 +59,15 @@ async function createUser(id: string): Promise<void> {
 }
 
 /** Start a run and leave it paused on `task` with a presented attempt, as an agent would find it. */
-async function pausedRun(source: string | WorkflowGraph) {
-  const repository = tools().workflow.repository;
-  const saved = await tools().workflow.bindings.services.workflow.save({
+async function pausedRun(source: string | WorkflowGraph, client = tools()) {
+  const repository = client.workflow.repository;
+  const saved = await client.workflow.bindings.services.workflow.save({
     graph: typeof source === "string" ? workflow(source) : source,
     userId: USER_ID,
     visibility: "private",
   });
   const stored = (await repository.getWorkflowGraph(saved.id, USER_ID))!;
-  const engine = tools().engine;
+  const engine = client.engine;
   const executionId = await engine.executor.startWorkflow(stored, undefined, USER_ID);
   await engine.executor.executeStep(executionId, undefined, undefined, {
     userId: USER_ID,
@@ -258,9 +256,9 @@ describe("diagnosing why a paused run cannot continue", () => {
   });
 
   describe("recovery after a parent connection changes", () => {
-    afterEach(() => {
-      setActiveExtensionRegistry(null);
-      setActiveExtensionRunnerClient(null);
+    const owners: ReturnType<typeof createTestMoira>[] = [];
+    afterEach(async () => {
+      await Promise.all(owners.splice(0).map((c) => c.close()));
     });
 
     async function pauseInChild(outcome: "lost" | "received") {
@@ -279,9 +277,11 @@ describe("diagnosing why a paused run cannot continue", () => {
           },
         ],
       });
-      setActiveExtensionRegistry(registry);
+      const local = createTestMoira().register("registry", registry);
+      owners.push(local);
+
       const submissions: string[] = [];
-      setActiveExtensionRunnerClient({
+      local.register("runner", {
         async invoke({ executionId }) {
           submissions.push(executionId);
           if (outcome === "lost") throw new ExtensionInvocationError("timeout", "Order reply lost");
@@ -307,11 +307,18 @@ describe("diagnosing why a paused run cannot continue", () => {
         },
         { type: "end", id: "end" },
       ];
-      return { ...(await pauseWithChild(child)), submissions };
+      local
+        .resolve("services")
+        .sqlite.prepare(
+          "INSERT INTO user (id,email,handle,createdAt,updatedAt) VALUES (?,?,?,'now','now')",
+        )
+        .run(USER_ID, USER_ID + "@example.test", USER_ID);
+      const context = local.resolve("tools");
+      return { ...(await pauseWithChild(child, context)), submissions, context };
     }
 
-    async function pauseWithChild(child: WorkflowGraph) {
-      const saved = await tools().workflow.bindings.services.workflow.save({
+    async function pauseWithChild(child: WorkflowGraph, client = tools()) {
+      const saved = await client.workflow.bindings.services.workflow.save({
         graph: child,
         userId: USER_ID,
         visibility: "private",
@@ -325,7 +332,7 @@ describe("diagnosing why a paused run cannot continue", () => {
         outputMapping: {},
         connections: { success: "end" },
       };
-      const { repository, stored, executionId } = await pausedRun(parent);
+      const { repository, stored, executionId } = await pausedRun(parent, client);
       const nested = stored.nodes.find((node) => node.type === "subgraph")!;
       nested.connections.success = "report";
       stored.nodes.push({
@@ -338,7 +345,7 @@ describe("diagnosing why a paused run cannot continue", () => {
       await repository.saveWorkflow(stored, USER_ID);
       const recover = () =>
         requestContext.run({ userId: USER_ID }, () =>
-          getSessionInfo({ action: "recover", executionId, nodeId: "task" }, tools()),
+          getSessionInfo({ action: "recover", executionId, nodeId: "task" }, client),
         );
       return { repository, executionId, recover };
     }
@@ -373,6 +380,16 @@ describe("diagnosing why a paused run cannot continue", () => {
       },
     );
 
+    test("a lost reply cannot be resubmitted via the neighboring instance", async () => {
+      const [lost, received] = await Promise.all([pauseInChild("lost"), pauseInChild("received")]);
+      const [blocked, continued] = await Promise.all([lost.recover(), received.recover()]);
+      expect(blocked).toMatchObject({ success: false, code: "RECOVERY_REFUSED" });
+      expect(continued.success).toBe(true);
+      expect(await received.repository.getExecution(lost.executionId)).toBeNull();
+      expect(lost.submissions).toHaveLength(1);
+      expect(received.submissions).toHaveLength(1);
+    });
+
     test("a lost child reply stays unresolved without submitting the order again", async () => {
       const { repository, executionId, submissions, recover } = await pauseInChild("lost");
       const before = await repository.getExecution(executionId);
@@ -396,14 +413,14 @@ describe("diagnosing why a paused run cannot continue", () => {
     });
 
     test("the same child can confirm its stored receipt and take the updated parent route", async () => {
-      const { executionId, submissions, recover } = await pauseInChild("received");
+      const { executionId, submissions, recover, context } = await pauseInChild("received");
       const result = await recover();
       expect(result.success).toBe(true);
       const { presentation } = result.data as ContinuationRecoveryResult;
       expect(presentation).toContain(`Confirm order-42 for ${submissions[0]}`);
       const attemptId = presentation.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
       const next = await requestContext.run({ userId: USER_ID }, () =>
-        executeStep({ processId: executionId, attemptId, input: { confirmed: true } }, tools()),
+        executeStep({ processId: executionId, attemptId, input: { confirmed: true } }, context),
       );
       expect(next.data).toContain("Report the confirmed order");
       expect(submissions).toHaveLength(1);

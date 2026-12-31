@@ -5,8 +5,6 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createWorkspaceRequestId } from "@mcp-moira/shared/workspace-request-id";
 import { createRequire } from "node:module";
@@ -51,13 +49,7 @@ import {
   WorkspaceAuthRepository,
 } from "@mcp-moira/shared";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
-import { createWorkspaceToolHandler } from "../../packages/mcp-server/src/tools/workspace-tools.js";
-import { TOOL_BINDINGS } from "../../packages/mcp-server/src/tools/tool-bindings.js";
-import {
-  WORKSPACE_TOOL_SCHEMAS,
-  type WorkspaceToolName,
-} from "../../packages/mcp-server/src/tools/workspace-tool-contract.js";
-import { getUserContext } from "../../packages/mcp-server/src/core/request-context.js";
+import type { ToolContext } from "../../packages/mcp-server/src/core/tool-context.js";
 import {
   createWorkspaceSemanticServices,
   type WorkspaceSemanticDependencies,
@@ -82,7 +74,7 @@ import type {
   GitHubResourceAuthority,
   GitHubProvisionProof,
 } from "../../packages/shared/src/codespaces/local-controller-protocol.js";
-import { testInstallation } from "../fixtures/runtime.js";
+import { createTestMoira, runtimeDatabase, testInstallation } from "../fixtures/runtime.js";
 const tools = testInstallation();
 import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-bindings.js";
 
@@ -178,7 +170,7 @@ class LifecycleProvider extends HttpGitHubCodespaceClient {
   async probeConnector() {}
 }
 
-async function client() {
+async function client(context: ToolContext) {
   const server = new McpServer(
     { name: "codespace-client-test", version: "1.0.0" },
     { capabilities: { tools: {} } },
@@ -187,7 +179,7 @@ async function client() {
     server,
     { agent: "chatgpt" },
     () => null,
-    (definition, params) => invokeToolDefinition(definition, params, tools()),
+    (definition, params) => invokeToolDefinition(definition, params, context),
   );
   const mcp = new Client({ name: "chatgpt-compatible", version: "1.0.0" }, { capabilities: {} });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -217,7 +209,7 @@ async function setup(fileDatabase = false) {
   cleanups.push(() => {
     sqlite.close();
   });
-  migrate(drizzle(sqlite), { migrationsFolder: resolve("packages/web-backend/drizzle") });
+  const db = runtimeDatabase(sqlite);
   for (const id of [USER_ID, OTHER_USER_ID])
     sqlite
       .prepare(
@@ -436,29 +428,15 @@ async function setup(fileDatabase = false) {
     workspace: () => workspace,
     authorizePublication: () => USER_ID,
   });
-  const execute = createWorkspaceToolHandler(semantic, {
-    owner: fileOwner,
-    communicationService: {
-      deliver: async () => {
-        throw new Error("Unexpected text");
-      },
-      deliverChannel: async () => {
-        throw new Error("Unexpected text");
-      },
-    },
-    repository: {} as never,
-    audit: async () => {},
-  });
-  // Inject private purpose owners; registered public groups still perform their real dispatch.
-  const bindings = TOOL_BINDINGS as Record<string, unknown>;
-  for (const name of Object.keys(WORKSPACE_TOOL_SCHEMAS) as WorkspaceToolName[]) {
-    const original = bindings[name];
-    bindings[name] = (request: unknown) => execute(name, request, getUserContext().userId);
-    cleanups.push(() => {
-      bindings[name] = original;
+  const instance = createTestMoira()
+    .register("db", db)
+    .register("fileOwner", fileOwner)
+    .register("adapters", {
+      staticDomain: "static.integration.test",
+      workspace: async () => semantic,
     });
-  }
-  const mcp = await client();
+  cleanups.push(() => instance.close());
+  const mcp = await client(instance.resolve("tools"));
   cleanups.push(mcp.close);
   const created = await mcp.call("codespace", {
     action: "create",

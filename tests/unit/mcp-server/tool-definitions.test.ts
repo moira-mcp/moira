@@ -73,16 +73,13 @@ function captureLoggerRecords(): {
   };
 }
 
-function replaceToolBinding(
+function withBinding(
   name: keyof typeof TOOL_BINDINGS,
   binding: (typeof TOOL_BINDINGS)[keyof typeof TOOL_BINDINGS],
-): () => void {
-  const bindings = TOOL_BINDINGS as Record<string, unknown>;
-  const previous = bindings[name];
-  bindings[name] = binding;
-  return () => {
-    bindings[name] = previous;
-  };
+) {
+  const local = { ...TOOL_BINDINGS, [name]: binding };
+  return (definition: Parameters<typeof invokeToolDefinition>[0], params: unknown) =>
+    invokeToolDefinition(definition, params, fixtureApp.resolve("tools"), local);
 }
 
 function dereferenceLocalJsonSchema(schema: unknown): unknown {
@@ -279,7 +276,7 @@ describe("MCP tool definitions", () => {
       custom: { retained: 0 },
     };
     const received: unknown[] = [];
-    const restore = replaceToolBinding("manage", async (params: unknown) => {
+    const invoke = withBinding("manage", async (params: unknown) => {
       received.push(params);
       return { success: true, data: "retained" };
     });
@@ -287,12 +284,7 @@ describe("MCP tool definitions", () => {
       { name: "autoparse", version: "1" },
       { capabilities: { tools: {} } },
     );
-    registerTools(
-      server,
-      undefined,
-      () => null,
-      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
-    );
+    registerTools(server, undefined, () => null, invoke);
     const client = new Client({ name: "autoparse-client", version: "1" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -316,7 +308,6 @@ describe("MCP tool definitions", () => {
       expect(rejected.isError).toBe(true);
       expect(received).toHaveLength(2);
     } finally {
-      restore();
       await client.close();
       await server.close();
     }
@@ -339,21 +330,13 @@ describe("MCP tool definitions", () => {
       variableRegistry: { flag: { type: "boolean", description: "Flag", default: false } },
     };
     let received: unknown;
-    const restore = replaceToolBinding("manage", async (params: unknown) => {
+    const invoke = withBinding("manage", async (params: unknown) => {
       received = params;
       return { success: true, data: "retained" };
     });
-    try {
-      const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "workflow")!;
-      await invokeToolDefinition(
-        definition,
-        { action: "validate", workflow },
-        fixtureApp.resolve("tools"),
-      );
-      expect(received).toEqual({ action: "validate", workflow });
-    } finally {
-      restore();
-    }
+    const definition = TOOL_DEFINITIONS.find((tool) => tool.name === "workflow")!;
+    await invoke(definition, { action: "validate", workflow });
+    expect(received).toEqual({ action: "validate", workflow });
   });
   it("rejects missing values and cross-action fields while retaining actual false, null and empty text", () => {
     for (const value of [null, false, 0, ""]) {
@@ -665,17 +648,12 @@ describe("MCP tool definitions", () => {
 
   it("preserves native image content through the registered MCP boundary", async () => {
     const native = { type: "image" as const, mimeType: "image/png", data: "aW1hZ2UtYnl0ZXM=" };
-    const restore = replaceToolBinding("file_preview", async () => ({ content: [native] }));
+    const invoke = withBinding("file_preview", async () => ({ content: [native] }));
     const server = new McpServer(
       { name: "native-preview", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(
-      server,
-      undefined,
-      () => null,
-      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
-    );
+    registerTools(server, undefined, () => null, invoke);
     const client = new Client({ name: "image-consumer", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -695,7 +673,6 @@ describe("MCP tool definitions", () => {
         ).content,
       ).toEqual([native]);
     } finally {
-      restore();
       await client.close();
       await server.close();
     }
@@ -948,7 +925,7 @@ describe("MCP tool definitions", () => {
   it("records a suppressed tool failure server-side while the caller keeps the sanitized text", async () => {
     // A message the sanitizer suppresses is exactly the case that used to leave no trace.
     const failure = new Error("sqlite disk I/O error at /var/lib/moira/private.db");
-    const restoreBinding = replaceToolBinding("list", async () => {
+    const invoke = withBinding("list", async () => {
       throw failure;
     });
     const records = captureLoggerRecords();
@@ -959,12 +936,7 @@ describe("MCP tool definitions", () => {
       { name: "tool-failure-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(
-      server,
-      undefined,
-      () => null,
-      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
-    );
+    registerTools(server, undefined, () => null, invoke);
     const client = new Client({ name: "tool-failure-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -984,7 +956,6 @@ describe("MCP tool definitions", () => {
         "private search term",
       );
     } finally {
-      restoreBinding();
       restoreReporter();
       records.restore();
       await client.close();
@@ -1007,7 +978,7 @@ describe("MCP tool definitions", () => {
     ["a domain failure", new WorkflowNotFoundError("missing-workflow", "slug"), "warn"],
   ])("classifies %s the way this project classifies failures", async (_name, failure, level) => {
     // The default reporter is left in place: the level it chooses is the property under test.
-    const restoreBinding = replaceToolBinding("list", async () => {
+    const invoke = withBinding("list", async () => {
       throw failure;
     });
     const records = captureLoggerRecords();
@@ -1015,12 +986,7 @@ describe("MCP tool definitions", () => {
       { name: "tool-level-test", version: "1.0.0" },
       { capabilities: { tools: {} } },
     );
-    registerTools(
-      server,
-      undefined,
-      () => null,
-      (definition, params) => invokeToolDefinition(definition, params, fixtureApp.resolve("tools")),
-    );
+    registerTools(server, undefined, () => null, invoke);
     const client = new Client({ name: "tool-level-client", version: "1.0.0" }, {});
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {
@@ -1037,7 +1003,6 @@ describe("MCP tool definitions", () => {
         { level, message: "MCP tool failed", error: failure, meta: { tool: "workflow" } },
       ]);
     } finally {
-      restoreBinding();
       records.restore();
       await client.close();
       await server.close();

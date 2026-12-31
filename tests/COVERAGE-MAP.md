@@ -29,6 +29,11 @@ retry through simulation. [Earlier questions](helpers/resume-earlier-question.ts
 guidance changes and recovery with saved attempts. [Materialization](workflow/engine/materialize-node.test.ts)
 distinguishes presenting the same step again from advancing it.
 
+[Lock cases](workflow/scenarios/lock-node.test.ts) check persisted PIN challenges and retries
+with a local client. [Trusted delivery](integration/trusted-lock-delivery-lifecycle.test.ts)
+exercises the channel lifecycle. [Registration](integration/registration-success.test.ts)
+uses a local HTTP receiver. These observations stop at the test transport.
+
 [Container tests](integration/moira-container.test.ts) exercise audit substitution through
 MCP and direct calls, transactional rollback, workflow visibility, isolated forks and shutdown
 with pending operations and borrowed resources.

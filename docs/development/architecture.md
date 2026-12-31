@@ -261,6 +261,14 @@ only with explicit permission. Set `adapters.registerWebhook` to `true` to use t
 Telegram client or supply a callback to handle registration. Omitting this option keeps
 registration disabled even if a messaging client is available.
 
+The [web server](../../packages/web-backend/src/server.ts) mounts the account
+registration handler. Its [successful-registration callback](../../packages/web-backend/src/auth.ts)
+uses the web container. The `registrationNotifications` service selects the
+deployment policy, recipients, settings and communication channels from that instance.
+Embedded callers must register `features` before resolving this service. Using
+`container.run` lets shutdown wait for pending delivery while the sign-up response
+can return immediately. See [registration semantics](../reference/authentication.md#sessions-and-client-authentication).
+
 To keep service logs off a protocol stream, construct the runtime and application inside
 [`withoutServiceLogs`](../../packages/shared/src/logging/context.ts). The policy follows
 deferred SDK calls. Process metrics remain shared. Stop accepting sessions and close
