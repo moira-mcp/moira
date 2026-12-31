@@ -1,4 +1,5 @@
 import { expect, jest, test } from "@jest/globals";
+import { getRequestContext, runWithContext } from "@mcp-moira/shared/logging/context";
 import { sql } from "drizzle-orm";
 import Database from "better-sqlite3";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -356,4 +357,49 @@ test("a borrowed runtime survives its MCP client and drains a direct operation",
   await closing;
   expect(cleanup).toHaveBeenCalledTimes(1);
   expect(services.sqlite.open).toBe(false);
+});
+test("an embedded failure stays with its MCP request even when another caller drives the SDK", async () => {
+  const seen: unknown[] = [];
+  const failure = new Error("ENOENT");
+  let requestId: string | undefined;
+  const record = (_message: string, error?: unknown) =>
+    seen.push({
+      user: getRequestContext()?.userId,
+      requestId: getRequestContext()?.requestId,
+      error,
+    });
+  const c = createTestMoira()
+    .register("toolLogger", { error: record, warn: record })
+    .register("adapters", {
+      staticDomain: "test.invalid",
+      workspace: async () => {
+        requestId = getRequestContext()?.requestId;
+        throw failure;
+      },
+    });
+  const client = new Client({ name: "embedded", version: "1" }, {});
+  const server = await c.resolve("mcp").createServer({ userId });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  try {
+    await server.connect(a);
+    await client.connect(b);
+    await runWithContext({ userId: "other", requestId: "caller" }, async () => {
+      const result = await client.callTool({
+        name: "codespace",
+        arguments: { action: "list", provider: "local-sandboxes" },
+      });
+      expect(result).toMatchObject({
+        isError: true,
+        content: [{ text: "Error: Internal server error" }],
+      });
+      expect(getRequestContext()?.requestId).toBe("caller");
+    });
+    expect(requestId).toEqual(expect.any(String));
+    expect(requestId).not.toBe("caller");
+    expect(seen).toEqual([{ user: userId, requestId, error: failure }]);
+  } finally {
+    await client.close();
+    await server.close();
+    await c.close();
+  }
 });

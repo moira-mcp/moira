@@ -1,3 +1,4 @@
+import type { ToolLogger } from "./tool-failure.js";
 import { getStaticArtifactsDomain } from "@mcp-moira/shared/urls";
 import { type WorkflowRuntime, type IDataRepository } from "@mcp-moira/workflow-engine";
 import type { WorkspaceSemanticServices } from "../tools/workspace-tools.js";
@@ -19,6 +20,7 @@ export function requireStaticDomain(adapters: McpAdapters): string {
 }
 
 export interface ToolContext {
+  toolLogger: ToolLogger;
   adapters: McpAdapters;
   engine: MCPEngineClass;
   workflow: WorkflowRuntime<IDataRepository>;

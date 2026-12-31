@@ -125,6 +125,7 @@ export async function startCloudProcess(
       { agent: "chatgpt" },
       () => null,
       (definition, params) => invokeToolDefinition(definition, params, tools()),
+      tools().toolLogger,
     );
     const mcp = new Client({ name: "cloud-boundary", version: "1" }, { capabilities: {} });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

@@ -253,6 +253,12 @@ Initialization reads the current prompt. Tool calls use the shared registry and 
 against the instance's data. Pass the tool context through each binding when adding a handler.
 For direct calls, resolve `tools` from the same container and pass it as the last argument.
 Handlers have no implicit installation. The server binds the registry to its own context.
+The request scope covers dispatch and failure handling. For exceptions reaching the registration wrapper
+or the reconciliation failure handler, both paths use the instance's `toolLogger`. The [failure handler](../../packages/mcp-server/src/core/tool-failure.ts)
+keeps the original exception for diagnosis, omits contextual arguments and resource IDs
+from that log entry, and sanitizes the client response. Keep access to server logs restricted.
+If the advisory reconciliation read fails after a tool call, the server logs the failure
+and returns the original tool result without retrying the action.
 
 For controller or workspace file delivery, provide both the runtime's `fileOwner` and the
 application's `workspace` adapter so the caller can recover an interrupted operation.

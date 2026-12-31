@@ -1,6 +1,7 @@
 import { captureServiceLogPolicy } from "@mcp-moira/shared/logging/context";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  createLogger,
   formatBuildDescription,
   getBuildInfo,
   getMcpServerVersion,
@@ -26,6 +27,7 @@ import { registerTools } from "./tools/register-tools.js";
 import { invokeToolDefinition } from "./tools/tool-bindings.js";
 
 interface DirectServices<R extends IDataRepository> extends WorkflowServices<R> {
+  toolLogger: ToolContext["toolLogger"];
   adapters: McpAdapters;
   engine: MCPEngineClass;
   tools: ToolContext & { workflow: WorkflowRuntime<R> };
@@ -43,7 +45,13 @@ export function toolRegistrations<R extends IDataRepository>(
     ...registrations,
     adapters: () => requiredService("adapters"),
     engine: ({ runtime }) => new MCPEngineClass(runtime),
-    tools: ({ engine, runtime, adapters }) => ({ engine, workflow: runtime, adapters }),
+    toolLogger: () => createLogger({ component: "MCPTools" }),
+    tools: ({ engine, runtime, adapters, toolLogger }) => ({
+      engine,
+      workflow: runtime,
+      adapters,
+      toolLogger,
+    }),
   };
 }
 
@@ -109,14 +117,17 @@ function serve(tools: ToolContext) {
             instructions: buildReconciliationAwareInstructions(prompt, notice),
           },
         );
-        registerTools(server, context, notice, (definition, params) =>
-          whileOpen(() => {
-            const invoke = () => invokeToolDefinition(definition, params, tools);
-            // HTTP already scoped this exact request and attached operation/audit metadata.
-            return requestContext.getStore() === identity
-              ? invoke()
-              : runWithMCPContext(principal, invoke);
-          }),
+        registerTools(
+          server,
+          context,
+          notice,
+          (definition, params) => whileOpen(() => invokeToolDefinition(definition, params, tools)),
+          tools.toolLogger,
+          // Scope both the invocation and its failure handler. HTTP already owns its context.
+          (call) =>
+            withLogs(() =>
+              requestContext.getStore() === identity ? call() : runWithMCPContext(principal, call),
+            ),
         );
         return server;
       });

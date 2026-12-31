@@ -180,6 +180,7 @@ async function client(context: ToolContext) {
     { agent: "chatgpt" },
     () => null,
     (definition, params) => invokeToolDefinition(definition, params, context),
+    context.toolLogger,
   );
   const mcp = new Client({ name: "chatgpt-compatible", version: "1.0.0" }, { capabilities: {} });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

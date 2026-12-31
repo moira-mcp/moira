@@ -1,12 +1,10 @@
 import { describe, expect, test } from "@jest/globals";
-import { z } from "zod";
+import { createTestMoira } from "../fixtures/runtime.js";
+import { registerTools } from "../../packages/mcp-server/src/tools/register-tools.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  buildReconciliationAwareInstructions,
-  createReconciliationAwareRegisterTool,
-} from "../../packages/mcp-server/src/reconciliation-aware-server.js";
+import { buildReconciliationAwareInstructions } from "../../packages/mcp-server/src/reconciliation-aware-server.js";
 
 describe("MCP managed-workflow reconciliation notice", () => {
   test("exposes the unresolved summary in instructions and an ordinary registered tool response", async () => {
@@ -24,14 +22,15 @@ describe("MCP managed-workflow reconciliation notice", () => {
         instructions: buildReconciliationAwareInstructions("Base instructions", getNotice),
       },
     );
-    const registerTool = createReconciliationAwareRegisterTool(server, getNotice);
-    registerTool(
-      "echo",
-      {
-        description: "Return the supplied value",
-        inputSchema: { value: z.string() },
-      },
-      async ({ value }) => ({ content: [{ type: "text" as const, text: value }] }),
+    const container = createTestMoira();
+    registerTools(
+      server,
+      undefined,
+      getNotice,
+      async (_definition, params) => ({
+        content: [{ type: "text" as const, text: (params as { search: string }).search }],
+      }),
+      container.resolve("toolLogger"),
     );
 
     const client = new Client(
@@ -45,8 +44,8 @@ describe("MCP managed-workflow reconciliation notice", () => {
 
       expect(client.getInstructions()).toBe(`${notice}\n\nBase instructions`);
       const result = await client.callTool({
-        name: "echo",
-        arguments: { value: "ordinary result" },
+        name: "workflow",
+        arguments: { action: "list", search: "ordinary result" },
       });
       expect(result.content).toEqual([
         { type: "text", text: notice },
@@ -56,6 +55,7 @@ describe("MCP managed-workflow reconciliation notice", () => {
     } finally {
       await client.close();
       await server.close();
+      await container.close();
     }
   });
 });

@@ -34,6 +34,12 @@ with a local client. [Trusted delivery](integration/trusted-lock-delivery-lifecy
 exercises the channel lifecycle. [Registration](integration/registration-success.test.ts)
 uses a local HTTP receiver. These observations stop at the test transport.
 
+[MCP failures](unit/mcp-server/tool-definitions.test.ts) cover repeated sanitization,
+server-specific logs and errors handled inside reconciliation. The embedded client in
+[moira-container](integration/moira-container.test.ts) also checks attribution when the
+caller already has a request context. [Telegram failures](unit/workflow-engine/telegram-handler-errors.test.ts)
+cover interrupted settings reads and changes during fallback, using a local transport.
+
 [Container tests](integration/moira-container.test.ts) exercise audit substitution through
 MCP and direct calls, transactional rollback, workflow visibility, isolated forks and shutdown
 with pending operations and borrowed resources.

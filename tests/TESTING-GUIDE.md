@@ -103,6 +103,21 @@ and register the new value before resolving anything. The [SDK tests](integratio
 show how to check the actual destination of writes and substitute workflow read permissions
 for single resources, batches and paged SQL listings.
 
+Register values before the first `resolve` or `run`. A fork inherits factories.
+Supply borrowed values again and close each container when its clients finish.
+
+To observe exceptions that reach the MCP registration wrapper, register a
+`toolLogger` with `error` and `warn` methods. The [embedded client test](integration/moira-container.test.ts)
+also registers `adapters` with a test `staticDomain` and a `workspace` factory that
+throws `new Error("ENOENT")`. Resolve `mcp`, connect a client and call `codespace`
+with `{ action: "list", provider: "local-sandboxes" }`. Check that the instance's
+logger received the original exception once and the client received
+`Error: Internal server error`. Use a second instance to check isolation.
+
+A tool that handles an exception itself can return a domain refusal without
+invoking the wrapper. Check that tool's contract before assuming a particular
+error message or log entry.
+
 ## Observe delivery locally
 
 For a handler or executor test, [executionContainer](fixtures/execution.ts) owns an
