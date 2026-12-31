@@ -10,7 +10,7 @@ import type { WorkflowExecution } from "../types/base-types.js";
 import type { ExecutionAttempt } from "../types/execution-attempt.js";
 import { ValidationError } from "@mcp-moira/shared/errors";
 import { getBaseUrl } from "@mcp-moira/shared/urls";
-import { getAppPrefix } from "@mcp-moira/shared/config/env";
+import { areWorkflowRemindersEnabled, getAppPrefix } from "@mcp-moira/shared/config/env";
 import {
   getActiveExtensionRegistry,
   getActiveExtensionRunnerClient,
@@ -72,6 +72,7 @@ export type TelegramFactory = (
   | null;
 
 export interface WorkflowRuntimeOptions {
+  workflowRemindersEnabled?: () => boolean;
   db: ApplicationServices["db"];
   baseUrl: string;
   appPrefix: string;
@@ -85,6 +86,7 @@ export interface WorkflowRuntimeOptions {
 }
 
 export interface ExecutionBindings {
+  workflowRemindersEnabled: () => boolean;
   services: ApplicationServices;
   baseUrl: () => string;
   registry: ExtensionRegistry | null;
@@ -130,6 +132,7 @@ export interface WorkflowRuntime<R extends IDataRepository = DatabaseRepository>
 
 export interface WorkflowServices<R extends IDataRepository = DatabaseRepository>
   extends ApplicationDependencies, WorkflowRuntime<R> {
+  workflowRemindersEnabled: () => boolean;
   validator: GraphValidator;
   services: ApplicationServices;
   appPrefix: string;
@@ -153,6 +156,7 @@ export function workflowRegistrations<R extends IDataRepository>(
 ): Registrations<WorkflowServices<R>> {
   return {
     ...applicationRegistrations,
+    workflowRemindersEnabled: () => () => false,
     appPrefix: () => "",
     registry: () => null,
     runner: () => null,
@@ -177,6 +181,7 @@ export function workflowRegistrations<R extends IDataRepository>(
         new GraphTemplateProcessor(note, playbook, encode, runUrl),
     templates: ({ template }) => template(),
     bindings: ({
+      workflowRemindersEnabled,
       services,
       baseUrl,
       registry,
@@ -196,6 +201,7 @@ export function workflowRegistrations<R extends IDataRepository>(
       const url = applicationBaseUrl(baseUrl);
       return {
         services,
+        workflowRemindersEnabled,
         baseUrl: () => url,
         registry,
         runner,
@@ -356,6 +362,7 @@ export function isCurrentInstallation({ bindings }: Pick<WorkflowRuntime, "bindi
 /** Installation inputs are chosen only by server and command entry points. */
 export const installedWorkflowRegistrations: Registrations<WorkflowServices> = {
   ...databaseRegistrations,
+  workflowRemindersEnabled: () => areWorkflowRemindersEnabled,
   db: getDatabase,
   features: getFeatureResolver,
   encryption: () => installedSettingsEncryption,

@@ -45,11 +45,14 @@ class Adapters {
 function instance(
   name: string,
   workspace?: WorkspaceSemanticServices,
-  fileOwner?: CommunicationFileOwner,
+  {
+    fileOwner,
+    workflowRemindersEnabled,
+  }: { fileOwner?: CommunicationFileOwner; workflowRemindersEnabled?: () => boolean } = {},
 ) {
   const sqlite = new Database(":memory:");
   const messages: string[] = [];
-  const runtime = makeInstance(sqlite, name, messages, { fileOwner });
+  const runtime = makeInstance(sqlite, name, messages, { fileOwner, workflowRemindersEnabled });
   const adapters = new Adapters(name, workspace ? async () => workspace : undefined);
   const app = createMcpApplication(runtime, adapters);
   const {
@@ -486,13 +489,21 @@ test("a messaging client alone does not authorize webhook registration through M
 });
 
 test("web and MCP share one execution and one receipt without affecting another installation", async () => {
+  let enabled = true;
   const a = instance("one"),
-    b = instance("two");
-  const [left, right] = await Promise.all([pause(a), pause(b)]);
+    b = instance("two", undefined, { workflowRemindersEnabled: () => enabled });
+  const definition = { ...graph, systemReminder: "Graph reminder" };
+  const [left, right] = await Promise.all([pause(a, definition), pause(b, definition)]);
+  enabled = false;
   const [one, two] = await Promise.all([a.connect(), b.connect()]);
   const current = { executionId };
-  expect(await one.execution("current_step", current)).toContain("https://one.test/run/");
-  expect(await two.execution("current_step", current)).toContain("https://two.test/run/");
+  const first = await one.execution("current_step", current);
+  const second = await two.execution("current_step", current);
+  expect(first).toContain("https://one.test/run/");
+  expect(first).toContain("Only one");
+  expect(first).not.toContain("Graph reminder");
+  expect(second).toContain("https://two.test/run/");
+  expect(second).toContain("Graph reminder");
   a.sqlite.prepare("UPDATE user SET isAdmin=0 WHERE id=?").run(other);
   await a.answer(other, left.saved.revision).expect(403);
   await a.services.lock.createLock({
@@ -523,6 +534,8 @@ test("web and MCP share one execution and one receipt without affecting another 
   expect(await step(right.attempt.attemptId)).toContain("ATTEMPT_STALE");
   const text = await two.execution("current_step", current);
   expect(text).toContain("Confirm at https://two.test/");
+  expect(text).toContain("Only two");
+  expect(text).not.toContain("Graph reminder");
   const next = text.match(/Step attempt ID:\s*([a-f0-9-]+)/i)![1];
   expect(next).not.toBe(right.attempt.attemptId);
   const receipt = await step(next);
@@ -885,7 +898,7 @@ test("workspace dispatch returns a receipt reference only after admission", asyn
   const files = communicationOwnerFixture(() => {
     if (lost) throw new Error("reply lost");
   });
-  const client = await instance("connected", workspace, files.owner).connect();
+  const client = await instance("connected", workspace, { fileOwner: files.owner }).connect();
   expect(JSON.parse(await client.call("communication", input))).toMatchObject({
     state: "completed",
   });

@@ -106,6 +106,13 @@ for single resources, batches and paged SQL listings.
 Register values before the first `resolve` or `run`. A fork inherits factories.
 Supply borrowed values again and close each container when its clients finish.
 
+To test a workflow's own reminder, call
+`container.register("workflowRemindersEnabled", () => true)` before resolving the runtime.
+Isolated runtimes default to disabled. Only the installed registrations read
+`MOIRA_ENABLE_WORKFLOW_REMINDERS`. An executor constructed without runtime bindings
+adds no configured reminder. The language guidance is independent.
+See [reminder priority and replay](workflow/engine/system-reminder-priority.test.ts).
+
 To observe exceptions that reach the MCP registration wrapper, register a
 `toolLogger` with `error` and `warn` methods. The [embedded client test](integration/moira-container.test.ts)
 also registers `adapters` with a test `staticDomain` and a `workspace` factory that

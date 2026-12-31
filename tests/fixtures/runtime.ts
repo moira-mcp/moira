@@ -118,7 +118,10 @@ export function makeInstance(
   name: string,
   messages?: string[],
   extra: Partial<
-    Pick<WorkflowRuntimeOptions, "runner" | "registry" | "telegram" | "encryption" | "fileOwner">
+    Pick<
+      WorkflowRuntimeOptions,
+      "runner" | "registry" | "telegram" | "encryption" | "fileOwner" | "workflowRemindersEnabled"
+    >
   > = {},
 ) {
   const db = runtimeDatabase(sqlite);

@@ -100,8 +100,8 @@ export interface WorkflowGraph {
 
   /**
    * Per-workflow system reminder (optional)
-   * Overrides server reminder settings only when MOIRA_ENABLE_WORKFLOW_REMINDERS=true.
-   * Added to each execute_step response
+   * A nonempty value takes priority when enabled by the runtime.
+   * The installed server uses MOIRA_ENABLE_WORKFLOW_REMINDERS=true to opt in.
    */
   systemReminder?: string;
 }

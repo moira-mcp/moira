@@ -48,8 +48,6 @@ import {
 } from "@mcp-moira/shared/metrics";
 import { updateContext, getRequestContext } from "@mcp-moira/shared/logging/context";
 import { sanitizeInput } from "@mcp-moira/shared/logging/sanitize-input";
-import { getMcpTextService } from "@mcp-moira/shared/services";
-import { areWorkflowRemindersEnabled } from "@mcp-moira/shared/config/env";
 import { ValidationError, ConflictError } from "@mcp-moira/shared/errors";
 import { stepAttemptBindingMatches } from "@mcp-moira/shared/step-attempt-binding";
 
@@ -991,7 +989,8 @@ export class UniversalGraphExecutor implements IGraphExecutor {
    * 4. Global default (mcp.systemReminder)
    */
   private async getSystemReminder(graph: WorkflowGraph): Promise<string | null> {
-    if (graph.systemReminder && areWorkflowRemindersEnabled()) {
+    if (!this.bindings) return null;
+    if (graph.systemReminder && this.bindings.workflowRemindersEnabled()) {
       return graph.systemReminder;
     }
 
@@ -1009,9 +1008,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         hasRequestContext: !!requestContext,
       });
 
-      const reminder = await (
-        this.bindings?.services.mcpText ?? getMcpTextService()
-      ).getSystemReminderWithOverride(context);
+      const reminder = await this.bindings.services.mcpText.getSystemReminderWithOverride(context);
       return reminder || null;
     } catch (error) {
       this.logger.debug("Failed to get system reminder from global settings", {

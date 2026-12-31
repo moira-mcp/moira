@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { randomUUID } from "node:crypto";
 import { MCP_TEXT_KEYS } from "@mcp-moira/shared";
 import { runWithContextAsync } from "@mcp-moira/shared/logging/context";
-import { AGENT_LANGUAGE_REMINDER, type WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { ServiceContainer } from "@mcp-moira/shared/services";
+import {
+  AGENT_LANGUAGE_REMINDER,
+  installedWorkflowRegistrations,
+  UniversalGraphExecutor,
+  InMemoryRepository,
+  type WorkflowGraph,
+} from "@mcp-moira/workflow-engine";
 import { requestContext } from "../../../packages/mcp-server/src/core/request-context.js";
 
 beforeEach(() => {
@@ -41,8 +48,9 @@ function graph(systemReminder?: string): WorkflowGraph {
     ],
   };
 }
-function settings(values: Record<string, string>) {
+function settings(values: Record<string, string>, enabled?: boolean) {
   const container = executionContainer();
+  if (enabled !== undefined) container.register("workflowRemindersEnabled", () => enabled);
   jest
     .spyOn(container.resolve("globals"), "getValue")
     .mockImplementation(async (key) => values[key] ?? null);
@@ -56,6 +64,47 @@ const defaults = {
 };
 
 describe("Actual execution reminder presentation", () => {
+  test("only the installation reads the operator switch", async () => {
+    const installed = new ServiceContainer(installedWorkflowRegistrations);
+    try {
+      const enabled = installed.resolve("workflowRemindersEnabled");
+      expect(enabled()).toBe(false);
+      process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
+      expect(enabled()).toBe(true);
+    } finally {
+      await installed.close();
+    }
+  });
+
+  test("isolates reminder choices on the same graph without installation access", async () => {
+    const owned = settings(defaults, true);
+    const independent = settings(defaults);
+    const repository = new InMemoryRepository();
+    const bare = { repository, executor: new UniversalGraphExecutor(repository) };
+    const workflow = graph("WORKFLOW SENTINEL");
+    const read = jest.fn(() => {
+      throw new Error("No installation");
+    });
+    Object.defineProperty(process.env, "MOIRA_ENABLE_WORKFLOW_REMINDERS", {
+      get: read,
+      configurable: true,
+    });
+    const [authored, fallback, unconfigured] = await Promise.all(
+      [owned, independent, bare].map(async ({ repository, executor }) => {
+        await repository.saveWorkflow(workflow, "user");
+        const id = await executor.startWorkflow(workflow, undefined, "user");
+        return executor.executeStep(id);
+      }),
+    );
+    expect(read).not.toHaveBeenCalled();
+    expect(authored).toContain("WORKFLOW SENTINEL");
+    expect(authored).not.toContain("GLOBAL SENTINEL");
+    expect(fallback).toContain("GLOBAL SENTINEL");
+    expect(fallback).not.toContain("WORKFLOW SENTINEL");
+    expect(unconfigured).toContain(AGENT_LANGUAGE_REMINDER);
+    expect(unconfigured).not.toContain("WORKFLOW SENTINEL");
+  });
+
   test.each<{
     name: string;
     values: Record<string, string>;
@@ -114,8 +163,7 @@ describe("Actual execution reminder presentation", () => {
   ])(
     "$name keeps reminder selection while adding universal language guidance",
     async ({ values, context, authored, selected, enableWorkflowReminder }) => {
-      if (enableWorkflowReminder) process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
-      const { lookup, repository, executor } = settings(values);
+      const { lookup, repository, executor } = settings(values, enableWorkflowReminder);
       const workflow = graph(authored);
       await repository.saveWorkflow(workflow, "user");
       const executionId = await executor.startWorkflow(workflow, undefined, "user");
@@ -158,8 +206,7 @@ describe("Actual execution reminder presentation", () => {
   ] as const)(
     "heads the directive with its own label and puts jumps before reminders",
     async (fields, heading) => {
-      process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
-      const { repository, executor } = executionFixture();
+      const { repository, executor } = settings({}, true);
       const workflow = graph("AUTHORED REMINDER");
       workflow.progress = { nodes: [{ id: "work", label: "Work", content: { summary: "Work" } }] };
       Object.assign(workflow.nodes[1], { progressNodeId: "work" }, fields);
@@ -307,11 +354,13 @@ describe("Actual execution reminder presentation", () => {
   });
 
   test("normal, resumed and replayed responses preserve durable bytes and original attempt identity", async () => {
-    process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
+    let enabled = true;
     const {
       engine,
       workflow: { repository, executor },
-    } = executionContainer().resolve("tools");
+    } = executionContainer()
+      .register("workflowRemindersEnabled", () => enabled)
+      .resolve("tools");
     const workflow = graph("AUTHORED REMINDER");
     await repository.saveWorkflow(workflow, "user");
     const executionId = await executor.startWorkflow(workflow, undefined, "user");
@@ -323,7 +372,7 @@ describe("Actual execution reminder presentation", () => {
     const original = structuredClone(current);
     const state = structuredClone(await repository.getExecution(executionId));
     expect(original.response).toContain("AUTHORED REMINDER");
-    delete process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS;
+    enabled = false;
     expect(original.response).not.toContain(AGENT_LANGUAGE_REMINDER);
     expect(await executor.presentCurrentStep(executionId)).toBe(normal);
     expect(await executor.presentCurrentStep(executionId)).toBe(normal);
@@ -333,6 +382,8 @@ describe("Actual execution reminder presentation", () => {
     expect(normal.split(AGENT_LANGUAGE_REMINDER)).toHaveLength(2);
     expect(await repository.getExecutionAttempt(current.attemptId)).toEqual(original);
     expect(await repository.getExecution(executionId)).toEqual(state);
+    const next = await executor.startWorkflow(workflow, undefined, "user");
+    expect(await executor.executeStep(next)).not.toContain("AUTHORED REMINDER");
     const completion = await executor.executeStep(executionId, { answer: "готово" }, undefined, {
       userId: "user",
       attemptId: current.attemptId,
