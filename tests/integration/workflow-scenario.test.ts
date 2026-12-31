@@ -544,9 +544,26 @@ test.each(["before", "after"] as const)(
       run?.visits?.filter((v) => v.nodeId === "review" && v.exitKey === "success"),
     ).toHaveLength(2);
     expect(await attempt(bounded, id)).toBeFalsy();
+    const endings = (scenario: Scenario) =>
+      scenario.sqlite
+        .prepare(
+          "SELECT action, source, json_extract(metadata, '$.outcome') AS outcome FROM auditLog WHERE resourceId=? AND action IN ('execution:complete','execution:cancel')",
+        )
+        .all(id);
+    expect(endings(bounded)).toEqual([
+      { action: "execution:cancel", source: "mcp", outcome: "stopped" },
+    ]);
     expect(bounded.messages).toHaveLength(phase === "after" ? 1 : 0);
     expect(await call(await other.connect(), request)).toContain("materialize/");
     expect(other.messages).toHaveLength(1);
+    await call(await other.connect(), {
+      ...request,
+      attemptId: (await attempt(other, id))!.attemptId,
+      input: {},
+    });
+    expect(endings(other)).toEqual([
+      { action: "execution:complete", source: "mcp", outcome: null },
+    ]);
   },
 );
 
