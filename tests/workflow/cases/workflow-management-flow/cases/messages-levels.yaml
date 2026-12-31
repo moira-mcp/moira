@@ -202,9 +202,6 @@ cases:
         input:
           progress_requirements_outcome: Pending
           complexity_tier: complex
-          planned_changes:
-            - title: Collect the release items
-            - title: Check each item
       - design-checklist
       - pass-design-review
       - notify: notify-create-started
@@ -252,18 +249,15 @@ cases:
       - at: prepare-edit-workflow
         input:
           progress_source_outcome: Pending
-          escalation_reason: ""
           local_workflow_path: ""
           workflow_artifact_path: ./moira-ws/workflow-management-flow-edit-complex-interactive/workflow.json
       - at: gather-edit-requirements
         input:
+          additional_edit_scope: none
           progress_requirements_outcome: Pending
           recorded_tier: complex
           complexity_tier: complex
           audit_predecided: false
-          planned_changes:
-            - title: Collect the release items
-            - title: Check each item
       - audit-without-additions
       - finish-interactive-edit-locally
     checks:
@@ -273,3 +267,56 @@ cases:
       status: completed
       at: end
       variables: {}
+
+  - id: notice-late-target
+    title: A late project path needs no second delivery question or approval
+    delivery: *simple-approval
+    steps:
+      - open-simple-edit
+      - ask-about-simple-edit-delivery
+      - authorize-both-writes
+      - at: resolve-project-target
+        input: { local_workflow_path: workflows/release-checklist.json }
+      - confirm-server-save
+      - confirm-project-update
+      - notify: notify-finished
+    checks:
+      - at: save-workflow-to-target
+        variables: { upload_success: pending, repository_result: authorized }
+      - notify: notify-finished
+        includes: [the existing workflow was updated on the server., Project copy updated.]
+    expect:
+      status: completed
+      at: end
+      variables: { upload_success: yes, repository_result: synced }
+
+  - id: notice-predecided-target-withdrawn
+    title: Withdraw predecided project consent without repeating the delivery question
+    delivery:
+      title: *task-title
+      note: Keep publication authorization separate from the task
+      gates: [user-final-review]
+      questions: [notify-final-review]
+      private: *private-request
+    steps:
+      - open-simple-edit
+      - plan-simple-edit
+      - ask-for-simple-edit-review
+      - approve-with-delivery-settled
+      - answer: decline-both-writes
+        with: { sync_authorized: true, decision_summary: Only a project update was requested }
+      - at: resolve-project-target
+        input:
+          {
+            sync_authorized: false,
+            progress_delivery_outcome: The owner withdrew the project update.,
+          }
+      - notify: notify-finished
+    checks:
+      - message-local-completion
+    expect:
+      status: completed
+      at: end
+      avoids: [save-workflow-to-target, sync-local-file]
+      variables:
+        { upload_success: declined, repository_result: not_requested, sync_authorized: false }

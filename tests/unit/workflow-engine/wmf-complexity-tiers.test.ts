@@ -165,6 +165,11 @@ describe("the starting templates", () => {
     const handoff = renderVisit("check-work");
     expect(handoff).toContain("edition/revised");
     expect(handoff).not.toContain("review/previous");
+    expect(handoff).toContain("Obtain their assessment before disclosing rationale");
+    expect(handoff).toContain("under unchanged terms to the critic who raised the finding");
+    expect(handoff).toContain("Check all changes since the edition they examined");
+    expect(handoff).toContain("repeat the full fresh review in the order above");
+    expect(handoff).not.toContain("Require fresh review after correction");
   });
 
   test("the conversation recommends exactly the templates the bootstrap delivers", async () => {
@@ -274,6 +279,58 @@ function acceptsAnswer(nodeId: string, answer: Record<string, unknown>): boolean
   return SchemaValidator.validate(answer, schema).isValid;
 }
 
+describe("Reopening prerequisites before a direct build", () => {
+  test.each([
+    ["revise-create-requirements", {}],
+    ["refine-structure", {}],
+    ["revise-edit-requirements", { additional_edit_scope: "none" }],
+    ["revise-edit-plan", { additional_edit_scope: "none" }],
+    ["teleport-revise-process", { additional_edit_scope: "none" }],
+    ["reassess-design-contract", { additional_edit_scope: "none" }],
+  ])("%s can reopen the level without inventing a plan or claiming progress", (id, scope) => {
+    const reopen = {
+      ...scope,
+      revision_base: "requirements",
+      planned_changes: [],
+      progress_requirements_outcome: "Added interacting review loops",
+    };
+    expect(acceptsAnswer(id, reopen)).toBe(true);
+    expect(acceptsAnswer(id, { ...reopen, progress_build_outcome: "Built" })).toBe(false);
+    expect(acceptsAnswer(id, { ...reopen, light_repair_pending: "" })).toBe(false);
+    expect(acceptsAnswer(id, { ...reopen, progress_design_outcome: "Revised" })).toBe(false);
+  });
+
+  test.each(["gather-workflow-requirements", "gather-edit-requirements"])(
+    "%s retires a stale reason when the level is reconsidered",
+    (id) => {
+      const node = wmf.nodes.find((candidate) => candidate.id === id) as AgentDirectiveNode;
+      expect(node.expressions).toContain('escalation_reason = ""');
+      expect(node.directive).toContain("actual reason for the current level");
+    },
+  );
+
+  test("source preparation clears the previous audit and escalation without caller input", () => {
+    const id = "prepare-edit-workflow";
+    const source = {
+      workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
+      local_workflow_path: "",
+      progress_source_outcome: "Verified source",
+    };
+    expect(acceptsAnswer(id, source)).toBe(true);
+    expect(acceptsAnswer(id, { ...source, escalation_reason: "" })).toBe(false);
+    const node = wmf.nodes.find((candidate) => candidate.id === id) as AgentDirectiveNode;
+    expect(node.expressions).toEqual(
+      expect.arrayContaining([
+        'escalation_reason = ""',
+        'additional_edit_scope = "none"',
+        "audit_predecided = false",
+        "planned_done = 0",
+        "planned_changes = []",
+      ]),
+    );
+  });
+});
+
 describe("the level only rises during a create run", () => {
   test("the requirements owner sets any level", () => {
     for (const complexity_tier of ["simple", "standard", "complex"]) {
@@ -281,7 +338,9 @@ describe("the level only rises during a create run", () => {
         acceptsAnswer("gather-workflow-requirements", {
           complexity_tier,
           progress_requirements_outcome: "Requirements captured",
-          planned_changes: [{ title: "Collect the items" }],
+          ...(complexity_tier === "simple"
+            ? { planned_changes: [{ title: "Collect the items" }] }
+            : {}),
         }),
       ).toBe(true);
     }
@@ -295,14 +354,14 @@ describe("the level only rises during a create run", () => {
     (id, outcome) => {
       const escalate = (complexity_tier: string) => ({
         [outcome]: "escalate",
-        light_repair_pending: "",
+        ...(id === "fix-light-review-findings" ? { light_repair_pending: "" } : {}),
         complexity_tier,
         escalation_reason: "It needs a review-and-redo loop",
-        ...RESETS,
         progress_review_outcome: "Level raised",
       });
       const standard = { ...escalate("standard"), audit_predecided: false };
       expect(acceptsAnswer(id, standard)).toBe(true);
+      expect(acceptsAnswer(id, { ...standard, ...RESETS })).toBe(false);
       expect(acceptsAnswer(id, escalate("standard"))).toBe(false);
       expect(acceptsAnswer(id, escalate("complex"))).toBe(true);
       expect(acceptsAnswer(id, { ...escalate("complex"), audit_predecided: false })).toBe(false);
@@ -313,8 +372,8 @@ describe("the level only rises during a create run", () => {
   );
 
   test.each([
-    ["review-workflow-minimum", { light_review_outcome: "pass", light_repair_pending: "" }],
-    ["review-workflow-minimum", { light_review_outcome: "repair", light_repair_pending: "" }],
+    ["review-workflow-minimum", { light_review_outcome: "pass" }],
+    ["review-workflow-minimum", { light_review_outcome: "repair" }],
     [
       "fix-light-review-findings",
       {
@@ -338,7 +397,6 @@ describe("the level only rises during a create run", () => {
       quality_review_outcome: "escalate",
       complexity_tier,
       escalation_reason: "Two loops now interact",
-      ...RESETS,
       progress_review_outcome: "Level raised",
     });
     expect(acceptsAnswer("review-workflow-quality", answer("complex"))).toBe(true);
@@ -533,7 +591,10 @@ describe("an edit starts from the level recorded on the flow", () => {
   const owner = (answer: Record<string, unknown>) =>
     acceptsAnswer("gather-edit-requirements", {
       progress_requirements_outcome: "Requirements captured",
-      planned_changes: [{ title: "Rename the step" }],
+      ...(answer.complexity_tier === "simple"
+        ? { planned_changes: [{ title: "Rename the step" }] }
+        : {}),
+      additional_edit_scope: "none",
       audit_predecided: false,
       ...answer,
     });
@@ -571,9 +632,15 @@ describe("an edit starts from the level recorded on the flow", () => {
     );
     expect(text).toContain("A tag alone cannot establish earlier coverage");
     expect(text).toContain("higher responsibilities to the entire workflow");
-    expect(text).toContain("Only an explicit interactive request permits lowering");
-    expect(text).toContain("new level before taking effect");
-    expect(text).toContain("Never lower autonomously");
+    expect(text).toContain(
+      "Lower an active or recorded level only on a current explicit interactive request",
+    );
+    expect(text).toContain(
+      "Record the source level, agreed level and reason before applying the decision",
+    );
+    expect(text).toContain(
+      "Only then return lowering_request with the decision or a protected reference",
+    );
     expect(text).toContain("full audit or unbounded change needs at least standard");
     expect(text).toContain("Preserve late requests");
   });
@@ -584,6 +651,7 @@ describe("an edit starts from the level recorded on the flow", () => {
     const answer = {
       recorded_tier: "complex",
       complexity_tier: "complex",
+      additional_edit_scope: "none",
       audit_predecided: true,
       progress_requirements_outcome: "Fix the approval reminder and keep the agreed audit scope",
     };
@@ -695,6 +763,16 @@ describe("the person can ask for a simpler process where they are present", () =
   };
   const plan = { ...revision, planned_changes: [{ title: "List the items" }] };
   const scope = { additional_edit_scope: "none" };
+  test.each([
+    ["approve-structure", { structure_approved: "yes" }],
+    ["approve-structure", { structure_approved: "no", structure_feedback: "Keep the old route" }],
+    ["present-edit-plan", { plan_approval: "yes" }],
+    ["present-edit-plan", { plan_approval: "no", user_feedback: "Keep the old route" }],
+  ])("%s cannot replace the plan on an ordinary decision (%o)", (id, answer) => {
+    expect(acceptsAnswer(id, answer)).toBe(true);
+    expect(acceptsAnswer(id, { ...answer, planned_changes: plan.planned_changes })).toBe(false);
+  });
+
   const gates: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
     ["approve-structure", { structure_approved: "yes" }, plan],
     ["present-edit-plan", { plan_approval: "yes" }, { ...plan, ...scope }],
@@ -955,13 +1033,15 @@ describe("the flow's own texts agree with its routes on every level", () => {
   });
 
   test("an ordinary repair stays pending until the light review answers", () => {
-    expect(
-      acceptsAnswer("review-workflow-minimum", {
-        light_review_outcome: "pass",
-        progress_review_outcome: "Passed",
-        light_repair_pending: "",
-      }),
-    ).toBe(true);
+    const review = wmf.nodes.find(
+      (node) => node.id === "review-workflow-minimum",
+    ) as AgentDirectiveNode;
+    expect(review.expressions).toContain('light_repair_pending = ""');
+    const pass = { light_review_outcome: "pass", progress_review_outcome: "Passed" };
+    expect(acceptsAnswer(review.id, pass)).toBe(true);
+    for (const light_repair_pending of ["", "yes"]) {
+      expect(acceptsAnswer(review.id, { ...pass, light_repair_pending })).toBe(false);
+    }
     expect(
       acceptsAnswer("fix-light-review-findings", {
         repair_outcome: "changed",
@@ -970,13 +1050,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
         light_repair_pending: "yes",
       }),
     ).toBe(true);
-    expect(
-      acceptsAnswer("review-workflow-minimum", {
-        light_review_outcome: "pass",
-        progress_review_outcome: "Passed",
-        light_repair_pending: "yes",
-      }),
-    ).toBe(false);
     expect(
       acceptsAnswer("fix-light-review-findings", {
         repair_outcome: "changed",
@@ -1009,6 +1082,12 @@ describe("the flow's own texts agree with its routes on every level", () => {
       not_reproduced_reason: "The route ends at `end`; traced on the schema",
     };
     expect(acceptsAnswer("fix-light-review-findings", withReason)).toBe(true);
+    expect(
+      acceptsAnswer("fix-light-review-findings", {
+        ...withReason,
+        progress_build_outcome: "Rebuilt",
+      }),
+    ).toBe(false);
     expect(
       acceptsAnswer("fix-light-review-findings", { ...withReason, light_repair_pending: "" }),
     ).toBe(false);
@@ -1048,6 +1127,8 @@ describe("a workflow's agent explains the options and argues its recommendation 
     expect(ask.directive).toContain("approval permits only the agreed use");
     expect(ask.directive).toContain("refusal ends the run without acting");
     expect(ask.directive).toContain("Recommend an answer based on the work and explain why");
+    expect(ask.directive).toContain("pass them privately to the authorized caller");
+    expect(ask.directive).toContain("Do not offer additional work or imply acceptance");
     expect(SchemaValidator.validate({ decision: "approved" }, ask.inputSchema!).isValid).toBe(
       false,
     );
@@ -1072,26 +1153,115 @@ describe("a workflow's agent explains the options and argues its recommendation 
       expect(template.nodes.find((node) => node.id === ask.connections[output])?.type).toBe("end");
     }
   });
+});
 
+describe("WMF repair and delivery decisions", () => {
+  test("a disputed full review preserves the build until the artifact actually changes", () => {
+    const id = "fix-quality-issues";
+    const dispute = { repair_outcome: "not_reproduced", progress_review_outcome: "Disputed" };
+    const changed = { repair_outcome: "changed", progress_review_outcome: "Check the fix" };
+    const build = { progress_build_outcome: "Corrected workflow" };
+    expect(acceptsAnswer(id, dispute)).toBe(true);
+    expect(acceptsAnswer(id, { ...dispute, ...build })).toBe(false);
+    expect(acceptsAnswer(id, changed)).toBe(false);
+    expect(acceptsAnswer(id, { ...changed, ...build })).toBe(true);
+  });
+
+  const save = {
+    workflow_name: "Release checklist",
+    workflow_version: "1.0.0",
+    decision_summary: "Save to the server only, as requested.",
+    progress_delivery_outcome: "Server save authorized",
+    delivery_ref: "delivery.md",
+    upload_confirmed: true,
+    upload_method: "standard",
+  };
+  const serverOnly = { ...save, sync_authorized: false };
   test("server approval neither grants project access nor proves the upload succeeded", () => {
-    const save = {
-      workflow_name: "Release checklist",
-      workflow_version: "1.0.0",
-      decision_summary: "Save to the server only, as requested.",
-      progress_delivery_outcome: "Server save authorized",
-      delivery_ref: "delivery.md",
-      upload_confirmed: true,
-      upload_method: "standard",
-      upload_success: "pending",
-      repository_result: "not_requested",
-    };
-    const serverOnly = { ...save, sync_authorized: false };
     expect(acceptsAnswer("ask-upload", serverOnly)).toBe(true);
     expect(acceptsAnswer("ask-upload", save)).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_success: "pending" })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...serverOnly, repository_result: "not_requested" })).toBe(
+      false,
+    );
     expect(acceptsAnswer("ask-upload", { ...serverOnly, repository_result: "authorized" })).toBe(
       false,
     );
     expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_success: "yes" })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_method: "none" })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_confirmed: false })).toBe(false);
+  });
+
+  test("a receipt preserves a completed effect without authorizing another write", () => {
+    const prior = {
+      ...serverOnly,
+      upload_confirmed: false,
+      verified_server_receipt: "delivery.md#server",
+      verified_project_receipt: "delivery.md#project",
+    };
+    expect(acceptsAnswer("ask-upload", prior)).toBe(true);
+    expect(acceptsAnswer("ask-upload", { ...prior, upload_method: "none" })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...prior, upload_confirmed: true })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...prior, sync_authorized: true })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...prior, verified_server_receipt: " " })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...prior, verified_project_receipt: " " })).toBe(false);
+    expect(
+      acceptsAnswer("ask-upload", {
+        ...serverOnly,
+        verified_project_receipt: "delivery.md#project",
+      }),
+    ).toBe(true);
+  });
+
+  test.each<[boolean, Record<string, string>, string]>([
+    [true, {}, "resolve-project-target"],
+    [true, { local_workflow_path: "" }, "resolve-project-target"],
+    [true, { local_workflow_path: "workflows/release.json" }, "begin-project-sync"],
+    [false, {}, "select-server-operation"],
+  ])(
+    "project permission %s with %o routes to %s before any notice",
+    (sync_authorized, target, expected) => {
+      const ask = wmf.nodes.find((node) => node.id === "ask-upload") as AgentDirectiveNode;
+      const answer = { ...save, sync_authorized };
+      const { output } = selectOutput(ask.cases, "success", {
+        executionId: "delivery",
+        workflowId: "workflow-management-flow",
+        variables: { [ask.id]: answer, sync_authorized, ...target, operating_mode: "autonomous" },
+      });
+      expect(ask.connections[output]).toBe(expected);
+    },
+  );
+
+  test("only a missing authorized target can be supplied and withdrawal cannot replace it", () => {
+    const id = "resolve-project-target";
+    const path = { local_workflow_path: "workflows/release.json" };
+    const withdrawal = {
+      sync_authorized: false,
+      progress_delivery_outcome: "Project update withdrawn",
+    };
+    expect(acceptsAnswer(id, { sync_authorized: false })).toBe(false);
+    expect(acceptsAnswer(id, path)).toBe(true);
+    expect(acceptsAnswer(id, withdrawal)).toBe(true);
+    expect(acceptsAnswer(id, { ...path, ...withdrawal })).toBe(false);
+    expect(acceptsAnswer(id, { local_workflow_path: " " })).toBe(false);
+    expect(acceptsAnswer(id, { sync_authorized: true })).toBe(false);
+    expect(acceptsAnswer("ask-upload", { ...save, sync_authorized: true, ...path })).toBe(false);
+  });
+
+  test("a withheld write can revoke permission while a written file still needs verification", () => {
+    const id = "sync-local-file";
+    const withheld = { repository_result: "withheld", progress_delivery_outcome: "Target changed" };
+    const written = {
+      repository_result: "written_unverified",
+      progress_delivery_outcome: "Written, lint failed",
+    };
+    expect(acceptsAnswer(id, withheld)).toBe(true);
+    expect(acceptsAnswer(id, { ...withheld, sync_authorized: false })).toBe(true);
+    expect(acceptsAnswer(id, { ...withheld, sync_authorized: true })).toBe(false);
+    expect(acceptsAnswer(id, written)).toBe(true);
+    expect(acceptsAnswer(id, { ...written, sync_authorized: false })).toBe(false);
+    expect(directive(id)).toContain("On revocation also return sync_authorized=false");
+    expect(directive(id)).toContain("Never repeat a write to repair a check");
   });
 
   test.each([

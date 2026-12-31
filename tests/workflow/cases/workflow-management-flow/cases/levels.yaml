@@ -3,11 +3,18 @@ cases:
     title: Review a new simple checklist without a separate design
     steps:
       - start-simple-create
+      - answer: review-workflow-minimum-pass
+        with: { light_repair_pending: "" }
+        reject:
+          rule: additionalProperties
+          because: The graph clears the previous dispute after the review.
       - review-workflow-minimum-pass
       - finish-without-upload
     checks:
       - at: gather-workflow-requirements
         directive: [Create a release checklist that checks each item before sign-off.]
+      - at: create-workflow-json
+        variables: { progress_design_outcome: No separate design at the simple level. }
     expect: simple-create
 
   - id: simple-edit
@@ -23,6 +30,7 @@ cases:
       - at: gather-edit-requirements
         directive: [Check each release item before sign-off. Preserve the existing refusal path.]
       - at: apply-workflow-changes
+        variables: { progress_design_outcome: No separate design at the simple level. }
         directive:
           - Apply the requirements directly
           - What would exact execution still miss?

@@ -279,3 +279,184 @@ cases:
         action_type: create
         repository_result: not_requested
         upload_success: declined
+
+  - id: reopen-create-level
+    title: A change to the design assumptions returns to requirements before a complex build
+    steps:
+      - create-checklist
+      - design-new-process
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - answer: accept-proposed-structure
+        with: { planned_changes: [{ title: Replace the reviewed plan }] }
+        reject: { rule: not, because: Ordinary approval cannot rewrite the design. }
+      - approve-structure-4
+      - answer: refine-structure
+        with: { planned_changes: [] }
+        reject:
+          rule: minItems
+          field: planned_changes
+          because: A revised design needs a real plan before review.
+      - answer: refine-structure
+        with: { revision_base: requirements, planned_changes: [] }
+        without: [progress_design_outcome]
+      - create-complex
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: gather-workflow-requirements
+        visit: 2
+        variables: { planned_done: 0, planned_changes: [] }
+      - at: design-workflow-structure
+        visit: 2
+        variables: { complexity_tier: complex }
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex }
+
+  - id: reopen-edit-source
+    title: Replace the source and reconsider level and audit after the previous refusal
+    steps:
+      - edit-replaced-source
+      - materialize-workspace-bootstrap
+      - prepare-archived-checklist
+      - answer: edit-standard
+        with: { audit_predecided: true, additional_edit_scope: Repair archived labels }
+      - decline-audit
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - answer: present-edit-plan
+        with: { planned_changes: [{ title: Replace the reviewed plan }] }
+        reject: { rule: not, because: Ordinary approval cannot replace the reviewed edits. }
+      - answer: present-edit-plan-2
+        with: { user_feedback: The active checklist calls another process. Edit that version. }
+      - answer: revise-edit-plan-none
+        with:
+          revision_base: source
+          progress_source_outcome: Check the active checklist before continuing
+          planned_changes: []
+        without: [progress_design_outcome]
+      - prepare-current-checklist
+      - edit-complex
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - sync-only
+      - sync-local-file-synced
+      - notify: notify-finished
+    checks:
+      - at: revise-edit-plan
+        variables: { additional_edit_scope: Repair archived labels, audit_predecided: true }
+      - at: gather-edit-requirements
+        visit: 2
+        variables:
+          additional_edit_scope: none
+          audit_predecided: false
+          escalation_reason: ""
+          planned_done: 0
+          planned_changes: []
+          local_workflow_path: workflows/current-checklist.json
+      - at: audit-complete-workflow
+        variables: { complexity_tier: complex, additional_edit_scope: none }
+        notDirective: [Repair archived labels, workflows/archived-checklist.json]
+      - at: sync-local-file
+        directive: [workflows/current-checklist.json]
+        notDirective: [workflows/archived-checklist.json]
+    expect:
+      status: completed
+      at: end
+      avoids: [notify-audit-question, save-workflow-to-target]
+      variables: { complexity_tier: complex, repository_result: synced }
+
+  - id: simple-create-reopens-level
+    title: Expand simple work before the first build when a child process becomes necessary
+    steps:
+      - create-checklist
+      - materialize-workspace-bootstrap
+      - create-simple
+      - notify: notify-create-started
+      - at: create-workflow-json
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with:
+          revision_base: requirements
+          progress_requirements_outcome: A separate process must check each release item
+          planned_changes: []
+      - create-complex
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: gather-workflow-requirements
+        visit: 2
+        variables: { planned_done: 0, planned_changes: [], complexity_tier: simple }
+      - at: create-workflow-json
+        visit: 2
+        variables: { complexity_tier: complex }
+    expect:
+      status: completed
+      at: end
+      avoids: [review-workflow-minimum]
+      variables: { complexity_tier: complex }
+
+  - id: simple-edit-reopens-level
+    title: Reassess an expanded edit before applying any changes to the simple source
+    steps:
+      - open-checklist
+      - edit-simple
+      - notify: notify-edit-started
+      - at: apply-workflow-changes
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with:
+          revision_base: requirements
+          progress_requirements_outcome: The owner added a child process for each item
+          planned_changes: []
+      - answer: edit-complex
+        with: { recorded_tier: simple }
+      - audit-complete-workflow-none
+      - approve-apply-and-review-edit
+      - keep-checklist
+    checks:
+      - at: gather-edit-requirements
+        visit: 2
+        variables: { planned_done: 0, planned_changes: [], complexity_tier: simple }
+      - at: audit-complete-workflow
+        variables: { complexity_tier: complex, local_workflow_path: workflows/checklist.json }
+      - at: apply-workflow-changes
+        visit: 2
+        variables: { complexity_tier: complex, planned_done: 0 }
+    expect:
+      status: completed
+      at: end
+      avoids: [review-workflow-minimum, ask-full-antipattern-audit]
+      variables: { complexity_tier: complex }
+
+  - id: revise-requirements-before-design
+    title: A refusal that expands the scope reopens the level decision at the requirements owner
+    steps:
+      - present-simple-checklist
+      - answer: request-defect-repair
+        with: { final_feedback: Check each item in a separate child process }
+      - revise-simple-basis
+      - answer: revise-create-requirements
+        with: { revision_base: requirements, planned_changes: [] }
+      - create-complex
+      - approve-structure
+      - create-workflow-json
+      - review-workflow-quality-pass
+      - finish-without-upload
+    checks:
+      - at: gather-workflow-requirements
+        visit: 2
+        variables: { planned_done: 0, planned_changes: [], progress_build_outcome: Pending }
+      - at: design-workflow-structure
+        variables: { complexity_tier: complex }
+    expect:
+      status: completed
+      at: end
+      variables: { complexity_tier: complex }
