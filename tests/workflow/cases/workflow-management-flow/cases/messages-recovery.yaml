@@ -29,6 +29,31 @@ cases:
       at: end
       variables: {}
 
+  - id: notice-written-unverified
+    title: Keep the confirmed project write separate from its failed validation
+    delivery: *autonomous
+    steps:
+      - recover-confirmed-save
+      - answer: confirm-project-update
+        with:
+          progress_delivery_outcome: The file was written but the project check failed
+          repository_result: written_unverified
+      - notify: notify-finished
+    checks:
+      - at: sync-local-file
+        directive: [Never repeat a write to repair a check]
+      - notify: notify-finished
+        includes:
+          - the existing workflow was updated on the server.
+          - Project file written. Resolve the outstanding checks before acceptance. Do not write it again.
+        excludes: [Project copy updated., Project update failed., Project update unconfirmed.]
+      - final:
+          end: { upload_success: yes, repository_result: written_unverified }
+    expect:
+      status: completed
+      at: end
+      variables: { repository_result: written_unverified }
+
   - id: notice-sync-unknown
     title: Confirm the server save and mark the project update unconfirmed
     delivery: *autonomous
@@ -114,7 +139,7 @@ cases:
 
   - id: notice-cancel-upload
     title: Offer recovery choices and confirm cancellation leaves the workflow in the workspace
-    delivery:
+    delivery: &interactive-recovery
       title: *task-title
       note: Keep publication authorization separate from the task
       gates:
@@ -135,7 +160,6 @@ cases:
         input:
           progress_delivery_outcome: Pending
           error_action: cancel
-          repository_result: cancelled
           decision_summary: The person cancelled because the server is down.
       - notify: notify-cancelled
     checks:
@@ -145,8 +169,7 @@ cases:
             ⚠️ *Saving the workflow failed* — The server was unavailable.
 
 
-            Choose: try again, skip the server save, or cancel. When the workflow belongs to someone else, you
-            can instead save a separate copy, or replace the original if you have administrator rights.
+            How would you like to continue? Review the cause and available options before authorizing another attempt.
       - notify: notify-cancelled
         includes:
           - ⏹ *Cancelled* — “Release checklist” version 1.2.0 remains in the workspace. The server save
@@ -245,3 +268,39 @@ cases:
       status: completed
       at: end
       variables: {}
+
+  - id: cancel-after-project-receipt
+    title: Cancelling the remaining server operation preserves the earlier verified project update
+    delivery: *interactive-recovery
+    steps:
+      - request-simple-edit
+      - prepare-workspace
+      - load-project-source
+      - ask-about-simple-edit-delivery
+      - answer: authorize-publication
+        with:
+          verified_project_receipt: delivery/project.md
+          decision_summary: The project update was verified and only the server save remains
+      - server-unavailable
+      - notify: notify-upload-error
+      - answer: handle-upload-error-cancel
+        with: { decision_summary: The owner cancelled the remaining server save. }
+      - notify: notify-cancelled
+    checks:
+      - at: handle-upload-error
+        variables: { sync_authorized: false, repository_result: synced }
+      - notify: notify-cancelled
+        includes: [The server was unavailable., The verified project update remains in place.]
+        excludes:
+          [
+            Project update failed.,
+            No project update requested.,
+            No further project update will run.,
+          ]
+      - final:
+          end-cancelled: { upload_success: no, sync_authorized: false, repository_result: synced }
+    expect:
+      status: completed
+      at: end-cancelled
+      avoids: [sync-local-file]
+      variables: { repository_result: synced }

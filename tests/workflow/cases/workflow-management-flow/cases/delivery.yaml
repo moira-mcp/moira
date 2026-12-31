@@ -135,6 +135,9 @@ cases:
       - notify: notify-upload-not-saving
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - at: sync-local-file
+        variables: { upload_success: declined, repository_result: authorized }
     expect:
       status: completed
       at: end
@@ -159,6 +162,9 @@ cases:
       - notify: notify-upload-saving
       - upload-success
       - notify: notify-finished
+    checks:
+      - at: save-workflow-to-target
+        variables: { upload_success: pending, repository_result: not_requested }
     expect:
       status: completed
       at: end
@@ -171,3 +177,25 @@ cases:
         action_type: edit
         repository_result: not_requested
         upload_success: yes
+
+  - id: autonomous-workspace-only
+    title: Autonomous edit with a known project path and neither write authorized
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-checklist
+      - edit-unrated
+      - edit-without-full-audit
+      - keep-local-artifact
+      - notify: notify-upload-not-saving
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids:
+        [notify-upload-question, resolve-project-target, save-workflow-to-target, sync-local-file]
+      variables:
+        upload_confirmed: false
+        sync_authorized: false
+        upload_success: declined
+        repository_result: not_requested

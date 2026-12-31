@@ -175,6 +175,7 @@ cases:
         with: { revision_base: audit, audit_predecided: true }
       - answer: edit-simple
         with: { complexity_tier: standard, audit_predecided: true }
+        without: [planned_changes]
       - answer: authorize-audit
         with:
           decision_summary: Please audit the whole workflow before revising the release checklist.

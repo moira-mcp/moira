@@ -3,6 +3,16 @@ cases:
     title: Knowing the project path authorizes neither operation
     steps:
       - review-checklist
+      - answer: upload-and-sync
+        with: { local_workflow_path: workflows/other.json }
+        reject:
+          rule: additionalProperties
+          because: A publication decision cannot replace the verified project target.
+      - answer: keep-local-artifact
+        with: { upload_success: yes }
+        reject:
+          rule: additionalProperties
+          because: A decision cannot serve as a receipt.
       - keep-checklist
     checks:
       - at: prepare-edit-workflow
@@ -55,6 +65,9 @@ cases:
       - notify: notify-upload-error
       - handle-upload-error-cancel
       - notify: notify-cancelled
+    checks:
+      - at: save-workflow-to-target
+        variables: { upload_success: pending, repository_result: not_requested }
     expect:
       status: completed
       at: end-cancelled
@@ -71,24 +84,36 @@ cases:
           upload_method: standard
           upload_success: no
           sync_authorized: false
-          repository_result: cancelled
+          repository_result: not_requested
 
   - id: missing-autonomous-target
-    title: Reconsider both decisions before announcing or sending an autonomous save
+    title: Withdraw only the missing project target before announcing the autonomous save
     steps:
       - autonomous-edit-checklist
       - materialize-workspace-bootstrap
       - prepare-server-only
       - edit-unrated
       - edit-without-full-audit
-      - upload-and-sync
-      - sync-only
-      - upload-only
+      - answer: upload-and-sync
+        with: { decision_summary: Update both copies now. }
+      - at: resolve-project-target
+        input:
+          sync_authorized: false
+          progress_delivery_outcome: The project update was withdrawn. Save only on the server.
       - notify: notify-upload-saving
       - upload-success
       - notify: notify-finished
     checks:
-      - exits: { ask-upload: [no-target, no-target, autonomous-save] }
+      - exits: { ask-upload: [no-target] }
+      - notify: notify-upload-saving
+        includes: [The project update was withdrawn. Save only on the server.]
+        excludes: [Update both copies now.]
+      - at: save-workflow-to-target
+        variables:
+          sync_authorized: false
+          upload_confirmed: true
+          upload_success: pending
+          repository_result: not_requested
     expect:
       status: completed
       at: end
@@ -106,6 +131,11 @@ cases:
           progress_delivery_outcome: The server confirmed the original save.
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - at: reconcile-upload
+        variables: { upload_success: unknown, repository_result: authorized }
+      - at: sync-local-file
+        variables: { upload_success: yes, repository_result: authorized }
     expect: &both-saved
       status: completed
       at: end
@@ -132,6 +162,11 @@ cases:
       - upload-success
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - at: save-workflow-to-target
+        variables: { upload_success: pending, repository_result: authorized }
+      - at: sync-local-file
+        variables: { upload_success: yes, repository_result: authorized }
     expect: *both-saved
 
   - id: project-failed
@@ -314,3 +349,159 @@ cases:
       status: completed
       at: end
       variables: { upload_success: no, sync_authorized: false, repository_result: not_requested }
+
+  - id: verified-effects
+    title: Preserve both verified effects when further writes are no longer authorized
+    steps:
+      - review-checklist
+      - answer: upload-only
+        with: { verified_server_receipt: delivery/server.md }
+        reject:
+          rule: const
+          field: upload_confirmed
+          because: A receipt rules out another save of this edition.
+      - answer: sync-only
+        with: { verified_project_receipt: delivery/project.md }
+        reject:
+          rule: const
+          field: sync_authorized
+          because: A verified project file must not be written twice.
+      - answer: keep-local-artifact
+        with:
+          verified_server_receipt: delivery/server.md
+          upload_method: copy_new
+          verified_project_receipt: delivery/project.md
+          decision_summary: Both deliveries were verified before permission was withdrawn
+          progress_delivery_outcome: The copy and project update are complete
+      - notify: notify-finished
+    checks:
+      - notify: notify-finished
+        includes: [a separate copy was saved. The original is unchanged., Project copy updated.]
+      - final:
+          end:
+            upload_confirmed: false
+            upload_method: copy_new
+            upload_success: yes
+            sync_authorized: false
+            repository_result: synced
+    expect:
+      status: completed
+      at: end
+      avoids: [save-workflow-to-target, sync-local-file, resolve-project-target]
+      variables: { upload_success: yes, repository_result: synced }
+
+  - id: recover-then-revoke
+    title: Retain the server receipt when the remaining project permission is revoked
+    steps:
+      - review-checklist
+      - answer: sync-only
+        with:
+          verified_server_receipt: delivery/server.md
+          upload_method: standard
+          decision_summary: The server already has this edition and only the project update remains
+          progress_delivery_outcome: Server save verified
+      - answer: sync-local-file-synced
+        with: { sync_authorized: false }
+        reject:
+          rule: const
+          field: repository_result
+          because: Withdrawing authorization before the write cannot confirm synchronization.
+      - answer: withhold-project-update
+        with:
+          sync_authorized: false
+          progress_delivery_outcome: The owner withdrew permission for the project update
+      - notify: notify-finished
+    checks:
+      - at: sync-local-file
+        variables: { upload_confirmed: false, upload_success: yes, repository_result: authorized }
+      - final:
+          end:
+            upload_confirmed: false
+            upload_success: yes
+            sync_authorized: false
+            repository_result: withheld
+    expect:
+      status: completed
+      at: end
+      avoids: [save-workflow-to-target]
+      variables: { repository_result: withheld, sync_authorized: false }
+
+  - id: cancel-withdrawn-project
+    title: Withdraw the outstanding project permission while cancelling server recovery
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - upload-denied
+      - notify: notify-upload-error
+      - answer: handle-upload-error-cancel
+        with: { sync_authorized: false }
+      - notify: notify-cancelled
+    expect:
+      status: completed
+      at: end-cancelled
+      avoids: [sync-local-file]
+      variables: { sync_authorized: false, repository_result: cancelled }
+
+  - id: verified-save-new-project
+    title: Announce a newly authorized independent project update after a verified server save
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-checklist
+      - edit-unrated
+      - edit-without-full-audit
+      - answer: sync-only
+        with:
+          verified_server_receipt: delivery/verified.md
+          upload_method: standard
+          decision_summary: Update the project copy with the verified edition.
+      - notify: notify-upload-not-saving
+      - sync-local-file-synced
+      - notify: notify-finished
+    checks:
+      - notify: notify-upload-not-saving
+        includes:
+          [the earlier server save is verified., Update the project copy with the verified edition.]
+        excludes: [keeping this revision off the server.]
+    expect:
+      status: completed
+      at: end
+      avoids: [save-workflow-to-target]
+      variables: { upload_success: yes, repository_result: synced }
+
+  - id: withdraw-project-after-failure
+    title: Decline server recovery and withdraw project permission before a separate write
+    steps:
+      - review-checklist
+      - upload-and-sync
+      - upload-denied
+      - notify: notify-upload-error
+      - answer: handle-upload-error-skip
+        with: { sync_authorized: false }
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids: [sync-local-file]
+      variables: { sync_authorized: false, repository_result: withheld }
+
+  - id: autonomous-withdraw-project-after-failure
+    title: Announce the withdrawal without a project write during autonomous recovery
+    steps:
+      - autonomous-edit-checklist
+      - materialize-workspace-bootstrap
+      - prepare-checklist
+      - edit-unrated
+      - edit-without-full-audit
+      - upload-and-sync
+      - notify: notify-upload-saving
+      - upload-denied
+      - answer: handle-upload-error-skip
+        with: { sync_authorized: false }
+      - notify: notify-upload-skipped
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      avoids: [sync-local-file]
+      variables: { sync_authorized: false, repository_result: withheld }

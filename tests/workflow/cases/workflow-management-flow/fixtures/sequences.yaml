@@ -79,17 +79,16 @@ sequences:
     - authorize-audit
   plan-two-changes:
     - open-checklist
-    - answer: edit-standard
-      with:
-        planned_changes: &both
-          - title: Check the release date
-          - title: Add the release notes
+    - edit-standard
     - notify: notify-audit-question
     - authorize-audit
     - answer: audit-complete-workflow
       with: { additional_edit_scope: Check the release date. Add the release notes }
     - answer: create-edit-plan
-      with: { planned_changes: *both }
+      with:
+        planned_changes:
+          - title: Check the release date
+          - title: Add the release notes
   review-remaining-change:
     - answer: create-edit-plan
       with:

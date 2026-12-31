@@ -10,6 +10,9 @@ cases:
       - sync-only
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - at: sync-local-file
+        variables: { upload_success: declined, repository_result: authorized }
     expect:
       status: completed
       at: end
@@ -79,6 +82,11 @@ cases:
       - reply-still-unknown
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - at: save-workflow-to-target
+        variables: { upload_success: pending, repository_result: authorized }
+      - at: sync-local-file
+        variables: { upload_success: unknown, repository_result: authorized }
     expect:
       status: completed
       at: end
@@ -299,28 +307,48 @@ cases:
         action_type: create
         repository_result: not_requested
         upload_success: no
-  - id: without-a-synchronization-target-reconsider-both-decisions-before-either-write
-    title: Without a synchronization target, reconsider both decisions before either write
+
+  - id: missing-project-target
+    title: Supply only the verified path without repeating the delivery question
     steps:
       - edit-checklist
       - materialize-workspace-bootstrap
       - prepare-server-only
       - choose-audit-scope
       - approve-apply-and-review-edit
-      - upload-and-sync
-      - keep-checklist
+      - sync-only
+      - at: resolve-project-target
+        input: { local_workflow_path: "   " }
+        reject:
+          rule: pattern
+          field: local_workflow_path
+          because: A blank address cannot identify a project file.
+      - at: resolve-project-target
+        input: { local_workflow_path: workflows/checklist.json, upload_confirmed: true }
+        reject:
+          rule: additionalProperties
+          because: Resolving the path cannot authorize a server save.
+      - at: resolve-project-target
+        input: { local_workflow_path: workflows/checklist.json }
+      - sync-local-file-synced
+      - notify: notify-finished
     checks:
-      - exits: { ask-upload: [no-target, success] }
+      - exits: { ask-upload: [no-target] }
+      - at: sync-local-file
+        variables:
+          local_workflow_path: workflows/checklist.json
+          upload_success: declined
+          repository_result: authorized
+        directive: [workflows/checklist.json]
+      - final:
+          end:
+            upload_confirmed: false
+            upload_success: declined
+            sync_authorized: true
+            local_workflow_path: workflows/checklist.json
+            repository_result: synced
     expect:
       status: completed
       at: end
-      avoids:
-        - save-workflow-to-target
-        - sync-local-file
-      variables:
-        upload_confirmed: false
-        upload_method: none
-        upload_success: declined
-        sync_authorized: false
-        repository_result: not_requested
-        action_type: edit
+      avoids: [save-workflow-to-target]
+      variables: { repository_result: synced }
