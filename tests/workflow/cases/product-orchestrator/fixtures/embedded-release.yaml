@@ -1,0 +1,67 @@
+answers:
+  publish-picker:
+    at: frame-product
+    input:
+      direction: continue
+      program_ref: program/picker-pilot.md
+      goal_summary: Let staff test the branch picker before adding confirmation.
+      code_scope: development
+      delivery_request: staged
+      program_parts:
+        - { title: Build and deploy the staff picker, kind: development_release }
+        - { title: Branch confirmation, kind: development }
+      progress_program_outcome: Release the picker to staff and add confirmation.
+  publish-plan:
+    at: frame-product
+    input:
+      direction: continue
+      program_ref: program/plan-pilot.md
+      goal_summary: Publish the booking plan for branch staff.
+      code_scope: none
+      delivery_request: staged
+      program_parts:
+        - { title: Available branches, kind: other }
+        - { title: Write and publish the staff plan, kind: other_release }
+      progress_program_outcome: Check branch availability and share the plan with staff.
+  release-plan:
+    at: review-release
+    input:
+      state: ready
+      summary: Staff may use the booking plan for all listed branches.
+      decision_ref: plan-approval
+      candidate: plan
+      target: staff
+  plan-receipt:
+    at: deliver-release
+    input:
+      state: delivered
+      summary: Staff received the approved plan.
+      receipt_ref: plan-receipt
+  refuse-release:
+    at: review-release
+    input: { state: stop, summary: The owner refused publication. }
+
+sequences:
+  start-pilot: [start-program, publish-picker, announce]
+  review-picker-release: [start-pilot, build-picker, accept-picker]
+  start-plan-release:
+    - start-program
+    - publish-plan
+    - announce
+    - answer: request-advice
+      with: { route: child }
+    - study-branches
+    - advance
+    - write-plan
+    - booking-plan
+  approve-plan-part:
+    - answer: accept-plan
+      with: { verdict: accept_part }
+  deliver-plan-part: [approve-plan-part, release-plan, plan-receipt]
+
+outcomes:
+  no-dispatch:
+    status: completed
+    at: end
+    avoids: [deliver-release, notify-next, report-outcome]
+    variables: { accepted_parts: 0, release_state: held, product_status: blocked }

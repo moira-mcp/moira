@@ -1,4 +1,10 @@
 answers:
+  approve-program:
+    at: review-program
+    input:
+      verdict: announce
+      review_ref: reviews/program.md
+      finding: Each handoff has an owner and a check for the selected branch through confirmation.
   autonomous:
     at: intake
     input:
@@ -21,7 +27,6 @@ answers:
     at: review-product-design
     input:
       verdict: accept
-      reviewed_ref: requirements/001.md#pickup
       finding: A branch chosen at entry stays identifiable through confirmation.
   revised-booking:
     at: design-product
@@ -34,12 +39,12 @@ answers:
     at: review-product-design
     input:
       verdict: accept
-      reviewed_ref: requirements/002.md#pickup
       finding: The revised choice preserves the branch across the affected uses.
   confirmation:
     at: frame-product
     input:
       direction: continue
+      program_ref: program/booking.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: development
       delivery_request: requested
@@ -51,6 +56,7 @@ answers:
     at: frame-product
     input:
       direction: continue
+      program_ref: program/booking.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: development
       delivery_request: requested
@@ -64,6 +70,7 @@ answers:
     at: frame-product
     input:
       direction: continue
+      program_ref: program/booking.md
       goal_summary: Identify the pickup branch before confirming a booking.
       code_scope: none
       delivery_request: none
@@ -98,6 +105,7 @@ sequences:
   revise-booking: [revised-booking, review-revision]
   start-program: [autonomous, prepare]
   announce:
+    - approve-program
     - notify: notify-program
   start-confirmation: [start-program, confirmation, announce]
   start-picker: [start-program, picker-first, announce]

@@ -8,7 +8,7 @@ cases:
         with: { local_closure: incomplete }
       - answer: verify-branch
         with: { state: hold, reason: The local checkpoint is outstanding. }
-      - finish
+      - report
     checks:
       - final: { end: { technical_status: passed, product_status: limited, release_state: held } }
     expect: limited
@@ -27,6 +27,9 @@ cases:
       - record-stop
       - finish
     checks:
+      - at: report-stopped
+        directive: [No release, Tell the user the outcome and limits here once]
+      - exits: { collect-result: [stopped] }
       - final:
           end:
             decision_ref: decision-2
@@ -66,7 +69,13 @@ cases:
       - answer: confirmation
         with: { delivery_request: none }
       - announce
-      - build-confirmation
+      - assign-engineer
+      - at: collect-result
+        input:
+          {
+            stage: stop,
+            cause: The receipt names requirements/001.md instead of requirements/002.md.,
+          }
       - hold
     checks:
       - at: design-product
@@ -145,13 +154,11 @@ cases:
     steps:
       - start-picker
       - select-picker
-      - link-picker
       - answer: picker-ready
         with: { local_closure: incomplete }
       - answer: verify-branch
         with:
           state: hold
-          verified_ref: picker-v1
           reason: The picker passed its checks but local closure is incomplete.
       - answer: block
         with:
@@ -170,14 +177,21 @@ cases:
       variables: { accepted_parts: 0, product_status: blocked, release_state: held }
 
   - id: another-child
-    title: A mismatched child identity stops collection
+    title: The same workflow cannot supply work from a different position
     steps:
-      - start-confirmation
-      - select-engineer
-      - answer: link-engineer
-        with: { child_id: different }
+      - start-picker
+      - build-picker
+      - accept-picker
+      - advance
+      - assign-engineer
+      - at: collect-result
+        input: { stage: stop, cause: The only available report covers the picker alone. }
       - hold
-    checks: [no-acceptance]
+    checks:
+      - at: collect-result
+        visit: 2
+        variables: { assigned_position: 2, assignment_ref: pickup-selector, accepted_parts: 1 }
+      - changes: { accepted_parts: [1] }
     expect: blocked
 
   - id: disputed-final
@@ -206,8 +220,19 @@ cases:
     steps:
       - review-selector
       - reserve-decision
-      - approve-picker
+      - answer: approve-picker
+        with: { confirmed_ref: picker-v1 }
+        reject: { rule: additionalProperties, because: The subject comes from the reviewed pair. }
+      - at: confirm-use
+        input: { answer: stop, response: Only the earlier picker was approved. }
       - hold
+    checks:
+      - at: confirm-use
+        directive:
+          [reviewed candidate selector-v2, Never approve a different result, without asking again]
+      - at: hold-work
+        directive: [Tell the user the outcome and limits here once]
+      - no-acceptance
     expect: blocked
 
   - id: no-more-evidence

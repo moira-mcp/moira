@@ -40,8 +40,9 @@ cases:
           assignment_ref: pickup-selector
           collect-result:
             candidate_ref: selector-v2
-            observed_id: engineer
-            for_requirements: requirements/001.md
+            stage: development
+          assigned_requirements: requirements/001.md
+          assigned_position: 1
       - at: verify-outcome
         directive: [independent-booking-review]
         notDirective: [saved-branch-only]
@@ -89,15 +90,14 @@ cases:
       - answer: picker-first
         with:
           progress_program_outcome: Also confirm opening hours.
-      - announce
+          program_ref: program/weekends.md
+      - answer: approve-program
+        with: { review_ref: reviews/weekends.md }
+      - notify: notify-program
       - assign-engineer
-      - answer: selector-ready
-        with: { for_part: 2, for_requirements: requirements/002.md }
-      - answer: accept-selector
-        with: { reviewed_requirements: requirements/002.md }
-      - answer: verify-branch
-        with: { verified_requirements: requirements/002.md }
-      - finish
+      - selector-ready
+      - accept-selector
+      - confirm-result
     checks:
       - at: design-product
         visit: all
@@ -109,13 +109,20 @@ cases:
         directive: [The branch register now lists weekend closures.]
       - at: frame-product
         visit: last
-        directive: [requirements/002.md#pickup, required order and separate acceptances]
-      - at: link-work
+        directive:
+          [
+            requirements/002.md#pickup,
+            Preserve the first 1 accepted positions,
+            Recheck dependencies,
+          ]
+      - at: review-program
         visit: 2
-        directive: [requirements/002.md, pickup-selector, original terms and amendments]
+        directive: [program/weekends.md, requirements/002.md, 1 accepted positions]
+        variables: { accepted_parts: 1 }
       - at: collect-result
         visit: 2
-        directive: [pre-work expectations for Branch confirmation, at the required moment]
+        directive: [requirements/002.md, pickup-selector, Branch confirmation]
+        variables: { assigned_requirements: requirements/002.md, assigned_position: 2 }
       - final: { end: { product_status: accepted } }
     expect:
       status: completed
@@ -143,16 +150,20 @@ cases:
         with: { cause: The second location requires a separate collection window. }
       - answer: revised-booking
         with: { requirements_ref: requirements/003.md, model_ref: requirements/003.md#window }
-      - answer: review-revision
-        with: { reviewed_ref: requirements/003.md#window }
+      - review-revision
       - confirmation
       - announce
       - assign-engineer
-      - answer: selector-ready
-        with: { for_requirements: requirements/003.md }
+      - selector-ready
       - answer: accept-selector
-        with: { reviewed_requirements: requirements/003.md, review_ref: new-review }
-      - verify-branch
+        with: { review_ref: new-review }
+      - answer: verify-branch
+        with:
+          {
+            state: hold,
+            technical_status: blocked,
+            reason: The decision covers only requirements/001.md.,
+          }
       - hold
     checks:
       - at: design-product

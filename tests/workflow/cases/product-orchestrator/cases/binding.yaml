@@ -1,8 +1,3 @@
-# Invalid assignments, evidence and verdicts stop at collect-result or
-# review-product. Only accept_part, accept or limited can reach route-use.
-# Their checked position and stage select assist/part, whole or limited,
-# respectively. A failed owner confirmation also stops before route-use.
-# Its defensive default therefore has no fresh-run example.
 cases:
   - id: wrong-position
     title: An assignment result for a different position cannot enter review
@@ -11,6 +6,8 @@ cases:
       - assign-engineer
       - answer: selector-ready
         with: { for_part: 2 }
+        reject: { rule: additionalProperties, because: The recorded position cannot be overridden. }
+      - scope-dispute
       - hold
     checks: [no-acceptance]
     expect:
@@ -26,6 +23,8 @@ cases:
       - assign-engineer
       - answer: selector-ready
         with: { for_assignment: obsolete-brief }
+        reject: { rule: additionalProperties, because: The assignment fixes the active scope. }
+      - scope-dispute
       - hold
     checks: [no-acceptance]
     expect:
@@ -35,12 +34,11 @@ cases:
       variables: { product_status: blocked, release_state: held }
 
   - id: different-owner
-    title: The collected result must name the bound developer
+    title: A specialist report cannot satisfy an implementation assignment
     steps:
       - start-confirmation
       - assign-engineer
-      - answer: selector-ready
-        with: { observed_id: picker }
+      - branch-list
       - hold
     checks: [no-acceptance]
     expect:
@@ -49,60 +47,24 @@ cases:
       avoids: [review-product]
       variables: { product_status: blocked, release_state: held }
 
-  - id: review-of-other-assignment
-    title: An unrelated review cannot advance to final verification
-    steps:
-      - review-selector
-      - answer: accept-selector
-        with: { reviewed_assignment: other }
-      - hold
-    checks: [no-acceptance]
-    expect:
-      status: completed
-      at: end
-      avoids: [verify-outcome]
-      variables: { product_status: blocked, release_state: held }
-
   - id: stale-review
-    title: An assessment of an older candidate stops before use
-    steps:
-      - review-selector
-      - answer: accept-selector
-        with: { reviewed_ref: selector-v1 }
-      - hold
+    title: Missing independent evidence for this candidate prevents final verification
+    steps: [review-selector, review-dispute, hold]
     checks: [no-acceptance]
     expect:
       status: completed
       at: end
       avoids: [verify-outcome]
       variables: { product_status: blocked, release_state: held }
-
-  - id: wrong-withdrawal
-    title: A withdrawn request for another version cannot authorize this one
-    steps:
-      - verify-selector
-      - answer: verify-branch
-        with: { state: delivery_withdrawn, verified_ref: selector-v1 }
-      - hold
-    checks: [no-acceptance]
-    expect: invalid-verification
-
-  - id: wrong-limitation
-    title: A limitation on earlier work cannot qualify the current version
-    steps:
-      - verify-selector
-      - answer: verify-branch
-        with: { state: hold, verified_ref: selector-v1 }
-      - hold
-    checks: [no-acceptance]
-    expect: invalid-verification
 
   - id: obsolete-verification
-    title: Final verification must identify the current requirements
+    title: An obsolete requirements override cannot change the assigned edition
     steps:
       - verify-selector
       - answer: verify-branch
         with: { verified_requirements: requirements/000.md }
+        reject: { rule: additionalProperties, because: The assignment fixes the active scope. }
+      - verification-dispute
       - hold
     checks: [no-acceptance]
     expect: invalid-verification
@@ -125,7 +87,7 @@ cases:
     expect: invalid-verification
 
   - id: unavailable-specialist
-    title: Stop before binding when the required specialist is unavailable
+    title: Stop before assignment when the required specialist is unavailable
     steps:
       - start-confirmation
       - at: choose-work
@@ -187,11 +149,11 @@ cases:
       - answer: pilot-only
         with: { choice: reserved }
       - seek-consent
-      - answer: approve-picker
-        with: { confirmed_ref: selector-v2, response: Close engineering only. }
+      - answer: approve-selector
+        with: { response: Close engineering only. }
       - answer: verify-branch
         with: { state: hold, reason: The pilot lacks evidence from readers. }
-      - finish
+      - report
     checks:
       - changes: { product_status: [limited], release_state: [] }
       - final:
@@ -210,7 +172,7 @@ cases:
       - verify-selector
       - answer: verify-branch
         with: { state: hold, reason: The readers were told which branch to choose. }
-      - finish
+      - report
     checks:
       - changes: { product_status: [limited], release_state: [] }
       - final:
@@ -228,25 +190,11 @@ cases:
     steps:
       - start-confirmation
       - assign-engineer
-      - at: collect-result
-        input:
-          stage: sample
-          candidate_ref: mock
-          for_requirements: requirements/001.md
-          for_assignment: pickup-selector
-          observed_id: engineer
-          plan: 1
-          unit: 1
-          attempt: preview
+      - answer: selector-ready
+        without: [finding]
         reject: { rule: required, field: finding, because: The preview lacks a completed finding. }
       - at: collect-result
-        input:
-          stage: sample
-          candidate_ref: mock
-          for_requirements: requirements/001.md
-          for_assignment: pickup-selector
-          for_part: 1
-          finding: The sample shows a branch picker.
+        input: { stage: sample }
         reject: { rule: enum, field: stage, because: A sample is not a completed result. }
       - selector-ready
       - accept-selector
