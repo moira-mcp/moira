@@ -67,7 +67,7 @@ When writing or revising a unit, state the expected result for each distinct sce
 
 When writing or reviewing the plan, ask which failure you could catch sooner and what unrelated checks a local fix would repeat. An access rule can often be verified before the rest of a user journey is built. Keep small states of one action together when another complete cycle adds no useful decision. Return a plan for a concrete cost or risk, never just for its unit count. Preserve the final check across units.
 
-Each revision has an overview and one file per unit. For example, in revision 2, read these files together for the first unit.
+Each plan revision defines checkable completion criteria (Definition of Done, DoD) for the whole change and each unit. For a deferred interaction, name the first check that can observe it. Keep these criteria through repairs and verify them against the original decisions before activation. `plan_units` gives the order. For example, read both files for the first unit of revision 2.
 
 - `plans/2/plan.md` gives the goal, shared decisions and requirements, dependency order and links to each unit by title.
 - `plans/2/step-1/plan.md` gives the assignment, inputs, local effects of shared rules, expected evidence, `visualMode` and `userApproval`. Positions start at 1. The intake preference guides planning. In autonomous mode set `userApproval: true` only for units the user explicitly reserved for personal acceptance.
@@ -89,25 +89,25 @@ At `complete-plan-unit`, use actual behavior to answer any question raised durin
 - `systemic_repair` sends a shared or recurring cause to diagnosis before further edits.
 - `replan` identifies a failed premise, boundary, dependency or criterion. Preserve the original expectation.
 
-After deterministic checks, assess test adequacy against the current assignment, even on a repeat. A passing test can miss a wrong result. **Check the running result before independent architecture review.** If the environment blocks that check, resume there once it is available. After architecture review, run broader checks according to the change and project rules, update permanent documentation and ask the same reviewer to assess completeness. After the units close, validate the combined change and have a fresh independent reviewer assess it against the original assignment.
+Choose tests for the affected mechanism. On each iteration run deterministic checks, assess what the tests could miss and check actual behavior at `validate-runtime`. Resume a blocked check where it stopped. Update permanent documentation and record the exact result at `checkpoint-plan-unit` **before one independent review of the whole unit**. A commit alone closes nothing. Count the unit only after review, any required report and acceptance.
 
 When a step edits code, tests, configuration or documentation, use the project's formatter and static checks on your changes before leaving that step. Inspect automatic edits and repeat affected checks. Keep the step open if a required check cannot run. Preserve unrelated work and exact restorations.
 
 ### Where to find the evidence
 
-Keep each finding in one place. In the unit directory, update the **Deterministic**, **Runtime** and **Broad** sections of `unit-report.md` for focused checks, behavior in use and wider checks respectively. Record the combined check in the revision’s `feature-validation.md`. Return the requested outcome and progress summary without copying the evidence into the answer.
+In `unit-report.md` record focused checks under **Deterministic** and behavior in use under **Runtime**. Keep combined results in the revision’s `feature-validation.md`. Summarize progress without duplicating evidence.
 
 Start each check with prerequisites and earlier failures that could invalidate later work. Record the actual inputs, unit and iteration or combined revision, method, distinguishing result, limits and primary references. Explain exclusions, failures and outstanding work. Update each property in place, separating results where environments differ. Cite the iteration at the source. Before replacing a conclusion, preserve the earlier decision and its basis in the relevant repair, review or blocker record. Link to that record without copying the history. Update only what you rechecked. Keep valid results for other properties and their sources.
 
 Choose the least costly environment that can prove the claim. Reuse a calculation across targets only when the relevant inputs, code, conditions and dependencies match. Check native behavior, differences and uncertain interactions on the affected target. Keep mandatory repeats, independent reviews and combined validation.
 
-Ask which consequential errors could occur and still pass the tests. On success, explain the basis in **Deterministic** without creating a separate file. For a finding, record the diagnosis and reproduction steps in the iteration’s `test-adequacy-review.md`. Keep the independent judgments in `architecture-review.md` and `completeness-review.md` for the applicable iteration. Give reviewers direct access to the work and its sources.
+Record test adequacy in **Deterministic** and any diagnosis and reproduction steps in the iteration’s `test-adequacy-review.md`. Keep the unit verdict in `iteration-1/completeness-review.md` for iteration 1 and the integrated verdict in `final-reviews/NNN/review.md` for the corresponding review number. Preserve reviewer identity, edition, observations and finding history.
 
-With `disabled` the unit requires no screenshot set. With `screenshots` the agent captures and inspects relevant states. With `html_report` it embeds those same images in a self-contained unit report. If capture fails before the first image, report the failure or external blocker and the outstanding work. Check disclosure permission before uploading through Moira’s Artifact API. Record the verified unit report URL in `unit-report.md` against its plan revision, unit and iteration. Use only the accepted links in final review and the final HTML report. An unconfirmed required upload keeps the step open.
+With `disabled` the unit requires no screenshot set. With `screenshots` the agent captures and inspects relevant states. With `html_report` it embeds those same images in a self-contained unit report. If capture fails before the first image, report the failure or external blocker and the outstanding work. Check disclosure permission before uploading through Moira’s Artifact API. Record the verified unit report URL in `unit-report.md` against its plan revision, unit and iteration. Use only the accepted links in final review and the final HTML report. An unconfirmed required upload keeps the step open. Decide personal acceptance on this visit after preparing HTML, or at review for other modes. Honor reserved decisions even in autonomous mode.
 
 A reporting tool can render the accepted material. SDF remains responsible for inspecting and delivering the result. Use only authorized inputs and check disclosure for each edition, including a replacement at full or partial closure.
 
-If preparing a unit or final report reveals missing evidence, a stale conclusion or a new objection to the result, hold the report, notification and commit. Verify the disputed point and obtain a fresh independent assessment. After evidence recovery, reuse personal final acceptance only if it still covers the same result and unchanged conclusions.
+If a report exposes a gap, stale conclusion or new objection, hold delivery and notifications. Verify the point and return it for independent assessment. Reuse personal acceptance only for unchanged results and conclusions still covered by that decision.
 
 ### Revising the plan
 
@@ -115,14 +115,11 @@ After any failure, including a failed test, choose the next step by cause. If th
 
 **Presentation.** If only the report is wrong, replace it after checking access and permission. For an explanation alone, reuse the verified link. If the decision still belongs to the user, ask in chat without another alert. If the user delegated acceptance, the lead checks the clarification and records the decision. A disputed independent verdict needs independent reconsideration.
 
-**Independent review decisions.** At `review-architecture`, `review-unit-completeness` and `review-final-semantics`, return `pass` when the evidence supports every obligation. For gaps choose the outcome by cause.
+**Review decisions.** At `review-unit-completeness` and `review-final-semantics`, pair `review_outcome` with `review_reason` according to the earliest failed decision. Only complete support permits `pass` with `none`.
 
-- **Missing evidence (`evidence`).** If the scheduled export was never checked, obtain the missing observation without editing the project. Return it to the reviewer for a new decision. If the observation is unavailable, keep the step open. A gap alone cannot establish a defect.
-- **Implementation defect (`repair`).** If the export ignores a selection it receives, fix all affected paths in the responsible open unit and check existing and new consumers. If another open unit owns the fix, pass on the finding and hold dependent decisions.
-- **Shared or recurring cause (`systemic_repair`).** If both exports lose the selection in a shared helper, or the same cause resurfaces, pause edits. At `diagnose-systemic-defect`, compare the failure with any earlier diagnosis and trace all real ways to reach that state. For example, deletion and filtering can both invalidate a selection. Follow each cause to its affected consumers. Record the cause and who can fix it in `repair.md`. A confirmed shared defect in the current unit starts a new implementation iteration with full checks.
-- **Correction after acceptance.** If no open unit owns the fix, add a focused unit after the accepted ones. If a dependency blocks current work, reorder the open units. Both use `correction` to revise the plan in the same run under the existing agreement.
-- **Flawed design (`redesign`).** If the chosen interface cannot carry the selection but the assignment still holds, return to design with the agreed scope.
-- **Changed terms (`replan`).** If a goal, assumption or criterion no longer holds, revisit scope before design.
+- Choose `repair` with `evidence` to restore a missing observation on unchanged work. An unchecked export alone proves no defect. Use `local` for a fix within the open unit. At final review this covers only non-executable documentation, links, evidence presentation or proven formatting.
+- For shared or recurring failures use `repair` with `systemic_repair`. At `diagnose-systemic-defect` pause edits, compare prior diagnoses and trace every trigger to affected consumers. Record cause and responsibility in `repair.md`. A confirmed shared defect in this unit starts a new implementation iteration with full checks.
+- Choose `revise` with `correction` to add or reorder work under unchanged terms, including executable defects after acceptance. Use `redesign` when the approach fails and `replan` when the goal, assumptions or criteria need reconsideration by their owner.
 
 When asked to close an attempt for revision, verify the cause and record the decision and source in `closure-feedback.md`. Rejection alone gives no permission to close the attempt. Check who decides and reuse an answer only for the same attempt, cause and conditions. Preserve unfinished work separately with its baseline and no credit. Hold misrouted or uncertain findings for clarification.
 
@@ -138,7 +135,7 @@ Update `task-requirements.md` with authorized additions, replacements and withdr
 
 For any plan revision, including rejection, final feedback or a justified `teleport-replan`, advance the revision number once. Record the reason and its source. Revisit scope unless `redesign` preserves it. Return to scope if a missing consumer comes to light. Repeat design and independent solution review before rebuilding the plan. Until then, the displayed list belongs to the previous revision.
 
-Copy unchanged assignments programmatically, keeping relative links valid. Retain accepted units in place with their original assignments, titles and direct links to decisions and evidence. Identify any lost guarantee and assign its restoration to open work. If a `correction` has no open unit, fix the list in this same revision. Review the entire revision, obtain required approval and resume at the first open unit. Only explicit withdrawal of all remaining work with no gaps allows proceeding directly to combined validation.
+Copy unchanged assignments programmatically, keeping relative links valid. Retain accepted units in place with their original assignments, titles and direct links to decisions and evidence. Identify any lost guarantee and assign its restoration to open work. If a `correction` has no open unit, fix the list in this same revision. Review the entire revision, obtain required approval and resume at the first open unit. Only explicit withdrawal of all remaining work with no gaps allows proceeding directly to combined validation. Verify carried work against the actual result and renew approval for changed work.
 
 Before announcing a revised plan, check the goal and task name and update affected progress. A confirmed commit can stand while readiness needs another review. Earlier messages remain historical.
 
@@ -149,25 +146,21 @@ Before a handoff or retry, start with the current conclusion for each affected p
 Before editing, verify the source of the expectation and reproduce the reported discrepancy on the relevant edition. Distinguish the observation from the proposed remedy. Trace any shared cause across affected uses. Match the cause to the actual visit and decision. Several decisions can share an iteration. If the route is unclear, use `progress` to match the visit number (`seq`), node, exit and outcome. Recover stale or missing references from the original source. A prior repair file, refusal or summary applies only if it matches this return. Hold the decision while the evidence is uncertain.
 
 - Read `unit-report.md` for an outstanding defect from self-check, documentation or a unit commit. Returns to implementation from documentation or a unit commit start a new iteration. An unchecked substantive change at a unit commit goes to self-check first.
-- After a specialist has already repaired the product, read that decision in the preceding iteration’s `repair.md` and return directly to self-check. Keep each diagnosis and outcome, even if no edit followed. If a shared or recurring cause emerges during a local investigation, return to diagnosis before editing.
+- If the lead already repaired the product at a dedicated step, read that decision in the preceding iteration’s `repair.md` and return directly to self-check. Keep each diagnosis and outcome, even if no edit followed. If a shared or recurring cause emerges during a local investigation, return to diagnosis before editing.
 
-Reassess the reach of each product fix during self-check at `complete-plan-unit`. The first architecture review always covers the whole unit. Set `mutation_scope` to `local_product` only if independent review still covers the rest and shared mechanisms, contracts and criteria are unchanged. After self-check, repeat deterministic checks, test assessment and runtime checks of affected paths. Apply the reviewer’s return decision to the actual correction and its dependencies. Wider impact, new risk or uncertain coverage requires a fresh full architecture review.
-
-For verification-only changes, repeat deterministic checks, test assessment and runtime validation. Reuse an architecture verdict only if it applies to this unit and iteration and still covers the product, guarantees and test intent.
-
-After either kind of change, reassess broader checks and documentation according to actual effects. Keep all mandatory checks and approvals. **Independent completeness review always covers the whole unit.** If that review finds architecture coverage has lapsed, obtain a fresh full architecture review and repeat completeness review.
+Before fixing a defect, establish why it escaped detection and where else it can occur. Fix the cause across affected uses in scope. Repeat self-check for product changes, including permanent documentation. Only verification edits preserving intent and guarantees can start at deterministic checks. Both paths repeat test assessment, runtime checks, documentation and checkpoint before review. Only an unchanged project permits direct reconsideration of a corrected account or new primary evidence refuting all objections.
 
 ### After unit acceptance
 
 Restore missing unit evidence on the actual result without moving the plan position. In `feature-validation.md` identify the unit, property, edition and gap. Obtain missing observations, mandatory repeats, invalidated independent reviews in their full scope and applicable approvals. For discovery use a fresh unaided trial when the original no longer applies. Link the new evidence to this attempt. Repeat combined validation and independent final review.
 
-Combined validation allows a limited invocation or packaging fix that preserves the result and its evidence. Final review can send back non-executable documentation, links or evidence presentation. Pair a repair or reassessment with the exact numbered review. These fixes and separate formatting defects found here return through combined validation and independent final review.
+At `validate-feature-wide`, run the full required suite after unit checks converge and again after code changes. Check the overall DoD and deferred interactions on the required targets. A limited invocation or packaging repair must preserve the result and its evidence. Open corrective work before further development. For any permitted late project edit, check and record the delta separately before handoff, repeat affected checks and return through combined validation and final review. Never count accepted work twice.
 
 ### Local commits
 
-Confirm authority for the branch and contents. Include ready parallel work within the agreed scope and expected tool output. Exclude unrelated, disputed, deferred and private material. Compare the reviewed work, staged changes, actual commit and remaining tree after hooks. Explain any remainder. Resolve an interrupted operation before acting and commit only the authorized remainder.
+At each checkpoint and at `finalize-feature`, resolve interrupted operations against actual history and remaining files. Recheck authority for this branch and these changes, including after a pause. Wait for any required decision. With permission, commit the implementation with its documentation and each later fix separately. Exclude unrelated, disputed, deferred and private work. Verify the staged changes, commit, hook effects and remainder. Investigate surprises and repeat invalidated checks.
 
-Proven formatting alone at commit time requires the usual project checks without renewed review or approval. Verify that meaning, layout, commands and test inputs and expectations still match in use. Investigate uncertain changes. For substantive unchecked changes at finalization, record the actual effect in `finalization.md` and return to combined validation. For a confirmed defect or invalid premise, follow the corresponding repair or revision path. Preserve successful commits.
+Distinguish an empty delta from missing authority. Skip empty commits. Without permission preserve a reproducible base and delta without writing to version control. At finalization commit only the authorized remainder, record actual effects and limits in `finalization.md` and reconcile even when no write was authorized. Only proven formatting that preserves meaning, layout, commands and test behavior can retain review and approval after routine checks.
 
 ### Resuming after a workflow update
 
@@ -179,17 +172,9 @@ Only after a successful refresh, confirm the active version from the notice sepa
 mcp__moira__execution({ action: "acknowledge-guidance", executionId, guidanceVersion });
 ```
 
-Read `current_step` again. Confirmation leaves the step unanswered. Use `diagnose` to check an older pause against the active definition. Continue a compatible step with its current instructions. At implementation, if the author has yet to challenge the design, do so once before continuing. Never credit a skipped check. If the step changed incompatibly or disappeared, withhold the old answer. Use `recover` only for a diagnosed blocker on an active run, at an authorized step that preserves work and required checks. If a safe position is unclear, keep the run on hold.
+Read `current_step` again. Acknowledgment leaves the step unanswered. Use `diagnose` to check compatibility. Preserve pending decisions and restore each necessary wait once. Never submit a retired answer or infer a unified verdict from separate reviews. Verify current criteria, evidence, documentation and checkpoint before review.
 
-If an earlier run paused at `review-architecture` before the behavior check, inspect the current unit’s Runtime evidence. If `diagnose` confirms incompatibility and that check is still due, recover at `validate-runtime` when authorized. Resuming directly at architecture would skip the behavior check.
-
-If recovery refuses because values are missing (`missing_variables`), supply only the confirmed values it requests in `variableValues`. For example, an older pause before showing a unit may need `unit_result_summary` from the successful `review-unit-completeness` for this revision, unit and iteration. For attempt closure or revision, derive `revision_kind` from the original reason, such as `replan` for a changed goal. Hold if you cannot establish the source.
-
-If a step requires a solution judgment that the earlier plan lacks, hold that step. A plan verdict alone cannot supply it. Diagnose the continuation and use authorized recovery or a new run by the owner’s decision. For a confirmed older single-file plan, verify scope, policies and approval against the reviewed `plan.md`. Use its inline unit sections until the next revision. If a split plan has missing or mixed files, pause dependent work until the reviewed set is available.
-
-For example, if **Deterministic** is missing at `review-test-adequacy`, consult the original `validate-cheap` attempt or its primary evidence. Restore the finding with its source only if the scope and inspected work match. Otherwise hold the review until the check owner supplies the missing evidence. Preserve earlier records and never resubmit an old `observation` field.
-
-If the old step was `decide-sample`, verify the plan revision and current unit before recovering at `review-unit-completeness`. For `decide-product`, resume at `validate-feature-wide` and proceed through final review. Preserve pending owner questions before recovery and restore any necessary wait once. Never invent missing repair evidence or reuse an old sample decision.
+Use `recover` only for a diagnosed blocker on an active run at an authorized position preserving the work and all required checks. For `missing_variables`, supply only requested values verified from primary records in `variableValues`. Hold if a reviewed plan, verdict, observation or safe continuation cannot be established. Restore missing evidence at its source or obtain the owner’s decision on a new run.
 
 ## Architecture and behavior review
 
@@ -199,9 +184,9 @@ During implementation, keep optional improvements in the private `findings.md` a
 
 You may discuss a disputed finding with the same reviewer before editing. Record the arguments and reason for any change of severity. If fresh evidence refutes the finding on unchanged work at `repair-plan` or `diagnose-systemic-defect`, return `counterevidence` for independent reassessment. After acceptance, pass remaining suggestions to the caller or offer them together once to the user.
 
-Start a fresh independent reviewer for each new unit, even if its number repeats in a revised plan. Keep the thread reference in the existing private review. After architecture passes, leave the thread open through broader checks and documentation. Resume that conversation for a separate judgment of completeness against the original assignment.
+Start a fresh independent reviewer for each new unit and separately for the integrated result. Keep private thread references. On return, find the original reviewer through the exact verdict, even across plan revisions. Have them check the entire change since that edition, causes, regressions and whether earlier conclusions still hold. Return new objections with new evidence. Stop retries without progress.
 
-For findings at either step, the reviewer chooses `same` for a bounded fix and specifies the limits and what to recheck. Otherwise use `fresh`. The lead compares the actual changes, including dependencies, with those limits. Wider or uncertain impact, a missing thread or either party requiring a fresh review means a new critic. The lead cannot override `fresh`. This choice never reduces the checks due.
+After fixes are confirmed, obtain a fresh full review if architecture changed, impact is uncertain or earlier conclusions lost support. If the author is unavailable, start a fresh full review and disclose open findings only after independent assessment.
 
 Use this order with each fresh reviewer, including for the design, plan and final result. Wait for each reply. When resuming, keep established expectations and obtain the reviewer’s assessment of the new question before sharing new conclusions.
 
@@ -213,11 +198,9 @@ If the lead cannot separate these exchanges or preserve independence, keep the j
 
 Trace a real rule change through the code from the decision owner to all consumers, including unchanged dependencies. How does each guarantee survive? Could a new contributor safely change the rule in one place? What must each caller know?
 
-At architecture, completeness and final review, finish the available checks after the first finding and look for related failures. Describe each defect’s trigger, consequence and proportionate remedy. Test uncertain causes against an observation that distinguishes them. A preference alone cannot block acceptance. Choose the next step by the deepest confirmed cause and carry every unresolved finding forward. Use `pass` only when the evidence supports the whole decision.
+At both reviews finish all available checks across **obligations and behavior**, **architecture and code**, and **tests and documentation**. Give each criterion a status and an observation or a reason it does not apply. Never waive the DoD or a binding obligation. For each defect record the trigger, consequence and proportionate remedy. Test competing explanations. Preference alone cannot block acceptance.
 
-For example, if a booking already contains its date, the first response could save the caller a second request. If independent confirmation is required, reading the same record twice is insufficient. Check whether the tool can perform the confirmation itself.
-
-A behavioral test must distinguish a correct result from a plausible failure. If two clients must apply one rule, the test should fail when either applies it incorrectly. The final independent reviewer checks the acceptance questions themselves against the request, then answers each for the integrated result, including interactions and documentation across units. The final report gives separate verdicts on functionality and architecture. Any unresolved gap blocks completion.
+Before every pass, even on repeats and carried work, the lead independently lists obligations from original sources, current plans and intended use. Match each by meaning to evidence on this edition. A duplicate or stale entry can hide a missing requirement. The reviewer completes omissions, the executor restores observations and the decision owner revisits invalid criteria. At final review challenge and answer the original questions across units. Functionality and architecture must each pass with zero unresolved required gaps.
 
 For first use or discoverability, give a fresh participant only the goal and working interface. For an agent trial, prefer a lighter model that can still see and operate the interface. Distinguish model limitations from product defects. Preserve their first attempt before offering hints. A different reviewer checks the original request, actual behavior and transitions against that observation. A guided success cannot establish unaided discovery. An agent trial cannot establish audience preference.
 

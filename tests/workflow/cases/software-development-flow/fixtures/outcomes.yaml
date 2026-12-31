@@ -60,7 +60,6 @@ outcomes:
       plan_revision: 1
       current_iteration: 1
       previous_iteration: 1
-      product_review_iteration: 1
       end: *export
   reviewed-again:
     status: completed

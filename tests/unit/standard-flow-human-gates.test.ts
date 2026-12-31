@@ -73,7 +73,6 @@ const APPROVED: Record<string, Gate[]> = {
     ["resolve-finalization-blocker", "off", INTERACTIVE],
     ["wait-for-health-state-change", "off", INTERACTIVE],
     ["wait-for-runtime-state-change", "off", INTERACTIVE],
-    ["wait-for-expensive-state-change", "off", INTERACTIVE],
     ["wait-for-feature-state-change", "off", INTERACTIVE],
   ],
   "workflow-management-flow": [

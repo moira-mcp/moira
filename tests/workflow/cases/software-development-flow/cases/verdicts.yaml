@@ -1,0 +1,216 @@
+cases:
+  - id: unit-review-checklist
+    title: Require a complete supported verdict on the current unit edition
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-pass
+        without: [coverage]
+        reject:
+          rule: required
+          field: coverage
+          because: A verdict must address coverage.
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.use_and_failures.basis: Returning from preview retained the selected rows.
+        without: [coverage.joins_and_returns]
+        reject:
+          rule: required
+          because: Repeating a return observation under another heading cannot supply the missing criterion.
+      - answer: review-unit-completeness-pass
+        with: { coverage.joins_and_returns.status: fail }
+        reject:
+          rule: enum
+          because: A failed coverage criterion prevents a pass.
+      - answer: review-unit-completeness-pass
+        without: [architecture]
+        reject:
+          rule: required
+          field: architecture
+          because: A verdict must address architecture.
+      - answer: review-unit-completeness-pass
+        without: [architecture.contracts_and_consumers]
+        reject:
+          rule: required
+          because: Other entries cannot replace contracts_and_consumers.
+      - answer: review-unit-completeness-pass
+        with: { architecture.contracts_and_consumers.status: fail }
+        reject:
+          rule: enum
+          because: A failed architecture criterion prevents a pass.
+      - answer: review-unit-completeness-pass
+        without: [verification]
+        reject:
+          rule: required
+          field: verification
+          because: A verdict must address verification.
+      - answer: review-unit-completeness-pass
+        without: [verification.documentation]
+        reject:
+          rule: required
+          because: Other entries cannot replace documentation.
+      - answer: review-unit-completeness-pass
+        with: { verification.documentation.status: fail }
+        reject:
+          rule: enum
+          because: A failed verification criterion prevents a pass.
+      - answer: review-unit-completeness-pass
+        with: { coverage.unit_dod.status: not_applicable }
+        reject:
+          rule: enum
+          because: The definition of done always applies.
+      - answer: review-unit-completeness-pass
+        with: { verification.documentation.basis: "   " }
+        reject:
+          rule: pattern
+          because: A conclusion needs an observation.
+      - answer: review-unit-completeness-pass
+        without: [review_reason]
+        reject:
+          rule: required
+          field: review_reason
+          because: The current verdict must identify its own reason.
+      - answer: review-unit-completeness-pass
+        with: { review_reason: redesign }
+        reject:
+          rule: enum
+          because: A pass cannot ask for a new approach.
+      - answer: review-unit-completeness-repair
+        with: { review_reason: correction }
+        reject:
+          rule: const
+          because: A correction requires revision.
+      - answer: review-unit-completeness-repair
+        with: { coverage.unit_dod.status: pass }
+        reject:
+          rule: const
+          because: Repair requires an identified failure.
+      - answer: review-unit-completeness-pass
+        with: { progress_checkpoint_outcome: Old commitment }
+        reject:
+          rule: additionalProperties
+          field: progress_checkpoint_outcome
+          because: The reviewer cannot overwrite the checkpoint.
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.interface_and_first_use.status: not_applicable
+          coverage.interface_and_first_use.basis: This batch job has no interactive surface.
+      - notify: notify-unit-approval
+      - review-plan-unit-with-user-accepted
+      - accept-and-close-feature
+    checks:
+      - at: review-unit-completeness
+        directive:
+          - own assessment before disclosing reports or prior conclusions
+          - coverage, architecture and verification with status
+          - standards/review.md → Reviewer continuity
+    expect: closed
+
+  - id: final-review-checklist
+    title: Require a complete supported verdict on the current final edition
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-pass
+        without: [coverage]
+        reject:
+          rule: required
+          field: coverage
+          because: A verdict must address coverage.
+      - answer: review-final-semantics-pass
+        with:
+          coverage.use_and_failures.basis: Returning from preview retained the selected rows.
+        without: [coverage.joins_and_returns]
+        reject:
+          rule: required
+          because: Repeating a return observation under another heading cannot supply the missing criterion.
+      - answer: review-final-semantics-pass
+        with: { coverage.joins_and_returns.status: fail }
+        reject:
+          rule: enum
+          because: A failed coverage criterion prevents a pass.
+      - answer: review-final-semantics-pass
+        without: [architecture]
+        reject:
+          rule: required
+          field: architecture
+          because: A verdict must address architecture.
+      - answer: review-final-semantics-pass
+        without: [architecture.contracts_and_consumers]
+        reject:
+          rule: required
+          because: Other entries cannot replace contracts_and_consumers.
+      - answer: review-final-semantics-pass
+        with: { architecture.contracts_and_consumers.status: fail }
+        reject:
+          rule: enum
+          because: A failed architecture criterion prevents a pass.
+      - answer: review-final-semantics-pass
+        without: [verification]
+        reject:
+          rule: required
+          field: verification
+          because: A verdict must address verification.
+      - answer: review-final-semantics-pass
+        without: [verification.documentation]
+        reject:
+          rule: required
+          because: Other entries cannot replace documentation.
+      - answer: review-final-semantics-pass
+        with: { verification.documentation.status: fail }
+        reject:
+          rule: enum
+          because: A failed verification criterion prevents a pass.
+      - answer: review-final-semantics-pass
+        with: { coverage.overall_dod.status: not_applicable }
+        reject:
+          rule: enum
+          because: The definition of done always applies.
+      - answer: review-final-semantics-pass
+        with: { verification.documentation.basis: "   " }
+        reject:
+          rule: pattern
+          because: A conclusion needs an observation.
+      - answer: review-final-semantics-pass
+        without: [review_reason]
+        reject:
+          rule: required
+          field: review_reason
+          because: The current verdict must identify its own reason.
+      - answer: review-final-semantics-pass
+        with: { review_reason: redesign }
+        reject:
+          rule: enum
+          because: A pass cannot ask for a new approach.
+      - answer: review-final-semantics-repair
+        with: { review_reason: correction }
+        reject:
+          rule: const
+          because: A correction requires revision.
+      - answer: review-final-semantics-repair
+        with: { coverage.overall_dod.status: pass }
+        reject:
+          rule: const
+          because: Repair requires an identified failure.
+      - answer: review-final-semantics-repair
+        with: { gaps_count: 0 }
+        reject:
+          rule: minimum
+          field: gaps_count
+          because: An unresolved finding counts as a gap.
+      - answer: review-final-semantics-pass
+        with:
+          coverage.interface_and_first_use.status: not_applicable
+          coverage.interface_and_first_use.basis: This batch job has no interactive surface.
+      - create-final-report
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - finalize-feature-pass
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - at: review-final-semantics
+        directive:
+          - own assessment before disclosing reports or prior conclusions
+          - coverage, architecture and verification with status
+          - standards/review.md → Reviewer continuity
+    expect: closed

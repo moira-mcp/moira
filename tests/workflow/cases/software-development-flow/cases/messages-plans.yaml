@@ -69,16 +69,14 @@ cases:
       questions: []
     steps:
       - announce-autonomous-plan
-      - start-with-commits
+      - start-export
       - skip-unit-approval
       - implement-and-review-unit
-      - record-checkpoint
       - require-report-only
       - review-unit-for-report
       - answer: publish-unit-report
         with: { report_disposition: delegated }
       - notify: notify-report-ready
-      - record-checkpoint
       - publish-delegated-result
       - finalize-repository
       - at: reconcile-completion
@@ -271,51 +269,49 @@ cases:
       at: end
       variables: {}
 
-  - id: notice-expensive-question
-    title: Offer retry or stop when the registry blocks broad checks on the first unit
+  - id: notice-packaging-question
+    title: Offer retry or stop when the registry blocks packaging after both units
     delivery:
       title: *task-title
       note: The spreadsheet format still needs a separate review
       gates:
         - confirm-requirements
         - approve-plan
-        - wait-for-expensive-state-change
+        - wait-for-feature-state-change
         - report-and-accept-feature
       questions:
         - notify-plan-approval
-        - notify-expensive-blocker
+        - notify-feature-blocker
         - notify-final-approval
     steps:
       - approve-spreadsheet-plan
-      - block-first-broad-check
-      - notify: notify-expensive-blocker
-      - retry-broad-checks
-      - finish-both-after-broad-retry
+      - block-packaging-after-repair
+      - notify: notify-feature-blocker
+      - retry-feature-checks
       - report-and-accept-export
       - finalize-and-notify
     checks:
-      - notify: notify-expensive-blocker
+      - notify: notify-feature-blocker
         includes:
-          - 🚧 *Unit 1 “Add the export endpoint” is blocked* — The package registry is unreachable
+          - 🚧 *The final checks are blocked* — The package registry is unreachable
           - "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays."
     expect:
       status: completed
       at: end
       variables: {}
 
-  - id: notice-expensive-retry
-    title: Explain the autonomous retry of broad checks after registry recovery
+  - id: notice-packaging-retry
+    title: Explain the autonomous retry of packaging after registry recovery
     delivery: *autonomous
     steps:
       - announce-autonomous-plan
-      - block-first-broad-check
-      - retry-broad-checks
-      - notify: notify-expensive-retry
-      - finish-both-after-broad-retry
+      - block-packaging-after-repair
+      - retry-feature-checks
+      - notify: notify-feature-retry
       - publish-delegated-result
       - finalize-and-notify
     checks:
-      - notify: notify-expensive-retry
+      - notify: notify-feature-retry
         includes:
           - The registry is now reachable
         excludes:

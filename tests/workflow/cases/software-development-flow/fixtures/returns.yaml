@@ -28,13 +28,6 @@ answers:
       finalization_outcome: resume_partial
       blocker_summary: The owner deferred the local commit.
       progress_finalize_outcome: The same reviewed build must remain uncommitted.
-  correct-closed-unit:
-    at: review-final-semantics
-    input:
-      review_outcome: correction
-      gaps_count: 1
-      review_file: ./moira-ws/example/final-reviews/001/review.md
-      progress_finalize_outcome: Export ignores the selection after a page change.
 sequences:
   accepted-first:
     - approve-two-units
@@ -46,8 +39,8 @@ sequences:
     - implement-plan-unit
   first-through-checkpoint:
     - approve-initial-plan
-    - activate-reviewed-plan-2
-    - implement-and-accept-unit
+    - activate-reviewed-plan
+    - implement-to-checkpoint
   closed-export:
     - approve-initial-plan
     - activate-reviewed-plan

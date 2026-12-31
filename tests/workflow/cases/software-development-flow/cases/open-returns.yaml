@@ -36,7 +36,6 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - answer: complete-plan-unit-ready
-        without: [mutation_scope]
         with:
           completion_outcome: repair
           progress_implementation_outcome: Back clears the selection before export.
@@ -62,18 +61,24 @@ cases:
       - start-approved-unit
       - complete-plan-unit-ready
       - validate-cheap
-      - keep-architecture-review
+      - answer: review-test-adequacy-pass
+        with: { review_outcome: pass_with_current_architecture }
+        reject:
+          rule: enum
+          field: review_outcome
+          because: Test adequacy cannot carry a separate architecture approval.
+      - review-test-adequacy-pass
       - validate-runtime-pass
+      - verify-and-document
     expect:
       status: waiting
-      at: review-architecture
-      variables: { product_review_iteration: 0, current_iteration: 1 }
+      at: review-unit-completeness
+      variables: { current_iteration: 1 }
 
   - id: verification-invalidates-architecture
     title: A new export fixture exposes an unreviewed dependency in the same iteration
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
+      - before-first-completeness
       - rerun-after-verification-repair
       - validate-runtime-repository-failure
       - repair-runtime-changed
@@ -82,16 +87,17 @@ cases:
         with:
           progress_tests_outcome: The new fixture exercises a cache omitted from the original review.
       - validate-runtime-pass
+      - verify-and-document
     expect:
       status: waiting
-      at: review-architecture
-      variables: { product_review_iteration: 1, current_iteration: 1 }
+      at: review-unit-completeness
+      variables: { current_iteration: 1 }
 
   - id: feedback-explanation-and-review
     title: Clarify the message and then return a separate disputed verdict to the reviewer
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - answer: review-unit-completeness-pass
         without: [unit_result_summary]
@@ -159,7 +165,6 @@ cases:
       - critique-ready
       - implement-plan-unit
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - answer: review-unit-completeness-pass
         with: { approval_required: null }
@@ -211,7 +216,7 @@ cases:
     title: Missing evidence after Back requires a new self-check before renewed user review
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-pass
       - notify: notify-unit-approval
@@ -243,6 +248,7 @@ cases:
           progress_checkpoint_outcome: The recorded export lacks the Back handler.
       - implement-plan-unit
       - check-implementation
+      - verify-and-document
     checks:
       - at: implement-plan-unit
         visit: 2
@@ -254,8 +260,8 @@ cases:
           completed_units: 0
     expect:
       status: waiting
-      at: review-architecture
-      variables: { product_review_iteration: 1, current_iteration: 2, completed_units: 0 }
+      at: review-unit-completeness
+      variables: { current_iteration: 2, completed_units: 0 }
 
   - id: checkpoint-needs-new-evidence
     title: Verify the changed export after a hook rewrites the selected columns
@@ -264,13 +270,13 @@ cases:
       - answer: checkpoint-plan-unit
         with:
           checkpoint_outcome: revalidate
-          progress_checkpoint_outcome: The hook changed the column mapping after acceptance.
+          progress_checkpoint_outcome: The hook changed the column mapping during recording.
     checks:
       - at: complete-plan-unit
         visit: 2
         directive: [plans/1/step-1/unit-report.md]
         variables:
-          progress_checkpoint_outcome: The hook changed the column mapping after acceptance.
+          progress_checkpoint_outcome: The hook changed the column mapping during recording.
           previous_iteration: 1
     expect: uncredited
 
@@ -357,9 +363,10 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - answer: review-architecture-replan
+      - verify-and-document
+      - answer: review-unit-completeness-replan
         with:
-          review_outcome: correction
+          review_reason: correction
           blocker_summary: Back discards the selection owned by the export table.
           progress_review_outcome: The component holding selected rows is destroyed on return.
       - ask-to-adjust
@@ -370,8 +377,9 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - review-architecture-repair
-      - answer: repair-architecture-replan
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-replan
         with:
           repair_outcome: correction
           blocker_summary: Two exports in separate tabs share the same selection.
@@ -412,9 +420,9 @@ cases:
       - critique-ready
       - implement-plan-unit
       - check-implementation
-      - review-architecture-pass
-      - validate-expensive-repository-failure
-      - answer: repair-expensive-replan
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-replan
         with:
           repair_outcome: correction
           blocker_summary: The installed client exports only the first page.
@@ -433,8 +441,6 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - review-architecture-pass
-      - validate-expensive-not-applicable
       - answer: update-unit-documentation-replan
         with:
           documentation_outcome: correction
@@ -448,14 +454,12 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - answer: review-unit-completeness-replan
         with:
-          review_outcome: correction
+          review_reason: correction
           blocker_summary: The accepted export clears saved selections on return.
           progress_review_outcome: The reader followed the guide correctly and still lost a row.
-          progress_checkpoint_outcome: Hold the guide until the export is fixed.
       - ask-to-adjust
     expect: open-correction
 
@@ -464,7 +468,6 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - review-unit-completeness-repair
       - answer: repair-unit-completeness-replan
@@ -480,7 +483,6 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - review-unit-completeness-pass
       - notify: notify-unit-approval
@@ -511,10 +513,9 @@ cases:
     title: Keep the export commit and withhold credit for the guide until a separate fix is planned
     steps:
       - approve-two-units
-      - activate-reviewed-plan-2
+      - activate-reviewed-plan
       - implement-and-accept-unit
-      - checkpoint-plan-unit
-      - implement-and-accept-unit
+      - implement-to-checkpoint
       - answer: checkpoint-plan-unit
         with:
           checkpoint_outcome: correction

@@ -115,8 +115,6 @@ describe("public workflow selection surfaces", () => {
       ["robust-task", "notify-retry-decided"],
       ["robust-task", "notify-work-started"],
       ["smart-purchase-assistant", "send-notification"],
-      ["software-development-flow", "notify-expensive-blocker"],
-      ["software-development-flow", "notify-expensive-retry"],
       ["software-development-flow", "notify-feature-blocker"],
       ["software-development-flow", "notify-feature-retry"],
       ["software-development-flow", "notify-final-approval"],
