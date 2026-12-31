@@ -61,6 +61,7 @@ cases:
         variables:
           progress_plan_outcome: The current page cannot own the shared selection.
       - at: assemble-revised-plan
+        directive: [Put independent acceptance before the work it could redirect]
         variables: { plan_revision: 2, plan_units: [{ title: Export selected rows }] }
       - exits: { review-solution: [success, scope, design, revision] }
     expect:
@@ -354,3 +355,39 @@ cases:
       - implement-and-accept-unit
       - accept-and-close-feature
     expect: replanned
+
+  - id: accept-identity-before-reuse
+    title: A complete plan can still defer the decision that determines how reuse works
+    steps:
+      - confirm-interactive-scope
+      - assess-project-health-pass
+      - review-design
+      - answer: create-plan
+        with:
+          progress_plan_outcome: Implement selection and reuse in one unit.
+          plan_units: [{ title: Identify rows and cache their exports }]
+      - answer: review-plan-repair
+        with:
+          progress_plan_outcome: Duplicate names could return another row's export. Accept stable identity before reuse.
+      - at: repair-plan
+        input:
+          repair_outcome: changed
+          progress_plan_outcome: Check duplicate names before designing the cache key.
+          plan_units:
+            [{ title: Distinguish rows with the same name }, { title: Reuse exports safely }]
+    checks:
+      - at: create-plan
+        directive: [before dependent work, separate acceptance adds no decision]
+      - at: review-plan
+        visit: all
+        directive:
+          [Even if coverage is complete, Name the earlier check, repair for harmful grouping]
+      - at: repair-plan
+        directive: [Move a decisive acceptance before the work that depends on it]
+    expect:
+      status: waiting
+      at: review-plan
+      variables:
+        completed_units: 0
+        plan_units:
+          [{ title: Distinguish rows with the same name }, { title: Reuse exports safely }]
