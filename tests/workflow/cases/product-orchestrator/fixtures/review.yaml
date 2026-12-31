@@ -1,5 +1,5 @@
 answers:
-  select-engineer:
+  assign-engineer:
     at: choose-work
     input:
       route: child
@@ -36,49 +36,34 @@ answers:
     at: review-product
     input:
       verdict: accept
-      reviewed_assignment: pickup-selector
       review_ref: assessment-2
-      reviewed_ref: selector-v2
-      reviewed_requirements: requirements/001.md
       basis_summary: The confirmation names the branch selected in this booking.
       choice: routine
   accept-picker:
     at: review-product
     input:
       verdict: accept_part
-      reviewed_assignment: choose-branch
       review_ref: picker-review
-      reviewed_ref: picker-v1
-      reviewed_requirements: requirements/001.md
       basis_summary: Selection works. The confirmation screen still needs the chosen branch.
       choice: routine
   accept-list:
     at: review-product
     input:
       verdict: accept_part
-      reviewed_assignment: lookup
       review_ref: source-review
-      reviewed_ref: finding
-      reviewed_requirements: requirements/001.md
       basis_summary: The register lists the open branches.
       choice: routine
   accept-plan:
     at: review-product
     input:
       verdict: accept
-      reviewed_assignment: whole-plan
       review_ref: plan-review
-      reviewed_ref: plan
-      reviewed_requirements: requirements/001.md
       basis_summary: The confirmation names the branch selected in this booking.
       choice: routine
   request-evidence:
     at: review-product
     input:
       verdict: evidence
-      reviewed_ref: selector-v2
-      reviewed_requirements: requirements/001.md
-      reviewed_assignment: pickup-selector
       review_ref: saved-branch-only
       basis_summary: The confirmation showed the saved branch, but no one tried choosing a branch from an empty booking without hints.
   observe:
@@ -104,30 +89,23 @@ answers:
     at: review-product
     input:
       verdict: limited
-      reviewed_assignment: pickup-selector
       review_ref: assessment-2
-      reviewed_ref: selector-v2
-      reviewed_requirements: requirements/001.md
       basis_summary: The pilot lacks evidence from readers.
       choice: routine
   approve-picker:
     at: confirm-use
     input:
       answer: approve
-      confirmed_ref: picker-v1
       response: Use this picker for the confirmation.
   approve-selector:
     at: confirm-use
     input:
       answer: approve
-      confirmed_ref: selector-v2
       response: Use the reviewed confirmation for branch pickup.
   disputed-selection:
     at: verify-outcome
     input:
       state: repair
-      verified_ref: selector-v2
-      verified_requirements: requirements/001.md
       finding: The first booking appears to lose the branch before confirmation.
   revise-choice:
     at: confirm-use
@@ -138,8 +116,6 @@ answers:
     at: verify-outcome
     input:
       state: repair
-      verified_ref: picker-v1
-      verified_requirements: requirements/001.md
       finding: The confirmation lost the selected branch.
 
 sequences:

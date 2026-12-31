@@ -79,17 +79,17 @@ cases:
       - study-branches
       - seek-consent
       - answer: approve-picker
-        with: { confirmed_ref: finding, response: Use the reviewed result. }
+        with: { response: Use the reviewed result. }
       - advance
       - write-plan
       - booking-plan
       - accept-plan
       - seek-consent
       - answer: approve-picker
-        with: { confirmed_ref: plan, response: Use the reviewed result. }
+        with: { response: Use the reviewed result. }
       - answer: verify-branch
-        with: { verified_ref: plan, technical_status: not_applicable }
-      - finish
+        with: { technical_status: not_applicable }
+      - report
     checks:
       - final:
           end: { technical_status: not_applicable, product_status: accepted, release_state: held }
@@ -111,7 +111,7 @@ cases:
           state: delivery_withdrawn
           decision_ref: amended
           reason: Only the merge request was withdrawn.
-      - finish
+      - report
     checks:
       - changes: { release_state: [] }
       - final:
@@ -133,7 +133,7 @@ cases:
 
   - id: fresh-evidence
     title: Independent observation resolves the limitation with delivery still requested
-    steps: [review-selector, pilot-only, new-evidence, finish]
+    steps: [review-selector, pilot-only, new-evidence, report]
     checks:
       - final:
           end:
@@ -155,7 +155,7 @@ cases:
           delivery_current: false
           decision_ref: whole-after-observation
           reason: Readers chose the intended branch without hints.
-      - finish
+      - report
     checks:
       - final:
           end:

@@ -1,0 +1,96 @@
+cases:
+  - id: finish-remainder
+    title: Reassign only the missing confirmation without repeating the program announcement
+    steps:
+      - start-confirmation
+      - assign-engineer
+      - answer: remaining-confirmation
+        without: [cause]
+        reject:
+          { rule: required, field: cause, because: The next developer needs the remaining scope. }
+      - remaining-confirmation
+      - answer: assign-engineer
+        with: { assignment_ref: confirmation-only }
+      - selector-ready
+      - accept-selector
+      - confirm-result
+    checks:
+      - at: choose-work
+        visit: 2
+        variables: { accepted_parts: 0, part_number: 1 }
+        directive: [Keep the branch lookup and finish only confirmation.]
+      - at: review-product
+        variables: { assignment_ref: confirmation-only }
+      - changes: { accepted_parts: [1] }
+    expect: eligible
+
+  - id: substituted-result
+    title: The successor cannot rely on a report for the stopped assignment
+    steps:
+      - start-confirmation
+      - assign-engineer
+      - remaining-confirmation
+      - answer: assign-engineer
+        with: { assignment_ref: confirmation-only }
+      - scope-dispute
+      - hold
+    checks:
+      - at: collect-result
+        visit: 2
+        variables: { assignment_ref: confirmation-only, collect-result: { stage: remaining } }
+      - no-acceptance
+    expect:
+      status: completed
+      at: end
+      variables: { product_status: blocked }
+      avoids: [review-product, report-outcome]
+
+  - id: stopped-after-question
+    title: Clarifying the replacement does not revive a stopped reservation
+    steps:
+      - start-confirmation
+      - assign-engineer
+      - remaining-confirmation
+      - at: choose-work
+        input: { route: ask, question_summary: May the successor use the same test account? }
+      - ask
+      - at: ask-owner
+        input: { answer: decided, response: Use a separate test account for the remainder. }
+      - answer: assign-engineer
+        with: { assignment_ref: confirmation-only }
+      - at: collect-result
+        input: { stage: stop, cause: The developer cannot use the required account. }
+      - hold
+    checks:
+      - at: choose-work
+        visit: 3
+        directive: [Use a separate test account]
+        variables: { collect-result: { stage: remaining } }
+      - at: collect-result
+        visit: 2
+        variables: { assigned_position: 1, assignment_ref: confirmation-only }
+      - no-acceptance
+    expect: blocked
+
+  - id: stopped-after-accepted-part
+    title: Replacing the confirmation developer preserves the accepted picker and its position
+    steps:
+      - start-picker
+      - build-picker
+      - accept-picker
+      - advance
+      - assign-engineer
+      - remaining-confirmation
+      - answer: assign-engineer
+        with: { assignment_ref: confirmation-only }
+      - selector-ready
+      - accept-selector
+      - confirm-result
+    checks:
+      - at: choose-work
+        visit: 3
+        variables: { accepted_parts: 1, part_number: 2, assigned_requirements: requirements/001.md }
+        directive: [Keep the branch lookup and finish only confirmation.]
+      - changes: { accepted_parts: [1, 2] }
+    expect:
+      { status: completed, at: end, variables: { accepted_parts: 2, product_status: accepted } }

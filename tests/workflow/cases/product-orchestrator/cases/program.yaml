@@ -1,0 +1,113 @@
+cases:
+  - id: program-before-announcement
+    title: The critic sees both editions and corrects a missing dependency before any work
+    steps:
+      - start-program
+      - answer: confirmation
+        without: [program_ref]
+        reject:
+          {
+            rule: required,
+            field: program_ref,
+            because: A list alone cannot identify the program edition.,
+          }
+      - confirmation
+      - answer: approve-program
+        without: [review_ref]
+        reject:
+          { rule: required, field: review_ref, because: Independent findings require a source. }
+      - answer: approve-program
+        with: { verdict: replan, finding: Confirmation needs a picker first. }
+      - answer: picker-first
+        with: { program_ref: program/ordered.md }
+      - answer: approve-program
+        with: { review_ref: reviews/ordered.md }
+      - notify: notify-program
+    checks:
+      - at: review-program
+        visit: all
+        directive: [fresh independent review, three exchanges, Verify actual receipt]
+      - at: frame-product
+        visit: 2
+        directive: [Confirmation needs a picker first., reviews/program.md]
+      - at: review-program
+        visit: last
+        directive: [program/ordered.md]
+      - exits: { review-program: [replan, announce] }
+    expect:
+      status: waiting
+      at: choose-work
+      variables: { part_total: 2, part_number: 1, part_title: Branch picker }
+
+  - id: program-premise
+    title: A failed premise requires a new model and program review before selection
+    steps:
+      - start-program
+      - confirmation
+      - answer: approve-program
+        with: { verdict: redesign, finding: Closed branches cannot accept bookings. }
+      - revise-booking
+      - answer: confirmation
+        with: { program_ref: program/open.md }
+      - answer: approve-program
+        with: { review_ref: reviews/open.md }
+      - notify: notify-program
+    checks:
+      - at: design-product
+        visit: 2
+        directive: [Closed branches cannot accept bookings.]
+      - at: review-program
+        visit: 2
+        directive: [program/open.md, requirements/002.md#pickup]
+    expect:
+      { status: waiting, at: choose-work, variables: { requirements_ref: requirements/002.md } }
+
+  - id: already-announced
+    title: Reconciliation of an unchanged delivered program preserves the picker without another notice
+    steps:
+      - start-picker
+      - build-picker
+      - accept-picker
+      - advance
+      - at: choose-work
+        teleportTo: revise-product
+      - at: revise-product
+        input: { revision_reason: Check whether the weekend request changes the approved program. }
+      - design-booking
+      - picker-first
+      - answer: approve-program
+        with:
+          {
+            verdict: delivered,
+            finding: The same recipient already received this unchanged program.,
+          }
+      - build-second-part
+      - confirm-result
+    checks:
+      - exits: { review-program: [announce, delivered] }
+      - changes: { accepted_parts: [1, 2] }
+      - at: choose-work
+        visit: last
+        variables: { accepted_parts: 1, part_number: 2 }
+    expect: { status: completed, at: end, variables: { product_status: accepted } }
+
+  - id: program-barrier
+    title: Independent review refused before the first message
+    steps:
+      - start-program
+      - confirmation
+      - answer: approve-program
+        with:
+          { verdict: stop, finding: Independent access denied until the owner grants permission. }
+      - hold
+    checks:
+      - no-acceptance
+      - at: hold-work
+        directive: [Independent access denied]
+    expect:
+      {
+        status: completed,
+        at: end,
+        variables: { product_status: blocked },
+        avoids: [notify-program, choose-work, report-outcome],
+      }

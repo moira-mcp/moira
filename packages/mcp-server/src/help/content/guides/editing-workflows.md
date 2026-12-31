@@ -7,17 +7,8 @@ description: How to modify existing workflows safely
 
 ### Via MCP Tools
 
-Use the `workflow` tool with edit action:
-
-```typescript
-mcp__moira__workflow({
-  action: "edit",
-  workflowId: "my-workflow",
-  changes: {
-    // changes go here
-  },
-});
-```
+For an authorized server edit, use the `workflow` tool with the current revision.
+See [Safe Editing Process](#safe-editing-process) for the complete read and write examples.
 
 ### Via workflow-management-flow
 
@@ -56,7 +47,7 @@ variable schemas can be read from files, avoiding fragile shell quoting:
 ```bash
 moira-workflow ./workflow.json set-description --file ./description.txt
 moira-workflow ./workflow.json set-system-reminder --file ./reminder.txt
-moira-workflow ./workflow.json set-tags research,verification
+moira-workflow ./workflow.json set-tags research,verification,complexity:standard
 moira-workflow ./workflow.json set-variable-schema result --file ./result-schema.json
 ```
 
@@ -78,7 +69,7 @@ moira-workflow ./workflow.json update review --add-connection blocked fix-issues
 All three target the directive node that produced the verdict: its cases, the counter it keeps, and
 the connection a case names. Here `verdict` is a field in `review`'s declared response schema;
 `attempts` must already be a declared numeric global with an initial value in `variableRegistry`.
-Node-local answers use `node-id.field`; bare template and condition names require declared globals.
+Read a local answer as `node-id.field`. In its own cases a directive can also use the bare field name.
 
 The read-only commands show the result: `schema` prints one `CASE <output> WHEN <condition>` line
 per case plus an `EDGE` line per connection, `structure --detailed` lists each case as
@@ -128,6 +119,8 @@ moira-workflow ./workflow.json update approve --human-gate '{"label":"Approve th
 `humanGate` in the node reference) and `--human-gate none` removes the mark; `schema`, `structure` and
 `diff` show it.
 
+Here `notify: "off"` suppresses the initial gate message. The one-day reminder still fires
+if the answer is pending. Omit `remindAfter` unless that contact is authorized.
 The block contract has its own commands: own a node by a block, add or edit a block with its
 description, bind a block to the list its steps work through, label a connection that leaves a
 block, and explain a return with the cause of the loop and the condition that ends it. Each write
@@ -150,9 +143,9 @@ moira-workflow ./workflow.json set-label review success "review found defects" \
 moira-workflow ./workflow.json derive
 ```
 
-These commands persist schema fields; they do not derive the process or judge its meaning, and
-they do not replace the final `validate`, `derive`, `schema`, behavioral scenarios, or independent
-semantic review.
+Validate the definition with `validate` and inspect the full `schema` alongside the JSON.
+For declared progress, resolve `derive` diagnostics. Check relevant behavior and keep
+required independent review.
 
 For a complete planned rewrite, `sync` preserves the destination identity and its catalog migration
 aliases in `previousSlugs`. The catalog reader validates those aliases separately; only the
@@ -166,7 +159,7 @@ moira-workflow ./workspace/workflow.json sync ./workflows/production/flows/<flow
 moira-workflow ./workflows/production/flows/<flow>.json validate
 ```
 
-Before reviewing or changing a large graph, print its complete deterministic control-flow schema:
+Before reviewing or changing a graph in WMF, print its complete deterministic control-flow schema:
 
 ```bash
 moira-workflow ./workflows/production/flows/<flow>.json schema
@@ -217,11 +210,13 @@ requires it or when the impact cannot be bounded. A late full audit request on a
 returns to the level decision before rebuilding. The agent uses at least standard and applies
 the existing choice without asking again. Resolve conflicting permissions before proceeding.
 
-In interactive mode you decide whether to run an optional audit and which confirmed fixes to
-include. In autonomous mode the agent resolves open choices from the evidence, including fixes
-that block the requested outcome or are safe and directly related. The agent records local
-findings in the edit requirements and a full audit in its own report. A review can raise the
-level for the whole workflow. Only your explicit request in interactive mode can lower it.
+In interactive mode you decide any open question about the optional audit and required or
+commissioned repairs. In autonomous mode the agent decides within its authority. A refused
+required fix blocks affected work. New optional suggestions stay outside the edit.
+Keep bounded analysis in the edit requirements and a full audit in its own report.
+
+A bounded assessment preserves the level and its reviews. A review can raise the level for
+the whole workflow. Only your explicit request in interactive mode can lower it.
 
 After feedback, the agent checks affected decisions against the discussion and updates the
 requirements. It preserves unaffected decisions, records the basis for each withdrawal and
@@ -231,38 +226,29 @@ decision reopens it before planning. A different source or destination requires 
 and a check of the requirements and level. After a source change, retain only applicable agreed
 fixes and reassess audit scope. If the assignment expands, check the level before building.
 
-The plan describes outcomes, affected contracts, invariants, acceptance criteria, evidence methods,
-and risks. Before it requires a validation or proof mechanism, it must identify the required state,
-a plausible wrong state, and an observation that reliably distinguishes them. An unprovable derived
-criterion is revised instead of being replaced with a surrogate signal. The plan does not prescribe
-an exhaustive file list, exact commands, pseudocode, or a fixed sequence of local edits unless an
-external contract requires them.
+Trace the change through the actual architecture, inputs, dependent decisions and returns.
+A wording change that preserves meaning can leave earlier evidence valid. A change to an
+approval condition can affect existing waits and every route to publication. Keep required
+checks. Prescribe a method when the outcome, contract or safety depends on it.
 
-During planning, audit and review, the agent checks what work a late start would leave out,
-why a method is required and what the executor or reviewer could miss under that restriction.
-Required procedures and safeguards still apply. The executor can add stronger checks within scope.
+At standard and complex levels, independently review the plan before announcing or using it.
+At every level the author validates the actual definition with the official CLI before
+independent review of the whole. For each new judgment give a fresh reviewer one assignment
+with the original decisions, constraints, criteria, sources and fixed edition. The reviewer
+forms a view before considering prior findings and replies. Split disclosure only if a hint
+would bias the observation.
 
-At every level the author validates the file with the official CLI before independent review
-of the complete workflow. Standard and complex edits also require independent review of the plan
-before the plan is announced or used. For each first assessment use a fresh independent
-reviewer who reads the original decisions, checks for omissions and examines the fixed edition
-before seeing earlier findings or the author's conclusions. Keep the review open if the edition,
-a material source or independent review is unavailable.
+For a behavioral defect show the action, expectation and failure through the real interface,
+safe reproduction or reliable incident evidence. For a design conflict cite the obligation
+and the affected route. A hypothesis alone warrants no repair. The author fixes the cause.
+The reviewer who raised the issue checks bounded fixes across all intervening changes and
+affected uses, or weighs new evidence on unchanged work. Only the reviewer changes the verdict.
 
-The author traces shared causes, checks similar cases and repairs the work. The reviewer
-who raised a finding checks a bounded fix across all changes since their reviewed edition,
-including after a pause. On an unchanged edition, that reviewer assesses new evidence for a
-dispute. Repeat the full review in the original order with a fresh reviewer if the basis or
-architecture changes, impact is uncertain, the reviewer is unavailable or loses context or
-independence, or either side requests it. Preserve the findings and required checks.
-Repair a missed implementation detail within the approved plan. Revisit the decision that
-defined a faulty requirement, dependency or criterion, even when a test exposed it. Preserve
-independent review and required repeats. Stop unchanged retries until new evidence is available.
-
-If the author cannot reproduce a finding, the reviewer checks the evidence against the original
-request and the current revision. A dispute or an attempt limit cannot settle the issue. While
-material uncertainty remains, the agent holds approval and dependent writes, reports what remains,
-who can resolve it and what evidence is needed, and retries only on new grounds.
+Repeat the [full applicable review](/docs/reference/workflows/workflow-management-flow/#independent-review-and-corrections)
+with a fresh reviewer if premises, criteria or architecture change, impact is uncertain,
+the reviewer is unavailable or loses context or independence, or either side requests it.
+Hold approval and dependent writes for missing authority, required evidence or unresolved
+material disputes. Identify who can resolve the issue and what would allow work to resume.
 
 #### Saving the reviewed file
 
@@ -398,7 +384,7 @@ CLI's `delete` does this with you: it refuses until every incoming edge is retar
    not an editing baseline. Inspect referenced subgraphs or playbooks when the change depends on
    them, within the authorized scope.
 
-2. **Find nodes to edit**
+2. **Find nodes if needed**
 
    ```typescript
    mcp__moira__workflow({
@@ -408,7 +394,7 @@ CLI's `delete` does this with you: it refuses until every incoming edge is retar
    });
    ```
 
-3. **Get node details**
+3. **Inspect individual nodes if needed**
 
    ```typescript
    mcp__moira__workflow({
@@ -450,7 +436,11 @@ CLI's `delete` does this with you: it refuses until every incoming edge is retar
 
 ## Editing Without Extra Machinery
 
-Trace the edit through repair and return paths. A documentation step after a green build can still introduce a formatting error. Give the person or agent making that edit the applicable formatting and static checks in the same step. Review automatic fixes and repeat affected checks before handing off. Keep required repeats and independent review. A read-only review, delegation or exact rollback does not grant permission to reformat files.
+Keep these editing tools and checks with the author. In the resulting workflow, give each
+step that edits project files the project's applicable formatting and static checks, including
+on returns. Inspect automatic changes and repeat affected checks. Preserve read-only review
+and exact restoration. Leave execution IDs, transport and recovery to Moira. Check the actual
+result at its point of use and confirm any required external effect.
 
 Make the change with the official MCP actions or the workflow CLI, and validate the real artifact
 before you finish. A one-off generator, a migration script, or an intermediate format written to make

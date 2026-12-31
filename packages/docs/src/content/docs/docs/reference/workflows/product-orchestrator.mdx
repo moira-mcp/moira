@@ -36,9 +36,9 @@ For visual work, decide what the audience should notice first and how the produc
 
 Check the choice against a likely next change supported by product plans or actual use. If a customer changes the pickup location, which previous decisions still apply? Keep assumptions distinct from commitments. Give the exact address of the choice and its basis in `model_ref`.
 
-For each independent review of a design, part, combined product or release, including after a change, a fresh reviewer first derives expectations from the original decisions and amendments. They then challenge the proposed design or actual result in use. Only after their own assessment do they see reports, earlier findings and explanations of fixes. Reuse matching mechanical checks and keep required repeats. The reviewer checks for regressions and gives an independent verdict.
+For each independent review of a design, program, part, combined product or release, including after a change, a fresh reviewer first derives expectations from the original decisions and amendments. They then challenge the proposed design or actual result in use. Only after their own assessment do they see reports, earlier findings and explanations of fixes. Reuse matching mechanical checks and keep required repeats. The reviewer checks for regressions and gives an independent verdict.
 
-At `review-product-design`, test a handoff and a likely next change. What if the pickup location changes while confirmation is loading? Resolve objections before planning. Use a different participant for first-use trials.
+At `review-product-design`, test a handoff and a likely next change. What if the pickup location changes while confirmation is loading? Resolve objections before planning. Use a different participant for first-use trials. Return only `verdict` and `finding` for the current model. Moira associates the judgment with that edition.
 
 Give a changed choice or basis a new address and obtain a new judgment. A different order of work can reuse an accepted decision at the same address if the evidence still applies.
 
@@ -53,7 +53,13 @@ A known defect may need just one development run and an independent check of the
 
 At `frame-product`, specify each known outcome, its consumer, boundaries, dependencies and acceptance criteria in the requirements. A small job can have one part. Refine later work as evidence arrives. Compare what a new executor could miss in a large part with the cost of repeated handoffs and reviews in smaller ones. If one part needs acceptance before another starts, list them separately and wait for that decision. On revision, account for each original obligation through verified work, a remaining part or an authorized change.
 
-In the ordered list (`program_parts`), give each part a short public title and a kind. Use `development` for implementation, `other` for non-code work and `release` for an agreed delivery. Set `code_scope` to `development` if any part requires code, including work already accepted. Otherwise use `none`. Moira selects the first unaccepted position and shows progress against this list.
+In the ordered list (`program_parts`), give each part a short public title and a kind. Use `kind: development` for implementation and `kind: other` for non-code work. If the same part includes a release, name it in the title and use `development_release` or `other_release` respectively. Keep `release` for a separately agreed delivery. Set `code_scope: development` if any part involves code, including accepted work. Otherwise use `code_scope: none`. Moira selects the first open position.
+
+Save the exact program with the requirements. Name who owns each handoff and how to check the whole when every part passes separately. On `continue`, give the workspace-relative address in `program_ref`. Preserve earlier versions and give each changed program a new address.
+
+Before any announcement or dependent work, `review-program` applies the three independent review exchanges to the entire current program, including after `revise-product`. Check original commitments, accepted and withdrawn positions, assignment boundaries, order, dependencies, handoffs, observable acceptance criteria and deliveries. Keep the report and the lead’s decision with the program. Give its report address in `review_ref` and the decisive observation in `finding`.
+
+Use `replan` to correct the program at `frame-product` or `redesign` to revisit a faulty premise at `design-product`. Obtain a fresh review after changes. Keep pending evidence open. For a settled obstacle use `stop` with its record, owner and resumption condition. After acceptance check the actual audience, permissions and delivery history. Use `announce` for an authorized notice still due or `delivered` to skip the notice when the recipient already received this unchanged program. Resolve an unknown outcome first.
 
 Before assigning work, check how many consecutive positions Moira has credited from the start of the list (`accepted_parts`). Match them to the actual decisions and delivery receipts. An earlier requirements edition can still describe a completed pilot as planned. If the decision, receipt and credited positions confirm the pilot, continue with the next open part. Never repeat a delivery to restore progress. If the records disagree, pause dependent actions until you can reconcile the original operation and decision.
 
@@ -61,11 +67,15 @@ Suppose the owner accepts research on available locations, then declines a propo
 
 ### Release a version and keep working
 
-For example, let staff try the location picker before building booking confirmation. In the same program, plan the picker, a staff pilot, confirmation and a public release. Use `delivery_request: staged` and give each delivery its own `release` position after its prerequisites, including the last delivery. Use `requested` for a separate final check only or `none` for no delivery. Neither allows an open release position.
+All three kinds that include delivery require `delivery_request: staged`. Use `requested` for a separate final check only or `none` for no delivery. For example, plan “Build the location picker and deploy it for staff” as one `development_release` position. Staff can try it before work starts on booking confirmation. “Write and publish the pickup guide” can be one `other_release` position.
 
-The lead checks the combined candidate, independent assessment, included development results, audience and permission. A plan or successful build cannot authorize a release. The authorized operator checks the actual request again before each action. Verify what reached the destination. If the reply was lost, inspect the original operation before continuing. Keep uncertain or partial delivery open.
+Review the work as usual. For a part that includes delivery, use `verdict: accept_part` at `review-product` even on the last part. After any required consent, `route-use` takes the `release` branch to `review-release`. A standalone `release` starts at that review. Neither a successful build nor approval to use the result authorizes delivery.
 
-Record the observed result and feedback with the release decision. Wait for feedback when agreed. If staff need a different confirmation, keep the pilot credited and revise the remainder. If the owner cancels the public release, remove it from the open list before the next wait, action or notice. Keep the accepted prefix intact. Keep valid work and its executor. The final review still covers the whole program.
+At `review-release`, independently assess everything that will ship together, including the connections between parts and the technical results. Check the audience and current authority. For `state: ready`, give `summary`, the decision in `decision_ref`, the exact version in `candidate` and the destination and audience in `target`. Reuse an earlier decision only if it still covers this release. Before delivery, use `revise` for changed terms or contents and `stop` for a refusal or settled barrier. Neither credits the position.
+
+At `deliver-release`, the authorized operator rechecks the decision before acting. Verify what reached the destination against the approved version, audience and access using the original receipt. Resolve an uncertain or partial delivery before proceeding. Never repeat a shipment to obtain a receipt.
+
+Wait for feedback if agreed. For `state: delivered` or `state: feedback`, supply only `summary` and `receipt_ref` alongside the state. Once delivery is confirmed, `accept-position` credits the position once. Use `delivered` to continue to the next part and `feedback` when the response changes the remaining plan. If staff feedback changes the requirements for confirmation, keep the pilot credited and revise only the remaining work. If the last position includes delivery, assess the whole at `part_number: 0`.
 
 ### Notifications
 
@@ -77,7 +87,9 @@ Before sending a notice or submitting a step response that could trigger one aut
 
 At `choose-work`, compare the current assignment with the original decisions. Reuse sufficient existing work. Give the executor a standalone brief with the intended user, inputs, constraints, observable stopping point, exclusions, permissions, return point and what remains with the lead. Include binding decisions and their reasons. State critical actions in the brief and point to the relevant guide topics where a decision needs them. For example, consult `trial.md` before judging a first-use observation. Keep those instructions away from the participant. Check the resulting plan against the brief without interrupting an active child.
 
-Check what the executor actually received against the original terms, including when the result must be usable and any exceptions. Restore missing conditions with the same executor before dependent work. Assign each risk to the first check that can settle it, even if that requires combining several parts.
+Check what the executor actually received against the original terms, including when the result must be usable, any publication ban and exceptions. Restore missing conditions with the same executor before dependent work. Assign each risk to the first check that can settle it, even if that requires combining several parts.
+
+Use `assignment_ref` for an immutable brief identifying its base, requirements edition, position, kind, expectations and limits. A changed subject needs a distinct address. Moira saves the position and requirements edition at assignment. At `collect-result` use those records and the brief without retyping them. Resolve relative paths from their documented base and compare actual contents and scope. A matching filename can hide a changed result.
 
 - Use `direct` for a non-code decision the lead can make. A program can finish without engineering.
 - Use `child` for an independent outcome. For example, Verified Research can establish which locations are available. Quick Task, Robust Task, PRD Creation, UX Design and Architecture Design Flow serve different needs. Verify the chosen workflow's actual capabilities and authorized effects before starting it.
@@ -85,9 +97,21 @@ Check what the executor actually received against the original terms, including 
 
 Only Software Development Flow implements code. Use `child` for one complete run per independent implementation result. Within that run, the developer decides how many plan items the work needs and what each covers. Get the owner's consent before splitting the assignment into separate development runs.
 
+### Collect the result
+
+For `child` or `assist`, select the `workflow` at `choose-work`. At `collect-result`, start the selected child workflow with the assignment. Moira returns control to the parent.
+
 The developer handles code, checks, repairs, documentation and authorized local closure in that run. Keep the parent at `collect-result` while the work proceeds. If new evidence invalidates the assignment, pause dependent work. Resolve the disputed decision within delegated authority or ask the owner. Give the decision to the same developer, reconcile both records and resume the same run.
 
-Match the result to the current requirements, original assignment, program position and actual executor. Verify the expected child, parent, workflow and terminal status from the original records. Use `execution_context` for missing information. For engineering, inspect the result at `result_ref` against `checked_scope`, `technical_status`, `local_closure`, the handoff and reported limits. Moira checks submitted fields and matches references. The lead verifies the work itself. An intermediate sample, internal plan number, completed run or repeated visit cannot establish readiness.
+Compare the actual result with the current brief, position and requirements. Two specialists can work for the same parent. Use each contribution only for the question it answers. For development, inspect the result at `result_ref` against `checked_scope`, `technical_status`, `local_closure`, the handoff and reported limits. A sample or a completed plan item alone cannot establish readiness.
+
+Give `candidate_ref` for the exact immutable result and describe its source, scope and limits in `finding`. Use `stage: support` for a completed specialist contribution, `stage: development` for engineering and `stage: direct` for the lead’s own non-code work. For authorized direct project edits other than exact restorations, run the project formatter and static checks, inspect automatic changes, fix introduced violations and recheck affected results. Withhold credit if a required check is unavailable.
+
+### Assign the remaining work
+
+If the goal still holds and you have reason to reassign the unfinished portion, describe that work in `cause` and submit `stage: remaining` at `collect-result`. This returns to `choose-work` for the same position. For example, if the available locations are known but their opening hours are missing, assign only the hours. Keep the existing results and program without another announcement, credit or release.
+
+For a changed premise use `stage: change` with `cause`. For a settled barrier or refusal use `stage: stop` with `cause`. A development report with `engineering: stopped` and `local_closure: aborted` leads to `report-stopped`. Incomplete local closure leads to `verify-outcome` without credit.
 
 ## Decide what can proceed
 
@@ -97,15 +121,27 @@ First establish the expected behavior from the original decisions. In the assess
 
 Before using a result, check the owner’s original answer and later changes. For example, explicit approval at a demonstration can settle the question for that version, use and audience. Permission to show it alone cannot. After restoring missing evidence, keep an applicable answer without asking again. A new review cannot renew expired or withdrawn consent. Approval of one part covers neither the whole nor delivery.
 
+At `review-product`, check that the independent assessment covers the current assignment and collected result. Give `verdict`, the assessment in `review_ref` and the reason in `basis_summary`. Include `choice` only for `accept_part`, `accept` or `limited`, where it is required. Use `reserved` for a decision the owner kept and `routine` for a routine decision subject to the current mode.
+
+At `confirm-use`, verify the answer covers this assignment, edition, candidate and use. Cite its source in `response` without retyping the candidate address. Use `revise` for an objection and `stop` for cancellation or an unverifiable response.
+
+Use `choice: answered` for explicit approval outside that gate. Include `owner_answer_ref` only in this case. Use `choice: confirmed` only when `verify-outcome` returns `state: repair`, `return-work` asks for evidence and approval at the gate since collection still covers the whole decision. A new collection clears the recorded confirmation. Keep reserved choices with the owner in either mode.
+
 Repeat a first-use trial if earlier observations no longer establish the claim or a repeat is required. Give a fresh participant only the goal and isolated product. Preserve their observations before revealing any hints. An agent trial cannot establish human interest. Keep the participant separate from the reviewer, who checks those observations against the unchanged result.
 
 Accept a finished part (`accept_part`) once, only for its reviewed use. Give the next developer the accepted picker and the decision that defines its use. Assign only the new behavior and affected connections.
 
 Acceptance of the whole (`accept`) requires a fresh independent assessment of the entire journey against the original request. Include all applicable development results, specialist contributions, direct decisions and actual deliveries. Check how they work together and what risks emerge at the transitions. For example, does confirmation keep the location chosen for this booking?
 
-No other required part may remain open. You can combine the two reviews if the last part is a development result or the lead's own decision in an entirely non-code program. If a specialist delivers the last part, assess the whole separately.
+You can combine the two assessments only when no other required part remains and the last position is ordinary `development` or the lead’s own `other` decision in an entirely non-code program. A specialist’s final contribution or a position with delivery requires a separate assessment of the whole.
 
-For a separate assessment of the whole, use `direct` for a non-code program. For a program with code, use `child` to reconnect to an applicable completed development run and its original assignment. This identifies the run. The lead still checks every required result and its closure. Reuse valid engineering checks without starting another run or reopening completed work.
+### Assess the whole separately
+
+At `part_kind: whole` all positions have been credited. At `choose-work` supply only the route and `assignment_ref` for the assessment. Use `route: direct` without code. Use `route: combined` only here and only with `code_scope: development`. Both lead directly to `collect-result` using existing results. No single child represents the whole.
+
+For `stage: combined`, give `candidate_ref`, `finding` and `integration_ref` for the fixed inventory of contributions and evidence at their joins. Trace each contribution to its assignment, original receipt where applicable, scope, outcome and limits. Give `engineering: passed` and `local_closure: settled` only after verifying both for every required implementation. Hold on any gap.
+
+For any whole judgment, check the independent assessment against the actual contributions and their connections. Recheck the evidence at final verification. A changed contribution invalidates the judgment even at the same address.
 
 ## Act on a finding
 
@@ -122,7 +158,7 @@ Check the current reason for the return against its source. An owner's objection
 
 After the last part, revise the plan before commissioning any new work. An additional observation on the same result stays with its checker.
 
-At `review-product`, use `limited` only for a genuine external limitation when assessing the final part of the program if it is development work, or when assessing the whole. This requires verified engineering and complete local closure across the program. Record the remaining obligation and keep delivery on hold.
+At `review-product`, reserve `limited` for a genuine external limitation on the last ordinary `development` part or when assessing the whole. Verify engineering and complete local closure across the program first. Record the remaining obligation and hold delivery.
 
 ## Resume without duplicating work
 
@@ -134,13 +170,19 @@ An older run can lack the list even at `verify-outcome`. Hold dependent work and
 
 Once the workspace exists, use `revise-product` in the same run only when the evidence, authority and engine allow recovery. Explain the reason, reconcile the product choice at `design-product`, restore the plan at `frame-product` and reuse the original child and its result. Preserve any necessary wait on one run. If recovery is unsafe, state what is missing, who can resolve it and when work can resume.
 
+Resolve a relative path from its documented base. If two paths lead to the same completed result, verify the contents, intended use and basis before reusing earlier judgments and answers. Keep the existing work and delivery history. If you cannot open the source, hold the decision.
+
 ## Verify the final decision
 
 Keep final verification open for outstanding operations, observations or required answers. If participants received hints, suspend the claim of unaided use and hold delivery. Preserve verified engineering. Restoring acceptance requires new observations, independent reassessment of the claim and the unchanged whole, complete local closure and all required approvals. Cite the new review and confirm whether delivery is still requested. If only delivery is withdrawn, recheck the decision on the same result and record the withdrawal without repeating development.
 
+At `verify-outcome`, reopen the collected result, independent assessment and evidence of how the parts work together. Check them against the requirements edition in the assignment. A changed result requires a fresh assessment and applicable approvals.
+
 ## Read the decision
 
 Before finishing, tell the user once what was verified, the technical and product outcomes, limits, delivery decision and who can proceed under what conditions. Resolve outstanding operations and responsibilities or arrange an authorized handoff. Use the terminal result when available. To retrieve it later, use the orchestrator's Process ID.
+
+Report accepted and limited outcomes in the conversation at `report-outcome`, including when delivery is withdrawn or held. The separate `hold-work` and `report-stopped` routes report their own decisions. On recovery check the conversation first and reuse an existing report. At `report-outcome` return `{}` only when the automatic closing message at `notify-finished` is safe. Reporting grants no delivery authority.
 
 ```js
 mcp__moira__execution({ action: "execution_context", executionId: "<Process ID>" })

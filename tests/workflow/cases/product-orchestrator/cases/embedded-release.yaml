@@ -1,0 +1,266 @@
+cases:
+  - id: deploy-with-first-implementation
+    title: After consent and a staff receipt the next developer starts on confirmation
+    delivery:
+      gates: [confirm-use]
+    steps:
+      - start-pilot
+      - build-picker
+      - answer: accept-picker
+        with: { choice: reserved }
+      - seek-consent
+      - approve-picker
+      - answer: approve-staff-build
+        without: [target]
+        reject: { rule: required, field: target, because: The audience must be approved. }
+      - approve-staff-build
+      - answer: staff-receipt
+        without: [receipt_ref]
+        reject:
+          { rule: required, field: receipt_ref, because: The next part depends on actual delivery. }
+      - staff-receipt
+      - advance
+      - build-second-part
+      - confirm-result
+    checks:
+      - at: review-release
+        directive: [choose-branch, picker-v1, picker-review]
+        variables: { part_number: 1, accepted_parts: 0, confirm-use: { answer: approve } }
+      - at: deliver-release
+        variables: { accepted_parts: 0, review-release: { candidate: picker-v1, target: staff } }
+      - notify: notify-next
+        includes: [Staff received the picker.]
+      - notify: notify-finished
+        excludes: [Staff received the picker.]
+      - at: choose-work
+        visit: 2
+        variables: { part_number: 2, part_kind: development, accepted_parts: 1 }
+      - changes: { accepted_parts: [1, 2] }
+      - exits: { route-use: [release, whole] }
+    expect:
+      status: completed
+      at: end
+      variables: { accepted_parts: 2, product_status: accepted, release_state: held }
+
+  - id: publish-middle-plan
+    title: Publishing the plan advances once to the staff survey
+    steps:
+      - start-program
+      - answer: publish-plan
+        with:
+          program_parts:
+            - { title: Available branches, kind: other }
+            - { title: Write and publish the staff plan, kind: other_release }
+            - { title: Staff survey, kind: other }
+      - announce
+      - answer: request-advice
+        with: { route: child }
+      - study-branches
+      - advance
+      - write-plan
+      - booking-plan
+      - deliver-plan-part
+      - advance
+    checks:
+      - at: review-release
+        variables: { accepted_parts: 1, part_number: 2 }
+      - changes: { accepted_parts: [1, 2] }
+      - exits: { route-use: [part, release] }
+    expect:
+      status: waiting
+      at: choose-work
+      variables: { accepted_parts: 2, part_number: 3, part_title: Staff survey }
+
+  - id: publish-last-plan
+    title: After the final publication judge the whole plan without another dispatch
+    steps:
+      - start-plan-release
+      - deliver-plan-part
+      - answer: write-plan
+        with: { assignment_ref: published-plan-and-register }
+      - answer: booking-plan
+        with:
+          {
+            candidate_ref: published-set,
+            finding: Every branch in the staff copy matches the register.,
+          }
+      - answer: accept-plan
+        with:
+          {
+            review_ref: public-copy-review,
+            basis_summary: Staff can use the published plan with the current register.,
+          }
+      - answer: verify-branch
+        with: { technical_status: not_applicable }
+      - report
+    checks:
+      - at: choose-work
+        visit: 3
+        variables:
+          part_number: 0
+          part_kind: whole
+          accepted_parts: 2
+          deliver-release: { receipt_ref: plan-receipt }
+      - changes: { accepted_parts: [1, 2] }
+      - exits: { route-use: [part, release, whole] }
+    expect:
+      status: completed
+      at: end
+      variables: { accepted_parts: 2, product_status: accepted, release_state: held }
+
+  - id: cannot-skip-final-publication
+    title: Whole approval cannot skip publication even on the last position
+    steps: [start-plan-release, accept-plan, hold]
+    expect:
+      status: completed
+      at: end
+      avoids: [review-release, deliver-release, verify-outcome]
+      variables: { accepted_parts: 1, product_status: blocked, release_state: held }
+
+  - id: no-implicit-deploy
+    title: A final check request cannot authorize a deployment inside development
+    steps:
+      - start-program
+      - answer: publish-picker
+        with: { delivery_request: requested }
+      - announce
+      - hold
+    expect: no-dispatch
+
+  - id: no-implicit-publication
+    title: Without staged delivery the staff plan stays unpublished
+    steps:
+      - start-program
+      - answer: publish-plan
+        with: { delivery_request: none }
+      - announce
+      - answer: request-advice
+        with: { route: child }
+      - study-branches
+      - advance
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [review-release, deliver-release]
+      variables: { accepted_parts: 1, release_state: held }
+
+  - id: advice-before-deployment
+    title: Research helps the developer but cannot trigger deployment
+    steps:
+      [
+        start-pilot,
+        request-advice,
+        study-branches,
+        build-picker,
+        accept-picker,
+        refuse-release,
+        hold,
+      ]
+    checks:
+      - at: choose-work
+        visit: 2
+        variables: { part_number: 1, accepted_parts: 0 }
+      - exits: { route-use: [assist, release] }
+    expect: no-dispatch
+
+  - id: stopped-before-deployment
+    title: An aborted build leaves both implementation and deployment outstanding
+    steps:
+      - start-pilot
+      - select-picker
+      - answer: picker-ready
+        with: { engineering: stopped, local_closure: aborted }
+      - record-stop
+      - finish
+    expect: no-dispatch
+
+  - id: revised-audience-before-deployment
+    title: An audience change reopens design without credit for an unsent build
+    steps:
+      - review-picker-release
+      - approve-staff-build
+      - at: deliver-release
+        input: { state: revise, summary: Only managers may access the picker. }
+    expect:
+      status: waiting
+      at: design-product
+      variables: { accepted_parts: 0, release_state: held }
+
+  - id: deployment-without-confirmation
+    title: An incomplete rollout cannot unlock the next implementation
+    steps:
+      - review-picker-release
+      - approve-staff-build
+      - at: deliver-release
+        input: { state: stop, summary: The staff account cannot open the build. }
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [notify-next, verify-outcome]
+      variables: { accepted_parts: 0, product_status: blocked, release_state: held }
+
+  - id: feedback-on-embedded-deployment
+    title: Staff feedback changes only the remaining work after deployment
+    steps:
+      - review-picker-release
+      - approve-staff-build
+      - answer: staff-receipt
+        without: [receipt_ref]
+        with: { state: feedback }
+        reject:
+          { rule: required, field: receipt_ref, because: Feedback alone cannot establish delivery. }
+      - answer: staff-receipt
+        with: { state: feedback, summary: Staff need branch opening hours on confirmation. }
+      - revise-booking
+      - answer: staff-pilot
+        with: { program_ref: program/split-pilot.md }
+        reject:
+          { rule: xPreservePlanPrefix, because: The deployment must stay in the accepted prefix. }
+      - answer: publish-picker
+        with:
+          program_ref: program/opening-hours.md
+          progress_program_outcome: Keep the staff deployment and add opening hours to confirmation.
+      - announce
+    checks:
+      - at: design-product
+        visit: 2
+        variables: { accepted_parts: 1, deliver-release: { receipt_ref: staff-receipt } }
+    expect:
+      status: waiting
+      at: choose-work
+      variables: { accepted_parts: 1, part_number: 2, part_title: Branch confirmation }
+
+  - id: refuse-before-deployment
+    title: Refusing use of the picker prevents even a release review
+    steps:
+      - start-pilot
+      - build-picker
+      - answer: accept-picker
+        with: { choice: reserved }
+      - seek-consent
+      - at: confirm-use
+        input: { answer: stop, response: Do not use this picker. }
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [review-release, deliver-release, notify-next]
+      variables: { accepted_parts: 0, product_status: blocked, release_state: held }
+
+  - id: unfinished-deployment-work
+    title: The developer must finish local closure before staff can receive the picker
+    steps:
+      - start-pilot
+      - select-picker
+      - answer: picker-ready
+        with: { local_closure: incomplete }
+      - answer: verify-branch
+        with: { state: hold, reason: The local checkpoint is outstanding. }
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [review-product, review-release, deliver-release]
+      variables: { accepted_parts: 0, product_status: blocked, release_state: held }

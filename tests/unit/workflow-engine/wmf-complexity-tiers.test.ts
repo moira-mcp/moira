@@ -82,22 +82,29 @@ describe("the conversation reference", () => {
   });
 
   test("asks about the goal and success, frames the cost plainly and says a process can be improved later", async () => {
-    const conversation = (await materialized()).get("reference/conversation.md")!;
-    for (const fact of [
-      "## Ask about the goal and about success",
-      "Identify the consumer, what they need, a plausible wrong result",
-      "Translate the answers into steps and routes yourself",
-      "Explain the cost and protection of the applicable authoring levels",
-      "A later edit can take a simple workflow through the full path",
-      "Honor a clear, applicable choice once",
-      "Correct obvious typos and grammar",
-      "Never broaden\nconsent by paraphrasing",
-      "Never present edited wording as a quotation",
-      "In an interactive run, propose the level in plain words",
-      "In an autonomous run, decide it yourself and write down why",
-    ]) {
-      expect(conversation).toContain(fact);
-    }
+    const files = await materialized();
+    const conversation = files.get("reference/conversation.md")!.replace(/\s+/gu, " ");
+    expect(conversation).toContain("## Ask about the goal and about success");
+    expect(conversation).toMatch(/Identify the recipient.*decision.*what would show success/u);
+    expect(conversation).toMatch(/draft.*delivery still requires receipt/u);
+    expect(conversation).toMatch(/Translate.*steps and routes yourself/u);
+    expect(conversation).toMatch(/Explain the costs and protections.*applicable levels/u);
+    expect(conversation).toMatch(/simple workflow can require the full path/u);
+    expect(conversation).toMatch(/local edit.*complex workflow keeps its level/u);
+    expect(conversation).toMatch(
+      /Reuse observations.*basis holds.*wording change.*preserves meaning/u,
+    );
+    expect(conversation).toMatch(/Expand for architectural consequences or uncertain impact/u);
+    expect(conversation).toContain("Honor a clear, applicable choice once");
+    expect(conversation).toMatch(/Preserve meaning.*negation.*conditions and exceptions/u);
+    expect(conversation).toMatch(/Preserve who decided.*limits of consent/u);
+    expect(conversation).toContain("Never present edited wording as a quotation");
+    expect(conversation).toMatch(
+      /interactive run, propose the level in plain words.*confirm or change/u,
+    );
+    expect(conversation).toMatch(/autonomous run, decide it yourself.*write down why/u);
+    const design = files.get("reference/design.md")!.replace(/\s+/gu, " ");
+    expect(design).toMatch(/distinguish success from a plausible wrong result/u);
   });
 });
 
@@ -165,10 +172,18 @@ describe("the starting templates", () => {
     const handoff = renderVisit("check-work");
     expect(handoff).toContain("edition/revised");
     expect(handoff).not.toContain("review/previous");
-    expect(handoff).toContain("Obtain their assessment before disclosing rationale");
-    expect(handoff).toContain("under unchanged terms to the critic who raised the finding");
-    expect(handoff).toContain("Check all changes since the edition they examined");
-    expect(handoff).toContain("repeat the full fresh review in the order above");
+    expect(handoff).toMatch(
+      /fresh reviewer.*original terms.*criteria.*fixed edition in one assignment/u,
+    );
+    expect(handoff).toMatch(/Keep prior conclusions and replies out of.*initial assessment/u);
+    expect(handoff).toMatch(/Stage access only when.*would bias/u);
+    expect(handoff).toMatch(/Return a bounded fix.*reviewer who raised the issue/u);
+    expect(handoff).toMatch(/Check all intervening changes.*affected uses.*regressions/u);
+    expect(handoff).toMatch(/changed premises.*uncertain impact.*obtain a fresh full review/u);
+    expect(handoff).toMatch(
+      /redo only for a defect.*real interface.*safe reproduction.*reliable evidence/u,
+    );
+    expect(handoff).toContain("Hold if there is no basis for another attempt");
     expect(handoff).not.toContain("Require fresh review after correction");
   });
 
@@ -472,6 +487,9 @@ describe("the create owners carry the level", () => {
       expect(edit).toContain("edit-requirements.md");
       expect(edit).toContain("complex");
       expect(edit).toContain(reason);
+      expect(edit).toMatch(
+        /workflow-quality-review\.md.*after a raise from simple.*workflow-light-review\.md/u,
+      );
       const create = render(id, { action_type: "create", complexity_tier: "simple" });
       expect(create).toContain("workflow-requirements.md");
       expect(create).not.toContain("edit-requirements.md");
@@ -493,13 +511,19 @@ describe("the create owners carry the level", () => {
 
   test("the shared reporting guide covers skipped work, previous reviews and the full path", async () => {
     const report = (await materialized()).get("reference/reporting.md")!.replace(/\s+/gu, " ");
-    expect(report).toMatch(/level and reason.*raise or requested lowering.*trigger, prior work/u);
-    expect(report).toMatch(/simple work.*light independent review.*plan review, plan approval/u);
+    expect(report).toContain("actual level and why it applies");
+    expect(report).toMatch(
+      /raise or requested lowering.*trigger.*earlier work.*changed obligations.*recorded decisions/u,
+    );
+    expect(report).toMatch(
+      /simple work.*light independent review.*design.*planning.*review and approval steps were omitted/u,
+    );
     expect(report).toContain("For standard work name the complex checks omitted");
-    expect(report).toMatch(/even before a raise.*workflow-light-review\.md.*remaining issue/u);
-    expect(report).toContain("a bounded impact assessment, a full audit and a skipped audit");
+    expect(report).toMatch(
+      /even before a raise.*workflow-light-review\.md.*resolved findings.*outstanding issues/u,
+    );
+    expect(report).toMatch(/distinguish bounded impact assessment.*full audit.*skipped audit/u);
     expect(report).toMatch(/request a full audit.*edit mode/u);
-    expect(report).toContain("cannot establish review history");
   });
 
   test.each([
@@ -701,13 +725,16 @@ describe("an edit starts from the level recorded on the flow", () => {
       expect(directive(id)).toMatch(/coverage and (changed choices|amendments)/u);
     }
     const guide = (await materialized()).get("reference/handoffs.md")!.replace(/\s+/gu, " ");
-    expect(guide).toContain(
-      "include existing pauses and any notification sent before the question",
+    expect(guide).toMatch(/revision or level change.*earlier choices.*refusals.*still apply/u);
+    expect(guide).toMatch(
+      /changing a wait.*existing pauses.*notifications sent before a question/u,
     );
-    expect(guide).toContain(
-      "Run the full audit when requested, required by an applicable contract, or when the impact cannot be bounded",
+    expect(guide).toMatch(
+      /Run the full audit when requested.*contract requires it.*impact cannot be bounded/u,
     );
-    expect(guide).toContain("A local audit never lowers the level or waives independent review");
+    expect(guide).toMatch(
+      /bounded assessment preserves the level and required independent review/u,
+    );
   });
 
   test("a raised edit plans over the whole flow", () => {
@@ -1065,9 +1092,11 @@ describe("the flow's own texts agree with its routes on every level", () => {
       "Preserve justified nonblocking points for the final handoff.",
     );
     const report = (await materialized()).get("reference/reporting.md")!.replace(/\s+/gu, " ");
-    expect(report).toContain("For a child pass their meaning and authorized source to the caller");
-    expect(report).toContain("Only after all stages and acceptance");
-    expect(report).toContain("remaining optional items together once");
+    expect(report).toMatch(/optional items remain.*authorized sources.*protected handoff/u);
+    expect(report).toMatch(/child passes.*caller for consolidation/u);
+    expect(report).toMatch(
+      /Only after all stages and acceptance.*top-level executor.*optional items together once/u,
+    );
   });
 
   test("the light repair reports a finding it cannot reproduce with its reason, never with a level", () => {
@@ -1112,23 +1141,28 @@ describe("a workflow's agent explains the options and argues its recommendation 
       return text.slice(start, next === -1 ? undefined : next).replace(/\s+/gu, " ");
     };
     const pattern = section(patterns, "Questions that explain and argue");
-    expect(pattern).toContain("what each option means and what follows from choosing it");
-    expect(pattern).toContain("which one it recommends and why");
+    expect(pattern).toContain("Explain options and consequences");
+    expect(pattern).toMatch(/Ground a recommendation.*facts of this run/u);
+    expect(pattern).toContain("The person decides");
     const antipattern = section(antipatterns, "A bare question or an unargued proposal");
-    expect(antipattern).toContain("without telling the agent to explain the options");
-    expect(antipattern).toContain("a recommendation without its reasons");
+    expect(antipattern).toContain("Explain the options and consequences");
+    expect(antipattern).toContain("Give reasons for a recommendation");
   });
 
-  test("the approval gate explains both answers and requires the person's words on a terminal refusal", async () => {
+  test("approval binds the action to the proposal and a documented refusal ends the run", async () => {
     const template = JSON.parse(
       (await materialized()).get("reference/templates/approval-gate.json")!,
     ) as WorkflowGraph;
     const ask = template.nodes.find((node) => node.id === "ask-approval") as AgentDirectiveNode;
-    expect(ask.directive).toContain("approval permits only the agreed use");
-    expect(ask.directive).toContain("refusal ends the run without acting");
-    expect(ask.directive).toContain("Recommend an answer based on the work and explain why");
-    expect(ask.directive).toContain("pass them privately to the authorized caller");
-    expect(ask.directive).toContain("Do not offer additional work or imply acceptance");
+    expect(ask.directive).toMatch(/approve or decline.*exact proposal/u);
+    expect(ask.directive).toContain("{{prepare.result}}");
+    expect(ask.directive).toMatch(/Explain the edition.*action.*destination.*recipients/u);
+    expect(ask.directive).toContain("recommend a choice with reasons");
+    expect(ask.directive).toContain("refusal ends the work without action");
+    expect(ask.directive).toMatch(/original decision and all conditions.*this edition/u);
+    expect(ask.directive).toMatch(/In note.*original words or a safe reference/u);
+    expect(ask.directive).toMatch(/On refusal, stop without acting or offering more work/u);
+    expect(ask.directive).toMatch(/observations privately.*with sources to the authorized caller/u);
     expect(SchemaValidator.validate({ decision: "approved" }, ask.inputSchema!).isValid).toBe(
       false,
     );
@@ -1137,20 +1171,29 @@ describe("a workflow's agent explains the options and argues its recommendation 
     ) as AgentDirectiveNode;
     expect(action.directive).toContain("{{prepare.result}}");
     expect(action.directive).toContain("{{ask-approval.note}}");
-    const refusal = { decision: "declined" };
-    expect(SchemaValidator.validate(refusal, ask.inputSchema!).isValid).toBe(false);
-    expect(SchemaValidator.validate({ ...refusal, note: "" }, ask.inputSchema!).isValid).toBe(
-      false,
-    );
-    for (const note of ["Keep the original release date", "The schedule is still undecided"]) {
-      const answer = { ...refusal, note };
+    expect(action.directive).toContain("only the approved use");
+    expect(action.directive).toContain("current permissions immediately before acting");
+    expect(action.directive).toMatch(/Stop on uncertainty.*withdrawal/u);
+    expect(action.directive).toMatch(/changed proposal.*fresh approval/u);
+    const destination = (answer: { decision: string; note: string }) => {
       expect(SchemaValidator.validate(answer, ask.inputSchema!).isValid).toBe(true);
       const { output } = selectOutput(ask.cases, "success", {
         executionId: "approval-example",
         workflowId: "approval-gate",
         variables: { [ask.id]: answer },
       });
-      expect(template.nodes.find((node) => node.id === ask.connections[output])?.type).toBe("end");
+      return template.nodes.find((node) => node.id === ask.connections[output]);
+    };
+    expect(destination({ decision: "approved", note: "Only for the internal team" })?.id).toBe(
+      action.id,
+    );
+    const refusal = { decision: "declined" };
+    expect(SchemaValidator.validate(refusal, ask.inputSchema!).isValid).toBe(false);
+    expect(SchemaValidator.validate({ ...refusal, note: "" }, ask.inputSchema!).isValid).toBe(
+      false,
+    );
+    for (const note of ["Keep the original release date", "The schedule is still undecided"]) {
+      expect(destination({ ...refusal, note })?.type).toBe("end");
     }
   });
 });

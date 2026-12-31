@@ -958,8 +958,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     );
     // This is the delivered intake instruction, before any guide file can exist.
     expect(run.presentation).toContain("update-task-title");
-    expect(run.presentation).toContain("expectedTaskIdentityRevision");
-    expect(run.presentation).toContain("metadataOnly: true");
+    expect(run.presentation).toContain("Before completing intake, persist");
     expect(run.presentation).not.toContain("reference/");
     expect(existsSync(join(run.callerRoot, create.workspace_path))).toBe(false);
     const firstAttempt = await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID);
@@ -973,9 +972,10 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     );
     const delivered = await run.deliverFiles();
     expect(readFileSync(delivered.get("process-id.txt")!, "utf8")).toBe(run.executionId);
-    expect(readFileSync(delivered.get("reference/identity.md")!, "utf8")).toContain(
-      "update-task-title",
-    );
+    const identity = readFileSync(delivered.get("reference/identity.md")!, "utf8");
+    expect(identity).toContain("update-task-title");
+    expect(identity).toContain("expectedTaskIdentityRevision");
+    expect(identity).toContain("metadataOnly: true");
     const requirements = await run.advance();
     expect(requirements).toContain(create.request_basis);
     expect(requirements).toContain(create.workspace_path + "/reference/identity.md");

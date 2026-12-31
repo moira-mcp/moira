@@ -1,0 +1,67 @@
+answers:
+  scope-dispute:
+    at: collect-result
+    input: { stage: stop, cause: The receipt does not cover the current assignment and position. }
+  review-dispute:
+    at: review-product
+    input:
+      verdict: blocked
+      review_ref: dispute
+      basis_summary: No independent assessment covers this assignment and candidate.
+  verification-dispute:
+    at: verify-outcome
+    input:
+      state: hold
+      technical_status: blocked
+      reason: The decision concerns a different version.
+      decision_ref: disputed-decision
+      next_owner: booking owner
+  combine-booking:
+    at: choose-work
+    input: { route: combined, assignment_ref: booking-integration }
+  integrated-booking:
+    at: collect-result
+    input:
+      stage: combined
+      candidate_ref: selector-v2
+      integration_ref: picker-and-confirmation
+      engineering: passed
+      local_closure: settled
+      finding: The picker and confirmation both passed and closed. The branch survives the handoff.
+  remaining-confirmation:
+    at: collect-result
+    input:
+      stage: remaining
+      cause: Keep the branch lookup and finish only confirmation.
+  accept-booking:
+    at: review-product
+    input:
+      verdict: accept
+      review_ref: integrated-review
+      basis_summary: Independent checks traced the selected branch through both screens.
+      choice: routine
+
+sequences:
+  two-developers:
+    - start-picker
+    - build-picker
+    - accept-picker
+    - advance
+    - build-confirmation
+  whole-booking:
+    - two-developers
+    - answer: accept-selector
+      with: { verdict: accept_part }
+  review-integration: [whole-booking, combine-booking, integrated-booking]
+  whole-plan:
+    - start-program
+    - branch-study
+    - announce
+    - answer: request-advice
+      with: { route: child }
+    - study-branches
+    - advance
+    - write-plan
+    - booking-plan
+    - answer: accept-plan
+      with: { verdict: accept_part }

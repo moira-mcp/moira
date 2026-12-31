@@ -1,0 +1,173 @@
+cases:
+  - id: reconcile-inventory
+    title: Both developers and the handoff must appear in the independent whole assessment
+    steps:
+      - whole-booking
+      - answer: combine-booking
+        with: { workflow: moira/software-development-flow }
+        reject: { rule: not, because: The whole has no representative developer. }
+      - combine-booking
+      - answer: integrated-booking
+        without: [integration_ref]
+        reject:
+          { rule: required, field: integration_ref, because: All contributions need evidence. }
+      - answer: integrated-booking
+        with: { local_closure: incomplete }
+        reject:
+          { rule: const, field: local_closure, because: Every implementation must be settled. }
+      - answer: integrated-booking
+        with: { engineering: stopped, local_closure: aborted }
+        reject: { rule: const, field: engineering, because: An aborted contribution cannot pass. }
+      - integrated-booking
+      - accept-booking
+      - confirm-result
+    checks:
+      - at: collect-result
+        visit: last
+        directive: [Verify all accepted contributions, Never start work here]
+        variables: { assigned_position: 0, part_kind: whole, accepted_parts: 2 }
+      - at: verify-outcome
+        directive: [integrated-review, verify every closure]
+      - changes: { accepted_parts: [1, 2] }
+    expect:
+      status: completed
+      at: end
+      variables:
+        { product_status: accepted, release_state: eligible_for_caller_check, accepted_parts: 2 }
+
+  - id: joint-last-decision
+    title: A joint assessment closes the last implementation and the whole together
+    steps: [two-developers, accept-selector, confirm-result]
+    checks:
+      - at: review-product
+        visit: last
+        variables: { accepted_parts: 1, part_number: 2, assigned_position: 2 }
+    expect:
+      { status: completed, at: end, variables: { accepted_parts: 2, product_status: accepted } }
+
+  - id: joint-limitation
+    title: Engineering alone can close only after the whole inventory is checked
+    steps:
+      - two-developers
+      - pilot-only
+      - answer: verify-branch
+        with: { state: hold, reason: Staff trials do not cover public bookings. }
+      - report
+    checks:
+      - at: report-outcome
+        directive: [Keep delivery held, without offering optional items, Reuse an existing report]
+    expect:
+      status: completed
+      at: end
+      variables: { accepted_parts: 1, product_status: limited, release_state: held }
+
+  - id: combined-reassessment
+    title: New independent evidence restores the integrated result while delivery remains withdrawn
+    steps:
+      - review-integration
+      - answer: accept-booking
+        with: { verdict: limited, basis_summary: Only staff have used the whole booking. }
+      - answer: verify-branch
+        with:
+          state: restored
+          new_review_ref: public-trial
+          decision_ref: after-trial
+          delivery_current: false
+          reason: Readers confirmed their chosen branch without assistance.
+      - report
+    checks:
+      - at: report-outcome
+        directive: [after-trial, Delivery — held, Never dispatch, Reuse an existing report]
+    expect:
+      status: completed
+      at: end
+      variables: { accepted_parts: 2, product_status: accepted, release_state: held }
+
+  - id: changed-contribution
+    title: Replacing the picker under the same address invalidates the earlier whole decision
+    steps:
+      - review-integration
+      - accept-booking
+      - answer: disputed-selection
+        with: { finding: The picker changed under the recorded address. }
+      - repair-handoff
+      - revise-booking
+      - answer: picker-first
+        with: { program_ref: program/amended.md }
+      - announce
+      - answer: combine-booking
+        with: { assignment_ref: amended-integration }
+      - answer: integrated-booking
+        with: { integration_ref: amended-inventory, candidate_ref: selector-v3 }
+      - review-dispute
+      - hold
+    checks:
+      - at: verify-outcome
+        directive: [A new candidate needs a new assessment]
+      - at: review-product
+        visit: last
+        variables: { accepted_parts: 2, release_state: held }
+    expect:
+      {
+        status: completed,
+        at: end,
+        avoids: [report-outcome],
+        variables: { product_status: blocked },
+      }
+
+  - id: no-representative
+    title: A single child cannot stand for the combined result
+    steps: [whole-booking, assign-engineer, hold]
+    checks:
+      - changes: { accepted_parts: [1, 2] }
+    expect: blocked
+
+  - id: no-direct-code
+    title: Direct acceptance cannot bypass integration of code
+    steps: [whole-booking, write-plan, hold]
+    expect: blocked
+
+  - id: no-early-integration
+    title: Combined evidence cannot replace the first implementation
+    steps: [start-confirmation, combine-booking, hold]
+    checks: [no-acceptance]
+    expect: blocked
+
+  - id: advice-alone
+    title: Research alone cannot close a required implementation
+    steps:
+      - start-confirmation
+      - request-advice
+      - branch-list
+      - answer: accept-list
+        with: { verdict: accept }
+      - hold
+    checks: [no-acceptance]
+    expect: blocked
+
+  - id: no-code-inventory
+    title: A non-code plan has no development inventory to certify
+    steps: [whole-plan, combine-booking, hold]
+    expect: blocked
+
+  - id: direct-whole
+    title: The entire non-code plan can be checked directly after both positions close
+    steps:
+      - whole-plan
+      - answer: write-plan
+        with: { assignment_ref: joined-plan }
+      - answer: booking-plan
+        with: { candidate_ref: final-plan }
+      - accept-plan
+      - answer: verify-branch
+        with: { technical_status: not_applicable }
+      - report
+    checks:
+      - at: collect-result
+        visit: last
+        directive: [existing results, formatter and static checks]
+        variables: { part_kind: whole, part_number: 0, accepted_parts: 2 }
+    expect:
+      status: completed
+      at: end
+      variables: { technical_status: not_applicable, product_status: accepted, release_state: held }

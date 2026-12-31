@@ -53,8 +53,12 @@ cases:
       - notify: notify-upload-not-saving
       - notify: notify-finished
     checks:
+      - at: create-workflow-json
+        directive: [Let Moira handle execution and return.]
       - at: review-workflow-minimum
         directive:
+          - Use one independent assignment by default.
+          - Separate exchanges only when early disclosure could bias the observation.
           - ./moira-ws/workflow-management-flow-checklist-create/reference/review.md
           - engine.md → Waiting and notifications
           - Read only applicable simple topics
@@ -91,7 +95,9 @@ cases:
     checks:
       - at: audit-complete-workflow
         directive:
-          - Assess impact on every complex edit. Trace affected paths
+          - Assess impact on every complex edit.
+          - Scale investigation to the decision at risk.
+          - Trace affected paths
           - Audit the whole workflow when requested
           - state.md → Standard tier
           - handoffs.md → Standard tier

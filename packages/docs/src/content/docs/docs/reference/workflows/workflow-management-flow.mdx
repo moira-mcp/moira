@@ -24,6 +24,8 @@ The agent identifies the requested workflow, operating mode and permitted source
 
 The guides arrive together under `reference/` after intake. Read the sections named for the decision at hand. Reuse current guidance you have already read. Independent reviewers read the sources themselves. Check `authority.md` before triggering an action and `delivery.md` for writes and recovery. Keep the step open if a required source is unavailable. Give the workflow you create its own instructions and references so it can run without the author's workspace.
 
+Keep WMF's own checks here. Describe the work in the workflow you deliver. For example, “Start the selected child workflow with its assignment.” Give the child usable sources, limits and an expected result. Assess that result where it is used. Moira handles execution IDs, transport and recovery. The workflow defines who may act and which effects need confirmation.
+
 The requirements describe what you need, what must stay intact and how to verify each part and the combined result. [The level](#what-each-level-runs) determines the work before and after the official command-line tool (CLI) changes the definition. At the two higher levels, an independent reviewer checks the design or edit plan before anyone announces it or acts on it. At every level an independent reviewer checks the requirements themselves against the original request and evaluates the complete definition against the request, requirements and any approved design. Each review requires a stable edition and a reviewer who did not produce or repair it. If that reviewer is unavailable, the step stays open even in autonomous mode.
 
 The report explains the result, protected behavior, checks and limitations. Use `workflow_artifact_path` to locate the reviewed definition. Relative to the run's workspace, the file is `workflow.json` for creation and `workspace/workflow.json` for an edit. Both paths use `workspace/workflow-schema.txt` for the structural projection.
@@ -66,7 +68,7 @@ A step with the information to decide uses its own `cases` and `expressions`. It
 
 A workflow with meaningful stages groups every node into one block. Each block describes its purpose. Labels explain decisions across blocks, returns name their cause and exit, and shared destinations follow the blocks that lead to them. A stage working through a stored list binds it so readers can see the current item and progress. A waiting step may use `progressActiveLabel` for its current role. Other blocks keep their normal labels.
 
-The CLI command `derive` must produce no diagnostics. Reviewers also check the wording, order and availability of every displayed value on the relevant routes. The interface and PNG renderer use the same projection. An agent with a paired controller can request a short-lived, single-use PNG link. WMF itself sends text and links.
+For declared progress, the CLI command `derive` must produce no diagnostics. Reviewers also check the wording, order and availability of every displayed value on the relevant routes. The interface and PNG renderer use the same projection. An agent with a paired controller can request a short-lived, single-use PNG link. WMF itself sends text and links.
 
 WMF's list shows what one build produces. Approval leaves the list intact. A revised plan starts at zero. A repair within the plan keeps its items and reopens affected results. Before a pause or notice, clear any obsolete progress and conclusions. Review and delivery follow separately. When designing a program with independently acceptable results, use the same plan to select the next assignment, record acceptance, show progress and send notices. After a pause or revision, the owner must still see which parts are accepted, whose answer is needed and what remains. Returning to a step or finishing a child run cannot by itself close a part. Check the whole result and the interactions between parts once all required work is accepted.
 
@@ -74,7 +76,7 @@ WMF's list shows what one build produces. Approval leaves the list intact. A rev
 
 Capture applicable project knowledge and obligations inherited from a caller before settling requirements. Show how each affects the work and how to verify it. Preserve those conditions in later assignments and check the result after a return.
 
-When authoring a workflow, keep reusable rules separate from choices specific to one process. Give participants a protected way to locate the run’s `findings.md`. Let executors record optional observations during work. Where independent review applies, disclose the record after the reviewer investigates and before the verdict. Require a check for shared causes and combined harm before action. Allow discussion with the same participant before repairs within the current step. Collect optional suggestions for one decision after acceptance.
+Give authorized workers the private address of `findings.md` in the run workspace. The lead opens it at the first optional finding. Assess related observations together before acting. A child passes remaining suggestions and sources privately to its caller. Only the overall lead presents them together once after acceptance. Extra work needs your agreement.
 
 Even a short answer may need a large investigation. The author considers how to reuse findings and check the whole. When planning, revising or reviewing, ask what another worker could miss by following the plan exactly. Weigh complexity, interdependence, attention, context and the risk of omissions against the cost of a full cycle and likely repeats. Small independent results can share a step. Complex related work may need separate steps with a check of their interaction. See [Work in parts](/docs/guides/workflow-creation/#work-in-parts).
 
@@ -86,11 +88,11 @@ At every level, including **simple**, the author and reviewer distinguish requir
 
 Before allocating work, distinguish the result, the tasks that produce it and the point of acceptance. For example, agree what counts as an event before two teams calculate totals. Give dependent tasks in order and check the combined result once when one decision covers both. Ask what a likely change would force both teams to redo. Define a testable outcome for each part and for the whole. Weigh the cost of finding a mistake late against repeating a check. Test costly assumptions before work depends on them, or at the first point where the evidence exists. If the evidence rules out the architecture, reopen that decision with its owner.
 
-When a failure recurs, trace the common cause before fixing another instance. Check returns with two different answers on the same run. After an approval followed by a refusal, a saved destination must never trigger publication.
+If earlier answers can affect a return, check two different answers in the same run. After approval followed by refusal, a saved destination must never trigger publication.
 
-The agent records each shared requirement once in the current plan or requirements, with its source, scope and exceptions. Each affected assignment explains what that rule changes and how to observe it. Reviewers check a later item and a return against the original decisions and project sources. After a change, they check which accepted, current and future results it affects.
+The agent records each shared requirement once in the current plan or requirements, with its source, scope and exceptions. Each affected assignment explains what that rule changes and how to observe it. Where applicable, reviewers check a later item and a return against the original decisions and project sources. After a change, they check which accepted, current and future results it affects.
 
-Under `reference/programs.md`, if evidence contradicts the assignment, the worker pauses dependent work and refers the disputed question to the authorized caller. You decide if you reserved the choice or no caller has authority. The worker resumes the same run with that decision. Recheck the whole result.
+Under `reference/programs.md`, if evidence contradicts the assignment, the worker pauses dependent work and refers the disputed question to the authorized caller. You decide if you reserved the choice or no caller has authority. The worker resumes the same run with that decision. Check the effect on the whole result and retain valid conclusions.
 
 A workflow that calls for a prototype must obtain your explicit consent to that specific demonstration before commissioning or building it, even in autonomous mode. Declining changes the approach and preserves the goal. Approval to build still leaves the result for you to assess. To test whether someone can discover a feature, give a fresh participant only the goal and the product. Record the first observations before giving hints. Use a separate informed reviewer.
 
@@ -118,22 +120,24 @@ An interactive run confirms the level with you. An autonomous run chooses and re
 
 ## What each level runs
 
-During creation and edits, the author and reviewer use `reference/validation.md` to trace an ordinary run, a small change and a return after a correction where applicable. Check which earlier observations still apply, what changed enough to require another check and where a fresh independent judgment is necessary. For example, correcting a caption may leave a measurement valid. Changing its unit can invalidate every comparison. On the simple path, do this within the build and light review.
-
-When designing a workflow, ask what a reviewer could catch before a decision takes effect and what a miss would cost. One serious finding in ten reviews can justify all ten. Treat that as an example, never a target. Infrequent findings alone do not justify dropping a review, narrowing its scope, withholding context or asking the author to replace an independent reviewer. A review can legitimately find no defects.
+Use `reference/validation.md` to trace ordinary work and applicable changes or returns. Reuse evidence while its basis holds. Rewording a caption may preserve a measurement. Changing its unit can invalidate every comparison. Keep mandatory repeats and independent judgments even when findings are rare.
 
 - **simple** builds or edits directly from the requirements and any selected template. It skips a separate design or edit plan, its review and approval, and the full audit. A light independent review checks the minimum below and four questions. Does the workflow fulfill the original request? Does each completion condition describe an observable result? Do questions explain the options and the reasons for the recommendation? Does every notification follow the [content rules](#notification-rules-for-authors)?
 - **standard** and **complex** include design for creation or an edit plan for changes. An independent reviewer checks it before the build, and an interactive run also asks you to approve it. A full independent quality review follows the build.
 
-For a confirmed omission, the author repairs the definition against the agreed plan or, at the simple level, the requirements. A faulty criterion goes back to whoever set it. At any level the author can contest a finding with new evidence on the unchanged edition. An independent reviewer decides which findings to withdraw. If the author fixes one issue and disputes another, the reviewer checks both on the corrected edition.
+### Independent review and corrections
 
-Use a fresh independent reviewer for the first assessment of each plan, part and integrated result. The reviewer derives expectations from the original decisions and constraints, then examines the fixed edition and reports an independent assessment. Only then share reports, prior findings and replies. If the material cannot be separated, keep the review open.
+At every level, including after a raise, give each required new assessment to a fresh independent reviewer in **one assignment**. Include the original discussion, later decisions, constraints, criteria, sources, fixed edition and access to its consumers. The reviewer chooses permitted checks and may challenge the criteria. They form their own view before weighing earlier findings, reports and replies in the same review. Split access only when early disclosure would bias the observation, as in a first-use test. Keep safety limits visible throughout.
 
-Discuss the finding and its severity with the reviewer. The author investigates the cause, checks similar cases and makes any repairs. For a bounded correction, return to the reviewer who raised the issue, even after a pause. That reviewer checks **all changes since the edition they examined**, including related paths and interactions. For a dispute without a change, they assess the new evidence against that same edition. Record who actually verified each conclusion.
+For a behavioral defect, show the action, expected result and actual failure through the real interface, safe reproduction or reliable incident evidence. Never repeat a harmful action for proof. For a design conflict, show the binding requirement and the route that violates it. A hypothesis alone warrants no repair. Return a faulty criterion to its owner. Only the reviewer revises their verdict. Judge mixed fixes and objections on the corrected edition.
 
-Repeat the full assessment with a fresh independent reviewer in the original order if the basis or architecture changed, the impact is uncertain, the reviewer is unavailable or has lost context or independence, or either party requests it. Reuse evidence only while its source and conditions still apply. Agreement cannot replace required checks.
+You can discuss a finding and its severity with the reviewer. The author investigates the cause, checks similar cases and makes any repairs. For a bounded correction, return to the reviewer who raised the issue, even after a pause. That reviewer checks **all changes since the edition they examined**, including related paths and interactions. For a dispute without a change, they assess the new evidence against that same edition. Record who actually verified each conclusion.
+
+Repeat the full assessment with a fresh independent reviewer in the original order if the basis, criteria or architecture changed, the impact is uncertain, the reviewer is unavailable or has lost context or independence, or either party requests it. Reuse evidence only while its source and conditions still apply. Agreement cannot replace required checks.
 
 Without new evidence or a relevant change, the step stays open even after a pause. Record what remains, who can resolve it and what would allow work to resume. Only a point shown to have no effect on acceptance may remain open.
+
+### Checks and changes of level
 
 Apply the rules for the current level and all lower levels. The standard and complex levels use `reference/state.md` for execution and repair state and `reference/handoffs.md` for dependencies and delegation. Complex work adds `reference/evidence.md` for planning and validation. A full audit covers every applicable entry.
 
@@ -153,7 +157,7 @@ At every level the agent traces the change from its inputs through direct and in
 - **standard** applies your current decision about the optional full audit. If undecided, you choose in interactive mode. In autonomous mode the agent decides from the consequences of the edit.
 - **complex** always includes an impact assessment before planning. A justified local assessment preserves the level and its independent reviews.
 
-The agent records a bounded assessment in `edit-requirements.md` and a full audit in `full-antipattern-audit.md`. You choose which confirmed fixes to include in interactive mode. In autonomous mode the agent includes authorized fixes for blockers and safe, directly related defects, and records the rest for later. To request a full audit after the run ends, start WMF in edit mode for that workflow.
+The agent records bounded analysis in `edit-requirements.md` and a full audit in `full-antipattern-audit.md`. In interactive mode you settle open choices about required or commissioned repairs. In autonomous mode the agent includes those repairs within its authority. Refusing a required repair blocks the affected work. Optional suggestions stay outside the edit.
 
 When a step edits a project, the author includes the project's applicable formatting and static checks in that step. Reviewers check this at every level, including simple. For instance, the executor who corrects a test inspects any automatic changes and rechecks affected results before handing it back.
 
@@ -207,7 +211,7 @@ The light and full reviews check each notification against `reference/engine.md`
 
 - Intake saves the [task name](/docs/concepts/workflows/#execution-task-name) before advancing. `reference/identity.md` covers naming after the guides arrive. Update the name when the authorized scope changes. Keep it during routine progress or repair. The engine supplies the heading. Omit it from the message body.
 - Use `reference/progress.md` for stages and lists. A multi-stage workflow needs progress blocks unless the design justifies an exception. Bind each working list to its block and omit manual copies. Use `planList` with `full` when the plan is ready and at each finish, and `progress` elsewhere. Send the final message directly before `end` so the list shows no item in progress.
-- For text drawn from the run, use a field written as one sentence for the reader. Explain choices and outcomes in words. Omit internal paths, file names, template syntax, node IDs, variable names, raw codes and unlabeled counters.
+- Explain options and the recommendation before a choice. For a delegated decision, give the choice and reason in the existing result. Send a separate notice only when needed and authorized.
 - Before an interactive decision, explain the options and recommendation. When the agent decides autonomously, send one message from that decision's route with the choice and reason.
 
 ### Waiting for you
@@ -216,4 +220,6 @@ Interactive approval, audit, delivery and recovery questions show **waiting for 
 
 Follow `reference/waiting.md`. Check authority for the channel, audience, title, link and content before triggering a message or reminder. If external contact is prohibited, ask only in chat and hold any automatic send.
 
-Use `humanGate` for an immediate decision, conditional on an outstanding question. Set `notify: "off"` when the workflow sends the first message itself. If a question arises during work, such as which repairs to include after an audit, ask in chat and use the authorized `execution` action `await-user` once on the responsible run, outside an existing wait. Reviewers check for a missing first authorized message, a false wait or a duplicate across parent and child.
+Use `humanGate` when a decision is due on entry. On a shared step, use `when` to limit it to arrivals that need an answer. Set `notify: "off"` if an earlier notice covers the question or contact is prohibited. Omit `remindAfter` unless permitted. It works even with notifications off.
+
+If a question arises during work, ask in chat when ready. WMF can signal it once with `await-user` on the responsible run when authorized and outside an existing wait. Give each question one owner across parent and child.

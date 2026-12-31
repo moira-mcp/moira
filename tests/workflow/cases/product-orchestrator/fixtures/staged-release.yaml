@@ -3,6 +3,7 @@ answers:
     at: frame-product
     input:
       direction: continue
+      program_ref: program/booking.md
       goal_summary: Let staff try branch selection before customers use it.
       code_scope: development
       delivery_request: staged
@@ -16,8 +17,6 @@ answers:
     input:
       state: ready
       summary: Staff can try the reviewed picker.
-      for_part: 2
-      requirements: requirements/001.md
       decision_ref: staff-approval
       candidate: picker-v1
       target: staff
@@ -26,9 +25,6 @@ answers:
     input:
       state: delivered
       summary: Staff received the picker.
-      decision_ref: staff-approval
-      candidate: picker-v1
-      target: staff
       receipt_ref: staff-receipt
 
 sequences:

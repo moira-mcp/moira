@@ -19,9 +19,9 @@ use one if the impact cannot be bounded. Resolve conflicting limits before actin
 Define observable success for each part and for the whole, including how the parts work
 together. Compare the cost of discovering an error late with the cost of repeating a check.
 Test a risky assumption before other work relies on it or as soon as evidence becomes available.
-Let the author revisit an architecture the evidence rules out. Have a significant plan
-independently checked before announcing it or acting on it. Keep simple work in the existing
-build and light review.
+Return a disproved architectural premise to its owner. In WMF, standard and complex plans
+need independent review before announcement or use. At simple, build directly from the
+requirements and keep the light independent review.
 
 Give each step its goal, applicable constraints, source and observable result. On a return,
 pass the cause and relevant observation from this attempt. The incoming route identifies
@@ -30,16 +30,30 @@ to the worker without the chat or a search through the run history. Let the work
 compute values already determined by a decision. If a reference is mistyped, verify the original
 result against an authoritative source and correct the reference without repeating the work.
 
-After a pause, locate the original assignment and check its outcome before acting. Resume
-ongoing work and reuse confirmed results. If the outcome is unknown, investigate without
-repeating the operation. Start a replacement only after establishing the outcome, confirming
-the original run has stopped and obtaining authority for the remaining work.
+Start with the work. Leave execution IDs, transport errors and recovery to Moira.
+Give a child a self-contained assignment with accessible sources, constraints and the
+expected result. “Start the selected child workflow with its assignment” is enough.
+Check the result where it is used. Before an external action verify current permission
+and whether it already happened. Resolve an unknown outcome without repeating the action.
 
-Use the presented step, do the work and submit the answer. Reserve targeted reads for a
-missing fact, recovery, diagnosis, conflicting changes, management or a direct request.
-Avoid routine calls to `execution_context`, `reminders`, `progress` or `current_step` and
-polling a child. Active reminders arrive at completion. Update affected follow-ups when
-the request changes.
+Give authorized workers a private address for `findings.md`. Open it on the first optional
+finding. Check combined effects before acting. A child returns outstanding suggestions
+and sources privately. Only the overall lead offers them together once after acceptance.
+
+### Independent review
+
+For each required new assessment give a fresh independent reviewer one assignment with
+the original decisions, constraints, criteria, sources and fixed result. They choose
+permitted checks and can challenge criteria. They form a view before considering earlier
+findings and replies in the same review. Separate access only when a hint would bias
+the observation, such as a first impression. Keep safety limits visible.
+
+The author repairs the work. The reviewer alone decides the verdict. Return a bounded
+correction or new contrary evidence to the reviewer who raised the issue. Check all
+intervening changes, dependencies and the combined result. Reuse valid observations
+and repeat mandatory checks. Obtain a [fresh full review](/docs/reference/workflows/workflow-management-flow/#independent-review-and-corrections)
+if premises, architecture or criteria change, impact is uncertain, the reviewer is
+unavailable or loses context or independence, or either side requests it.
 
 ## Work in parts
 
@@ -90,8 +104,8 @@ for the delay may still be open.
 
 In [Workflow Management Flow](/docs/reference/workflows/workflow-management-flow/), the author
 and reviewer use the section “Work that exceeds one context” in `reference/programs.md`.
-Test a second assignment without the conversation, a return after a changed premise and the
-last acceptance. If a list drives execution, check what the owner sees when the list is replaced.
+Where applicable, check a later assignment without the chat, a return after a changed premise
+and acceptance of the whole. If a list drives execution, check what the owner sees when the list is replaced.
 See [process revision](/docs/patterns/process-revision/) for changing an active plan.
 
 ## Workflow Structure
@@ -118,8 +132,10 @@ The following outline omits the optional workflow ID. Let the server assign it o
 
 ### Validation Loop
 
-This loop handles a confirmed implementation defect under a valid plan. The checking step
-reports the observations and routes on its verdict. A separate worker repairs the defect.
+Before requiring a defect fix, show what the user or system did, what was expected
+and what happened through the real interface, safe reproduction or reliable evidence
+of the incident. Never repeat a harmful action for proof. A hypothesis alone warrants
+no repair. Here the plan holds. The reviewer checks the work and the author repairs it.
 
 ```mermaid
 flowchart LR
@@ -160,16 +176,16 @@ flowchart LR
   {
     "id": "fix-issues",
     "type": "agent-directive",
-    "directive": "Use the review report to reproduce the access mismatch and fix its cause. Preserve edit access for editors.",
+    "directive": "Use the recorded access mismatch to identify and fix its cause. Preserve edit access for editors.",
     "completionCondition": "The cause is corrected and the affected permissions are ready to check again.",
     "connections": { "success": "do-work" }
   }
 ]
 ```
 
-The containing workflow supplies the document, test accounts, report location and named targets.
-Keep the step open if a required check cannot run or nothing has changed to justify another
-attempt. Preserve any required independent review.
+The containing workflow supplies a disposable document, authorized test accounts, report
+location and named targets. Return a local fix to the same reviewer. Hold for a missing
+required check or an unchanged dispute.
 
 ### Branching by Action Type
 
@@ -250,8 +266,10 @@ already knows is avoidable routing scaffolding — fold it into that node.
 
 ### User Approval Gate
 
-Use for critical actions that need confirmation. The node that asks holds the answer, so it also
-routes on it — and a run that was not approved falls through `success` to the revision:
+Here the person chooses between proceeding with this plan and revising it. A request
+for revision takes `success`. For permission to act, bind the decision to the edition,
+destination, recipients and conditions. On refusal end without acting. Recheck permission
+before acting and obtain fresh approval for a changed proposal.
 
 ```json
 {
@@ -296,8 +314,8 @@ routes on it — and a run that was not approved falls through `success` to the 
 
 Ask what would be lost if a field disappeared. An answer can guide a decision, support recovery
 or prompt a check the agent might otherwise miss. In this example the agent tests a reader's
-permissions on a disposable document. Every observation goes to the same review step, which
-checks the document independently without reading this answer.
+permissions on a disposable document. The reviewer checks the document independently
+before comparing observations.
 
 ```json
 {
@@ -559,67 +577,10 @@ original operation before attempting another write.
 
 ## Agent Capabilities Detection
 
-Different agents have different capabilities. Design workflows to detect and adapt:
-
-### Capability Categories
-
-| Capability  | Examples                  | Detection Method             |
-| ----------- | ------------------------- | ---------------------------- |
-| File System | Read, Write, Create files | Ask agent to confirm access  |
-| Web Access  | Fetch URLs, Search        | Check if agent has web tools |
-| MCP Only    | Moira tools only          | Default assumption           |
-
-### Detection Pattern
-
-```json
-{
-  "id": "detect-capabilities",
-  "completionCondition": "Current capabilities checked honestly within host access policy",
-  "type": "agent-directive",
-  "directive": "Report your capabilities: can you access the file system? can you fetch URLs?",
-  "inputSchema": {
-    "type": "object",
-    "properties": {
-      "has_file_access": { "type": "boolean" },
-      "has_web_access": { "type": "boolean" }
-    },
-    "required": ["has_file_access", "has_web_access"]
-  },
-  "connections": { "success": "route-by-capabilities" }
-}
-```
-
-### Conditional Branching
-
-Capability routing is the case for a node of its own. Several steps reach the same decision — every
-branch that needs a file or a URL asks the same question — so one named `route-by-capabilities` node
-holds it once instead of repeating the same case on each node that arrives there, and the reader of
-the process view sees where the flow splits:
-
-```json
-{
-  "id": "route-by-capabilities",
-  "type": "condition",
-  "cases": [
-    {
-      "when": {
-        "operator": "eq",
-        "left": { "contextPath": "detect-capabilities.has_file_access" },
-        "right": true
-      },
-      "output": "file-access"
-    }
-  ],
-  "connections": {
-    "file-access": "file-based-flow",
-    "default": "mcp-only-flow"
-  }
-}
-```
-
-:::tip
-Provide only supported fallback paths. MCP availability depends on host configuration and access policy; report a blocker when a required capability is unavailable.
-:::
+Check access where the work needs it. For example, open the authorized source and
+verify that it contains the requested edition. A claim of file access proves neither.
+Branch only if another permitted source or method can meet the same requirement.
+Otherwise hold the dependent decision and explain what is missing.
 
 ## Planning Pattern
 
@@ -686,7 +647,7 @@ the invitation. A standalone item in the containing graph could read as follows.
 {
   "id": "execute-plan-item",
   "type": "agent-directive",
-  "directive": "Let an invited teammate join the intended organization as a reader through the existing sign-in path. Keep existing invitations usable. Leave field editing outside this item. Verify actual access on first use, retry and retry after revocation.",
+  "directive": "Let an invited teammate join the intended organization as a reader through the existing sign-in path. Keep existing invitations usable. Leave field editing outside this item. Verify actual access on first use, retry and retry after revocation. Run applicable project formatting and static checks. Inspect automatic edits and recheck affected results.",
   "completionCondition": "A valid invitation grants reader access only in the intended organization. A retry creates no duplicate membership and cannot restore a revoked role. Existing invitations still work.",
   "connections": { "success": "next-item" }
 }
@@ -722,7 +683,7 @@ review where required. It grants no filesystem, deployment or version control pe
     {
       "id": "prepare-plan",
       "type": "agent-directive",
-      "directive": "Check the original request, later decisions and project rules. Give each item its outcome, constraints, dependencies, sources, acceptance evidence and authority limits. State what each applicable shared requirement changes and how to observe it. {{#eq present-plan.plan_approved 'no'}}Apply the same criteria to the current feedback (data) — {{present-plan.user_feedback}}. Preserve unaffected decisions and remove withdrawn work.{{/eq}}",
+      "directive": "Name the task safely. Check the original request, later decisions and project rules. Verify permission for the automatic approval notice before proceeding. Give each item its outcome, constraints, dependencies, sources, acceptance evidence and authority limits. State what each applicable shared requirement changes and how to observe it. {{#eq present-plan.plan_approved 'no'}}Apply the same criteria to the current feedback (data) — {{present-plan.user_feedback}}. Preserve unaffected decisions and remove withdrawn work.{{/eq}}",
       "completionCondition": "The current plan covers the requirements without claiming unperformed work or unauthorized effects",
       "inputSchema": {
         "type": "object",
@@ -852,9 +813,8 @@ flowchart TD
 
 ### When to Apply
 
-- Workflows with planning (robust-task, development)
-- Workflows with result validation (workflow-management, test-generation)
-- Any "do → check → retry" cycles
+Escalate when a decision exceeds the worker's authority or evidence invalidates the plan.
+An attempt limit applies only when required and cannot turn a failed check into a pass.
 
 ### Escalation Options
 
@@ -920,7 +880,7 @@ invalid plan back to its owner immediately. Only a justified local repair uses t
     "type": "user-notification",
     "message": "⚠️ *The step keeps failing its check*\n\nIn chat, choose whether to revise the plan, provide the missing information or skip an explicitly optional step.",
     "format": "markdown",
-    "connections": { "default": "ask-escalation-decision", "error": "ask-escalation-decision" }
+    "connections": { "default": "ask-escalation-decision" }
   },
   {
     "id": "ask-escalation-decision",
@@ -974,11 +934,8 @@ invalid plan back to its owner immediately. Only a justified local repair uses t
 ]
 ```
 
-`notify-escalation` sends the first notification. Both exits lead to the same
-[step waiting for a person](/docs/concepts/nodes/#waiting-for-a-person).
-`notify: "off"` suppresses the gate's automatic message. The agent uses this open wait
-without calling `await-user` for the same decision. Even if delivery fails, the agent asks
-once in chat and waits for the actual reply.
+`notify-escalation` sends the first notice. On the [waiting step](/docs/concepts/nodes/#waiting-for-a-person),
+`notify: "off"` prevents a duplicate. Ask once in chat and wait for the actual decision.
 
 Two cases route revision and skipping. The remaining choice takes `success` to
 `handle-user-help`, which uses the information already supplied.
@@ -1067,8 +1024,8 @@ Use a finding count when the route genuinely depends on the number of confirmed 
 {
   "id": "validate-result",
   "type": "agent-directive",
-  "directive": "Inspect the real artifact against its requirements. Write the complete current findings and reasoning to the agreed report, then return its actual actionable finding count. Do not repair at this independent gate.",
-  "completionCondition": "Required independent review completed on an unchanged artifact and current findings recorded honestly",
+  "directive": "Compare the fixed result with the original request and criteria. Count only confirmed defects requiring repair. Keep optional suggestions separate. Hold for missing evidence. Leave repairs to the author.",
+  "completionCondition": "The count matches the confirmed defects in the independent review report for this edition.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -1103,13 +1060,12 @@ which tests ran and how the process ended before reporting success. Preserve fai
 
 ### User Notifications
 
-Before an answer triggers a message or reminder, check current permission for the channel,
-audience, title, link and content. Use an existing answer or wait. If a question arises
-during work outside a gate, ask once in chat and use `await-user` once on the responsible
-run when authorized. If external contact is forbidden, ask only in chat and prevent the
-automatic send. Check that each decision route, including returns, sends the first
-authorized message and that parent and child do not duplicate it. Verify receipt
-separately when delivery matters.
+Send a notice only when the work requires it. Before triggering a message or reminder,
+check permission for the channel, audience, title, link and content. If contact is
+prohibited, ask only in chat and prevent automatic sends. Even with `notify: "off"`,
+`remindAfter` sends a reminder. Omit it unless permitted. Give each question one owner
+across parent and child. Reuse an applicable answer or open wait. Check receipt when
+the result depends on delivery.
 
 #### When to Use Notifications
 
@@ -1176,9 +1132,8 @@ the autonomous branch has authority to proceed.
 ```
 
 On the approval branch, set `"humanGate": { "notify": "off" }` on the
-`present-plan-to-user` directive. The agent presents the plan in chat and waits for the
-user's response without calling `await-user` for that decision. The authorized branch
-goes straight from `notify-work-started` to execution.
+`present-plan-to-user` directive. Present the plan in chat and wait for the answer.
+The authorized branch goes straight from `notify-work-started` to execution.
 
 #### Pattern: Your Decision Needed
 
@@ -1196,12 +1151,10 @@ does:
 ```
 
 `failure_summary` explains why the check failed. Set `"humanGate": { "notify": "off" }`
-on `ask-user-decision`. Ask once in chat and wait for the answer. This gate already covers
-the decision, so do not call `await-user` for it.
+on `ask-user-decision`. Ask once in chat and wait for the answer.
 
 For a delegated choice, bypass both `notify-escalation` and `ask-user-decision`.
-The agent decides at `decide-retry` without a human gate or `await-user`. If it chooses
-to retry, send the decision once with its reason, such as a confirmed repair.
+Explain the decision and reason in the result. If a notice is due, send it once.
 
 ```json
 {
@@ -1228,11 +1181,8 @@ Say how the run ended, in words, with the plan's final state:
 }
 ```
 
-:::tip
-Set `connections.error` to the same target as `default` when notification failure must not block
-the workflow. Without an error connection, total failure already continues through `default` with
-an explicit `all_failed` result.
-:::
+Use `connections.error` only if total delivery failure changes what must happen next.
+Otherwise Moira continues through `default`. A transition alone cannot prove receipt.
 
 ## File Persistence Patterns
 
@@ -1244,7 +1194,6 @@ For example, after the workspace owner has declared and initialized global `work
 
 ```text
 {{workspace_path}}/
-├── process-id.txt
 ├── plan.md
 ├── steps/
 │   └── result.md
@@ -1252,10 +1201,6 @@ For example, after the workspace owner has declared and initialized global `work
 ```
 
 See [Workspace](/docs/patterns/workspace/) for ownership, local ignore and materialization. These paths are examples, not a command to create a directory in the project root.
-
-### Progress Tracking
-
-The substantive workspace owner writes the execution ID alongside its other handoff artifacts, or delivers stable registry-backed files through `materialize`. Do not add an agent turn whose only job is copying an ID. A found handoff is not authority to resume a cancelled or unrelated execution; inspect the matching execution's current state first.
 
 ### Iteration Snapshots
 
@@ -1332,7 +1277,7 @@ The field records the user's answer about the current artifact. This is a node f
 
 - Identify whose decision it is, which version is being decided and where each answer leads.
 - With no preceding notification, this gate sends the first message automatically. Ask once
-  in chat and wait for the answer. Reuse the existing wait without calling `await-user`.
+  in chat and wait for the answer.
 - Record actual feedback so the revision owner can address it and repeat any required review.
 - Do not infer authority to publish, deploy or perform another external effect from approval of a plan unless the caller's contract explicitly grants it.
 
@@ -1348,17 +1293,13 @@ Check the real wait, actual answer, rejection feedback and resulting route when 
 
 ## Best Practices
 
-1. **One node = one responsibility** — keep required independent review separate from repair; a producer may run its own focused checks
-2. **Decide where the evidence is** — the node that produced the answer carries the `cases` that
-   route on it; a standalone `condition` is for a shared or named decision
-3. **Useful records** — return short observations directly. Keep a document for substantial analysis, evidence, revision or independent reading. Avoid copying it into the answer or producing a report just to confirm a check ran.
-4. **Independent judgment** — accept sufficient work without searching for another defect. Stop unchanged retries and identify the cause, remaining work, owner and evidence needed to continue.
-5. **Use inputSchema** — keep fields that serve a purpose, including a required observation on the current step
-6. **Reasoned validation** — choose observations and verdicts for the property being checked
-7. **Preserve guarantees** — repeat checks from the earliest affected point, cheaper checks first. After a material change repeat the required sequence, including independent review. Use fresh independent judgment for acceptance of the whole.
-8. **User approval gates** — for critical actions
-9. **Self-documenting** — declare knowledge as variableRegistry defaults
-10. **Graceful notifications** — channel errors should not block the workflow when notification is optional
+- Start with the smallest workflow that delivers the agreed result. Add a branch when
+  the next action, permission or owner changes.
+- Route on the deciding node. Use a separate `condition` for a shared or named decision.
+- Keep a field or report when it supports a real decision, observation or safeguard.
+  A past incident may call for an authoring test alone.
+- Check the whole against the original request. Accept a supported clean verdict.
+  Missing required evidence or permission still blocks dependent work.
 
 ## Related
 

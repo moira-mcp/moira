@@ -21,8 +21,7 @@ cases:
         with: { choice: answered, owner_answer_ref: *pickerSource }
       - advance
       - assign-engineer
-      - answer: selector-ready
-        with: { for_part: 2 }
+      - selector-ready
       - answer: accept-selector
         with: { choice: answered }
         reject:
@@ -89,6 +88,26 @@ cases:
         notDirective: [assessment-2]
     expect: eligible
 
+  - id: approval-through-two-observations
+    title: A second evidence request for the same booking does not reopen owner consent
+    steps:
+      - approved-selection-in-dispute
+      - observe
+      - request-evidence
+      - answer: observe
+        with: { disposition: A new customer also selected North without help on an empty booking. }
+      - answer: accept-selector
+        with: *reassessment
+      - confirm-result
+    checks:
+      - at: review-product
+        visit: 3
+        variables: { use_decision_assignment: pickup-selector }
+      - at: verify-outcome
+        visit: 2
+        directive: [first-booking-review]
+    expect: eligible
+
   - id: limited-approval-after-observation
     title: Prior consent to close engineering leaves the weekend limitation in force after reassessment
     steps:
@@ -107,7 +126,7 @@ cases:
           basis_summary: The first booking worked but the weekend trial remains unavailable.
       - answer: verify-branch
         with: { state: hold, reason: The weekend trial remains unavailable. }
-      - finish
+      - report
     checks:
       - changes: { product_status: [limited], release_state: [] }
       - final: { end: { product_status: limited, release_state: held } }
@@ -173,15 +192,47 @@ cases:
         with: *reassessment
       - hold
     checks:
+      - at: review-product
+        visit: 2
+        variables: { use_decision_assignment: "" }
       - changes: { use_decision_assignment: [pickup-selector, ""] }
       - at: review-product
         visit: 3
         variables:
           assignment_ref: pickup-selector
-          confirm-use: { answer: approve, confirmed_ref: selector-v2 }
-          verify-outcome: { state: repair, verified_ref: selector-v2 }
+          confirm-use: { answer: approve }
+          verify-outcome: { state: repair }
           return-work: { route: evidence }
       - at: hold-work
         directive: [first-booking-review, without using the result or repeating the question]
       - no-acceptance
     expect: blocked
+
+  - id: changed-after-consent
+    title: A repaired confirmation needs a new decision before use
+    steps:
+      - approved-selection-in-dispute
+      - repair-handoff
+      - assign-engineer
+      - answer: selector-ready
+        with:
+          {
+            candidate_ref: selector-v3,
+            finding: The repaired confirmation now retains the chosen branch.,
+          }
+      - answer: accept-selector
+        with:
+          {
+            review_ref: assessment-3,
+            basis_summary: The reviewer confirmed that the repaired handoff works.,
+          }
+      - seek-consent
+    checks:
+      - at: confirm-use
+        visit: 2
+        directive: [selector-v3]
+        notDirective: [selector-v2]
+    expect:
+      status: waiting
+      at: confirm-use
+      variables: { accepted_parts: 0, release_state: held }
