@@ -80,7 +80,6 @@ describe("SDF's reader fields are required where a message reads them", () => {
   test.each([
     ["assess-project-health", "health_outcome", "external_blocker"],
     ["validate-runtime", "validation_outcome", "external_blocker"],
-    ["validate-expensive", "validation_outcome", "external_blocker"],
     ["validate-feature-wide", "validation_outcome", "external_blocker"],
     ["finalize-feature", "finalization_outcome", "external_blocker"],
     ["prepare-plan-unit-implementation", "preparation_outcome", "replan"],
@@ -88,15 +87,12 @@ describe("SDF's reader fields are required where a message reads them", () => {
     ["repair-cheap-validation", "repair_outcome", "replan"],
     ["review-test-adequacy", "review_outcome", "replan"],
     ["repair-test-adequacy", "repair_outcome", "replan"],
-    ["review-architecture", "review_outcome", "replan"],
-    ["review-architecture", "review_outcome", "redesign"],
-    ["repair-architecture", "repair_outcome", "replan"],
     ["repair-runtime", "repair_outcome", "replan"],
     ["update-unit-documentation", "documentation_outcome", "replan"],
-    ["repair-expensive", "repair_outcome", "replan"],
-    ["review-unit-completeness", "review_outcome", "replan"],
-    ["review-unit-completeness", "review_outcome", "redesign"],
     ["repair-unit-completeness", "repair_outcome", "replan"],
+    ["repair-unit-completeness", "repair_outcome", "redesign"],
+    ["checkpoint-plan-unit", "checkpoint_outcome", "replan"],
+    ["checkpoint-plan-unit", "checkpoint_outcome", "correction"],
     ["diagnose-systemic-defect", "diagnosis_outcome", "replan"],
     ["diagnose-systemic-defect", "diagnosis_outcome", "redesign"],
     ["diagnose-systemic-defect", "diagnosis_outcome", "correction"],
@@ -107,16 +103,6 @@ describe("SDF's reader fields are required where a message reads them", () => {
   });
 
   test.each([
-    [
-      "review-unit-completeness",
-      { review_outcome: "pass", approval_required: true },
-      "unit_result_summary",
-    ],
-    [
-      "review-unit-completeness",
-      { review_outcome: "pass", approval_required: false },
-      "approval_required",
-    ],
     ["create-final-report", { final_disposition: "owner" }, "final_report_url"],
     ["create-final-report", { final_disposition: "owner" }, "outcome_summary"],
     ["create-final-report", { final_disposition: "owner" }, "limitations_summary"],
@@ -199,4 +185,147 @@ describe("SDF's reader fields are required where a message reads them", () => {
     const nodeId = "capture-task-and-context";
     expect(accepts(nodeId, { ...answer(nodeId, {}), execution_note })).toBe(false);
   });
+});
+
+const unitReview = "review-unit-completeness";
+const finalReview = "review-final-semantics";
+
+function passingReview(nodeId: string) {
+  const passed = (basis: string) => ({ status: "pass", basis });
+  return {
+    review_outcome: "pass",
+    review_reason: "none",
+    ...(nodeId === unitReview
+      ? {
+          approval_required: false,
+          unit_result_summary: "The export is ready",
+          progress_review_outcome: "Export checked against the approved plan",
+        }
+      : {
+          review_file: "./moira-ws/x/final-reviews/001/review.md",
+          gaps_count: 0,
+          progress_finalize_outcome: "The complete export passed",
+        }),
+    coverage: {
+      [nodeId === unitReview ? "unit_dod" : "overall_dod"]: passed(
+        "Export meets the approved criteria",
+      ),
+      obligations_and_exceptions: passed("Local export only"),
+      use_and_failures: passed("Invalid input rejected"),
+      joins_and_returns: passed("Export round trip verified"),
+      interface_and_first_use: passed("Example reproduced"),
+    },
+    architecture: {
+      ownership_and_boundaries: passed("Encoder owns escaping"),
+      dependencies_and_cycles: passed("No dependencies"),
+      contracts_and_consumers: passed("Consumer reads the output"),
+      complexity_and_evolution: passed("New columns use the same encoder"),
+      compatibility_data_and_recovery: passed("Existing rows preserved"),
+      permissions_and_risks: passed("Local writes only"),
+    },
+    verification: {
+      tests_and_regressions: passed("Regression reproduced before fix"),
+      current_evidence_and_limits: passed("Native checks passed locally"),
+      documentation: passed("Example matches output"),
+      consent_and_decisions: passed("No external effects"),
+    },
+  };
+}
+
+describe.each([unitReview, finalReview])("%s unified verdict", (nodeId) => {
+  const valid = passingReview(nodeId);
+  const unit = nodeId === unitReview;
+  test("requires the current verdict, disposition and applicable definition of done", () => {
+    expect(accepts(nodeId, valid)).toBe(true);
+    for (const key of [
+      "review_reason",
+      ...(unit ? ["approval_required", "unit_result_summary"] : ["review_file", "gaps_count"]),
+    ])
+      expect(accepts(nodeId, without(valid, key))).toBe(false);
+    expect(
+      accepts(nodeId, {
+        ...valid,
+        coverage: {
+          ...valid.coverage,
+          [unit ? "unit_dod" : "overall_dod"]: { status: "not_applicable", basis: "Skipped" },
+        },
+      }),
+    ).toBe(false);
+    expect(accepts(nodeId, { ...valid, review_reason: "local" })).toBe(false);
+    expect(accepts(nodeId, { ...valid, review_outcome: "replan" })).toBe(false);
+  });
+  test.each(["coverage", "architecture", "verification"] as const)(
+    "rejects incomplete, blank and failed %s on pass",
+    (group) => {
+      expect(accepts(nodeId, without(valid, group))).toBe(false);
+      const fields = valid[group];
+      for (const name of Object.keys(fields)) {
+        expect(accepts(nodeId, { ...valid, [group]: without(fields, name) })).toBe(false);
+        for (const invalid of [
+          { status: "pass" },
+          { status: "pass", basis: "  " },
+          { status: "fail", basis: "Missing proof" },
+          { basis: "No verdict" },
+        ]) {
+          expect(accepts(nodeId, { ...valid, [group]: { ...fields, [name]: invalid } })).toBe(
+            false,
+          );
+        }
+      }
+    },
+  );
+  test.each(["local", "evidence", "systemic_repair", "redesign", "correction", "replan"])(
+    "requires the disposition for %s and an actual failure",
+    (reason) => {
+      const revise = ["redesign", "correction", "replan"].includes(reason);
+      const returned = {
+        ...(unit
+          ? without(without(valid, "approval_required"), "unit_result_summary")
+          : { ...valid, gaps_count: 1 }),
+        review_outcome: revise ? "revise" : "repair",
+        review_reason: reason,
+        ...(unit && revise ? { blocker_summary: "The export contract changed" } : {}),
+        verification: {
+          ...valid.verification,
+          documentation: { status: "fail", basis: "Outdated example" },
+        },
+      };
+      expect(accepts(nodeId, returned)).toBe(true);
+      expect(accepts(nodeId, { ...returned, verification: valid.verification })).toBe(false);
+      expect(accepts(nodeId, { ...returned, review_outcome: revise ? "repair" : "revise" })).toBe(
+        false,
+      );
+      const inconsistent = unit
+        ? revise
+          ? without(returned, "blocker_summary")
+          : { ...returned, blocker_summary: "Stale reason" }
+        : { ...returned, gaps_count: 0 };
+      expect(accepts(nodeId, inconsistent)).toBe(false);
+      expect(accepts(nodeId, { ...returned, approval_required: true })).toBe(false);
+    },
+  );
+});
+
+test("plan activation and completion cannot restore superseded routing inputs", () => {
+  for (const [node, chosen, obsolete] of [
+    ["activate-reviewed-plan", { current_step_index: 1 }, { vcs_commits_authorized: true }],
+    ["complete-plan-unit", { completion_outcome: "ready" }, { mutation_scope: "product" }],
+  ] as const) {
+    const valid = answer(node, chosen);
+    expect(accepts(node, valid)).toBe(true);
+    expect(accepts(node, { ...valid, ...obsolete })).toBe(false);
+  }
+});
+
+test.each([true, false, null])(
+  "a passing unit with approval_required=%s needs its own summary",
+  (approval_required) => {
+    const complete = { ...passingReview(unitReview), approval_required };
+    expect(accepts(unitReview, complete)).toBe(true);
+    expect(accepts(unitReview, without(complete, "unit_result_summary"))).toBe(false);
+  },
+);
+
+test("final acceptance cannot retain outstanding gaps", () => {
+  expect(accepts(finalReview, { ...passingReview(finalReview), gaps_count: 1 })).toBe(false);
 });

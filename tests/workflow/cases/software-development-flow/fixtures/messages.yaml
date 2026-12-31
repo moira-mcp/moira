@@ -40,12 +40,11 @@ answers:
     input:
       progress_plan_outcome: Pending
       plan_approval: yes
-  start-without-commits:
+  start-export:
     at: activate-reviewed-plan
     input:
       progress_plan_outcome: Pending
       current_step_index: 1
-      vcs_commits_authorized: false
   require-unit-approval:
     at: prepare-plan-unit-implementation
     input:
@@ -61,30 +60,17 @@ answers:
     input:
       progress_implementation_outcome: Pending
       completion_outcome: ready
-      mutation_scope: product
   pass-test-review:
     at: review-test-adequacy
     input:
       progress_tests_outcome: Pending
       review_outcome: pass
-  pass-architecture-review:
-    at: review-architecture
-    input:
-      progress_review_outcome: Pending
-      review_outcome: pass
   document-unit:
     at: update-unit-documentation
     input:
+      progress_checkpoint_outcome: Documentation checked. Recording the edition is pending.
       progress_review_outcome: Pending
       documentation_outcome: ready
-  confirm-unit-result:
-    at: review-unit-completeness
-    input:
-      approval_required: false
-      progress_checkpoint_outcome: Pending
-      progress_review_outcome: Pending
-      review_outcome: pass
-      unit_result_summary: The endpoint returns the data as a spreadsheet
   accept-unit:
     at: review-plan-unit-with-user
     input:
@@ -102,13 +88,6 @@ answers:
       report_disposition: owner
       progress_review_outcome: Pending
       report_url: https://moira.example/artifacts/unit-report.html
-  pass-final-review:
-    at: review-final-semantics
-    input:
-      progress_finalize_outcome: Pending
-      review_outcome: pass
-      gaps_count: 0
-      review_file: ./moira-ws/sdf-notifications/final-reviews/001/review.md
   publish-final-report:
     at: create-final-report
     input:
@@ -142,23 +121,12 @@ answers:
       visual_validation_preference: disabled
       execution_note: The spreadsheet format still needs a separate review
       goal_summary: Users can download their data as a spreadsheet
-  start-with-commits:
-    at: activate-reviewed-plan
-    input:
-      progress_plan_outcome: Pending
-      current_step_index: 1
-      vcs_commits_authorized: true
   skip-unit-approval:
     at: prepare-plan-unit-implementation
     input:
       progress_implementation_outcome: Pending
       preparation_outcome: ready
       visual_mode: disabled
-  record-checkpoint:
-    at: checkpoint-plan-unit
-    input:
-      checkpoint_outcome: completed
-      progress_checkpoint_outcome: Pending
   finalize-repository:
     at: finalize-feature
     input:
@@ -184,18 +152,6 @@ answers:
       blocker_summary: The package registry is unreachable
   retry-runtime:
     at: wait-for-runtime-state-change
-    input:
-      progress_review_outcome: Pending
-      blocker_decision: retry
-      retry_summary: The registry is now reachable
-  block-broad-checks:
-    at: validate-expensive
-    input:
-      progress_review_outcome: Registry connection refused in export setup
-      validation_outcome: external_blocker
-      blocker_summary: The package registry is unreachable
-  retry-broad-checks:
-    at: wait-for-expensive-state-change
     input:
       progress_review_outcome: Pending
       blocker_decision: retry
@@ -234,12 +190,6 @@ answers:
       result_ref: stop-record-1
       next_owner: Task owner
       handoff_summary: The task owner will decide when to resume.
-  require-background-job:
-    at: review-architecture
-    input:
-      progress_review_outcome: Pending
-      review_outcome: replan
-      blocker_summary: The export needs a background job the plan lacks
   approve-unit-closure:
     at: approve-current-unit-closure
     input:
@@ -293,9 +243,8 @@ sequences:
     - validate-cheap
     - pass-test-review
     - validate-runtime-pass
-    - pass-architecture-review
-    - validate-expensive-not-applicable
     - document-unit
+    - checkpoint-plan-unit
   approve-spreadsheet-plan:
     - request-export
     - prepare-standards
@@ -316,13 +265,11 @@ sequences:
     - validate-cheap
     - pass-test-review
   checkpoint-both-units:
-    - start-with-commits
+    - start-export
     - skip-unit-approval
     - implement-and-review-unit
-    - record-checkpoint
     - skip-unit-approval
     - implement-and-review-unit
-    - record-checkpoint
   report-and-accept-export:
     - verify-and-report-export
     - notify: notify-final-approval
@@ -338,7 +285,7 @@ sequences:
       with: { owner_review_required: false }
     - notify: notify-implementation-started
   complete-both-without-commits:
-    - start-without-commits
+    - start-export
     - skip-unit-approval
     - implement-and-review-unit
     - skip-unit-approval
@@ -349,8 +296,8 @@ sequences:
     - notify: notify-workflow-complete
   document-review-and-checkpoint:
     - document-unit
+    - checkpoint-plan-unit
     - confirm-unit-result
-    - record-checkpoint
   verify-and-report-export:
     - validate-feature-wide-pass
     - pass-final-review
@@ -370,10 +317,11 @@ sequences:
     - notify: notify-finalization-blocker
   reach-first-runtime-check:
     - approve-spreadsheet-plan
-    - start-without-commits
+    - start-export
     - prepare-unit-for-runtime
   accept-and-finish-without-commits:
     - report-and-accept-export
+    - finalize-repository
     - hand-off-uncommitted-changes
     - notify: notify-workflow-complete
   confirm-export-request:
@@ -383,24 +331,14 @@ sequences:
     - inspect-project
   checkpoint-after-runtime-recovery:
     - validate-runtime-pass
-    - pass-architecture-review
-    - validate-expensive-not-applicable
     - document-review-and-checkpoint
   implement-first-unit:
-    - start-without-commits
+    - start-export
     - skip-unit-approval
     - design-plan-unit
     - critique-ready
     - implement-unit
     - complete-unit
-  finish-both-after-broad-retry:
-    - validate-expensive-pass
-    - document-review-and-checkpoint
-    - prepare-unit-for-runtime
-    - validate-runtime-pass
-    - pass-architecture-review
-    - validate-expensive-pass
-    - document-review-and-checkpoint
   prepare-reviewed-plan:
     - pass-health-check
     - review-design
@@ -421,19 +359,21 @@ sequences:
     - notify: notify-implementation-started
     - complete-both-without-commits
     - publish-delegated-result
+    - finalize-repository
     - hand-off-uncommitted-changes
     - notify: notify-workflow-complete
-  block-first-broad-check:
-    - start-with-commits
-    - prepare-unit-for-runtime
-    - validate-runtime-pass
-    - pass-architecture-review
-    - block-broad-checks
+  block-packaging-after-repair:
+    - checkpoint-both-units
+    - validate-feature-wide-repository-failure
+    - repair-feature-validation-gate-local
+    - block-feature-checks
   discover-missing-job:
     - implement-first-unit
     - validate-cheap
     - pass-test-review
     - validate-runtime-pass
+    - document-unit
+    - checkpoint-plan-unit
     - require-background-job
   approve-and-finish-plan:
     - notify: notify-plan-approval
@@ -447,7 +387,7 @@ sequences:
     - pass-final-review
   accept-first-unit:
     - approve-spreadsheet-plan
-    - start-without-commits
+    - start-export
     - review-and-accept-unit
   prepare-unit-report:
     - require-report-and-approval
@@ -458,7 +398,7 @@ sequences:
     - block-health-check
     - notify: notify-health-blocker
   block-first-runtime-check:
-    - start-with-commits
+    - start-export
     - prepare-unit-for-runtime
     - block-runtime
   finish-both-after-runtime-retry:

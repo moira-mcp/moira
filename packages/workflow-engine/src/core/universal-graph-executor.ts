@@ -49,6 +49,7 @@ import {
 import { updateContext, getRequestContext } from "@mcp-moira/shared/logging/context";
 import { sanitizeInput } from "@mcp-moira/shared/logging/sanitize-input";
 import { getMcpTextService } from "@mcp-moira/shared/services";
+import { areWorkflowRemindersEnabled } from "@mcp-moira/shared/config/env";
 import { ValidationError, ConflictError } from "@mcp-moira/shared/errors";
 import { stepAttemptBindingMatches } from "@mcp-moira/shared/step-attempt-binding";
 
@@ -984,14 +985,13 @@ export class UniversalGraphExecutor implements IGraphExecutor {
 
   /**
    * Get system reminder with priority:
-   * 1. Per-workflow systemReminder
+   * 1. Per-workflow systemReminder when enabled by the operator
    * 2. Model-level override (mcp.agent.{agent}.model.{model}.systemReminder)
    * 3. Agent-level override (mcp.agent.{agent}.systemReminder)
    * 4. Global default (mcp.systemReminder)
    */
   private async getSystemReminder(graph: WorkflowGraph): Promise<string | null> {
-    // Priority 1: Per-workflow systemReminder
-    if (graph.systemReminder) {
+    if (graph.systemReminder && areWorkflowRemindersEnabled()) {
       return graph.systemReminder;
     }
 

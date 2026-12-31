@@ -1,11 +1,15 @@
 import { executionContainer, executionFixture } from "../../fixtures/execution.js";
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { randomUUID } from "node:crypto";
 import { MCP_TEXT_KEYS } from "@mcp-moira/shared";
 import { runWithContextAsync } from "@mcp-moira/shared/logging/context";
 import { AGENT_LANGUAGE_REMINDER, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { requestContext } from "../../../packages/mcp-server/src/core/request-context.js";
 
+beforeEach(() => {
+  jest.replaceProperty(process, "env", { ...process.env });
+  delete process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS;
+});
 afterEach(() => {
   jest.restoreAllMocks();
 });
@@ -57,6 +61,7 @@ describe("Actual execution reminder presentation", () => {
     values: Record<string, string>;
     context?: { agent?: string; model?: string };
     authored?: string;
+    enableWorkflowReminder?: boolean;
     selected?: string;
   }>([
     {
@@ -72,7 +77,21 @@ describe("Actual execution reminder presentation", () => {
       selected: "MODEL SENTINEL",
     },
     {
-      name: "authored",
+      name: "authored reminder ignored by default",
+      values: defaults,
+      authored: "WORKFLOW SENTINEL",
+      selected: "GLOBAL SENTINEL",
+    },
+    {
+      name: "disabled workflow override preserves model selection",
+      values: defaults,
+      context: { agent: "cursor", model: "model" },
+      authored: "WORKFLOW SENTINEL",
+      selected: "MODEL SENTINEL",
+    },
+    {
+      name: "authored reminder enabled",
+      enableWorkflowReminder: true,
       values: defaults,
       context: { agent: "cursor", model: "model" },
       authored: "WORKFLOW SENTINEL",
@@ -87,13 +106,15 @@ describe("Actual execution reminder presentation", () => {
     { name: "missing settings", values: {}, selected: undefined },
     {
       name: "empty authored reminder",
+      enableWorkflowReminder: true,
       values: { [MCP_TEXT_KEYS.systemReminder]: "GLOBAL SENTINEL" },
       authored: "",
       selected: "GLOBAL SENTINEL",
     },
   ])(
     "$name keeps reminder selection while adding universal language guidance",
-    async ({ values, context, authored, selected }) => {
+    async ({ values, context, authored, selected, enableWorkflowReminder }) => {
+      if (enableWorkflowReminder) process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
       const { lookup, repository, executor } = settings(values);
       const workflow = graph(authored);
       await repository.saveWorkflow(workflow, "user");
@@ -113,7 +134,7 @@ describe("Actual execution reminder presentation", () => {
         if (reminder === selected) expect(response).toContain(reminder);
         else expect(response).not.toContain(reminder);
       }
-      if (authored) expect(lookup).not.toHaveBeenCalled();
+      if (enableWorkflowReminder && authored) expect(lookup).not.toHaveBeenCalled();
     },
   );
 
@@ -137,6 +158,7 @@ describe("Actual execution reminder presentation", () => {
   ] as const)(
     "heads the directive with its own label and puts jumps before reminders",
     async (fields, heading) => {
+      process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
       const { repository, executor } = executionFixture();
       const workflow = graph("AUTHORED REMINDER");
       workflow.progress = { nodes: [{ id: "work", label: "Work", content: { summary: "Work" } }] };
@@ -285,6 +307,7 @@ describe("Actual execution reminder presentation", () => {
   });
 
   test("normal, resumed and replayed responses preserve durable bytes and original attempt identity", async () => {
+    process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS = "true";
     const {
       engine,
       workflow: { repository, executor },
@@ -300,6 +323,7 @@ describe("Actual execution reminder presentation", () => {
     const original = structuredClone(current);
     const state = structuredClone(await repository.getExecution(executionId));
     expect(original.response).toContain("AUTHORED REMINDER");
+    delete process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS;
     expect(original.response).not.toContain(AGENT_LANGUAGE_REMINDER);
     expect(await executor.presentCurrentStep(executionId)).toBe(normal);
     expect(await executor.presentCurrentStep(executionId)).toBe(normal);

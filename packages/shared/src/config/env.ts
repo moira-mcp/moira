@@ -458,6 +458,11 @@ class ConfigSingleton {
     );
   }
 
+  areWorkflowRemindersEnabled(): boolean {
+    this.ensureInitialized();
+    return process.env.MOIRA_ENABLE_WORKFLOW_REMINDERS === "true";
+  }
+
   isLogSqlEnabled(): boolean {
     this.ensureInitialized();
     return process.env.LOG_SQL === "true";
@@ -778,6 +783,9 @@ export function getAppPrefix(): string {
 }
 export function hasPublicationConsentLanding(): boolean {
   return config.hasPublicationConsentLanding();
+}
+export function areWorkflowRemindersEnabled(): boolean {
+  return config.areWorkflowRemindersEnabled();
 }
 export function isLogSqlEnabled(): boolean {
   return config.isLogSqlEnabled();

@@ -71,13 +71,16 @@ function flowProgress(slug: string): ExecutionProgress {
 }
 
 /**
- * The SDF run paused on the architecture review, with what the plan's evidence names: the bound
+ * The SDF run paused on the independent unit review, with what the plan's evidence names: the bound
  * list carrying a long current item, the implement block repeated with hours of measured time,
  * the waiting block with an open pass.
  */
 function sdfProgress(): ExecutionProgress {
   const workflow = sdfWorkflow();
-  const progress = projectExecutionRun(workflow, sdfExecution(workflow, "review-architecture"))!;
+  const progress = projectExecutionRun(
+    workflow,
+    sdfExecution(workflow, "review-unit-completeness"),
+  )!;
   progress.nodes = progress.nodes.map((node) => {
     if (node.id === "implement")
       return {

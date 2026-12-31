@@ -42,20 +42,13 @@ describe("replay-safe step public contract", () => {
       );
       expect(resolveToolDescription(definition)).not.toContain("step(processId) →");
     }
-    for (const source of [
-      "config/prompts/systemPrompt.md",
-      "config/prompts/agents/cursor/systemReminder.md",
-    ]) {
-      const content = readFileSync(resolve(process.cwd(), source), "utf8");
-      expect(content).toContain("attemptId");
-      expect(content).not.toContain("step(processId, input)");
-      expect(content).not.toMatch(/mcp__moira__step\(\{ processId: "\.\.\.", input:/);
-    }
-
     const systemPrompt = readFileSync(
       resolve(process.cwd(), "config/prompts/systemPrompt.md"),
       "utf8",
     );
+    expect(systemPrompt).toContain("attemptId");
+    expect(systemPrompt).not.toContain("step(processId, input)");
+    expect(systemPrompt).not.toMatch(/mcp__moira__step\(\{ processId: "\.\.\.", input:/);
     expect(systemPrompt).toContain("ATTEMPT_CONFLICT");
     expect(systemPrompt).toContain('execution({ action: "current_step", executionId })');
     expect(systemPrompt).toContain("returned directive and input schema");

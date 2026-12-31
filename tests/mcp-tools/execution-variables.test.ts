@@ -1110,8 +1110,14 @@ describe("runtime execution variables", () => {
     const variables = await callMCPTool<any>(client, "execution", {
       action: "variables",
       executionId: sdfExecutionId,
-      names: ["visual_validation_preference", "vcs_commits_authorized", "current_step_index"],
+      names: [
+        "visual_validation_preference",
+        "vcs_commits_authorized",
+        "progress_checkpoint_outcome",
+        "current_step_index",
+      ],
     });
+    expect(variables.unknownNames).toEqual(["vcs_commits_authorized"]);
     expect(variables.variables).toHaveLength(3);
     expect(variables.variables).toEqual(
       expect.arrayContaining([
@@ -1121,7 +1127,8 @@ describe("runtime execution variables", () => {
           denialReason: "policy_denied",
         }),
         expect.objectContaining({
-          name: "vcs_commits_authorized",
+          name: "progress_checkpoint_outcome",
+          value: "Pending",
           editable: false,
           denialReason: "policy_denied",
         }),
@@ -1190,13 +1197,14 @@ describe("runtime execution variables", () => {
     const authorityAfterReminder = await callMCPTool<any>(client, "execution", {
       action: "variables",
       executionId: sdfExecutionId,
-      names: ["vcs_commits_authorized"],
+      names: ["vcs_commits_authorized", "progress_checkpoint_outcome"],
     });
     expect(authorityAfterReminder.revision).toBe(addedReminder.revision);
+    expect(authorityAfterReminder.unknownNames).toEqual(["vcs_commits_authorized"]);
     expect(authorityAfterReminder.variables).toEqual([
       expect.objectContaining({
-        name: "vcs_commits_authorized",
-        value: false,
+        name: "progress_checkpoint_outcome",
+        value: "Pending",
         editable: false,
       }),
     ]);

@@ -85,6 +85,13 @@ Browser CORS permits the application origin, configured `EXTRA_TRUSTED_ORIGINS`/
 
 ## Stored settings and catalogs
 
+Workflow definitions retain their `systemReminder` field. By default the server selects reminders
+from its settings. To allow nonempty workflow reminders to replace that selection for new steps,
+set `MOIRA_ENABLE_WORKFLOW_REMINDERS=true` in the server environment and restart the server.
+Existing step attempts keep their original presentation. Before upgrading, check workflows that
+rely on a reminder alone for operational constraints. Cursor now follows the shared defaults.
+Startup migration removes the unmodified managed Cursor override and preserves manual edits.
+
 Global/admin settings and per-user settings are database configuration, not environment variables. Installed declarations take precedence over DB definitions. Preserve absent, null and intentional empty values; use the settings service and its schemas instead of truthiness fallbacks. Built-in and extension secrets have explicit public masking policies. HTTP bulk writes can partially refuse and return 207; do not assume one transaction for the whole batch. Effective prompt overrides likewise preserve model→agent→default first-non-null precedence, including an empty existing override.
 
 ### Artifact quotas and body admission

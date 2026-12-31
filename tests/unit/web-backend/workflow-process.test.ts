@@ -15,7 +15,7 @@ describe("GET /api/workflows/:id/process response", () => {
     const response = buildWorkflowProcessResponse("wf-1", workflow);
     expect(response.workflowId).toBe("wf-1");
     expect(response.version).toBe(workflow.metadata.version);
-    expect(response.process?.blocks).toHaveLength(15);
+    expect(response.process?.blocks).toHaveLength(14);
     expect(response.process?.diagnostics).toEqual([]);
     expect(formatProcessProjection(workflow, response.process!)).toBe(
       renderWorkflowDerivation(workflow),

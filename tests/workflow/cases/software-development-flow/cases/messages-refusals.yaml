@@ -74,19 +74,18 @@ cases:
       status: rejected
       at: validate-runtime
 
-  - id: notice-missing-validate-expensive-validation-outcome
-    title: Require an explicit decision to skip broad validation and reject legacy evidence
+  - id: notice-missing-packaging-validation-outcome
+    title: Require an explicit decision to finish packaging and reject legacy evidence
     steps:
-      - reach-first-runtime-check
-      - validate-runtime-pass
-      - pass-architecture-review
-      - answer: validate-expensive-not-applicable
+      - approve-spreadsheet-plan
+      - checkpoint-both-units
+      - answer: validate-feature-wide-pass
         with: { observation: An earlier change had no packaging target. }
         reject:
           rule: additionalProperties
           field: observation
           because: A skipped check must also reject the obsolete observation field.
-      - answer: validate-expensive-not-applicable
+      - answer: validate-feature-wide-pass
         without: [validation_outcome]
         reject:
           rule: required
@@ -94,7 +93,7 @@ cases:
           because: Explaining the missing packaging target alone cannot skip the check.
     expect:
       status: rejected
-      at: validate-expensive
+      at: validate-feature-wide
 
   - id: notice-missing-validate-feature-wide-validation-outcome
     title: Require the combined validation decision before final review
@@ -116,9 +115,8 @@ cases:
     steps:
       - reach-first-runtime-check
       - validate-runtime-pass
-      - pass-architecture-review
-      - validate-expensive-not-applicable
       - document-unit
+      - checkpoint-plan-unit
       - answer: confirm-unit-result
         without: [unit_result_summary]
         reject:

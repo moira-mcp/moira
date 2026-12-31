@@ -11,65 +11,17 @@ answers:
     input:
       progress_tests_outcome: "unit-validation: review-test-adequacy completed"
       review_outcome: pass
-  keep-architecture-review:
-    at: review-test-adequacy
-    input:
-      progress_tests_outcome: Only the verification changed. The reviewed implementation and dependencies match.
-      review_outcome: pass_with_current_architecture
-  review-architecture-pass:
-    at: review-architecture
-    input:
-      progress_review_outcome: "unit-validation: review-architecture completed"
-      review_outcome: pass
   repair-runtime-changed:
     at: repair-runtime
     input:
       progress_review_outcome: "unit-validation: repair-runtime completed"
       repair_outcome: changed
       mutation_scope: verification_only
-  review-unit-completeness-pass:
-    at: review-unit-completeness
-    input:
-      approval_required: true
-      progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
-      progress_review_outcome: "completeness: review-unit-completeness completed"
-      unit_result_summary: The unit is implemented and verified
-      review_outcome: pass
   review-plan-unit-with-user-accepted:
     at: review-plan-unit-with-user
     input:
       progress_review_outcome: "user-review: review-plan-unit-with-user completed"
       acceptance_decision: accepted
-  review-final-semantics-pass:
-    at: review-final-semantics
-    input:
-      progress_finalize_outcome: "final-review: review-final-semantics completed"
-      review_outcome: pass
-      gaps_count: 0
-      review_file: ./moira-ws/example/final-reviews/001/review.md
-  review-architecture-replan:
-    at: review-architecture
-    input:
-      progress_review_outcome: Export requires a revised data contract.
-      blocker_summary: The export endpoint cannot express the selected rows.
-      review_outcome: replan
-  review-architecture-repair:
-    at: review-architecture
-    input:
-      progress_review_outcome: "unit-validation: review-architecture completed"
-      review_outcome: repair
-  repair-architecture-changed:
-    at: repair-architecture
-    input:
-      progress_review_outcome: "unit-validation: repair-architecture completed"
-      repair_outcome: changed
-      mutation_scope: gate_local
-  review-unit-completeness-repair:
-    at: review-unit-completeness
-    input:
-      progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
-      progress_review_outcome: "completeness: review-unit-completeness completed"
-      review_outcome: repair
   repair-unit-completeness-changed:
     at: repair-unit-completeness
     input:
@@ -138,32 +90,12 @@ answers:
       diagnosis:
         Corrected the runner working directory. Repeat the same export check with the packaged
         client.
-  review-final-semantics-repair:
-    at: review-final-semantics
-    input:
-      progress_finalize_outcome: "final-review: review-final-semantics completed"
-      review_outcome: repair
-      gaps_count: 1
-      review_file: ./moira-ws/example/final-reviews/001/review.md
   repair-final-semantics-gate-local:
     at: repair-final-semantics
     input:
       progress_finalize_outcome: "final-review: repair-final-semantics completed"
       repair_outcome: gate_local
       result_file: ./moira-ws/example/final-reviews/001/repair.md
-  review-final-semantics-pass-2:
-    at: review-final-semantics
-    input:
-      progress_finalize_outcome: "final-review: review-final-semantics completed"
-      review_outcome: pass
-      gaps_count: 0
-      review_file: ./moira-ws/example/final-reviews/002/review.md
-  repair-expensive-changed:
-    at: repair-expensive
-    input:
-      progress_review_outcome: "broad-validation: repair-expensive completed"
-      repair_outcome: changed
-      mutation_scope: verification_only
   repair-unit-completeness-changed-2:
     at: repair-unit-completeness
     input:
@@ -212,12 +144,6 @@ answers:
       progress_review_outcome: "unit-validation: repair-runtime completed"
       repair_outcome: changed
       mutation_scope: product
-  repair-expensive-changed-2:
-    at: repair-expensive
-    input:
-      progress_review_outcome: "broad-validation: repair-expensive completed"
-      repair_outcome: changed
-      mutation_scope: product
   review-plan-unit-with-user-rejected:
     at: review-plan-unit-with-user
     input:
@@ -241,12 +167,6 @@ answers:
       progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
       repair_outcome: changed
       mutation_scope: product
-  repair-architecture-changed-2:
-    at: repair-architecture
-    input:
-      progress_review_outcome: "unit-validation: repair-architecture completed"
-      repair_outcome: changed
-      mutation_scope: product
   repair-cheap-validation-replan:
     at: repair-cheap-validation
     input:
@@ -265,44 +185,18 @@ answers:
       progress_tests_outcome: "unit-validation: repair-test-adequacy completed"
       blocker_summary: The export contract needs stable row identifiers to detect duplicates.
       repair_outcome: replan
-  repair-architecture-replan:
-    at: repair-architecture
-    input:
-      progress_review_outcome: "unit-validation: repair-architecture completed"
-      blocker_summary: Selection ownership must move to the shared export service.
-      repair_outcome: replan
   repair-runtime-replan:
     at: repair-runtime
     input:
       progress_review_outcome: "unit-validation: repair-runtime completed"
       blocker_summary: The browser and server need a shared selection format.
       repair_outcome: replan
-  repair-expensive-replan:
-    at: repair-expensive
-    input:
-      progress_review_outcome: "broad-validation: repair-expensive completed"
-      blocker_summary: The packaged client needs a paging contract for exports.
-      repair_outcome: replan
-  review-unit-completeness-replan:
-    at: review-unit-completeness
-    input:
-      progress_checkpoint_outcome: "completeness: review-unit-completeness completed"
-      progress_review_outcome: "completeness: review-unit-completeness completed"
-      blocker_summary: The selection contract omits saved filters.
-      review_outcome: replan
   repair-unit-completeness-replan:
     at: repair-unit-completeness
     input:
       progress_review_outcome: "completeness: repair-unit-completeness completed"
       blocker_summary: Correcting saved filters requires changing the selection contract.
       repair_outcome: replan
-  review-final-semantics-replan:
-    at: review-final-semantics
-    input:
-      progress_finalize_outcome: "final-review: review-final-semantics completed"
-      review_outcome: replan
-      gaps_count: 1
-      review_file: ./moira-ws/example/final-reviews/001/review.md
   revise-plan-after-feedback:
     at: revise-plan-after-feedback
     input:

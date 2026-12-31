@@ -2845,7 +2845,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const resume = revision === 1 ? 1 : 2;
     const preparation = await step("activate-reviewed-plan", {
       current_step_index: resume,
-      vcs_commits_authorized: false,
+      ...(version === "current" ? {} : { vcs_commits_authorized: false }),
       progress_plan_outcome:
         "Plan r" +
         revision +
@@ -2929,7 +2929,6 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     execFileSync(process.execPath, [testPath], { encoding: "utf8" });
     await step("complete-plan-unit", {
       completion_outcome: "ready",
-      ...(version === "current" ? { mutation_scope: "product" } : {}),
     });
     expect(existsSync(docPath)).toBe(false);
     execFileSync(process.execPath, ["--check", productPath], { encoding: "utf8" });
@@ -2986,6 +2985,35 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     });
   }
 
+  function csvReview(dod: "unit_dod" | "overall_dod", observation: string) {
+    const pass = (basis: string) => ({ status: "pass", basis });
+    const absent = (basis: string) => ({ status: "not_applicable", basis });
+    return {
+      review_reason: "none",
+      coverage: {
+        [dod]: pass(observation),
+        obligations_and_exceptions: pass("Quoting verified locally, no publication"),
+        use_and_failures: pass("Commas and newlines stay inside quoted cells"),
+        joins_and_returns: pass("The native sample calls the encoder"),
+        interface_and_first_use: pass("The README reproduces the sample"),
+      },
+      architecture: {
+        ownership_and_boundaries: pass("Only the encoder escapes fields"),
+        dependencies_and_cycles: pass("Native module without external dependencies"),
+        contracts_and_consumers: pass("The consumer preserves the CSV header and row"),
+        complexity_and_evolution: pass("A pure encoder accepts additional rows"),
+        compatibility_data_and_recovery: absent("Fresh isolated project without stored data"),
+        permissions_and_risks: pass("No VCS writes or deployment"),
+      },
+      verification: {
+        tests_and_regressions: pass(adequacyBasis),
+        current_evidence_and_limits: pass(observation),
+        documentation: pass("README matches the native output"),
+        consent_and_decisions: pass("Delegated local checks only"),
+      },
+    };
+  }
+
   async function completeFirstUnit(
     run: Awaited<ReturnType<typeof capture>>,
     step: Step,
@@ -3020,7 +3048,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       );
     }
     await step("review-test-adequacy", { review_outcome: "pass" });
-    async function reviewArchitecture() {
+    // Historical runs finish their first unit on the original graph.
+    if (earlier) {
       const architecture = record(
         run.callerRoot,
         unitRoot + "iteration-1/architecture-review.md",
@@ -3029,8 +3058,6 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       sources.push(architecture);
       await step("review-architecture", { review_outcome: "pass" });
     }
-    // The 16.x fixtures finish the first unit on their original graph before upgrading.
-    if (earlier) await reviewArchitecture();
     expect(execFileSync(process.execPath, [productPath, "sample"], { encoding: "utf8" })).toBe(
       sample,
     );
@@ -3040,13 +3067,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       `The native encoder quoted the sample feature name:\n${sample}`,
     );
     await step("validate-runtime", { validation_outcome: "pass" });
-    if (!earlier) await reviewArchitecture();
-    evidence(
-      "expensive-validation.md",
-      "Broad",
-      "The isolated encoder has no package build or integration suite.",
-    );
-    await step("validate-expensive", { validation_outcome: "not_applicable" });
+    if (earlier) {
+      evidence(
+        "expensive-validation.md",
+        "Broad",
+        "The isolated encoder has no package build or integration suite.",
+      );
+      await step("validate-expensive", { validation_outcome: "not_applicable" });
+    }
     expect(existsSync(docPath)).toBe(false);
     record(
       run.callerRoot,
@@ -3057,6 +3085,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     expect(readFileSync(docPath, "utf8")).toContain(sample);
     await step("update-unit-documentation", { documentation_outcome: "ready" });
+    if (!earlier) {
+      addSection(
+        reportPath,
+        "Checkpoint",
+        "Empty baseline. Encoder, tests and README held locally without commit authority.",
+      );
+      await step("checkpoint-plan-unit", { checkpoint_outcome: "completed" });
+    }
     const completeness = record(
       run.callerRoot,
       unitRoot + (earlier ? "completeness-review.md" : "iteration-1/completeness-review.md"),
@@ -3074,7 +3110,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("review-unit-completeness", {
       review_outcome: "pass",
       unit_result_summary: "CSV export correctly quotes punctuation-containing values",
-      ...(earlier ? {} : { approval_required: false }),
+      ...(earlier ? {} : { approval_required: false, ...csvReview("unit_dod", encoderCheck) }),
     });
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("prepare-plan-unit-implementation");
@@ -3082,7 +3118,9 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       current_step_index: 2,
       completed_units: 1,
       plan_revision: 1,
-      vcs_commits_authorized: false,
+      ...(earlier
+        ? { vcs_commits_authorized: false }
+        : { progress_checkpoint_outcome: "No local commit authority was granted" }),
     });
     const preparation = paused.globalContext.variables["prepare-plan-unit-implementation"];
     expect(preparation).toMatchObject({ visual_mode: "disabled" });
@@ -3177,8 +3215,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       plan_revision: 2,
       previous_plan_revision: 1,
       goal_summary: revisedGoal,
-      vcs_commits_authorized: false,
     });
+    expect(resumed.globalContext.variables.vcs_commits_authorized).toBe(
+      run.stored.metadata.version.startsWith("16.") ? false : undefined,
+    );
     expect((resumed.globalContext.variables.plan_units as unknown[])[0]).toEqual(units[0]);
     expect(resumed.taskIdentity).toEqual(named.taskIdentity);
     expect(readFileSync(join(run.callerRoot, workspace, "plans/2/plan.md"), "utf8")).toContain(
@@ -3616,7 +3656,6 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(sample).toBe('version,feature\nv1.0,"CSV, export"');
     const focused = await step("complete-plan-unit", {
       completion_outcome: "ready",
-      mutation_scope: "product",
     });
     expect(focused).toContain(unitRoot + "plan.md");
     expect(focused).toContain(report);
@@ -3634,27 +3673,48 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const runtime = `Running the sample produced the two CSV rows:\n${sample}`;
     addSection(reportPath, "Runtime", runtime);
     await step("validate-runtime", { validation_outcome: "pass" });
-    record(
-      run.callerRoot,
-      iteration + "architecture-review.md",
-      "The native sample uses the encoder without reimplementing quoting.",
+    await step("update-unit-documentation", { documentation_outcome: "ready" });
+    addSection(
+      reportPath,
+      "Checkpoint",
+      "Verification only. The sample and documentation are unchanged.",
     );
-    await step("review-architecture", { review_outcome: "pass" });
-    const broad = "There is no separate application or integration suite for this consumer.";
-    addSection(reportPath, "Broad", broad);
-    await step("validate-expensive", { validation_outcome: "not_applicable" });
-    const review = await step("update-unit-documentation", { documentation_outcome: "ready" });
-    expect(review).toContain(report);
-    expect(review).toContain("Check Deterministic, Runtime and Broad against their sources");
-    expect(review).toContain(iteration + "architecture-review.md");
+    const review = await step("checkpoint-plan-unit", {
+      checkpoint_outcome: "completed",
+      progress_checkpoint_outcome: "No project changes to commit",
+    });
+    expect(review).toContain(unitRoot);
+    expect(review).toContain("Check Deterministic and Runtime against primary results");
+    expect(review).toContain(iteration + "completeness-review.md");
+    expect(review).not.toContain("architecture-review.md");
     const evidence = readFileSync(reportPath, "utf8");
-    for (const finding of [cheap, runtime, broad]) expect(evidence).toContain(finding);
+    for (const finding of [cheap, runtime]) expect(evidence).toContain(finding);
     expect(evidence).not.toContain(encoderCheck);
-    record(
+    const verdict = record(
       run.callerRoot,
       iteration + "completeness-review.md",
-      "The quoted feature matches the approved sample. See " + report,
+      "The native sample uses the encoder without reimplementing quoting. Confirm README agreement with the observed sample. See " +
+        report,
     );
+    const checks = csvReview("unit_dod", cheap);
+    await step("review-unit-completeness", {
+      ...checks,
+      review_outcome: "repair",
+      review_reason: "evidence",
+      verification: {
+        ...checks.verification,
+        documentation: { status: "fail", basis: "Missing comparison to the README" },
+      },
+    });
+    const beforeRecovery = (await run.repository.getExecution(run.executionId))!;
+    expect(beforeRecovery.globalContext.variables.completed_units).toBe(1);
+    expect(readFileSync(join(run.callerRoot, "csv-project/README.md"), "utf8")).toContain(sample);
+    const comparison = "The README contains the exact two rows observed at runtime.";
+    record(run.callerRoot, iteration + "repair.md", comparison);
+    addSection(reportPath, "Evidence", comparison);
+    const repeated = await step("recover-review-evidence", { progress_review_outcome: comparison });
+    expect(repeated).toContain(iteration + "completeness-review.md");
+    addSection(verdict, "Confirmation", comparison);
     addSection(
       reportPath,
       "Unit acceptance",
@@ -3662,6 +3722,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     await step("review-unit-completeness", {
       review_outcome: "pass",
+      ...checks,
       unit_result_summary: "The consumer receives the quoted feature name",
       approval_required: false,
     });
@@ -3670,19 +3731,15 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     record(
       run.callerRoot,
       feature,
-      "The documented CSV example matches the complete output from the encoder. See " + report,
+      "There is no separate application or integration suite for this consumer. The documented CSV example matches the complete output from the encoder. See " +
+        report,
     );
     const final = await step("validate-feature-wide", {
       validation_outcome: "pass",
     });
     expect(final).toContain(feature);
     const { variables } = (await run.repository.getExecution(run.executionId))!.globalContext;
-    for (const id of [
-      "validate-cheap",
-      "validate-runtime",
-      "validate-expensive",
-      "validate-feature-wide",
-    ]) {
+    for (const id of ["validate-cheap", "validate-runtime", "validate-feature-wide"]) {
       expect(variables[id]).not.toHaveProperty("observation");
     }
     retained(completed);
@@ -3693,6 +3750,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     const reporting = await step("review-final-semantics", {
       review_outcome: "pass",
+      ...csvReview(
+        "overall_dod",
+        "Both native assertions and the documented consumer sample passed",
+      ),
       gaps_count: 0,
       review_file: finalReview,
     });
@@ -3703,11 +3764,15 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       workspace + "finalization.md",
       "The lead accepts the local CSV result under autonomous authority. The reviewed encoder and consumer agree with the documented sample. No release is authorized.\n",
     );
-    return step("create-final-report", {
+    await step("create-final-report", {
       final_disposition: "delegated",
       final_report_url: "https://moira.example/reports/csv-v1",
       outcome_summary: "CSV quoting and the consumer sample passed",
       limitations_summary: "The checks cover the local sample only",
+    });
+    return step("finalize-feature", {
+      finalization_outcome: "pass",
+      progress_finalize_outcome: "Local result verified without commit authority",
     });
   }
 

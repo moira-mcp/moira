@@ -1,14 +1,13 @@
 cases:
-  - id: runtime-verification-repair-keeps-current-architecture-evidence
-    title: Runtime verification repair keeps current architecture evidence
+  - id: runtime-verification-repair-rechecks-unit
+    title: Runtime verification repair returns the same edition for full review
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
+      - before-first-completeness
       - rerun-after-verification-repair
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
-      - keep-architecture-review
+      - review-test-adequacy-pass
       - validate-runtime-pass
       - verify-and-accept-unit
       - accept-and-close-feature
@@ -17,8 +16,8 @@ cases:
           technical_status: passed
           local_closure: settled
     expect: verification-repaired
-  - id: keep-second-architecture-review
-    title: A runtime test correction keeps the review of the repaired product from iteration two
+  - id: review-second-edition
+    title: A runtime test correction requires review of the second edition
     steps:
       - approve-initial-plan
       - start-approved-unit
@@ -26,54 +25,65 @@ cases:
       - validate-cheap-2
       - repair-cheap-validation-changed-2
       - check-implementation
-      - review-architecture-pass
+      - verify-and-document
       - rerun-after-verification-repair
       - validate-runtime-repository-failure
       - repair-runtime-changed
       - validate-cheap
-      - keep-architecture-review
+      - review-test-adequacy-pass
       - validate-runtime-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
       - at: review-unit-completeness
-        variables: { current_iteration: 2, previous_iteration: 2, product_review_iteration: 2 }
-        directive: [plans/1/step-1/iteration-2/architecture-review.md]
-        notDirective: [iteration-1/architecture-review.md]
+        visit: 2
+        variables: { current_iteration: 2, previous_iteration: 2 }
+        directive: [plans/1/step-1/iteration-2/completeness-review.md]
+        notDirective: [iteration-1/completeness-review.md]
     expect: closed
-  - id: a-contained-architecture-repair-goes-back-to-the-architecture-gate
-    title: A contained architecture repair goes back to the architecture gate
+  - id: a-contained-architecture-repair-goes-back-to-the-unit-review
+    title: A contained architecture repair goes back to the unit review
     steps:
       - approve-initial-plan
       - start-approved-unit
       - check-implementation
-      - review-architecture-repair
-      - repair-architecture-changed
-      - review-architecture-pass
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-changed-3
+        with: { progress_review_outcome: The writer now uses the shared selection model. }
+      - check-implementation
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
-      - final: { current_iteration: 1, previous_iteration: 0, product_review_iteration: 1 }
+      - final: { current_iteration: 2, previous_iteration: 1 }
     expect: closed
   - id: a-contained-completeness-repair-goes-back-to-the-same-reviewer
     title: A contained completeness repair goes back to the same reviewer
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-repair
-      - repair-unit-completeness-changed
+      - answer: repair-unit-completeness-changed
+        with:
+          {
+            progress_review_outcome: The original trace confirms both clients. Corrected the workspace record only.,
+          }
       - review-unit-completeness-pass
       - notify: notify-unit-approval
       - review-plan-unit-with-user-accepted
       - accept-and-close-feature
     checks:
       - at: repair-unit-completeness
-        directive: [Never downgrade fresh]
+        directive: [Reviewer continuity, no project delta since review]
+      - exits:
+          {
+            checkpoint-plan-unit: [success],
+            review-unit-completeness: [repair-unit-completeness, success],
+          }
       - at: review-unit-completeness
         visit: 2
-        directive:
-          [On a repair return use the latest same/fresh decision, Keep the thread open for same]
+        directive: [finding author, Reviewer continuity]
     expect: verification-repaired
   - id: a-contained-test-repair-goes-back-to-the-gate-that-raised-it
     title: A contained test repair goes back to the gate that raised it
@@ -87,7 +97,6 @@ cases:
       - validate-cheap
       - review-test-adequacy-pass
       - validate-runtime-pass
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     expect: verification-repaired
@@ -117,7 +126,7 @@ cases:
     checks:
       - at: validate-feature-wide
         visit: all
-        directive: [current assignment]
+        directive: [overall DoD]
       - at: validate-feature-wide
         notDirective:
           - &diagnosis Corrected the runner working directory. Repeat the same export check with the packaged client.
@@ -125,7 +134,7 @@ cases:
           - &repair final-reviews/001/repair.md
       - at: repair-feature-validation
         directive:
-          - &actual ./moira-ws/example/plans/1/feature-validation.md for the actual validate-feature-wide attempt
+          - ./moira-ws/example/plans/1/feature-validation.md for the actual repository_failure attempt
       - at: validate-feature-wide
         visit: 2
         directive: [*diagnosis]
@@ -154,26 +163,32 @@ cases:
           technical_status: passed
           local_closure: settled
     expect: reviewed-again
-  - id: expensive-verification-only-repair-reruns-runtime-and-expensive-validation
-    title: Expensive verification-only repair reruns runtime and expensive validation
+  - id: verification-only-repair-reruns-runtime-and-combined-validation
+    title: Verification-only repair reruns runtime and combined validation
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
+      - before-first-completeness
       - rerun-after-verification-repair
       - validate-runtime-pass
-      - accept-after-broad-checks
+      - verify-and-accept-unit
+      - validate-feature-wide-repository-failure
+      - repair-feature-validation-gate-local
       - accept-and-close-feature
+    checks:
+      - at: validate-feature-wide
+        visit: all
+        variables: { completed_units: 1, current_iteration: 1 }
+        directive: [full applicable build, Keep mandatory repeats]
     expect: verification-repaired
   - id: completeness-verification-repair-reruns-the-validation-chain
     title: Completeness verification repair reruns the validation chain
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-repair
       - repair-unit-completeness-changed-2
       - validate-cheap
-      - keep-architecture-review
+      - review-test-adequacy-pass
       - validate-runtime-pass
       - verify-and-accept-unit
       - accept-and-close-feature
@@ -181,9 +196,7 @@ cases:
   - id: formatting-only-hook
     title: A formatting-only hook keeps the accepted review and returns to verify the commit
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - checkpoint-and-accept-result
       - finalize-feature-repository-failure
       - repair-finalization-repository-format-only
@@ -193,7 +206,7 @@ cases:
     checks:
       - at: finalize-feature
         visit: 2
-        directive: [./moira-ws/example/finalization.md, Preserve completed commits.]
+        directive: [./moira-ws/example/finalization.md, Commit only the permitted remainder.]
       - at: reconcile-completion
         directive: [final-reviews/001/review.md]
     expect: closed
@@ -201,9 +214,8 @@ cases:
     title: An unverified change to the recorded edition requires validation and independent review
     steps:
       - approve-initial-plan
-      - activate-reviewed-plan-2
+      - activate-reviewed-plan
       - implement-and-accept-unit
-      - checkpoint-plan-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass
       - create-final-report-2
@@ -230,7 +242,11 @@ cases:
         directive: [local finalization, ./moira-ws/example/finalization.md]
       - at: review-final-semantics
         visit: all
-        directive: [*actual, Hold if it is missing or stale]
+        directive:
+          [
+            ./moira-ws/example/plans/1/feature-validation.md against the actual validate-feature-wide attempt,
+            Require the full run after code changes,
+          ]
       - at: reconcile-completion
         directive: [final-reviews/002/review.md]
     expect: reviewed-again

@@ -35,7 +35,9 @@ uses the default profile. This choice affects presentation and grants no permiss
 
 For each instruction or reminder, the first non-null setting wins in this order — model within
 the agent profile, agent, then global. An intentionally empty setting suppresses inheritance.
-A workflow's own nonempty reminder takes precedence over these reminder settings. A saved step
+Cursor uses the same defaults as other clients. Workflow reminders stay stored but are ignored
+by default. With `MOIRA_ENABLE_WORKFLOW_REMINDERS=true`, a nonempty workflow reminder takes
+precedence over these settings for newly presented steps. A saved step
 can still contain the reminder it received when first presented. Check the actual instructions
 and the current step before relying on an override.
 

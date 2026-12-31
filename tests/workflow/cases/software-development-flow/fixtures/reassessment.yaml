@@ -3,24 +3,11 @@ answers:
     at: complete-plan-unit
     input:
       completion_outcome: ready
-      mutation_scope: local_product
       progress_implementation_outcome: Only the export button label changed. The endpoint and callers are unchanged.
-  confirm-local-correction:
-    at: review-local-fix
-    input:
-      review_outcome: pass
-      progress_review_outcome: The corrected label matches the action in both layouts.
   restore-architecture-proof:
     at: recover-review-evidence
     input:
-      evidence_outcome: architecture
       progress_review_outcome: The restored trace identifies both callers of the shared selection cache.
-  request-completeness-proof:
-    at: review-unit-completeness
-    input:
-      review_outcome: evidence
-      progress_review_outcome: The export record omits the second client.
-      progress_checkpoint_outcome: Keep this unit open until both clients have evidence.
   diagnose-selection-owner:
     at: diagnose-systemic-defect
     input:
@@ -39,32 +26,30 @@ answers:
       progress_review_outcome: The server now assigns new identifiers on every page change.
       blocker_summary: The approved plan assumes stable identifiers.
 sequences:
-  before-first-architecture:
-    - approve-initial-plan
-    - start-approved-unit
-    - check-implementation
   before-first-completeness:
     - approve-initial-plan
-    - implement-through-architecture
+    - implement-through-runtime
     - verify-and-document
   correct-button-label:
-    - before-first-architecture
-    - answer: review-architecture-repair
+    - before-first-completeness
+    - answer: review-unit-completeness-repair
       with:
         progress_review_outcome: The label suggests exporting all rows. The rest of the unit is covered.
-    - answer: repair-architecture-changed-2
+    - answer: repair-unit-completeness-changed-3
       with:
         progress_review_outcome: The label now describes the selected rows.
     - check-local-correction
     - validate-cheap
     - review-test-adequacy-pass
     - validate-runtime-pass
+    - verify-and-document
   shared-final-defect:
     - closed-export
     - validate-feature-wide-pass
     - answer: correct-closed-unit
       with:
-        review_outcome: systemic_repair
+        review_outcome: repair
+        review_reason: systemic_repair
         progress_finalize_outcome: The selection disappears in both export clients after navigating back.
   close-for-redesign:
     - answer: approve-current-unit-closure-approved

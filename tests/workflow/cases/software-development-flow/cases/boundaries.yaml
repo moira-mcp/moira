@@ -13,7 +13,7 @@ cases:
           field: product_review
           because: A technical reviewer cannot grant product acceptance.
       - approve-reviewed-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - answer: review-unit-completeness-pass
         with: { candidate_ref: "tree:383c25c" }
@@ -41,6 +41,7 @@ cases:
       - create-final-report
       - notify: notify-final-approval
       - report-and-accept-feature-accepted
+      - finalize-feature-pass
       - answer: reconcile-completion-passed
         with: { local_closure: incomplete }
         reject:
@@ -66,6 +67,13 @@ cases:
       - approve-reviewed-plan
       - activate-reviewed-plan
       - accept-and-close-feature
+    checks:
+      - at: validate-feature-wide
+        directive: [including carried work, plans/2/plan.md]
+        variables: { completed_units: 1, plan_revision: 2 }
+      - at: review-final-semantics
+        directive: [plans/2/feature-validation.md, accepted origins and deferred joins]
+        notDirective: [plans/1/feature-validation.md]
     expect: carried
 
   - id: preserve-on-rejection
@@ -145,22 +153,19 @@ cases:
   - id: checkpoint-incomplete
     title: A failed commit leaves the unit open until the agent can confirm a checkpoint
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
     expect:
       status: waiting
       at: checkpoint-plan-unit
       variables: { completed_units: 0 }
 
   - id: checkpoint-committed
-    title: Retain the commit that closed the unit
+    title: Retain the commit that preceded review of the unit
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - answer: checkpoint-plan-unit
-        with: { progress_checkpoint_outcome: Committed accepted unit as abc1234 }
+        with: { progress_checkpoint_outcome: Committed unit as abc1234 }
+      - accept-reviewed-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass
       - create-final-report
@@ -172,18 +177,17 @@ cases:
     checks:
       - final:
           completed_units: 1
-          progress_checkpoint_outcome: Committed accepted unit as abc1234
+          progress_checkpoint_outcome: Committed unit as abc1234
     expect: closed
 
   - id: checkpoint-no-op
     title: Close a verified no-op without claiming a commit
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - answer: checkpoint-plan-unit
         with:
-          progress_checkpoint_outcome: Verified accepted unit is a true no-op. No empty commit created.
+          progress_checkpoint_outcome: Verified unit is a true no-op. No empty commit created.
+      - accept-reviewed-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass
       - create-final-report
@@ -195,5 +199,112 @@ cases:
     checks:
       - final:
           completed_units: 1
-          progress_checkpoint_outcome: Verified accepted unit is a true no-op. No empty commit created.
+          progress_checkpoint_outcome: Verified unit is a true no-op. No empty commit created.
     expect: closed
+
+  - id: authority-changes-between-units
+    title: Recheck permission at each unit and again after final approval
+    steps:
+      - approve-two-units
+      - answer: activate-reviewed-plan
+        with: { vcs_commits_authorized: true }
+        reject:
+          rule: additionalProperties
+          field: vcs_commits_authorized
+          because: Activation cannot grant permission for later commits.
+      - activate-reviewed-plan
+      - implement-to-checkpoint
+      - answer: checkpoint-plan-unit
+        with: { progress_checkpoint_outcome: Permission withheld. Saved the export base and patch. }
+      - accept-reviewed-unit
+      - implement-to-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          {
+            progress_checkpoint_outcome: Permission granted for the guide. Verified commit abc1234.,
+          }
+      - accept-reviewed-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - create-final-report
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - answer: finalize-feature-pass
+        with:
+          {
+            progress_finalize_outcome: Permission withdrawn. Verified the remaining export patch without writing.,
+          }
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - at: checkpoint-plan-unit
+        visit: all
+        directive:
+          [
+            With current permission,
+            preserve the reproducible base and delta,
+            Resolve interrupted operations first,
+          ]
+      - at: review-unit-completeness
+        variables:
+          completed_units: 0
+          progress_checkpoint_outcome: Permission withheld. Saved the export base and patch.
+      - at: review-unit-completeness
+        visit: 2
+        variables:
+          completed_units: 1
+          progress_checkpoint_outcome: Permission granted for the guide. Verified commit abc1234.
+      - at: finalize-feature
+        directive:
+          [Check current authority again, Without commit rights preserve the base and delta]
+      - at: reconcile-completion
+        variables:
+          completed_units: 2
+          progress_finalize_outcome: Permission withdrawn. Verified the remaining export patch without writing.
+    expect: closed
+
+  - id: refusal-after-commit
+    title: A refusal after a verified commit keeps the unit open and the fix needs fresh approval
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with: { progress_checkpoint_outcome: Verified the initial authorized commit. }
+      - review-unit-completeness-pass
+      - notify: notify-unit-approval
+      - review-plan-unit-with-user-rejected
+      - diagnose-unit-feedback
+      - repair-user-feedback-in-plan
+      - check-implementation
+      - update-unit-documentation-ready
+      - answer: checkpoint-plan-unit
+        with:
+          {
+            progress_checkpoint_outcome: The owner withdrew permission. Preserved the fix against the initial commit.,
+          }
+      - accept-reviewed-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - create-final-report
+      - notify: notify-final-approval
+      - report-and-accept-feature-accepted
+      - answer: finalize-feature-pass
+        with:
+          {
+            progress_finalize_outcome: Permission restored after approval. Verified the separate fix commit.,
+          }
+      - reconcile-completion-passed
+      - notify: notify-workflow-complete
+    checks:
+      - at: diagnose-unit-feedback
+        variables: { completed_units: 0 }
+      - at: review-plan-unit-with-user
+        visit: 2
+        variables:
+          completed_units: 0
+          current_iteration: 2
+          progress_checkpoint_outcome: The owner withdrew permission. Preserved the fix against the initial commit.
+      - at: reconcile-completion
+        variables:
+          completed_units: 1
+          progress_finalize_outcome: Permission restored after approval. Verified the separate fix commit.
+    expect: product-repaired
