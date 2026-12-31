@@ -3,82 +3,77 @@ cases:
     title: Check the corrected label independently before fresh whole-unit and final acceptance
     steps:
       - correct-button-label
-      - confirm-local-correction
-      - verify-and-accept-unit
+      - accept-reviewed-unit
       - accept-and-close-feature
     checks:
-      - at: review-local-fix
-        variables:
-          { current_iteration: 2, architecture_basis_iteration: 1, product_review_iteration: 0 }
-        directive:
-          - step-1/iteration-1/architecture-review.md
-          - step-1/iteration-2/architecture-review.md
-          - independent reviewer
-          - Resume the same thread only for same within the critic’s bounds
       - at: review-unit-completeness
+        visit: 2
         directive:
-          [step-1/iteration-2/architecture-review.md, step-1/iteration-2/completeness-review.md]
-        variables: { product_review_iteration: 2, completed_units: 0 }
+          [
+            iteration-1/repair.md,
+            step-1/iteration-2/completeness-review.md,
+            finding author,
+            Reviewer continuity,
+          ]
+        variables: { current_iteration: 2, completed_units: 0 }
       - final: { completed_units: 1 }
     expect: product-repaired
 
-  - id: uncertain-verification-after-local-pass
+  - id: uncertain-verification-after-local-fix
     title: A new test reveals a dependency beyond the last local review on this same edition
     steps:
       - correct-button-label
-      - confirm-local-correction
-      - validate-expensive-repository-failure
-      - repair-expensive-changed
+      - review-unit-completeness-repair
+      - repair-unit-completeness-changed-2
       - validate-cheap
-      - answer: review-test-adequacy-pass
-        with:
-          progress_tests_outcome: The test now reaches a packaged translation provider absent from the review.
+      - review-test-adequacy-pass
       - validate-runtime-pass
+      - verify-and-document
     expect:
       status: waiting
-      at: review-architecture
-      variables: { current_iteration: 2, product_review_iteration: 2, completed_units: 0 }
+      at: review-unit-completeness
+      variables: { current_iteration: 2, completed_units: 0 }
 
   - id: expand-uncertain-local-review
     title: A shared label key requires full independent architecture review on the changed edition
     steps:
       - correct-button-label
-      - answer: confirm-local-correction
+      - answer: review-unit-completeness-pass
         with:
-          review_outcome: expand
-          progress_review_outcome: Another client uses this translation key.
-      - review-architecture-pass
-      - verify-and-accept-unit
+          { progress_review_outcome: A fresh full review traced the shared label to both clients. }
+      - notify: notify-unit-approval
+      - review-plan-unit-with-user-accepted
       - accept-and-close-feature
     checks:
-      - at: review-architecture
+      - at: review-unit-completeness
         visit: 2
-        variables: { product_review_iteration: 0, current_iteration: 2 }
+        variables: { current_iteration: 2 }
         directive:
-          - step-1/iteration-2/architecture-review.md
-          - Use a fresh reviewer on expansion or uncertainty
-      - final: { product_review_iteration: 2 }
+          - step-1/iteration-2/completeness-review.md
+          - "Reviewer continuity, Independent judgment"
+      - final: { completed_units: 1 }
     expect: product-repaired
 
   - id: enlarged-repair-loses-local-scope
     title: A wider change after local review loses the previous permission for a narrow check
     steps:
       - correct-button-label
-      - answer: confirm-local-correction
+      - answer: review-unit-completeness-repair
         with:
           review_outcome: repair
           progress_review_outcome: The accessible name still says all rows.
-      - answer: repair-architecture-changed-2
+      - answer: repair-unit-completeness-changed-3
         with:
           { progress_review_outcome: The change now reaches the shared accessibility component. }
       - check-implementation
+      - verify-and-document
     checks:
-      - at: repair-architecture
+      - at: repair-unit-completeness
         visit: 2
-        directive: [step-1/iteration-2/architecture-review.md]
+        directive: [step-1/iteration-2/completeness-review.md]
     expect:
       status: waiting
-      at: review-architecture
+      at: review-unit-completeness
       variables: { current_iteration: 3, previous_iteration: 2, completed_units: 0 }
 
   - id: no-local-credit-on-first-attempt
@@ -87,19 +82,20 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - answer: complete-plan-unit-ready
-        without: [mutation_scope]
+        with: { mutation_scope: local_product }
         reject:
-          rule: required
+          rule: additionalProperties
           field: mutation_scope
-          because: A ready implementation must identify the reach of its edits.
+          because: A local claim cannot narrow independent review.
       - check-local-correction
       - validate-cheap
       - review-test-adequacy-pass
       - validate-runtime-pass
+      - verify-and-document
     expect:
       status: waiting
-      at: review-architecture
-      variables: { architecture_basis_iteration: 0, product_review_iteration: 0 }
+      at: review-unit-completeness
+      variables: { completed_units: 0 }
 
   - id: no-local-credit-from-another-unit
     title: The first unit's review cannot cover even a small repair in the next unit
@@ -110,47 +106,45 @@ cases:
       - repair-cheap-validation-changed-2
       - check-local-correction
       - validate-cheap
-      - keep-architecture-review
+      - review-test-adequacy-pass
       - validate-runtime-pass
+      - verify-and-document
     expect:
       status: waiting
-      at: review-architecture
-      variables: { current_step_index: 2, current_iteration: 2, architecture_basis_iteration: 0 }
+      at: review-unit-completeness
+      variables: { current_step_index: 2, current_iteration: 2 }
 
   - id: stale-pass-after-runtime-blocker
-    title: A retry must check the new product edition even if the tests claim the last review still applies
+    title: A runtime retry still needs review of the repaired edition
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-repository-failure
-      - repair-expensive-changed-2
+      - before-first-completeness
+      - review-unit-completeness-repair
+      - repair-unit-completeness-changed-3
       - complete-plan-unit-ready
       - validate-cheap
-      - keep-architecture-review
+      - review-test-adequacy-pass
       - validate-runtime-external-blocker
       - notify: notify-runtime-blocker
       - wait-for-runtime-state-change-retry
       - validate-runtime-pass
+      - verify-and-document
     expect:
       status: waiting
-      at: review-architecture
-      variables: { current_iteration: 2, product_review_iteration: 1, completed_units: 0 }
+      at: review-unit-completeness
+      variables: { current_iteration: 2, completed_units: 0 }
 
-  - id: restore-both-reviews
-    title: Recover missing observations in place and return to the reviewer who requested each one
+  - id: restore-two-observations
+    title: Recover missing observations in place and return twice to unified review
     steps:
-      - before-first-architecture
-      - answer: review-architecture-repair
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
         with:
-          review_outcome: evidence
+          review_reason: evidence
           progress_review_outcome: The cache trace has no caller details.
       - restore-architecture-proof
-      - review-architecture-pass
-      - verify-and-document
       - request-completeness-proof
       - at: recover-review-evidence
         input:
-          evidence_outcome: complete
           progress_review_outcome: The second export recording shows exactly the selected rows.
       - review-unit-completeness-pass
       - notify: notify-unit-approval
@@ -158,27 +152,25 @@ cases:
       - accept-and-close-feature
     checks:
       - at: recover-review-evidence
-        directive: [step-1/iteration-1/architecture-review.md]
-        variables: { review_origin: review-architecture }
+        directive: [step-1/iteration-1/completeness-review.md]
+        variables: { review_origin: review-unit-completeness }
       - at: recover-review-evidence
         visit: 2
         directive: [step-1/iteration-1/completeness-review.md]
         variables: { review_origin: review-unit-completeness }
-      - final: { current_iteration: 1, previous_iteration: 0, product_review_iteration: 1 }
+      - final: { current_iteration: 1, previous_iteration: 0 }
     expect: closed
 
   - id: lost-architecture-support
-    title: An uncovered client discovered at completeness needs renewed architecture and whole-unit review
+    title: An uncovered client needs renewed review on the unchanged edition
     steps:
       - before-first-completeness
       - request-completeness-proof
       - restore-architecture-proof
-      - review-architecture-pass
-      - verify-and-accept-unit
+      - accept-reviewed-unit
       - accept-and-close-feature
     checks:
-      - at: review-architecture
-        visit: 2
+      - at: recover-review-evidence
         variables: { current_iteration: 1, completed_units: 0 }
       - at: review-unit-completeness
         visit: 2
@@ -186,14 +178,45 @@ cases:
     expect: closed
 
   - id: cannot-redirect-architecture-evidence
-    title: A mistaken recovery answer cannot send an unreviewed product to completeness
+    title: Recovering evidence cannot redirect the next review
     steps:
-      - before-first-architecture
-      - answer: review-architecture-repair
-        with: { review_outcome: evidence }
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with: { review_reason: evidence }
       - answer: restore-architecture-proof
         with: { evidence_outcome: complete }
+        reject:
+          rule: additionalProperties
+          field: evidence_outcome
+          because: Restoring evidence cannot select a different reviewer.
+      - restore-architecture-proof
     expect:
       status: waiting
-      at: review-architecture
-      variables: { current_iteration: 1, product_review_iteration: 0 }
+      at: review-unit-completeness
+      variables: { current_iteration: 1 }
+
+  - id: permanent-documentation-fix
+    title: A change to the published guide requires checks and a new checkpoint before review
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with:
+          coverage.unit_dod.basis: The guide promises that hidden rows will be included.
+          verification.documentation.status: fail
+          verification.documentation.basis: The guide contradicts the observed export.
+      - answer: repair-unit-completeness-changed-3
+        with: { progress_review_outcome: Corrected the published guide and the matching example. }
+      - check-implementation
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: repair-unit-completeness
+        directive: [including permanent documentation, no project delta since review]
+      - at: checkpoint-plan-unit
+        visit: 2
+        variables: { completed_units: 0 }
+      - at: review-unit-completeness
+        visit: 2
+        directive: [finding author, Reviewer continuity]
+        variables: { completed_units: 0 }
+    expect: product-repaired

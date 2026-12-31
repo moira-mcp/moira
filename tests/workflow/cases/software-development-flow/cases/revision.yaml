@@ -43,7 +43,8 @@ cases:
     checks:
       - at: design-solution
         visit: all
-        directive: [Even for a small change or retained design]
+        directive:
+          [Design before a plan, Reuse a design where its guarantees fit, Ownership under change]
       - at: review-solution
         visit: all
         directive:
@@ -102,7 +103,8 @@ cases:
       - critique-ready
       - implement-plan-unit
       - check-implementation
-      - review-architecture-replan
+      - verify-and-document
+      - review-unit-completeness-replan
       - approve-current-unit-closure-approved
       - notify: notify-unit-closure-agent
       - rebuild-export-plan
@@ -115,7 +117,6 @@ cases:
       - critique-ready
       - implement-plan-unit
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - answer: review-unit-completeness-pass
         with: { approval_required: false }
@@ -123,6 +124,7 @@ cases:
       - review-final-semantics-pass
       - answer: create-final-report
         with: { final_disposition: delegated }
+      - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
     expect: replanned
@@ -225,8 +227,12 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - check-implementation
-      - review-architecture-repair
-      - repair-architecture-replan
+      - verify-and-document
+      - answer: review-unit-completeness-repair
+        with:
+          architecture.contracts_and_consumers.status: fail
+          architecture.contracts_and_consumers.basis: Filtered exports need a caller contract that the plan excludes.
+      - repair-unit-completeness-replan
       - authorize-replan
       - activate-reviewed-plan
       - implement-and-accept-unit
@@ -249,31 +255,25 @@ cases:
     title: Documentation discovery of an invalid plan returns through approved replanning
     steps:
       - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-not-applicable
+      - implement-through-runtime
       - update-unit-documentation-replan
       - authorize-replan
       - activate-reviewed-plan
       - implement-and-accept-unit
       - accept-and-close-feature
     expect: replanned
-  - id: expensive-repair-can-require-replanning
-    title: Expensive repair can require replanning
+  - id: packaging-repair-can-require-replanning
+    title: Packaging repair can require replanning
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-repository-failure
-      - repair-expensive-replan
-      - authorize-replan
-      - implement-through-architecture
-      - accept-after-broad-checks
-      - accept-and-close-feature
-    expect: replanned
+      - closed-export
+      - validate-feature-wide-repository-failure
+      - repair-feature-validation-replan
+    expect: revise-obligation
   - id: completeness-reviewer-can-require-replanning
     title: Completeness reviewer can require replanning
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-replan
       - authorize-replan
@@ -285,7 +285,7 @@ cases:
     title: Completeness repair can require replanning
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-repair
       - repair-unit-completeness-replan
@@ -311,17 +311,14 @@ cases:
   - id: finalization-repair-can-require-replanning
     title: Finalization repair can require replanning
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - checkpoint-and-accept-result
       - finalize-feature-repository-failure
       - repair-finalization-repository-replan
       - add-column-selection
       - approve-reviewed-plan
-      - activate-reviewed-plan-4
+      - activate-reviewed-plan-3
       - implement-and-accept-unit
-      - checkpoint-plan-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass-2
       - create-final-report-3
@@ -343,7 +340,7 @@ cases:
     title: Material per-unit feedback creates a reviewed plan revision
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-pass
       - notify: notify-unit-approval

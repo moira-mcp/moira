@@ -17,11 +17,10 @@ cases:
         with: { observation: The previous screen showed the export button. }
         reject: *obsolete-answer
       - validate-runtime-pass
-      - review-architecture-pass
-      - answer: validate-expensive-pass
+      - answer: update-unit-documentation-ready
         with: { observation: The previous build passed. }
         reject: *obsolete-answer
-      - accept-after-broad-checks
+      - verify-and-accept-unit
       - answer: validate-feature-wide-pass
         with: { observation: The previous export passed. }
         reject: *obsolete-answer
@@ -101,8 +100,8 @@ cases:
       status: completed
       at: end-aborted
       avoids:
-        - review-architecture
-        - validate-expensive
+        - checkpoint-plan-unit
+        - review-unit-completeness
       variables:
         plan_revision: 1
         blocker_source: runtime
@@ -117,27 +116,26 @@ cases:
           next_owner: Task owner
           handoff_summary: The owner stopped work. The export remains unaccepted.
           result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#runtime
-  - id: expensive-external-blocker-can-end-the-workflow
-    title: Expensive external blocker can end the workflow
+  - id: packaging-external-blocker-can-end-the-workflow
+    title: Packaging external blocker can end the workflow
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-external-blocker
-      - notify: notify-expensive-blocker
-      - wait-for-expensive-state-change-end-workflow
+      - closed-export
+      - validate-feature-wide-external-blocker
+      - notify: notify-feature-blocker
+      - wait-for-feature-state-change-end-workflow
       - answer: reconcile-stop-stopped
         with:
-          result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
+          result_ref: ./moira-ws/example/plans/1/feature-validation.md#packaging
       - notify: notify-workflow-stopped
     expect:
       status: completed
       at: end-aborted
       avoids:
-        - review-plan-unit-with-user
+        - review-final-semantics
       variables:
         plan_revision: 1
-        blocker_source: expensive
-        result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
+        blocker_source: feature
+        result_ref: ./moira-ws/example/plans/1/feature-validation.md#packaging
         technical_status: stopped
         local_closure: aborted
         end-aborted:
@@ -147,7 +145,7 @@ cases:
           checked_scope: No complete result verified
           next_owner: Task owner
           handoff_summary: The owner stopped work. The export remains unaccepted.
-          result_ref: ./moira-ws/example/plans/1/step-1/unit-report.md#broad
+          result_ref: ./moira-ws/example/plans/1/feature-validation.md#packaging
   - id: feature-wide-external-blocker-can-end-the-workflow
     title: Feature-wide external blocker can end the workflow
     steps:
@@ -190,9 +188,8 @@ cases:
       - implement-plan-unit
       - check-through-tests
       - validate-runtime-pass-2
-      - review-architecture-pass
-      - validate-expensive-not-applicable
       - update-unit-documentation-ready
+      - checkpoint-plan-unit
       - answer: review-unit-completeness-pass
         with: { approval_required: null }
       - answer: create-and-upload-step-report
@@ -230,7 +227,6 @@ cases:
       - validate-cheap
       - review-test-adequacy-pass
       - validate-runtime-pass
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     expect: verification-repaired
@@ -263,9 +259,7 @@ cases:
   - id: authorized-finalization-repairs-repository-failure-before-retry
     title: Authorized finalization repairs repository failure before retry
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - checkpoint-and-accept-result
       - finalize-feature-repository-failure
       - repair-finalization-repository-gate-local
@@ -278,9 +272,7 @@ cases:
   - id: authorized-finalization-external-blocker-can-finish-without-finalization
     title: Authorized finalization external blocker can finish without finalization
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - checkpoint-and-accept-result
       - finalize-feature-external-blocker
       - notify: notify-finalization-blocker
@@ -297,9 +289,7 @@ cases:
   - id: authorized-finalization-external-blocker-can-end-the-workflow
     title: Authorized finalization external blocker can end the workflow
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - checkpoint-and-accept-result
       - finalize-feature-external-blocker
       - notify: notify-finalization-blocker
@@ -330,9 +320,7 @@ cases:
   - id: authorized-finalization-external-blocker-retries-after-changed-state
     title: Authorized finalization external blocker retries after changed state
     steps:
-      - approve-initial-plan
-      - activate-reviewed-plan-2
-      - implement-and-accept-unit
+      - first-through-checkpoint
       - checkpoint-and-accept-result
       - finalize-feature-external-blocker
       - notify: notify-finalization-blocker
@@ -381,12 +369,11 @@ cases:
     title: Delegated completeness review sends an incomplete unit back through the cheap gate
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-repair
       - repair-unit-completeness-changed-3
       - check-implementation
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     expect: product-repaired
@@ -411,44 +398,43 @@ cases:
           because: Retrying requires the changed condition that makes the check possible.
       - wait-for-runtime-state-change-retry
       - validate-runtime-pass
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
       - at: repair-runtime
         directive: [current Runtime failure to ./moira-ws/example/plans/1/step-1/unit-report.md]
       - final:
-          product_review_iteration: 2
           blocker_source: ""
           technical_status: passed
           local_closure: settled
     expect: product-repaired
-  - id: expensive-repository-failure-repairs-and-external-blocker-retries
-    title: Expensive repository failure repairs and external blocker retries
+  - id: packaging-failure-repairs-and-external-blocker-retries
+    title: Repair the packaging check and retry after registry recovery without reopening the unit
     steps:
-      - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-repository-failure
-      - repair-expensive-changed-2
-      - check-implementation
-      - review-architecture-pass
-      - validate-expensive-external-blocker
-      - notify: notify-expensive-blocker
-      - wait-for-expensive-state-change-retry
-      - accept-after-broad-checks
+      - closed-export
+      - validate-feature-wide-repository-failure
+      - repair-feature-validation-gate-local
+      - validate-feature-wide-external-blocker
+      - notify: notify-feature-blocker
+      - wait-for-feature-state-change-retry
       - accept-and-close-feature
     checks:
-      - at: repair-expensive
-        directive: [current Broad failure to ./moira-ws/example/plans/1/step-1/unit-report.md]
-      - at: wait-for-expensive-state-change
-        directive: [Broad blocker in ./moira-ws/example/plans/1/step-1/unit-report.md]
+      - at: repair-feature-validation
+        directive: [plans/1/feature-validation.md]
+      - at: wait-for-feature-state-change
+        directive: [plans/1/feature-validation.md]
       - at: review-unit-completeness
         directive:
-          - ./moira-ws/example/plans/1/step-1/unit-report.md
-          - Check Deterministic, Runtime and Broad against their sources, inputs, iteration and limits.
-          - plans/1/step-1/iteration-2/completeness-review.md
+          [
+            unit-report.md,
+            Check Deterministic and Runtime,
+            plans/1/step-1/iteration-1/completeness-review.md,
+          ]
         notDirective: [test-adequacy-review.md]
-    expect: product-repaired
+      - at: validate-feature-wide
+        visit: all
+        variables: { completed_units: 1, current_iteration: 1 }
+    expect: closed
   - id: autonomous-retries-announce-each-changed-state-before-resuming-the-blocked-work
     title: Autonomous retries announce each changed state before resuming the blocked work
     steps:
@@ -464,7 +450,7 @@ cases:
       - answer: review-plan-pass
         with: { owner_review_required: false }
       - notify: notify-implementation-started
-      - activate-reviewed-plan-2
+      - activate-reviewed-plan
       - prepare-plan-unit-implementation-ready-4
       - design-plan-unit
       - critique-ready
@@ -474,15 +460,10 @@ cases:
       - wait-for-runtime-state-change-retry
       - notify: notify-runtime-retry
       - validate-runtime-pass
-      - review-architecture-pass
-      - validate-expensive-external-blocker
-      - wait-for-expensive-state-change-retry
-      - notify: notify-expensive-retry
-      - validate-expensive-pass
       - update-unit-documentation-ready
+      - checkpoint-plan-unit
       - answer: review-unit-completeness-pass
         with: { approval_required: false }
-      - checkpoint-plan-unit
       - validate-feature-wide-external-blocker
       - wait-for-feature-state-change-retry
       - notify: notify-feature-retry
@@ -501,7 +482,7 @@ cases:
     title: Per-unit rejection can repair within the approved plan
     steps:
       - approve-initial-plan
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-pass
       - notify: notify-unit-approval
@@ -509,7 +490,6 @@ cases:
       - diagnose-unit-feedback
       - repair-user-feedback-in-plan
       - check-implementation
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -532,10 +512,10 @@ cases:
       - review-test-adequacy-repair
       - repair-test-adequacy-changed-2
       - check-implementation
-      - review-architecture-repair
-      - repair-architecture-changed-2
+      - verify-and-document
+      - review-unit-completeness-repair
+      - repair-unit-completeness-changed-3
       - check-implementation
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -558,7 +538,6 @@ cases:
       - final:
           current_iteration: 4
           previous_iteration: 3
-          product_review_iteration: 4
     expect: closed
   - id: test-reviewer-can-reject-an-undecidable-criterion
     title: Test reviewer can reject an undecidable criterion
@@ -590,9 +569,8 @@ cases:
     title: A new requirement in the final feedback returns to reviewed planning
     steps:
       - approve-initial-plan
-      - activate-reviewed-plan-2
+      - activate-reviewed-plan
       - implement-and-accept-unit
-      - checkpoint-plan-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass
       - create-final-report-2
@@ -613,11 +591,12 @@ cases:
       - create-final-report-3
       - notify: notify-final-approval
       - report-and-accept-feature-accepted
+      - finalize-feature-pass
       - reconcile-completion-passed-2
       - notify: notify-workflow-complete
     checks:
       - at: review-plan
-        directive: ["plans/1/plan.md, each linked assignment and the actual plan_units order"]
+        directive: ["plans/1/plan.md, all linked assignments and actual plan_units order"]
         variables:
           plan_revision: 1
           plan_units: [{ title: Export selected rows }]
@@ -629,8 +608,8 @@ cases:
       - at: revise-plan-after-feedback
         directive:
           - final-user-feedback.md#guide
-          - plans/1/plan.md and linked assignments
-          - plans/2/plan.md preserve this decision
+          - plans/1/plan.md
+          - plans/2/plan.md keep the source decision
       - at: review-solution
         visit: 2
         variables: &prior-plan
@@ -647,7 +626,7 @@ cases:
           - plans/2/plan.md and every step-N/plan.md
       - at: review-plan
         visit: 2
-        directive: ["plans/2/plan.md, each linked assignment and the actual plan_units order"]
+        directive: ["plans/2/plan.md, all linked assignments and actual plan_units order"]
         variables:
           plan_revision: 2
           plan_units: [{ title: Export selected rows }, { title: Write an export guide }]

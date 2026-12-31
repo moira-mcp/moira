@@ -1,7 +1,7 @@
 /**
  * The bundled Software Development Flow as a run fixture: a first visit to a node,
  * and an execution paused on it. Shared by the SDF projection suite and the progress-image
- * geometry suite, which needs a real fifteen-block projection with long titles and a bound list.
+ * geometry suite, which needs a real projection with long titles and a bound list.
  */
 
 import type { ExecutionVisit, WorkflowExecution, WorkflowGraph } from "@mcp-moira/workflow-engine";
@@ -18,43 +18,45 @@ export function sdfWorkflow(): WorkflowGraph {
  */
 export function sdfRouteTo(workflow: WorkflowGraph, target: string): ExecutionVisit[] {
   const byId = new Map(workflow.nodes.map((node) => [node.id, node]));
-  const start = workflow.nodes.find((node) => node.type === "start")!;
-  const previous = new Map<string, { from: string; key: string }>();
-  const queue = [start.id];
-  const seen = new Set([start.id]);
-  while (queue.length) {
-    const id = queue.shift()!;
-    if (id === target) break;
-    const connections = (byId.get(id)?.connections ?? {}) as Record<string, string>;
-    for (const [key, next] of Object.entries(connections)) {
-      if (
-        id === "diagnose-systemic-defect" &&
-        (key === "recheck_unit" || key === "recheck_final")
-      ) {
-        continue;
+  const pathFrom = (source: string, target: string) => {
+    const previous = new Map<string, { from: string; key: string }>();
+    const queue = [source];
+    const seen = new Set([source]);
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (id === target) break;
+      const connections = (byId.get(id)?.connections ?? {}) as Record<string, string>;
+      for (const [key, next] of Object.entries(connections)) {
+        if (id === "diagnose-systemic-defect" && key.startsWith("recheck_")) continue;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        previous.set(next, { from: id, key });
+        queue.push(next);
       }
-      if (seen.has(next)) continue;
-      seen.add(next);
-      previous.set(next, { from: id, key });
-      queue.push(next);
     }
+    if (source !== target && !previous.has(target)) return null;
+    const path: Array<{ nodeId: string; exitKey: string | null; waited?: boolean }> = [
+      { nodeId: target, exitKey: null, waited: true },
+    ];
+    for (let cursor = target; cursor !== source;) {
+      const step = previous.get(cursor)!;
+      path.unshift({ nodeId: step.from, exitKey: step.key });
+      cursor = step.from;
+    }
+    return path;
+  };
+
+  const start = workflow.nodes.find((node) => node.type === "start")!;
+  const direct = pathFrom(start.id, target);
+  if (direct) return direct.map((entry, seq) => ({ seq, changes: {}, ...entry }));
+  for (const teleport of workflow.nodes.filter((node) => node.type === "teleport")) {
+    const tail = pathFrom(teleport.id, target);
+    if (!tail) continue;
+    const head = pathFrom(start.id, "implement-plan-unit")!;
+    head[head.length - 1] = { nodeId: "implement-plan-unit", exitKey: "teleport" };
+    return [...head, ...tail].map((entry, seq) => ({ seq, changes: {}, ...entry }));
   }
-  if (target !== start.id && !previous.has(target)) throw new Error(`${target} is unreachable`);
-  const path: Array<{ nodeId: string; exitKey: string | null }> = [
-    { nodeId: target, exitKey: null },
-  ];
-  let cursor = target;
-  while (cursor !== start.id) {
-    const step = previous.get(cursor)!;
-    path.unshift({ nodeId: step.from, exitKey: step.key });
-    cursor = step.from;
-  }
-  return path.map((entry, seq) => ({
-    seq,
-    ...entry,
-    changes: {},
-    ...(entry.exitKey === null ? { waited: true } : {}),
-  }));
+  throw new Error(`${target} is unreachable`);
 }
 
 /** An SDF execution on `currentNodeId` with the variables the progress blocks read. */

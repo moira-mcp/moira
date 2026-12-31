@@ -2,10 +2,10 @@ cases:
   - id: shared-defect-needs-fresh-architecture
     title: A shared filter defect requires new implementation and full review despite a local claim
     steps:
-      - before-first-architecture
-      - answer: review-architecture-repair
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
         with:
-          review_outcome: systemic_repair
+          review_reason: systemic_repair
           progress_review_outcome: Both clients lose the selection when a filter changes.
       - diagnose-selection-owner
       - implement-plan-unit
@@ -14,21 +14,19 @@ cases:
       - validate-cheap
       - review-test-adequacy-pass
       - validate-runtime-pass
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
       - at: diagnose-systemic-defect
-        variables: { review_origin: review-architecture, current_iteration: 1 }
+        variables: { review_origin: review-unit-completeness, current_iteration: 1 }
         directive:
           - step-1/iteration-1/repair.md
-          - paths that bypass the reported trigger
-          - No project edits.
+          - bypass and consumer
+          - without project edits.
       - at: implement-plan-unit
         visit: 2
         directive: [step-1/iteration-1/repair.md]
-        variables:
-          { architecture_basis_iteration: 0, product_review_iteration: 0, current_iteration: 2 }
+        variables: { current_iteration: 2 }
       - at: complete-plan-unit
         visit: 2
         directive: [step-1/unit-report.md, Credit only what the observation distinguishes]
@@ -37,56 +35,54 @@ cases:
         directive:
           - Use the actual target for platform-dependent or uncertain behavior
           - direct sources for iteration 2
-      - at: review-architecture
+      - at: review-unit-completeness
         visit: 2
         variables: { current_iteration: 2 }
-      - final: { product_review_iteration: 2 }
+      - final: { completed_units: 1 }
     expect: product-repaired
 
   - id: repeat-after-local-repair
     title: The same wrong label across clients requires a new diagnosis before further edits
     steps:
       - correct-button-label
-      - answer: confirm-local-correction
+      - answer: review-unit-completeness-repair
         with:
-          review_outcome: systemic_repair
+          review_reason: systemic_repair
           progress_review_outcome: The shared translation provider restores the wrong label on reload.
       - answer: diagnose-selection-owner
         with:
           progress_review_outcome: The provider overrides both clients. Correct its shared key.
       - implement-plan-unit
       - check-implementation
+      - verify-and-document
     checks:
       - at: diagnose-systemic-defect
-        directive:
-          [step-1/iteration-2/repair.md, Compare previous diagnoses., Hold unchanged cycles]
-        variables: { review_origin: review-local-fix, current_iteration: 2 }
+        directive: [step-1/iteration-2/repair.md, Compare prior fixes, Stop unchanged cycles]
+        variables: { review_origin: review-unit-completeness, current_iteration: 2 }
       - at: implement-plan-unit
         visit: 2
         directive: [step-1/iteration-2/repair.md]
     expect:
       status: waiting
-      at: review-architecture
-      variables:
-        { current_iteration: 3, product_review_iteration: 0, architecture_basis_iteration: 0 }
+      at: review-unit-completeness
+      variables: { current_iteration: 3 }
 
   - id: incomplete-both-clients
-    title: A shared problem at completeness invalidates architecture credit before implementation
+    title: A shared problem found at review requires a new implementation iteration
     steps:
       - before-first-completeness
       - answer: review-unit-completeness-repair
         with:
-          review_outcome: systemic_repair
+          review_reason: systemic_repair
           progress_review_outcome: Both clients export hidden rows.
       - diagnose-selection-owner
     checks:
       - at: diagnose-systemic-defect
-        variables: { review_origin: review-unit-completeness, product_review_iteration: 1 }
+        variables: { review_origin: review-unit-completeness }
     expect:
       status: waiting
       at: implement-plan-unit
-      variables:
-        { product_review_iteration: 0, architecture_basis_iteration: 0, current_iteration: 2 }
+      variables: { current_iteration: 2 }
 
   - id: repeated-self-check-failure
     title: A repeated self-check failure must leave the direct same-iteration repair loop
@@ -94,12 +90,10 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - answer: complete-plan-unit-ready
-        without: [mutation_scope]
         with:
           { completion_outcome: repair, progress_implementation_outcome: Back lost the selection. }
       - implement-plan-unit
       - answer: complete-plan-unit-ready
-        without: [mutation_scope]
         with:
           completion_outcome: systemic_repair
           progress_implementation_outcome: Back still loses the selection after fixing the button.
@@ -165,9 +159,9 @@ cases:
   - id: architecture-repair-reveals-design-flaw
     title: A failed shared design requires closure and a reviewed alternative under the same terms
     steps:
-      - before-first-architecture
-      - review-architecture-repair
-      - answer: repair-architecture-changed-2
+      - before-first-completeness
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-changed-3
         without: [mutation_scope]
         with:
           repair_outcome: systemic_repair
@@ -183,7 +177,7 @@ cases:
       - replace-design
     checks:
       - at: diagnose-systemic-defect
-        variables: { review_origin: repair-architecture }
+        variables: { review_origin: repair-unit-completeness }
       - at: approve-current-unit-closure
         variables:
           blocker_summary: Table state cannot retain the selection between pages.
@@ -224,14 +218,15 @@ cases:
     title: A failure in all packaged clients cannot be reported as a completed check repair
     steps:
       - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-repository-failure
-      - answer: repair-expensive-changed
+      - implement-through-runtime
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-changed-2
         with: { repair_outcome: systemic_repair }
         reject:
           rule: not
           because: A pending diagnosis cannot claim a completed verification-only repair.
-      - answer: repair-expensive-changed
+      - answer: repair-unit-completeness-changed-2
         without: [mutation_scope]
         with:
           repair_outcome: systemic_repair
@@ -239,14 +234,13 @@ cases:
     expect:
       status: waiting
       at: diagnose-systemic-defect
-      variables: { review_origin: repair-expensive, product_review_iteration: 1 }
+      variables: { review_origin: repair-unit-completeness }
 
   - id: documented-selection-fails-everywhere
     title: The guide example fails in both clients and needs diagnosis before changing either one
     steps:
       - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-not-applicable
+      - implement-through-runtime
       - answer: update-unit-documentation-product-repair
         with:
           documentation_outcome: systemic_repair
@@ -261,7 +255,6 @@ cases:
     steps:
       - accepted-first
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - review-unit-completeness-repair
       - answer: repair-unit-completeness-changed-3
@@ -300,7 +293,6 @@ cases:
       - diagnose-selection-owner
       - implement-plan-unit
       - check-implementation
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -309,7 +301,7 @@ cases:
         directive: [user-feedback.md#lost-selection, step-1/iteration-1/repair.md]
       - at: review-unit-completeness
         visit: 2
-        directive: [step-1/iteration-1/repair.md, step-1/iteration-2/architecture-review.md]
+        directive: [iteration-1/repair.md, step-1/iteration-2/completeness-review.md]
       - at: review-plan-unit-with-user
         visit: 2
         variables: { current_iteration: 2, completed_units: 0 }

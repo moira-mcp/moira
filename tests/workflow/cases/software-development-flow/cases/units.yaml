@@ -1,11 +1,11 @@
 cases:
   - id: correct-activation
-    title: Skip neither unit and discard the commit permission of both invalid starts
+    title: Reject both invalid starts and review each unit on its own evidence
     steps:
       - approve-two-units
-      - answer: activate-reviewed-plan-2
+      - answer: activate-reviewed-plan
         with: { current_step_index: 3 }
-      - activate-reviewed-plan-4
+      - activate-reviewed-plan-3
       - activate-reviewed-plan
       - implement-and-accept-unit
       - implement-and-accept-unit
@@ -20,39 +20,24 @@ cases:
       - at: implement-plan-unit
         visit: 2
         directive: [plans/1/plan.md, plans/1/step-2/plan.md]
-      - at: review-architecture
-        visit: 1
-        directive:
-          ["Start a fresh reviewer for plan 1, unit 1", Do not close the reviewer thread on pass]
       - at: review-unit-completeness
         visit: 1
-        directive: ["For plan 1, unit 1, resume the same architecture reviewer"]
-      - at: review-architecture
-        visit: 2
-        variables: { architecture_basis_iteration: 0, product_review_iteration: 0 }
-        directive: ["Start a fresh reviewer for plan 1, unit 2"]
-        notDirective:
-          [Apply the latest same/fresh decision, step-1/iteration-1/architecture-review.md]
+        directive: [Start fresh for each unit, step-1/iteration-1/completeness-review.md]
       - at: review-unit-completeness
         visit: 2
-        directive:
-          [
-            "For plan 1, unit 2, resume the same architecture reviewer",
-            step-2/iteration-1/architecture-review.md,
-          ]
-        notDirective: [step-1/iteration-1/architecture-review.md]
+        variables: { completed_units: 1, current_iteration: 1 }
+        directive: [Start fresh for each unit, step-2/iteration-1/completeness-review.md]
+        notDirective: [step-1/iteration-1/completeness-review.md]
       - final:
           current_step_index: 2
           completed_units: 2
-          vcs_commits_authorized: false
-          product_review_iteration: 1
     expect: closed
 
   - id: successive-feedback
     title: Each rejection identifies its own evidence and only the next unit resets the iteration
     steps:
       - approve-two-units
-      - implement-through-architecture
+      - implement-through-runtime
       - verify-and-document
       - review-unit-completeness-pass
       - notify: notify-unit-approval
@@ -61,7 +46,6 @@ cases:
       - diagnose-unit-feedback
       - repair-user-feedback-in-plan
       - check-implementation
-      - review-architecture-pass
       - verify-and-document
       - review-unit-completeness-pass
       - notify: notify-unit-approval
@@ -70,7 +54,6 @@ cases:
       - diagnose-unit-feedback
       - repair-user-feedback-in-plan
       - check-implementation
-      - review-architecture-pass
       - verify-and-accept-unit
       - implement-and-accept-unit
       - accept-and-close-feature
@@ -81,7 +64,6 @@ cases:
           completed_units: 0
           current_iteration: 1
           previous_iteration: 0
-          product_review_iteration: 0
       - at: complete-plan-unit
         variables:
           { current_step_index: 1, completed_units: 0, current_iteration: 1, previous_iteration: 0 }
@@ -89,7 +71,7 @@ cases:
         directive: [user-feedback.md#selection]
       - at: review-plan-unit-with-user
         visit: 2
-        directive: [step-1/iteration-1/repair.md, step-1/iteration-2/completeness-review.md]
+        directive: [iteration-1/repair.md, step-1/iteration-2/completeness-review.md]
         notDirective: [step-1/iteration-2/repair.md]
       - at: review-plan-unit-with-user
         visit: 3
@@ -117,7 +99,6 @@ cases:
           completed_units: 1
           current_iteration: 1
           previous_iteration: 0
-          product_review_iteration: 0
       - at: complete-plan-unit
         visit: 4
         variables:
@@ -126,7 +107,7 @@ cases:
     expect: closed
 
   - id: autonomous-checkpoints
-    title: Commit both reviewed units before accepting the whole change
+    title: Record both units before independent review and delegated acceptance
     steps:
       - capture-task-and-context-autonomous
       - materialize-development-standards
@@ -137,11 +118,9 @@ cases:
       - answer: review-plan-pass
         with: { owner_review_required: false }
       - notify: notify-implementation-started
-      - activate-reviewed-plan-2
+      - activate-reviewed-plan
       - implement-autonomous-unit
-      - checkpoint-plan-unit
       - implement-autonomous-unit
-      - checkpoint-plan-unit
       - validate-feature-wide-pass
       - review-final-semantics-pass
       - answer: create-final-report
@@ -176,6 +155,7 @@ cases:
           final_disposition: delegated
           outcome_summary: The demonstration exports the requested dataset on desktop
           limitations_summary: The product lead still needs to assess touch use before any delivery.
+      - finalize-feature-pass
       - answer: reconcile-completion-passed
         with:
           checked_scope: Export demonstration on one dataset
@@ -212,9 +192,8 @@ cases:
       - implement-plan-unit
       - check-through-tests
       - validate-runtime-pass-2
-      - review-architecture-pass
-      - validate-expensive-not-applicable
       - update-unit-documentation-ready
+      - checkpoint-plan-unit
       - answer: review-unit-completeness-pass
         with: { approval_required: false }
       - accept-and-close-feature
@@ -230,9 +209,8 @@ cases:
         with:
           validation_outcome: not_applicable
           progress_review_outcome: Only the formatter changed. There is no running application or visual step.
-      - review-architecture-pass
-      - validate-expensive-not-applicable
       - update-unit-documentation-ready
+      - checkpoint-plan-unit
       - review-unit-completeness-pass
       - notify: notify-unit-approval
       - review-plan-unit-with-user-accepted
@@ -244,6 +222,7 @@ cases:
       - create-final-report
       - notify: notify-final-approval
       - report-and-accept-feature-accepted
+      - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
     expect: closed
@@ -281,7 +260,8 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - check-implementation
-      - review-architecture-replan
+      - verify-and-document
+      - review-unit-completeness-replan
       - approve-current-unit-closure-approved
       - add-column-selection
       - approve-reviewed-plan

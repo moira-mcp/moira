@@ -5,7 +5,8 @@ cases:
       - approve-initial-plan
       - start-approved-unit
       - check-implementation
-      - review-architecture-replan
+      - verify-and-document
+      - review-unit-completeness-replan
       - approve-current-unit-closure-end-workflow
       - answer: reconcile-stop-stopped
         with:
@@ -42,9 +43,8 @@ cases:
       - implement-plan-unit
       - check-through-tests
       - validate-runtime-pass-2
-      - review-architecture-pass
-      - validate-expensive-not-applicable
       - update-unit-documentation-ready
+      - checkpoint-plan-unit
       - answer: review-unit-completeness-pass
         with: { approval_required: null }
       - create-and-upload-step-report
@@ -56,12 +56,10 @@ cases:
     title: Documentation discovery of a product defect restarts product evidence
     steps:
       - approve-initial-plan
-      - implement-through-architecture
-      - validate-expensive-not-applicable
+      - implement-through-runtime
       - update-unit-documentation-product-repair
       - implement-plan-unit
       - check-implementation
-      - review-architecture-pass
       - verify-and-accept-unit
       - accept-and-close-feature
     checks:
@@ -127,7 +125,7 @@ cases:
       - review-export-plan
       - notify: notify-plan-approval
       - approve-export-plan
-      - start-without-commits
+      - start-export
       - prepare-unit-report
       - notify: notify-unit-approval-report
       - answer: review-plan-unit-with-user-rejected
@@ -143,6 +141,7 @@ cases:
       - verify-and-report-export
       - notify: notify-final-approval
       - accept-export
+      - finalize-repository
       - hand-off-uncommitted-changes
       - notify: notify-workflow-complete
     checks:
@@ -158,7 +157,6 @@ cases:
       at: end
       variables:
         completed_units: 2
-        vcs_commits_authorized: false
         end:
           workspace_path: ./moira-ws/sdf-notifications
           technical_status: passed
@@ -179,7 +177,6 @@ cases:
       - implement-plan-unit
       - check-through-tests
       - validate-runtime-pass-2
-      - review-architecture-pass
       - verify-and-document
       - answer: review-unit-completeness-pass
         with: { approval_required: null }
@@ -201,8 +198,7 @@ cases:
   - id: incomplete-proof-before-commit
     title: New missing evidence blocks local finalization even with commit permission
     steps:
-      - first-through-checkpoint
-      - checkpoint-plan-unit
+      - closed-export
       - validate-feature-wide-pass
       - review-final-semantics-pass
       - at: create-final-report
@@ -212,7 +208,7 @@ cases:
     expect:
       status: waiting
       at: validate-feature-wide
-      variables: { vcs_commits_authorized: true, completed_units: 1 }
+      variables: { completed_units: 1 }
 
   - id: delegated-after-refusal
     title: Refresh the decision on the same report and keep commit authority separate
@@ -224,6 +220,7 @@ cases:
           progress_finalize_outcome: The owner delegated acceptance after the export scope was clarified.
       - answer: create-final-report
         with: { final_disposition: delegated }
+      - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
     expect: closed

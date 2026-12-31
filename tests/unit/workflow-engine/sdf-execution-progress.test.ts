@@ -11,10 +11,9 @@ const progressNodeIds = [
   "plan-approval",
   "implement",
   "unit-validation",
-  "broad-validation",
+  "checkpoint",
   "completeness",
   "user-review",
-  "checkpoint",
   "feature-validation",
   "final-review",
   "replan",
@@ -44,9 +43,9 @@ describe("bundled Software Development Flow progress", () => {
     },
     { nodeId: "validate-cheap", activeId: "unit-validation", activeLabel: "2/5 i4 · Checks" },
     {
-      nodeId: "review-architecture",
-      activeId: "unit-validation",
-      activeLabel: "2/5 i4 · Arch review",
+      nodeId: "review-unit-completeness",
+      activeId: "completeness",
+      activeLabel: "Independent review · 2/5 · i4",
     },
     { nodeId: "checkpoint-plan-unit", activeId: "checkpoint", activeLabel: "Checkpoint · 2/5" },
     { nodeId: "create-final-report", activeId: "final-review", activeLabel: "Create final report" },
@@ -166,11 +165,11 @@ describe("bundled Software Development Flow progress", () => {
   test("an execution without a recorded route reports only its current block", () => {
     const projected = projectExecutionRun(
       workflow,
-      execution("review-architecture", "running", []),
+      execution("review-unit-completeness", "running", []),
     )!;
     expect(projected.routeRecorded).toBe(false);
     expect(projected.nodes.map((node) => node.status)).toEqual(
-      progressNodeIds.map((id) => (id === "unit-validation" ? "waiting" : "pending")),
+      progressNodeIds.map((id) => (id === "completeness" ? "waiting" : "pending")),
     );
   });
 });

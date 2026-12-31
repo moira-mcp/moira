@@ -2,17 +2,17 @@ cases:
   - id: replace-approach-without-changing-scope
     title: Close the attempt and review the replacement design before adopting the new plan
     steps:
-      - before-first-architecture
-      - answer: review-architecture-replan
-        with: { review_outcome: redesign }
+      - before-first-completeness
+      - answer: review-unit-completeness-replan
+        with: { review_reason: redesign }
         without: [blocker_summary]
         reject:
           rule: required
           field: blocker_summary
           because: The owner must know why this approach needs replacement before closing the attempt.
-      - answer: review-architecture-replan
+      - answer: review-unit-completeness-replan
         with:
-          review_outcome: redesign
+          review_reason: redesign
           progress_review_outcome: Navigation destroys the table and its selection.
           blocker_summary: The table cannot own the selection.
       - close-for-redesign
@@ -33,29 +33,27 @@ cases:
       - at: design-solution
         visit: 2
         variables: { plan_revision: 2, previous_plan_revision: 1 }
-      - at: review-architecture
+      - at: review-unit-completeness
         visit: 2
-        directive: ["Start a fresh reviewer for plan 2, unit 1"]
-        notDirective: [Apply the latest same/fresh decision]
+        directive: [Start fresh for each unit, plans/2/step-1/iteration-1/completeness-review.md]
+        notDirective: [plans/1/step-1/iteration-1/completeness-review.md]
       - at: prepare-plan-unit-implementation
         visit: 2
-        variables:
-          { revision_kind: replan, product_review_iteration: 0, architecture_basis_iteration: 0 }
+        variables: { revision_kind: replan }
     expect: replanned
 
   - id: challenge-retained-scope
     title: Autonomous redesign preserves the scope until independent review exposes a missing client
     steps:
       - announce-autonomous-plan
-      - start-without-commits
+      - start-export
       - prepare-unit-for-runtime
       - validate-runtime-pass
-      - pass-architecture-review
-      - validate-expensive-not-applicable
       - document-unit
+      - checkpoint-plan-unit
       - answer: review-unit-completeness-replan
         with:
-          review_outcome: redesign
+          review_reason: redesign
           blocker_summary: The selection cannot belong to a single table.
       - answer: approve-current-unit-closure-approved
         with: { closure_summary: Move selection outside the table. }
@@ -113,7 +111,7 @@ cases:
       - validate-feature-wide-pass
       - answer: correct-closed-unit
         with:
-          review_outcome: redesign
+          review_reason: redesign
           progress_finalize_outcome: Table-local state cannot preserve selection on a new page.
       - replace-design
       - assemble-revised-plan
@@ -146,7 +144,7 @@ cases:
       - diagnose-selection-owner
     checks:
       - at: diagnose-systemic-defect
-        directive: [final-reviews/001/review.md, Closed code needs an assignment.]
+        directive: [final-reviews/001/review.md, closed final work requires a correction unit]
         notDirective: [step-1/iteration-1/repair.md]
       - &carry-diagnosis
         at: revise-plan-for-replan
@@ -182,3 +180,54 @@ cases:
         revision_basis: ./moira-ws/example/final-reviews/001/review.md
         completed_units: 1
         plan_revision: 2
+
+  - id: failed-approach-during-unit-repair
+    title: Replace a failed design discovered while investigating a unit finding
+    steps:
+      - before-first-completeness
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-replan
+        with: { repair_outcome: redesign, blocker_summary: Page-local state loses selection. }
+      - close-for-redesign
+      - replace-design
+    expect:
+      status: waiting
+      at: assemble-revised-plan
+      variables: { revision_kind: redesign, completed_units: 0, plan_revision: 2 }
+
+  - id: failed-approach-during-combined-repair
+    title: A packaging failure invalidates the design but preserves the accepted prefix
+    steps:
+      - closed-export
+      - validate-feature-wide-repository-failure
+      - answer: repair-feature-validation-replan
+        with:
+          {
+            repair_outcome: redesign,
+            diagnosis: The packaged writer cannot access page-local selection.,
+          }
+      - replace-design
+    expect:
+      status: waiting
+      at: assemble-revised-plan
+      variables: { revision_kind: redesign, completed_units: 1, plan_revision: 2 }
+
+  - id: failed-approach-during-final-repair
+    title: A final repair must retain the reassessment when the approach fails
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - review-final-semantics-repair
+      - answer: repair-final-semantics-gate-local
+        with: { repair_outcome: redesign }
+        reject:
+          rule: pattern
+          field: result_file
+          because: The local repair record cannot stand in for reassessment.
+      - answer: repair-final-semantics-replan
+        with: { repair_outcome: redesign }
+      - replace-design
+    expect:
+      status: waiting
+      at: assemble-revised-plan
+      variables: { revision_kind: redesign, completed_units: 1, plan_revision: 2 }

@@ -1,0 +1,208 @@
+answers:
+  confirm-unit-result:
+    at: review-unit-completeness
+    input:
+      approval_required: false
+      progress_review_outcome: Pending
+      unit_result_summary: The endpoint returns the data as a spreadsheet
+      review_outcome: pass
+      review_reason: none
+      coverage: &coverage-confirm-unit-result
+        unit_dod: { status: pass, basis: The selected rows alone reach the exported file. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: &architecture-confirm-unit-result
+        ownership_and_boundaries:
+          { status: pass, basis: The selection model supplies the export request. }
+        dependencies_and_cycles:
+          { status: pass, basis: Neither the model nor the writer imports the view. }
+        contracts_and_consumers: { status: pass, basis: Each caller passes stable row identifiers. }
+        complexity_and_evolution:
+          { status: pass, basis: Adding a column changes only the column map. }
+        compatibility_data_and_recovery:
+          { status: pass, basis: Retry reads the same selection without altering source rows. }
+        permissions_and_risks:
+          { status: pass, basis: The service excludes rows outside caller access. }
+      verification: &verification-confirm-unit-result
+        tests_and_regressions:
+          { status: pass, basis: The selection assertion failed when all rows were exported. }
+        current_evidence_and_limits:
+          { status: pass, basis: The recorded check used this edition and local data. }
+        documentation: { status: pass, basis: The guide matches the available controls. }
+        consent_and_decisions: { status: pass, basis: Local export stayed within the agreed scope. }
+  pass-final-review:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: Pending
+      gaps_count: 0
+      review_file: ./moira-ws/sdf-notifications/final-reviews/001/review.md
+      review_outcome: pass
+      review_reason: none
+      coverage: &coverage-pass-final-review
+        overall_dod:
+          { status: pass, basis: The combined export and guide work on the accepted build. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  require-background-job:
+    at: review-unit-completeness
+    input:
+      progress_review_outcome: Pending
+      blocker_summary: The export needs a background job the plan lacks
+      review_outcome: revise
+      review_reason: replan
+      coverage:
+        unit_dod: { status: fail, basis: The export needs a background job the plan lacks }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  request-completeness-proof:
+    at: review-unit-completeness
+    input:
+      progress_review_outcome: The export record omits the second client.
+      review_outcome: repair
+      review_reason: evidence
+      coverage:
+        unit_dod: { status: fail, basis: The second client lacks a trace. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  correct-closed-unit:
+    at: review-final-semantics
+    input:
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      progress_finalize_outcome: Export ignores the selection after a page change.
+      review_outcome: revise
+      review_reason: correction
+      coverage:
+        overall_dod: { status: fail, basis: Export loses selection after a page change. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-unit-completeness-pass:
+    at: review-unit-completeness
+    input:
+      approval_required: true
+      progress_review_outcome: "completeness: review-unit-completeness completed"
+      unit_result_summary: The unit is implemented and verified
+      review_outcome: pass
+      review_reason: none
+      coverage: *coverage-confirm-unit-result
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-final-semantics-pass:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      gaps_count: 0
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      review_outcome: pass
+      review_reason: none
+      coverage: *coverage-pass-final-review
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-unit-completeness-repair:
+    at: review-unit-completeness
+    input:
+      progress_review_outcome: "completeness: review-unit-completeness completed"
+      review_outcome: repair
+      review_reason: local
+      coverage:
+        unit_dod: { status: fail, basis: The export record omits a required check. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-final-semantics-repair:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      review_outcome: repair
+      review_reason: local
+      coverage:
+        overall_dod: { status: fail, basis: The export record omits a required check. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-final-semantics-pass-2:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      gaps_count: 0
+      review_file: ./moira-ws/example/final-reviews/002/review.md
+      review_outcome: pass
+      review_reason: none
+      coverage: *coverage-pass-final-review
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-unit-completeness-replan:
+    at: review-unit-completeness
+    input:
+      progress_review_outcome: "completeness: review-unit-completeness completed"
+      blocker_summary: The selection contract omits saved filters.
+      review_outcome: revise
+      review_reason: replan
+      coverage:
+        unit_dod: { status: fail, basis: The selection contract omits saved filters. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result
+  review-final-semantics-replan:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: "final-review: review-final-semantics completed"
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      review_outcome: revise
+      review_reason: replan
+      coverage:
+        overall_dod: { status: fail, basis: The assignment omits saved filter behavior. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *verification-confirm-unit-result

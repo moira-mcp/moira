@@ -17,7 +17,7 @@ cases:
         visit: 2
         variables:
           plan_units: [{ title: Export selected rows }]
-        directive: [findings.md, third exchange]
+        directive: [findings.md, independent assessment before sharing earlier reports]
     expect:
       status: waiting
       at: activate-reviewed-plan
@@ -26,29 +26,23 @@ cases:
   - id: recheck-unchanged-unit
     title: New evidence on a common cause requires fresh coverage on the same implementation
     steps:
-      - before-first-architecture
-      - answer: review-architecture-repair
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
         with:
-          review_outcome: systemic_repair
+          review_reason: systemic_repair
           progress_review_outcome: Both clients appear to drop rows on a filter change.
       - at: diagnose-systemic-defect
         input:
           diagnosis_outcome: counterevidence
           progress_review_outcome: Both exports contain the selected hidden rows in the original files.
-      - check-implementation
-      - review-architecture-pass
-      - verify-and-accept-unit
+      - accept-reviewed-unit
       - accept-and-close-feature
     checks:
-      - at: complete-plan-unit
-        visit: 2
-        variables:
-          { current_iteration: 1, architecture_basis_iteration: 0, product_review_iteration: 0 }
-        directive: [repair.md, unit-report.md]
-      - at: review-architecture
+      - at: review-unit-completeness
         visit: 2
         directive: [findings.md, counterevidence]
-      - exits: { diagnose-systemic-defect: [recheck_unit] }
+        variables: { current_iteration: 1, completed_units: 0 }
+      - exits: { diagnose-systemic-defect: [recheck_review], checkpoint-plan-unit: [success] }
     expect: closed
 
   - id: recheck-closed-export
@@ -79,3 +73,30 @@ cases:
       status: waiting
       at: create-final-report
       variables: { plan_revision: 1, completed_units: 1 }
+
+  - id: recheck-unfinished-unit
+    title: Counterevidence during checkpoint requires self-check before the first review
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: systemic_repair
+          progress_checkpoint_outcome: Both packaged clients appear to drop selected rows.
+      - at: diagnose-systemic-defect
+        input:
+          diagnosis_outcome: counterevidence
+          progress_review_outcome: The original files contain all selected rows in both clients.
+      - check-implementation
+      - verify-and-accept-unit
+      - accept-and-close-feature
+    checks:
+      - at: complete-plan-unit
+        visit: 2
+        variables: { current_iteration: 1, completed_units: 0 }
+        directive: [repair.md, unit-report.md]
+      - exits:
+          {
+            diagnose-systemic-defect: [recheck_unit],
+            checkpoint-plan-unit: [systemic_repair, success],
+          }
+    expect: closed

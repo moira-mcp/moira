@@ -314,11 +314,9 @@ cases:
       - validate-cheap
       - pass-test-review
       - validate-runtime-pass
-      - at: review-architecture
-        input:
-          progress_review_outcome: Pending
-          review_outcome: replan
-          blocker_summary: Large exports need a background job
+      - document-unit
+      - checkpoint-plan-unit
+      - require-background-job
       - at: approve-current-unit-closure
         input:
           progress_plan_outcome: Pending
@@ -347,7 +345,6 @@ cases:
         input:
           progress_plan_outcome: Pending
           current_step_index: 2
-          vcs_commits_authorized: false
       - review-and-accept-unit
       - review-and-accept-unit
       - accept-and-finish-without-commits
@@ -394,7 +391,7 @@ cases:
     delivery: *autonomous
     steps:
       - announce-autonomous-plan
-      - start-without-commits
+      - start-export
       - require-report-only
       - review-unit-for-report
       - answer: publish-unit-report
@@ -422,6 +419,7 @@ cases:
           final_report_url: http://9af2.static.moira-localhost.localtest.me:8100/
           outcome_summary: Users can export their data from the settings page
           limitations_summary: None
+      - finalize-repository
       - hand-off-uncommitted-changes
       - notify: notify-workflow-complete
     checks:

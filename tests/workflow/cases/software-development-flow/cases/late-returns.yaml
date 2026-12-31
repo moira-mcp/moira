@@ -57,8 +57,9 @@ cases:
       - closed-export
       - validate-feature-wide-pass
       - answer: correct-closed-unit
-        with: { review_outcome: evidence }
+        with: { review_outcome: repair, review_reason: evidence }
       - replace-selection-proof
+      - finalize-feature-pass
       - reconcile-completion-passed-2
       - notify: notify-workflow-complete
     checks:
@@ -103,6 +104,7 @@ cases:
           resolution: clarification
           progress_finalize_outcome: The linked report already covers the selected rows.
       - report-and-accept-feature-accepted
+      - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
     checks:
@@ -123,6 +125,7 @@ cases:
       - create-final-report-3
       - notify: notify-final-approval
       - report-and-accept-feature-accepted
+      - finalize-feature-pass
       - reconcile-completion-passed
       - notify: notify-workflow-complete
     checks:
@@ -170,6 +173,7 @@ cases:
     title: An export defect detected just before the success notice withholds the notice
     steps:
       - accepted-without-commit
+      - finalize-feature-pass
       - at: reconcile-completion
         input:
           handoff_outcome: correction
@@ -190,6 +194,7 @@ cases:
     title: The owner changes the target format before transfer
     steps:
       - accepted-without-commit
+      - finalize-feature-pass
       - at: reconcile-completion
         input:
           handoff_outcome: replan
@@ -210,6 +215,7 @@ cases:
     title: A file changed after review but its impact is still unknown
     steps:
       - accepted-without-commit
+      - finalize-feature-pass
       - at: reconcile-completion
         input:
           handoff_outcome: evidence
@@ -249,6 +255,7 @@ cases:
     title: A decision retained for the same edition precludes reporting settled local work
     steps:
       - accepted-without-commit
+      - finalize-feature-pass
       - at: reconcile-completion
         input:
           handoff_outcome: resume_partial
