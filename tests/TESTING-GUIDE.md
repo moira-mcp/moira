@@ -179,6 +179,17 @@ Use [openScenario](fixtures/workflow-scenario.ts) for local tests of permissions
 delivery or recovery. It runs on Node with the real application and an in-memory SQLite database.
 For graph decisions alone use the [workflow scenarios](docs/workflow-scenarios.md).
 
+To stop a local run before an effect, pass a synchronous predicate to a snapshot copy.
+For example, `point.copy(({ phase, nodeId }) => phase === "before" && nodeId === "notify")`
+leaves the notification unsent. The predicate belongs to that instance. You can also
+pass it as the second argument to `openScenario` to include setup. Do not put code in YAML.
+
+The host sees arrivals (`before`) and successful exits (`after`), including inline subgraphs.
+Answering the current wait is not another arrival. Filter on `workflowId` or `executionId`
+when node IDs overlap. Read `variables` at that instant without changing them. Returning
+true stops the run with a reason and no new attempt. A completed root stays complete.
+Retrying the same accepted step returns its receipt. Other copies remain independent.
+
 Supply an object or YAML containing only authorized inputs available at the selected point.
 Keep later files, grading rules, credentials and expected outcomes outside the project.
 The caller selects and sanitizes that prefix. The fixture cannot infer when a file was written.

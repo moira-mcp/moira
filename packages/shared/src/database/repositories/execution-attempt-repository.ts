@@ -962,7 +962,7 @@ export class ExecutionAttemptRepository {
         const update = this.tracked(input.execution.executionId, () =>
           this.sqlite
             .prepare(
-              `UPDATE workflowExecution SET state = ?, currentNodeId = ?, waitingForInputNodeId = ?,
+              `UPDATE workflowExecution SET state = ?, stopReason = ?, currentNodeId = ?, waitingForInputNodeId = ?,
              context = ?, visits = ?, note = CASE WHEN ? = 1 THEN ? ELSE note END,
              gateWaiting = ?, awaitingUser = CASE
                WHEN ? = 0 OR ? IN ('completed', 'failed') THEN NULL
@@ -976,6 +976,7 @@ export class ExecutionAttemptRepository {
             )
             .run(
               execution.state,
+              execution.stopReason,
               execution.currentNodeId,
               execution.waitingForInputNodeId,
               execution.context,

@@ -502,6 +502,13 @@ export class UniversalGraphExecutor implements IGraphExecutor {
             ? Boolean(loadedExecution.gateWaiting)
             : humanGateWaiting(graph, execution);
           break;
+        case "boundary":
+          execution.stopReason = "Embedded execution boundary reached";
+          execution.status = "completed";
+          execution.completedAt = Date.now();
+          execution.waitingForInputNodeId = null;
+          execution.gateWaiting = false;
+          break;
         case "complete":
           execution.status = "completed";
           execution.completedAt = Date.now();
@@ -513,7 +520,7 @@ export class UniversalGraphExecutor implements IGraphExecutor {
       execution.updatedAt = Date.now();
 
       // Format response based on action
-      // The graph returns either a pause or completion action.
+      // A host boundary closes this attempt without issuing another one.
       let response: string;
       let nextAttempt: ReturnType<ExecutionMutationCoordinator["newPresentedAttempt"]> | undefined;
       switch (executionResult.action) {
@@ -532,6 +539,9 @@ export class UniversalGraphExecutor implements IGraphExecutor {
           }
           break;
         }
+        case "boundary":
+          response = `Process ID: ${execution.executionId}\n\nWorkflow stopped: ${execution.stopReason}`;
+          break;
         case "complete": {
           response = `Process ID: ${execution.executionId}\n\nWorkflow completed successfully`;
           const activeReminders = (execution.reminders ?? []).filter(
@@ -581,9 +591,12 @@ export class UniversalGraphExecutor implements IGraphExecutor {
         graph,
         refusal: executionResult.refusal,
       });
-      if (executionResult.action === "complete") {
+      if (executionResult.action === "complete" || executionResult.action === "boundary") {
         activeExecutionsGauge.dec();
-        workflowExecutionsTotal.inc({ status: "completed", workflow_id: execution.workflowId });
+        workflowExecutionsTotal.inc({
+          status: executionResult.action === "complete" ? "completed" : "stopped",
+          workflow_id: execution.workflowId,
+        });
       }
       return withAgentLanguageReminder(response);
     } catch (error) {
