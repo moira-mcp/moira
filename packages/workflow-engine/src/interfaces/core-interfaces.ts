@@ -100,7 +100,7 @@ export interface WorkflowGraph {
 
   /**
    * Per-workflow system reminder (optional)
-   * Overrides global mcp.systemReminder when set
+   * Overrides server reminder settings only when MOIRA_ENABLE_WORKFLOW_REMINDERS=true.
    * Added to each execute_step response
    */
   systemReminder?: string;

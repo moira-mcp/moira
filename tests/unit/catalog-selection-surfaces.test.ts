@@ -229,18 +229,14 @@ describe("public workflow selection surfaces", () => {
     expect(russianPrompt).not.toContain("полного жизненного цикла реализации в репозитории");
   });
 
-  it("does not make plan approval a fixed Quick Task stage, which autonomous runs do not have", () => {
-    // An agent told that approval is a required stage waits for a person an autonomous run never asks
-    const english = [read("config/prompts/systemPrompt.md")];
+  it("derives reserved decisions from the selected mode instead of prescribing a fixed flow", () => {
+    const english = read("config/prompts/systemPrompt.md");
     const russian = read("packages/docs/src/content/docs/docs/SYSTEM-PROMPT-RU.md");
-    for (const prompt of english) {
-      expect(prompt).not.toMatch(/quick-task[^\n]*→ approval/);
-      expect(prompt).toContain(
-        "plan approval and result acceptance happen only in interactive mode",
-      );
+    expect(english).toContain("which decisions the selected mode reserves for the user");
+    expect(russian).toContain("какие решения выбранный режим оставляет пользователю");
+    for (const prompt of [english, russian]) {
+      expect(prompt).not.toMatch(/quick-task|robust-task/i);
     }
-    expect(russian).not.toMatch(/quick-task[^\n]*→ подтверждение/);
-    expect(russian).toContain("только в интерактивном режиме");
   });
 
   it("does not advertise removed identities on live selection surfaces", () => {

@@ -105,7 +105,7 @@
     },
     "systemReminder": {
       "type": "string",
-      "description": "Per-workflow system reminder that overrides global mcp.systemReminder setting"
+      "description": "Overrides server reminder settings only when MOIRA_ENABLE_WORKFLOW_REMINDERS=true"
     },
     "slug": {
       "type": "string",
