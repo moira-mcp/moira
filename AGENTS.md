@@ -72,9 +72,17 @@ than masking them with longer timeouts, swallowed errors or weaker expectations.
 ## Workflow authoring
 
 Workflow Management Flow is the executable authoring path for complex workflow changes.
-Repeated authoring lessons must reach its responsibilities, review gates or required
-evidence; optional prose alone does not deliver them to an executing agent. Reuse engine
-primitives when the flow needs reliable observations, and keep human reference aligned.
+Start with the work the user needs and the decisions that depend on its results.
+Keep runtime mechanics in Moira. For example, a parent can tell the agent to start
+the selected child with its assignment and assess what comes back. Avoid copying
+execution IDs, retry protocols or transport failures into workflow steps and inputs.
+
+Apply a lesson where it prevents the problem. A regression test may be enough.
+Put reusable authoring advice in the relevant WMF topic. Require a step, check or
+field only when the task, a real consumer or an applicable rule needs it. Give that
+consumer the source at the point of use. Verify the result through the supported
+interface or reliable evidence before requiring a defect fix. Keep the user
+reference aligned.
 
 Use `moira-workflow` for workflow JSON changes; inspect its current help and the
 [CLI guide](docs/reference/workflow-cli.md). Do not hand-edit definitions with text/JSON

@@ -17,10 +17,14 @@ import { systemCatalogGraph } from "../../helpers/catalog-graphs.js";
 
 const wmf = systemCatalogGraph("workflow-management-flow", "public");
 const WORKSPACE = "./moira-ws/notification-rules";
-const directive = (id: string): string =>
-  (wmf.nodes.find((node) => node.id === id) as { directive: string }).directive;
+const template = (id: string): string => {
+  const node = wmf.nodes.find((candidate) => candidate.id === id);
+  if (node?.type === "user-notification") return node.message;
+  if (node?.type === "agent-directive") return node.directive;
+  throw new Error(`Missing directive or notification ${id}`);
+};
 const rendered = (id: string, variables: Record<string, unknown>): string =>
-  new GraphTemplateProcessor().processDirective(directive(id), {
+  new GraphTemplateProcessor().processDirective(template(id), {
     executionId: "wmf-notification-rules",
     workflowId: "workflow-management-flow",
     userId: "rules",
@@ -47,67 +51,151 @@ beforeAll(async () => {
 });
 
 describe("Workflow Management Flow teaches the notification content rules", () => {
-  test.each([
-    [
-      "the heading is the engine's",
-      "opens every message with the flow name and the run's canonical task name, linked to the run page; the message does not repeat them",
-    ],
-    [
-      "task naming uses independent execution-owned identity",
-      "uses execution-owned task identity as specified in the canonical identity.md reference. Arbitrary execution notes never determine that heading.",
-    ],
-    [
-      "the list comes from the binding",
-      "The plan list comes from the list bound on the working block",
-    ],
-    ["full at plan ready and every finish", "`full` at plan ready and at every finish"],
-    ["no hand-written list", "A message never writes the list by hand"],
-    ["no internal values", "No internal value reaches the reader"],
-    ["reader lines from one-sentence fields", "a one-sentence field the step writes for a person"],
-    [
-      "enums worded",
-      "an enum value is worded through a template branch or by a message per outcome",
-    ],
-    [
-      "interactive asks before, with explained choices",
-      "An interactive run is told before the question, with the choices explained in words",
-    ],
-    [
-      "only genuinely reserved decisions wait in autonomous mode",
-      "Never suggest the person needs to act on a delegated choice. A decision reserved for the person is an actual wait in either mode.",
-    ],
-    [
-      "one message after an autonomous decision",
-      "announce the ready plan or the agent's decision and reason once on the deciding route",
-    ],
-    ["the last message goes straight to end", "The run's last message connects straight to `end`"],
-    ["the deprecated node too", "The notification content rules above apply to it too"],
-  ])("the materialized engine reference states that %s", (_rule, text) => {
-    expect(references.get("reference/engine.md")).toContain(text);
+  const notices = wmf.nodes.filter((node) => node.type === "user-notification");
+  const notice = (id: string) => {
+    const node = notices.find((candidate) => candidate.id === id);
+    if (!node) throw new Error(`Missing notification ${id}`);
+    return node;
+  };
+
+  test("the engine supplies the linked heading from the execution title, independently of notes", () => {
+    expect(references.get("reference/engine.md")).toMatch(
+      /engine supplies the linked workflow and task heading \(identity\.md/i,
+    );
+    const identity = references.get("reference/identity.md");
+    expect(identity).toContain("server owns `taskIdentity`");
+    expect(identity).toContain("notices use the execution title");
+    expect(identity).toContain("Notes are separate");
+    expect(identity).toContain(
+      "falling back to the resolved progress title and then the workflow name",
+    );
   });
 
-  test("the identity guide names the guarded API and keeps notes independent", () => {
+  test("the identity guide uses both revision guards and reads only missing metadata", () => {
     const text = references.get("reference/identity.md");
+    expect(text).toContain("Use `revision` and `metadataRevisions.taskIdentity`");
     expect(text).toContain(
-      'Use current execution and task identity revisions if available. For missing revisions request execution({ action: "execution_context", executionId, metadataOnly: true })',
+      'If missing, read `execution({ action: "execution_context", executionId, metadataOnly: true })',
     );
     expect(text).not.toContain('execution({ action: "execution_context", executionId })');
     expect(text).toContain(
       'execution({ action: "update-task-title", executionId, taskTitle, expectedRevision, expectedTaskIdentityRevision })',
     );
-    expect(text).toContain("metadataRevisions.taskIdentity");
-    expect(text).toContain("They never extract a title from execution.note.");
-    expect(text).toContain("Notes remain separately inspectable arbitrary text.");
+  });
+
+  test("notices require a purpose, authorized delivery and audience-safe content", () => {
+    const engine = references.get("reference/engine.md");
+    expect(engine).toContain("only when the work calls for it");
+    expect(engine).toContain("audience and channel are authorized");
+    expect(engine).toContain("authority.md → Before automatic effects");
+    expect(engine).toContain("Explain the result or actual choice");
+    expect(engine).toContain("language safe for the audience");
+    expect(engine).toContain("Avoid exposing internal paths, raw values and private details");
+    expect(engine).toContain("`telegram-notification` is deprecated");
+    expect(references.get("reference/authority.md")).toContain(
+      "Include displays, notices, reminders",
+    );
+  });
+
+  test("plan notices use the bound build list without repeating it in the message", () => {
+    expect(references.get("reference/engine.md")).toContain(
+      "bound list, `planList` selects `full` or `progress`",
+    );
+    expect(references.get("reference/progress.md")).toContain("bind those values with `edit-block");
+    expect(wmf.progress?.nodes.find((block) => block.id === "build")?.list).toMatchObject({
+      items: "planned_changes",
+      title: "title",
+      done: "planned_done",
+    });
+    for (const node of notices) {
+      expect(node.message).not.toContain("planned_changes");
+    }
+  });
+
+  test.each([
+    "notify-create-started",
+    "notify-edit-started",
+    "notify-structure-approval",
+    "notify-edit-plan-approval",
+  ])("%s shows the full ready plan", (id) => {
+    expect(notice(id).planList).toBe("full");
+  });
+
+  test.each(["notify-finished", "notify-cancelled"])(
+    "%s shows the full list with no current item and goes directly to an end",
+    (id) => {
+      expect(references.get("reference/engine.md")).toContain(
+        "directly to `end` shows no current item",
+      );
+      const node = notice(id);
+      expect(node.planList).toBe("full");
+      expect(wmf.nodes.find((target) => target.id === node.connections.default)?.type).toBe("end");
+    },
+  );
+
+  test("the audit question explains both options before the interactive wait without a second signal", () => {
+    const question = notice("notify-audit-question");
+    expect(question.message).toContain("checks the entire workflow");
+    expect(question.message).toContain("only the requested change and what it depends on");
+    expect(question.connections.default).toBe("ask-full-antipattern-audit");
+    expect(wmf.nodes.find((node) => node.id === question.connections.default)).toMatchObject({
+      humanGate: { notify: "off" },
+    });
+    expect(rendered(question.connections.default, { operating_mode: "interactive" })).toContain(
+      "Explain the recommendation",
+    );
+    const waiting = references.get("reference/waiting.md");
+    expect(waiting).toContain('Set `notify: "off"` when a preceding `user-notification`');
+    expect(waiting).toContain("or when automatic contact is prohibited");
+  });
+
+  test("autonomy bypasses routine approvals but preserves reserved decisions", () => {
+    const authority = references.get("reference/authority.md");
+    expect(authority).toContain("Route autonomous work past routine approvals");
+    expect(authority).toContain(
+      "Keep reserved decisions and explicit prerequisites with the person in either mode",
+    );
+    expect(references.get("reference/waiting.md")).toContain(
+      "still require the person in autonomous mode",
+    );
+  });
+
+  test.each([
+    ["autonomous-audit", "notify-audit-chosen", "audit-complete-workflow"],
+    ["autonomous-skip", "notify-audit-skipped", "create-edit-plan"],
+  ])("%s reports the decision and reason once before continuing", (route, id, next) => {
+    const decision = "ask-full-antipattern-audit";
+    const instruction = rendered(decision, { operating_mode: "autonomous" });
+    expect(instruction).toContain("decision_summary as one safe sentence");
+    expect(instruction).toContain("choice and reason for the person");
+    expect(instruction).toContain("without file names or internal values");
+    expect(wmf.nodes.find((node) => node.id === decision)).toMatchObject({
+      connections: { [route]: id },
+    });
+    const node = notice(id);
+    expect(node.planList).toBe("progress");
+    const reason = "The scope changed";
+    const message = rendered(id, { [decision]: { decision_summary: reason } });
+    expect(message.split(reason)).toHaveLength(2);
+    expect(message).not.toMatch(/full_antipattern_audit|\?/);
+    expect(node.connections.default).toBe(next);
+  });
+
+  test.each([
+    ["copy_new", "saving a separate copy"],
+    ["admin_override", "replacing the other owner's workflow"],
+  ])("the upload notice explains %s without exposing the enum", (upload_method, effect) => {
+    const message = rendered("notify-upload-saving", { upload_method });
+    expect(message).toContain(effect);
+    expect(message).not.toMatch(/copy_new|admin_override/);
   });
 
   test("the light review on the simple level checks every notification against the reference it reads", () => {
     const text = rendered("review-workflow-minimum", { action_type: "create" });
     expect(text).toContain(`${WORKSPACE}/reference/engine.md → Waiting and notifications`);
-    expect(text).toContain(
-      `does every notification's message follow the notification content rules in \`${WORKSPACE}/reference/engine.md\`?`,
-    );
-    // The check is one of the questions the step must answer, and its completion condition says so.
-    expect(text).toContain("Then answer four questions from the requirements and the JSON:");
+    expect(text).toContain("answer four questions");
+    expect(text).toMatch(/does every notification's message [^?]*notification content rules/);
+    expect(text).toContain(`notification content rules in \`${WORKSPACE}/reference/engine.md\``);
     const review = wmf.nodes.find((node) => node.id === "review-workflow-minimum") as {
       completionCondition: string;
     };
@@ -126,17 +214,17 @@ describe("Workflow Management Flow teaches the notification content rules", () =
       });
       expect(text).toContain(`${WORKSPACE}/reference/waiting.md → Review`);
       expect(text).toContain(`${WORKSPACE}/reference/engine.md → Waiting and notifications`);
-      expect(text).toContain(
-        "Block violations including unauthorized effects or missing or duplicate notices",
-      );
+      expect(text).toMatch(/Block violations[^.]*unauthorized effects/);
+      expect(text).toMatch(/Block violations[^.]*missing or duplicate notices/);
     },
   );
 
   test("only one run signals an authorized wait and restricted questions stay in chat", () => {
     const waiting = references.get("reference/waiting.md");
-    expect(waiting).toContain("Never mark the same question in both parent and child");
-    expect(waiting).toContain("Use execution action await-user once on the responsible run");
-    expect(waiting).toContain("If an external signal is prohibited, ask in the conversation only");
+    expect(waiting).toContain("Give a question one owner across parent and child");
+    expect(waiting).toContain("`execution action await-user` once on the responsible run");
+    expect(waiting).toContain("if signaling is authorized and no gate already owns the question");
+    expect(waiting).toContain("With external contact prohibited, ask only in the conversation");
   });
 
   test("an autonomous upload-error decision never picks a non-standard method on its own", () => {
