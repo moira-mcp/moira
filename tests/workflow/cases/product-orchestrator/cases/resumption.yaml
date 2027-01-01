@@ -1,0 +1,103 @@
+cases:
+  - id: redesign-before-announcement
+    title: Recheck a changed model before announcing the program
+    steps:
+      - start-program
+      - confirmation
+      - answer: approve-program
+        with: { verdict: redesign, finding: Bookings can change branches after selection. }
+      - answer: design-booking
+        with: { model_ref: requirements/002.md#pickup }
+      - answer: review-booking
+        with: { finding: Confirmation follows the latest branch change. }
+      - answer: confirmation
+        with: { program_ref: program/002.md }
+    checks:
+      - at: design-product
+        visit: 2
+        directive: [Bookings can change branches after selection.]
+    expect: { status: waiting, at: review-program }
+
+  - id: consent-survives-new-proof
+    title: New evidence for the unchanged build preserves consent
+    steps: [return-for-proof, observe, uphold-consent, confirm-result]
+    checks: [return-reason]
+    expect: eligible
+
+  - id: consent-expires-on-replacement
+    title: Reassignment cannot transfer approval to another build
+    steps:
+      - return-for-proof
+      - repair-handoff
+      - assign-engineer
+      - answer: selector-ready
+        with: { candidate_ref: selector-v3 }
+      - uphold-consent
+      - hold
+    checks: [return-reason]
+    expect: held-before-acceptance
+
+  - id: consent-current
+    title: Resume after consent and report the verified result once
+    steps: [consent-to-use, confirm-result]
+    expect: eligible
+
+  - id: consent-withdrawn
+    title: Approval for use survives withdrawal of release authority
+    steps:
+      - consent-to-use
+      - answer: verify-branch
+        with: { state: delivery_withdrawn }
+      - report
+    expect:
+      status: completed
+      at: end
+      variables: { product_status: accepted, release_state: held }
+
+  - id: consent-limited
+    title: Preserve the limits when the owner approves limited use
+    steps:
+      - review-selector
+      - answer: accept-selector
+        with: { verdict: limited, choice: reserved }
+      - seek-consent
+      - approve-selector
+      - answer: verify-branch
+        with: { state: hold }
+      - report
+    expect:
+      status: completed
+      at: end
+      variables: { product_status: limited, release_state: held }
+
+  - id: remaining-before-combination
+    title: Reassign only the outstanding part and integrate both accepted results
+    steps:
+      - start-picker
+      - build-picker
+      - accept-picker
+      - advance
+      - assign-engineer
+      - remaining-confirmation
+      - answer: assign-engineer
+        with: { assignment_ref: remaining-confirmation }
+      - selector-ready
+      - approve-part
+      - combine-booking
+      - answer: integrated-booking
+        with: { candidate_ref: booking-v3, integration_ref: picker-v1-and-selector-v2 }
+      - accept-booking
+      - confirm-result
+    checks:
+      - at: choose-work
+        visit: 3
+        directive: [Keep the branch lookup and finish only confirmation.]
+        variables: { accepted_parts: 1, part_number: 2, part_title: Branch confirmation }
+      - at: choose-work
+        visit: 4
+        variables: { accepted_parts: 2, part_number: 0, part_kind: whole }
+      - changes: { accepted_parts: [1, 2] }
+    expect:
+      status: completed
+      at: end
+      variables: { product_status: accepted, release_state: eligible_for_caller_check }

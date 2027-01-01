@@ -1,0 +1,78 @@
+workflow: product-orchestrator
+answers:
+  collect:
+    at: collect-result
+    input:
+      observed_id: engineer
+      stage: development
+      candidate_ref: selector-v2
+      engineering: passed
+      local_closure: settled
+      finding: The completed developer report confirms the selected branch.
+      for_assignment: pickup-selector
+      for_requirements: requirements/001.md
+  review:
+    at: review-product
+    input:
+      verdict: accept
+      review_ref: assessment-2
+      reviewed_assignment: pickup-selector
+      reviewed_ref: selector-v2
+      basis: The confirmation names the branch selected in this booking.
+      reviewed_requirements: requirements/001.md
+      choice: routine
+sequences:
+  linked:
+    - at: intake
+      input: { intake_outcome: ready, operating_mode: autonomous }
+    - at: materialize-workspace
+      input: {}
+    - at: frame-product
+      input:
+        direction: continue
+        requirements_ref: requirements/001.md
+        goal_summary: Identify the pickup branch before confirming a booking.
+        code_scope: development
+        delivery_request: requested
+    - at: choose-work
+      input:
+        { route: child, assignment_ref: pickup-selector, workflow: moira/software-development-flow }
+    - at: link-work
+      input:
+        {
+          binding: linked,
+          expected_id: engineer,
+          child_id: engineer,
+          actual_workflow: moira/software-development-flow,
+        }
+cases:
+  - id: collect-result
+    title: A linked developer returns a result before programs existed
+    steps: [linked, collect]
+    expect: { status: waiting, at: review-product }
+  - id: confirm-use
+    title: A reserved choice opens the earlier approval gate
+    steps:
+      - linked
+      - collect
+      - answer: review
+        with: { choice: reserved }
+      - at: confirm-use
+        input: { answer: approve, response: Use the selected branch., confirmed_ref: selector-v2 }
+    expect: { status: waiting, at: verify-outcome }
+  - id: verify-outcome
+    title: A routine approval reaches the earlier final check
+    steps:
+      - linked
+      - collect
+      - review
+      - at: verify-outcome
+        input:
+          decision_ref: decision-2
+          reason: The confirmation names the branch selected in this booking.
+          next_owner: booking owner
+          state: current
+          technical_status: passed
+          verified_ref: selector-v2
+          verified_requirements: requirements/001.md
+    expect: { status: completed, at: end, variables: { product_status: accepted } }

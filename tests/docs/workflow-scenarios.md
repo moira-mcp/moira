@@ -122,6 +122,14 @@ The simulator checks the corrected route. The persisted test also verifies which
 survives a guide refresh and whether the assignment stays intact. Preserve rejected inputs
 when replaying that boundary. A delivery-only run can skip those inputs.
 
+When a previous version accepted a different sequence, keep its inputs beside its fixture.
+Run the historical case on that version before exercising recovery on the stored execution.
+
+```bash
+previous=tests/fixtures/task-identity-earlier/product-orchestrator-2.0.0
+npm run simulate -- "$previous.yaml" --graph "$previous.json.fixture"
+```
+
 Use `--compare` with a local graph copy to check the same replies after an edit.
 A renamed internal router can appear in the trace while both cases still pass.
 Routing an assignment to a premature stop must fail at the next expected request.

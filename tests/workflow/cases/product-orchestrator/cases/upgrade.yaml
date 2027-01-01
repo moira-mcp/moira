@@ -24,3 +24,25 @@ cases:
       - answer: approve-staff-build
         with: { candidate: selector-v2, target: staff pilot }
     expect: { status: waiting, at: deliver-release }
+
+  - id: restore-booking
+    title: Rebuild a single assignment at revision without claiming an accepted position
+    steps:
+      - autonomous
+      - capture
+      - answer: design-booking
+        with: { model_ref: requirements/001.md#superseded }
+      - review-booking
+      - confirmation
+      - at: review-program
+        teleportTo: revise-product
+      - at: revise-product
+        input: { revision_reason: Restore the single booking assignment. }
+      - design-booking
+      - review-booking
+      - confirmation
+      - announce
+    expect:
+      status: waiting
+      at: choose-work
+      variables: { part_title: Branch confirmation, accepted_parts: 0, release_state: held }

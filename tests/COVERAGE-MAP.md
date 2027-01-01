@@ -26,7 +26,11 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 [Assignment scenarios](workflow/cases/product-orchestrator/cases/upgrade.yaml) supply the
 [stored version transition](workflow/scenarios/product-orchestrator.test.ts) with the old
-selection and its correction. The latter checks guidance updates and stale attempts.
+selection and its correction. The same suite reopens stored requests from the
+[decision](workflow/cases/product-orchestrator/cases/resumption.yaml) and
+[delivery](workflow/cases/product-orchestrator/cases/release-resumption.yaml) cases.
+[Earlier replies](fixtures/task-identity-earlier/product-orchestrator-2.0.0.yaml) run against the
+matching historical graph before the upgrade test checks stale attempts and recovery.
 
 [Branching](workflow/scenarios/conditional-branching.test.ts) covers rejected input and
 retry through simulation. [Earlier questions](helpers/resume-earlier-question.ts) exercise

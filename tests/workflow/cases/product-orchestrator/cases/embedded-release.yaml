@@ -36,7 +36,8 @@ cases:
         visit: 2
         variables: { part_number: 2, part_kind: development, accepted_parts: 1 }
       - changes: { accepted_parts: [1, 2] }
-      - exits: { route-use: [release, whole] }
+      - at: verify-outcome
+        variables: { accepted_parts: 1, deliver-release: { receipt_ref: staff-receipt } }
     expect:
       status: completed
       at: end
@@ -65,7 +66,8 @@ cases:
       - at: review-release
         variables: { accepted_parts: 1, part_number: 2 }
       - changes: { accepted_parts: [1, 2] }
-      - exits: { route-use: [part, release] }
+      - at: deliver-release
+        variables: { accepted_parts: 1, part_number: 2, review-release: { candidate: plan } }
     expect:
       status: waiting
       at: choose-work
@@ -102,7 +104,8 @@ cases:
           accepted_parts: 2
           deliver-release: { receipt_ref: plan-receipt }
       - changes: { accepted_parts: [1, 2] }
-      - exits: { route-use: [part, release, whole] }
+      - at: verify-outcome
+        variables: { accepted_parts: 2, deliver-release: { receipt_ref: plan-receipt } }
     expect:
       status: completed
       at: end
@@ -161,7 +164,9 @@ cases:
       - at: choose-work
         visit: 2
         variables: { part_number: 1, accepted_parts: 0 }
-      - exits: { route-use: [assist, release] }
+      - at: review-release
+        variables:
+          { accepted_parts: 0, part_number: 1, collect-result: { candidate_ref: picker-v1 } }
     expect: no-dispatch
 
   - id: stopped-before-deployment
