@@ -327,8 +327,8 @@ function localize(
         for (const key of ["directive", "directiveOnce", "notDirective"] as const)
           if (check[key]) check[key] = check[key].map(translate);
       } else if ("notify" in check) {
-        if (check.includes) check.includes = check.includes.map(translate);
-        if (check.excludes) check.excludes = check.excludes.map(translate);
+        for (const key of ["includes", "includesOnce", "excludes"] as const)
+          if (check[key]) check[key] = check[key].map(translate);
         if (check.firstLine) check.firstLine = translate(check.firstLine);
         if (check.progressList) check.progressList = translate(check.progressList);
       }

@@ -167,6 +167,8 @@ from observed nodes and exits. The same runner checks the separate
 note reads, writes, summary updates and failures. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
 cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
 cover possible missing reads through joins, guards, loops and jumps.
+[Decision checks](workflow/engine/decision-order.test.ts) distinguish a change before a notice
+from a late one and check exact occurrence counts in [translated notices](fixtures/decision-fr.yaml).
 [Simulation CLI](workflow/scenarios/simulation-cli.test.ts) uses an independent
 [comparison graph](fixtures/comparison/) for case loading, search, rejection, open questions
 and revision comparisons. [Recorded routes](workflow/engine/execution-route.test.ts) replay

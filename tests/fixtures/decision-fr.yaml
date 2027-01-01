@@ -1,0 +1,8 @@
+workflow: decision-fr
+layout: grouped
+localization:
+  suite: decision
+  wording:
+    inform:
+      Scope changed: Périmètre modifié
+      Decision: Décision

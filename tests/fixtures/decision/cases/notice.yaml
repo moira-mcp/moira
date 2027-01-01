@@ -1,0 +1,9 @@
+cases:
+  - id: explain
+    title: Explain the decision once
+    steps: [decide, { notify: inform }]
+    checks:
+      - notify: inform
+        includes: [Decision]
+        includesOnce: [Scope changed]
+    expect: { status: completed, at: end, variables: { decision: allowed } }

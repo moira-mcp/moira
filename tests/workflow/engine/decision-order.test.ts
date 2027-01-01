@@ -1,6 +1,6 @@
 import { expect, test } from "@jest/globals";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
-import { parseCases, runCase } from "../../helpers/simulation-cases.js";
+import { loadCases, parseCases, runCase } from "../../helpers/simulation-cases.js";
 import { TestUtils } from "../../utils/test-helpers.js";
 
 function decision(recordFirst: boolean, message = "Decision recorded"): WorkflowGraph {
@@ -71,17 +71,18 @@ cases:
   },
 );
 
-test("an exact occurrence count rejects both an omitted and a repeated explanation", async () => {
-  const example = parseCases(`workflow: decision
-cases:
-  - id: explain
-    title: Explain the decision once
-    steps: [{at: ask, input: {}}, {notify: inform}]
-    checks: [{notify: inform, includesOnce: [Scope changed]}]
-    expect: {status: completed, at: end, variables: {decision: allowed}}`).cases[0];
-  expect((await runCase(decision(true, "Scope changed"), example)).passed).toBe(true);
-  for (const text of ["Decision recorded", "Scope changed\nScope changed"]) {
-    const result = await runCase(decision(true, text), example);
-    expect(result.error).toContain('Notice inform: expected exactly one "Scope changed"');
-  }
-});
+test.each([
+  ["decision", "Decision", "Scope changed"],
+  ["decision-fr", "Décision", "Périmètre modifié"],
+])(
+  "%s checks the explanation exactly once in the selected language",
+  async (suite, heading, reason) => {
+    const example = loadCases(`tests/fixtures/${suite}.yaml`).cases[0];
+    const valid = `${heading}\n${reason}`;
+    expect((await runCase(decision(true, valid), example)).passed).toBe(true);
+    for (const text of [heading, `${valid}\n${reason}`]) {
+      const result = await runCase(decision(true, text), example);
+      expect(result.error).toContain(`Notice inform: expected exactly one "${reason}"`);
+    }
+  },
+);
