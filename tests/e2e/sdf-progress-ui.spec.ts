@@ -110,10 +110,13 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
 
     // Submit a plan over MCP while the page is open. At review the executable step
     // count has not been recalculated, so only the submitted list can supply the total.
-    for (const { at, input } of actions.slice(1)) {
-      if (at === "create-plan") await expect(count).toHaveText("0/—");
+    for (const { input } of actions.slice(1, -1)) {
       await advanceWorkflowExecution(authenticated.client, run, input);
     }
+    const plan = actions[actions.length - 1].input;
+    expect(plan.plan_units).toHaveLength(2);
+    await expect(count).toHaveText("0/—");
+    await advanceWorkflowExecution(authenticated.client, run, plan);
     await expect(count).toHaveText("0/2");
     await implement.click();
     await expect(page.getByTestId("block-list-progress")).toHaveText("0 of 2 done");
