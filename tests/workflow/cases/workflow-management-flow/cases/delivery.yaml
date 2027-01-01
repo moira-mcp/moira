@@ -125,6 +125,32 @@ cases:
       - sync-only
       - sync-local-file-synced
       - notify: notify-finished
+    checks:
+      - at: present-edit-plan
+        visit: all
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/edit-requirements.md
+          - "decision, edition"
+          - access to the original
+      - at: user-final-review
+        visit: all
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/edit-requirements.md
+          - "decision, presented edition"
+          - authorized source
+      - at: revise-edit-requirements
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/edit-requirements.md
+          - Match the active rejection
+          - incoming proposal or final feedback
+          - Resume after a pause
+        notDirective:
+          - execution_context
+          - Preserve the public contract
+          - Require a reason for each refusal
+        variables:
+          present-edit-plan: { user_feedback: Preserve the public contract }
+          user-final-review: { final_feedback: Require a reason for each refusal }
     expect:
       status: completed
       variables:

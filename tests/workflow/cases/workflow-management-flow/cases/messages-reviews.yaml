@@ -239,6 +239,10 @@ cases:
       - raise-to-standard-with-audit-settled
       - decline-full-audit
       - finish-interactive-edit-locally
+    checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        sameDirectiveAsVisit: 1
     expect:
       status: completed
       at: end
@@ -274,6 +278,10 @@ cases:
           decision_summary: Review the wider approval change
       - audit-without-additions
       - finish-interactive-edit-locally
+    checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        sameDirectiveAsVisit: 1
     expect:
       status: completed
       at: end

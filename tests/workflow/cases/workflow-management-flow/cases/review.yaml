@@ -124,6 +124,32 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: approve-structure
+        visit: all
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - "decision, edition"
+          - access to the original
+      - at: user-final-review
+        visit: all
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - "decision, presented edition"
+          - authorized source
+      - at: revise-create-requirements
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - Match the current rejection
+          - incoming proposal or final feedback
+          - Resume after a pause
+        notDirective:
+          - execution_context
+          - Add an approval boundary
+          - Clarify the completion contract
+        variables:
+          approve-structure: { structure_feedback: Add an approval boundary }
+          user-final-review: { final_feedback: Clarify the completion contract }
     expect:
       status: completed
       at: end
@@ -232,6 +258,54 @@ cases:
           fix-light-review-findings: { not_reproduced_reason: *dispute }
       - at: review-workflow-minimum
         visit: 3
-        variables: { light_repair_pending: "" }
-        notDirective: [*dispute]
+        variables:
+          light_repair_pending: ""
+          fix-light-review-findings: { repair_outcome: not_reproduced }
+        notDirective: &staleRepair [*dispute, could not reproduce, The preceding repair reported]
+    expect: simple-create
+
+  - id: change-before-jump
+    title: A rebuilt workflow does not inherit an earlier repair
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-changed
+      - at: review-workflow-minimum
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-minimum
+        visit: 3
+        variables:
+          light_repair_pending: ""
+          fix-light-review-findings: { repair_outcome: changed }
+        notDirective: *staleRepair
+    expect: simple-create
+
+  - id: lower-after-escalated-repair
+    title: A simpler replacement no longer presents the repair that raised the level
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-escalate
+      - design-workflow-structure
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - approve-structure-3
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-minimum
+        visit: 2
+        variables:
+          light_repair_pending: ""
+          fix-light-review-findings: { repair_outcome: escalate }
+        notDirective: *staleRepair
     expect: simple-create

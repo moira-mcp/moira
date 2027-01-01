@@ -27,6 +27,7 @@ const request = z
     visit,
     directive: fragments,
     directiveOnce: fragments,
+    sameDirectiveAsVisit: z.number().int().positive().optional(),
     notDirective: fragments,
     directiveVars: z.array(name).min(1).optional(),
     notDirectiveVars: z.array(name).min(1).optional(),
@@ -161,12 +162,21 @@ export function checkTrace(
   const visits = frames.flatMap((f) => f.visits);
   for (const check of checks) {
     if ("at" in check) {
-      const matches = select(
-        frames.filter((f) => f.status === "waiting" && f.nodeId === check.at),
-        check.visit,
-      );
+      const requests = frames.filter((f) => f.status === "waiting" && f.nodeId === check.at);
+      const matches = select(requests, check.visit);
       if (!matches.length) return `No request ${check.at} at visit ${check.visit ?? 1}`;
       for (const f of matches) {
+        if (check.sameDirectiveAsVisit !== undefined) {
+          const prior = check.sameDirectiveAsVisit;
+          const current = requests.indexOf(f) + 1;
+          const label = `Request ${check.at} at visit ${current}`;
+          if (prior >= current)
+            return `${label}: expected an earlier visit than ${current}, got ${prior}`;
+          const expected = requests[prior - 1].directive;
+          if (!expected?.trim() || !f.directive?.trim())
+            return `${label}: missing directive at visit ${prior} or ${current}`;
+          if (expected !== f.directive) return `${label}: directive differs from visit ${prior}`;
+        }
         for (const key of [...(check.directiveVars ?? []), ...(check.notDirectiveVars ?? [])]) {
           const value = f.variables[key];
           if (typeof value !== "string" || !value.trim())

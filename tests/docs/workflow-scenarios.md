@@ -246,6 +246,11 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
   at least one match and checks each occurrence.
 - On a request, use `directive` or `notDirective` for specific required or forbidden fragments.
   Use `directiveOnce` when each listed fragment must appear exactly once.
+  To ensure an earlier answer does not change the next question, compare the complete rendered
+  instructions with `{ at: ask, visit: 2, sameDirectiveAsVisit: 1 }`. The reference must be a
+  positive visit number strictly earlier than the selected visit of the same request. Both
+  instructions must contain text. Select a later visit explicitly or use `last` on a repeated
+  request. See the [renewed audit choice](../workflow/cases/workflow-management-flow/cases/audit.yaml).
   Use `directiveVars` or `notDirectiveVars` for complete text held in a named variable.
   `variables` selects fields at that pause and `absent` forbids top-level keys.
 - `final` selects fields from the last state. Objects in checkpoints may have extra keys.

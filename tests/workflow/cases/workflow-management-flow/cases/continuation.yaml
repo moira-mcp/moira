@@ -181,11 +181,12 @@ cases:
     checks:
       - at: ask-full-antipattern-audit
         visit: 2
+        sameDirectiveAsVisit: 1
         variables:
           ask-full-antipattern-audit:
             full_antipattern_audit: "no"
             decision_summary: The owner declined the optional audit for this release list.
-        directive: [Use the latest applicable choice in either mode, including a reversal]
+        directive: ["Use the latest applicable choice in either mode, including a reversal"]
         notDirective: [The owner declined the optional audit for this release list.]
     expect:
       status: waiting

@@ -8,7 +8,6 @@
 
 import { describe, expect, test } from "@jest/globals";
 import {
-  GraphTemplateProcessor,
   GraphValidator,
   renderMaterializeFiles,
   type AgentDirectiveNode,
@@ -23,15 +22,6 @@ import { loadCases, runCase } from "../../helpers/simulation-cases.js";
 const wmf = systemCatalogGraph("workflow-management-flow", "public");
 const directive = (id: string): string =>
   (wmf.nodes.find((node) => node.id === id) as { directive: string }).directive;
-
-const render = (id: string, variables: Record<string, unknown>): string =>
-  new GraphTemplateProcessor().processDirective(directive(id), {
-    executionId: "wmf-tier-check",
-    workflowId: wmf.id ?? "workflow-management-flow",
-    userId: "tier-check",
-    variables: { workspace_path: "./moira-ws/tier-check", ...variables },
-    nodeStates: {},
-  });
 
 async function materialized(): Promise<Map<string, string>> {
   const node = wmf.nodes.find(
@@ -351,23 +341,6 @@ describe("an edit starts from the level recorded on the flow", () => {
       "Cover the entire workflow for responsibilities skipped below the agreed level",
     );
   });
-
-  test("a renewed audit choice uses the amendment without presenting the previous answer", () => {
-    const current = {
-      operating_mode: "interactive",
-      revision_base: "audit",
-      audit_predecided: true,
-    };
-    const text = render("ask-full-antipattern-audit", {
-      ...current,
-      "ask-full-antipattern-audit": {
-        full_antipattern_audit: "no",
-        decision_summary: "The previous edition was recently audited.",
-      },
-    });
-    expect(text).toBe(render("ask-full-antipattern-audit", current));
-    expect(text).toContain("Use the latest applicable choice in either mode, including a reversal");
-  });
 });
 
 describe("the person can ask for a simpler process where they are present", () => {
@@ -391,40 +364,6 @@ describe("the person can ask for a simpler process where they are present", () =
       subject === "the design" ? "structure_feedback" : "user_feedback",
     );
   });
-
-  test.each([
-    ["create", "approve-structure", "structure_feedback", "workflow-requirements.md"],
-    ["edit", "present-edit-plan", "user_feedback", "edit-requirements.md"],
-  ])(
-    "%s keeps the current rejection at the same address from either gate through revision",
-    (action_type, gate, field, file) => {
-      const requirements = `./moira-ws/tier-check/${file}`;
-      const variables = {
-        action_type,
-        operating_mode: "interactive",
-        workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
-      };
-      for (const owner of [gate, "user-final-review"]) {
-        const shown = render(owner, { ...variables, complexity_tier: "standard" });
-        expect(shown).toContain(requirements);
-        expect(shown).toMatch(/decision, (presented )?edition/u);
-        expect(shown).toMatch(/authorized source|access to the original/u);
-      }
-      const text = render(`revise-${action_type}-requirements`, {
-        ...variables,
-        complexity_tier: "simple",
-        [gate]: { [field]: "Remove the optional report" },
-        "user-final-review": { final_feedback: "Add the optional report" },
-      });
-      expect(text).toContain(requirements);
-      expect(text).toMatch(/Match the (current|active) rejection/u);
-      expect(text).toContain("incoming proposal or final feedback");
-      expect(text).toContain("Resume after a pause");
-      expect(text).not.toContain("execution_context");
-      expect(text).not.toContain("Remove the optional report");
-      expect(text).not.toContain("Add the optional report");
-    },
-  );
 
   test.each(["audit-complete-workflow", "review-workflow-design"])(
     "after a raise, %s works on the workflow as it now stands",
@@ -515,28 +454,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
   test("the description names what the flow materializes without a count", () => {
     expect(wmf.metadata.description).not.toMatch(/\b(nine|ten|eleven|\d+) canonical/u);
     expect(wmf.metadata.description).toContain("canonical thematic authoring references");
-  });
-
-  test("the template suppresses all stale repair fields on a rebuilt subject", () => {
-    const reason = "The declined route ends before the checklist marks the release ready";
-    const afterRepair = (repair_outcome: string, light_repair_pending = "yes") =>
-      render("review-workflow-minimum", {
-        workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
-        action_type: "create",
-        light_repair_pending,
-        "fix-light-review-findings": {
-          repair_outcome,
-          ...(repair_outcome === "not_reproduced" ? { not_reproduced_reason: reason } : {}),
-        },
-      });
-    // A repair answer the light review already weighed stays in the run's context. After a rebuild
-    // the light review reviews a new workflow, so an old dispute or change is not mentioned.
-    for (const stale of ["not_reproduced", "changed", "escalate"]) {
-      const rebuilt = afterRepair(stale, "");
-      expect(rebuilt).not.toContain(reason);
-      expect(rebuilt).not.toContain("could not reproduce");
-      expect(rebuilt).not.toContain("The preceding repair reported");
-    }
   });
 
   test("the light repair reserves justified nonblocking points for one final handoff", async () => {
