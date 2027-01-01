@@ -47,6 +47,7 @@ cases:
         visit: 2
         directive:
           - Check Deterministic and Runtime
+          - against primary results
       - at: review-test-adequacy
         visit: all
         directive:

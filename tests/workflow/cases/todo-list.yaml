@@ -100,6 +100,11 @@ outcomes:
     at: end
     variables: { total_tasks: 3, current_task: 4, tasks: *release }
 
+observations:
+  name-at-intake:
+    - at: capture-requirements
+      directive: [persist the human name, workflow-guide.md]
+      notDirective: [never persist the human name, do not persist the human name]
 cases:
   - id: intake-needs-an-outcome
     title: A note cannot replace the checklist or the expected result of a task
@@ -593,10 +598,7 @@ cases:
         current_task_action: Review release notes
         current_task_expected_result: The approved notes are accurate
     checks:
-      - at: capture-requirements
-        directive:
-          - actually persist the human name
-          - workflow-guide.md
+      - name-at-intake
       - at: teleport-revise-tasks
         directive:
           - Update the title for a scope change
@@ -640,10 +642,7 @@ cases:
         current_task_action: Review release notes
         current_task_expected_result: The approved notes are accurate
     checks:
-      - at: capture-requirements
-        directive:
-          - actually persist the human name
-          - workflow-guide.md
+      - name-at-intake
       - at: execute-task
         visit: last
         directive:
@@ -683,10 +682,7 @@ cases:
         current_task_action: Check CSV examples
         current_task_expected_result: Examples match the export
     checks:
-      - at: capture-requirements
-        directive:
-          - actually persist the human name
-          - workflow-guide.md
+      - name-at-intake
       - at: teleport-revise-tasks
         directive:
           - Update the title for a scope change
@@ -717,10 +713,7 @@ cases:
         current_task_action: Review release notes
         current_task_expected_result: The approved notes are accurate
     checks:
-      - at: capture-requirements
-        directive:
-          - actually persist the human name
-          - workflow-guide.md
+      - name-at-intake
       - at: execute-task
         visit: last
         directive:

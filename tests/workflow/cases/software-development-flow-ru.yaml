@@ -36,6 +36,7 @@ localization:
     review-test-adequacy:
       Match Deterministic in: Сверь Deterministic в
     review-unit-completeness:
+      against primary results: с первичными итогами
       counterevidence: опровержения по ссылкам даже этой итерации
       Check Deterministic and Runtime: сверь Deterministic и Runtime
       finding author: не проеби автора, весь diff
