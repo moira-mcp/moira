@@ -10,6 +10,7 @@ import { isRefusal, metadataRevision, type ExecutionError } from "@mcp-moira/sha
 import {
   CommunicationChannelRegistry,
   type PortableCommunicationMessage,
+  type ExecutionBoundary,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { user } from "../../packages/shared/src/database/schema.js";
@@ -65,13 +66,13 @@ type Snapshot = {
   runIds: string[];
 };
 
-function open(state: Snapshot | Input) {
+function open(state: Snapshot | Input, boundary?: ExecutionBoundary) {
   const copy = "database" in state;
   const project = createProject(copy ? state.project : new Map(Object.entries(state.files)));
   let sqlite: Database.Database | undefined;
   try {
     sqlite = copy ? new Database(Buffer.from(state.database)) : new Database(":memory:");
-    return bind(sqlite, project, state);
+    return bind(sqlite, project, state, boundary);
   } catch (error) {
     sqlite?.close();
     rmSync(project, { recursive: true, force: true });
@@ -79,7 +80,12 @@ function open(state: Snapshot | Input) {
   }
 }
 
-function bind(sqlite: Database.Database, project: string, state: Snapshot | Input) {
+function bind(
+  sqlite: Database.Database,
+  project: string,
+  state: Snapshot | Input,
+  boundary?: ExecutionBoundary,
+) {
   const copy = "database" in state;
   sqlite.pragma("foreign_keys = ON");
   const db = runtimeDatabase(sqlite);
@@ -107,6 +113,7 @@ function bind(sqlite: Database.Database, project: string, state: Snapshot | Inpu
     });
   const container = createMoiraContainer()
     .register("db", db)
+    .register("executionBoundary", boundary)
     .register("baseUrl", "https://scenario.test")
     .register("appPrefix", "/app")
     .register("channels", channels)
@@ -194,7 +201,7 @@ function bind(sqlite: Database.Database, project: string, state: Snapshot | Inpu
         delivery,
         runIds: [...runIds],
       };
-      return { copy: () => open(frozen) };
+      return { copy: (limit?: ExecutionBoundary) => open(frozen, limit) };
     } finally {
       image.close();
     }
@@ -310,12 +317,12 @@ function checkInput(value: unknown): void {
 }
 
 /** Accept only the declared prefix. A caller supplies sanitized data, never an installed store. */
-export async function openScenario(input: unknown = {}) {
+export async function openScenario(input: unknown = {}, boundary?: ExecutionBoundary) {
   const data = typeof input === "string" ? parse(input, { stringKeys: true }) : input;
   checkInput(data);
   const seed = source.parse(data);
   if (seed.gaps.length) throw new Error("Incomplete scenario: " + seed.gaps.join("; "));
-  const env = open(seed);
+  const env = open(seed, boundary);
   try {
     const now = new Date().toISOString();
     for (const [id, role] of Object.entries(seed.users)) {

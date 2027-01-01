@@ -10,7 +10,7 @@ export interface NodeExecutionResult {
   refusal?: ExecutionError;
   answeredInline?: boolean;
   nodeId: string;
-  action: "continue" | "pause" | "error" | "complete";
+  action: NodeAction;
   outputPath?: string; // Which connection to follow (for continue)
   data?: Record<string, unknown>; // Data to merge into context
   /** Declared-global assignments made by the node's expressions; committed to the global scope. */
@@ -21,6 +21,7 @@ export interface NodeExecutionResult {
 
 // Node execution actions explained:
 export type NodeAction =
+  | "boundary" // An embedded host stopped a nested traversal
   | "continue" // Execute next node immediately (condition, start nodes)
   | "pause" // Wait for agent input (agent-directive nodes)
   | "error" // Something failed, stop execution

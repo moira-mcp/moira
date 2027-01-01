@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
+import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { runWithMCPContext } from "../../packages/mcp-server/src/core/request-context.js";
 import { executeStep } from "../../packages/mcp-server/src/tools/execute-step.js";
@@ -508,5 +509,157 @@ test.each(["unavailable", "fail"])(
       /no_configured_channels|all_failed|not configured|failed/i,
     );
     expect(env.messages.map((m) => m.outcome)).toEqual(delivery === "fail" ? ["failed"] : []);
+  },
+);
+test.each(["before", "after"] as const)(
+  "a host can stop %s an automatic effect without inventing another wait",
+  async (phase) => {
+    const seed = use(await openScenario({ runs: [{ graph, history, at: second }] }));
+    const snapshot = await seed.snapshot();
+    const bounded = use(
+      snapshot.copy(
+        (point) =>
+          point.nodeId === "notify" &&
+          point.phase === phase &&
+          (point.variables.review as { ready: boolean }).ready,
+      ),
+    );
+    const other = use(snapshot.copy());
+    const [id] = bounded.runIds;
+    const request = {
+      action: "step",
+      processId: id,
+      attemptId: (await attempt(bounded, id))!.attemptId,
+      input: { ready: true },
+    };
+    const client = await bounded.connect();
+    const result = await call(client, request);
+    expect(result).toContain("Workflow stopped");
+    expect(result).not.toContain("Step attempt ID:");
+    expect(await call(await bounded.connect(), request)).toEqual(result);
+    const run = await bounded.runtime.repository.getExecution(id);
+    expect(run?.stopReason).toBeTruthy();
+    expect(run?.waitingForInputNodeId).toBeFalsy();
+    expect(
+      run?.visits?.filter((v) => v.nodeId === "review" && v.exitKey === "success"),
+    ).toHaveLength(2);
+    expect(await attempt(bounded, id)).toBeFalsy();
+    const endings = (scenario: Scenario) =>
+      scenario.sqlite
+        .prepare(
+          "SELECT action, source, json_extract(metadata, '$.outcome') AS outcome FROM auditLog WHERE resourceId=? AND action IN ('execution:complete','execution:cancel')",
+        )
+        .all(id);
+    expect(endings(bounded)).toEqual([
+      { action: "execution:cancel", source: "mcp", outcome: "stopped" },
+    ]);
+    expect(bounded.messages).toHaveLength(phase === "after" ? 1 : 0);
+    expect(await call(await other.connect(), request)).toContain("materialize/");
+    expect(other.messages).toHaveLength(1);
+    await call(await other.connect(), {
+      ...request,
+      attemptId: (await attempt(other, id))!.attemptId,
+      input: {},
+    });
+    expect(endings(other)).toEqual([
+      { action: "execution:complete", source: "mcp", outcome: null },
+    ]);
+  },
+);
+
+test("an answered wait does not count as another arrival", async () => {
+  let arrivals = 0;
+  const s = use(
+    await openScenario(
+      { runs: [{ graph }] },
+      (point) => point.nodeId === "review" && point.phase === "before" && ++arrivals === 2,
+    ),
+  );
+  const [id] = s.runIds;
+  const request = {
+    action: "step",
+    processId: id,
+    attemptId: (await attempt(s, id))!.attemptId,
+    input: { ready: false },
+  };
+  expect(await call(await s.connect(), request)).toContain("Workflow stopped");
+  expect((await s.runtime.repository.getExecution(id))?.visits?.map((v) => v.nodeId)).toEqual([
+    "start",
+    "review",
+    "route",
+  ]);
+});
+
+test.each(["entry", "resume", "child-end"])(
+  "a nested boundary stops the outer run without a phantom prompt (%s)",
+  async (stage) => {
+    const child =
+      stage === "child-end"
+        ? {
+            metadata: graph.metadata,
+            nodes: [
+              { id: "start", type: "start", connections: { default: "child-end" } },
+              { id: "child-end", type: "end" },
+            ],
+          }
+        : graph;
+    const initial = use(await openScenario({ runs: [{ graph: child }] }));
+    const childRun = await initial.runtime.repository.getExecution(initial.runIds[0]);
+    const parent: WorkflowGraph = {
+      metadata: { ...graph.metadata, name: "Outer" },
+      nodes: [
+        { id: "start", type: "start", connections: { default: "sub" } },
+        {
+          id: "sub",
+          type: "subgraph",
+          graphId: childRun!.workflowId,
+          inputMapping: {},
+          outputMapping: {},
+          connections: { success: "message", error: "end" },
+        },
+        {
+          id: "message",
+          type: "user-notification",
+          message: "Outer effect",
+          connections: { default: "end" },
+        },
+        { id: "end", type: "end" },
+      ],
+    };
+    const s = use(
+      (await initial.snapshot()).copy((point) =>
+        stage === "child-end"
+          ? point.phase === "after" && point.nodeId === "child-end"
+          : point.phase === "before" && point.nodeId === (stage === "resume" ? "notify" : "review"),
+      ),
+    );
+    const userId = "owner";
+    const saved = await s.services.workflow.save({
+      graph: parent,
+      userId,
+    });
+    const { repository, executor } = s.runtime;
+    const stored = (await repository.getWorkflowGraph(saved.id, userId))!;
+    const run = executor.createWorkflowExecution(stored, undefined, userId);
+    await repository.saveExecution(run);
+    const id = run.executionId;
+    let response = await executor.executeStep(id, undefined, undefined, {
+      userId,
+      createPresentation: true,
+    });
+    if (stage === "resume") {
+      const a = await attempt(s, id);
+      expect(a?.state).toBe("presented");
+      response = await call(await s.connect(), {
+        action: "step",
+        processId: id,
+        attemptId: a!.attemptId,
+        input: { ready: true },
+      });
+    }
+    expect(response).toContain("Workflow stopped");
+    expect(await attempt(s, id)).toBeFalsy();
+    expect((await repository.getExecution(id))?.stopReason).toBeTruthy();
+    expect(s.messages).toEqual([]);
   },
 );

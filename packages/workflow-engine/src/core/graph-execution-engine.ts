@@ -337,6 +337,23 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
     const visits: EngineVisit[] = []; // Route log entries of this cycle
     const nodeIds = new Set(graph.nodes.map((node) => node.id));
 
+    const boundary = this.bindings?.executionBoundary;
+    const reached = (phase: "before" | "after") =>
+      boundary?.({
+        phase,
+        executionId: context.executionId,
+        workflowId: context.workflowId,
+        nodeId: currentNodeId,
+        variables: updatedContext.variables,
+      });
+    const stopped = (nextNodeId: string): GraphExecutionResult => ({
+      action: "boundary",
+      context: updatedContext,
+      nextNodeId,
+      visitedNodes,
+      visits,
+    });
+
     while (currentNodeId) {
       this.isolated?.enter(currentNodeId);
       const currentNode = graph.nodes.find((n) => n.id === currentNodeId);
@@ -347,6 +364,10 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           nodeId: currentNodeId,
         });
       }
+
+      // Resuming an open wait is not a second arrival at the same visit.
+      if (boundary && (visits.length > 0 || userInput === undefined) && reached("before"))
+        return stopped(currentNodeId);
 
       // Track visited node
       visitedNodes.push(currentNodeId);
@@ -599,6 +620,11 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
         };
       }
 
+      if (nodeResult.action === "boundary") {
+        recordVisit(null, false, nodeResult.answeredInline);
+        return stopped(currentNodeId);
+      }
+
       const endTime = process.hrtime.bigint();
       const durationSeconds = Number(endTime - startTime) / 1e9;
 
@@ -719,6 +745,10 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
         // A pause (input wait, or an error the agent must retry) leaves the visit open; a
         // completion closes it without an exit.
         recordVisit(null, actionResult.action === "pause", nodeResult.answeredInline);
+        // An end node can still return control to an outer graph. A real root
+        // completion has no later handler to suppress and remains a completion.
+        if (actionResult.action === "complete" && reached("after") && context._subgraphDepth)
+          return stopped(currentNodeId);
         // Add visitedNodes to result before returning
         const { refusal, ...result } = actionResult;
         return {
@@ -745,6 +775,7 @@ export class GraphExecutionEngine implements IGraphExecutionEngine {
           );
         }
         recordVisit(nodeResult.outputPath!, false);
+        if (boundary && reached("after")) return stopped(nextNodeId);
         currentNodeId = nextNodeId;
       }
     }
