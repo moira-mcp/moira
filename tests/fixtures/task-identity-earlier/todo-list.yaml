@@ -1,0 +1,28 @@
+workflow: todo-list
+cases:
+  - id: identity-capture-task-list
+    title: Capture task list
+    steps:
+      - at: materialize-workflow-guide
+        input: {}
+    expect:
+      status: waiting
+      at: obtain-tasks
+  - id: identity-resume-verified-draft
+    title: Resume verified draft
+    steps:
+      - at: materialize-workflow-guide
+        input: {}
+      - at: obtain-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+          execution_note: A legacy arbitrary note
+      - notify: notify-checklist-ready
+    expect:
+      status: waiting
+      at: execute-task

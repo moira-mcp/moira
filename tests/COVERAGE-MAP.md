@@ -98,6 +98,11 @@ presentations retain durable originals and attempt identity through the
 
 ## Task identity
 
+[Current scenarios](workflow/cases/) exercise task changes, review decisions and completion.
+[Historical scenarios](workflow/scenarios/task-identity-versions.test.ts) run the `identity-`
+cases beside each [earlier definition](fixtures/task-identity-earlier/) up to the saved pause.
+They contribute no coverage to the current release. See [shared replies](docs/workflow-scenarios.md#share-a-case-with-a-persisted-test).
+
 [Catalog identity](integration/catalog-task-identity.test.ts) starts complete earlier definitions,
 then verifies ordinary continuation where the paused contract is compatible or explicit public
 diagnosis and recovery on the same execution where it changed. Task state, captured originals and

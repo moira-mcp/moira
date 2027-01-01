@@ -1,0 +1,109 @@
+workflow: software-development-flow
+cases:
+  - id: identity-materialize-planned
+    title: Materialize planned
+    steps:
+      - at: capture-task-and-context
+        input:
+          progress_intake_outcome: CSV quoting requirements and no-release authority captured
+          workspace_path: ./moira-ws/software-development-flow-csv-test/
+          operating_mode: autonomous
+          visual_validation_preference: disabled
+          goal_summary: Users can export punctuation-containing values as valid CSV
+          execution_note: An arbitrary old execution observation
+    expect:
+      status: waiting
+      at: materialize-development-standards
+  - id: identity-recover-stale-goal
+    title: Recover stale goal
+    steps:
+      - at: capture-task-and-context
+        input:
+          progress_intake_outcome: CSV quoting requirements and no-release authority captured
+          workspace_path: ./moira-ws/software-development-flow-csv-test/
+          operating_mode: autonomous
+          visual_validation_preference: disabled
+          goal_summary: Users can export punctuation-containing values as valid CSV
+      - at: materialize-development-standards
+        input: {}
+      - at: assess-project-health
+        input:
+          progress_intake_outcome: The captured CSV export contract and current evidence support this responsibility
+          health_outcome: pass
+      - at: create-plan
+        input:
+          progress_plan_outcome: Plan r1 preserves exact outcomes and completed origins
+          plan_units:
+            - title: Implement quoted CSV export
+            - title: Verify the export consumer
+      - at: review-plan
+        input:
+          progress_plan_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+      - notify: notify-implementation-started
+      - at: activate-reviewed-plan
+        input:
+          progress_plan_outcome: "Plan r1: 2 executable units — quoted CSV export, consumer verification"
+          current_step_index: 1
+          vcs_commits_authorized: false
+      - at: prepare-plan-unit-implementation
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+          preparation_outcome: ready
+          visual_mode: disabled
+          approval_required: false
+      - at: implement-plan-unit
+        input:
+          progress_implementation_outcome: CSV quoting behavior and native assertions exist; README deferred
+      - at: complete-plan-unit
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+          completion_outcome: ready
+      - at: validate-cheap
+        input:
+          progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+          issues_count: 0
+      - at: review-test-adequacy
+        input:
+          progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+      - at: review-architecture
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+      - at: validate-runtime
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          validation_outcome: pass
+      - at: validate-expensive
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          validation_outcome: not_applicable
+      - at: update-unit-documentation
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          documentation_outcome: ready
+      - at: review-unit-completeness
+        input:
+          progress_checkpoint_outcome: No local commit authority was granted
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+          unit_result_summary: CSV export correctly quotes punctuation-containing values
+      - at: prepare-plan-unit-implementation
+        teleportTo: teleport-replan
+      - at: teleport-replan
+        input:
+          progress_plan_outcome: Authorized migration example requires a new plan; completed CSV export stays valid
+          replan_rationale:
+            The user explicitly authorized a migration example. Completed CSV encoder unit1 remains
+            valid at plan1/step1; retain consumer verification and add a new migration unit before any such mutation.
+      - at: revise-plan-for-teleport
+        input:
+          progress_plan_outcome: Plan r2 preserves exact outcomes and completed origins
+          plan_units:
+            - title: Implement quoted CSV export
+            - title: Verify the export consumer
+            - title: Add the authorized migration example
+    expect:
+      status: waiting
+      at: review-plan

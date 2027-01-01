@@ -1,0 +1,133 @@
+cases:
+  - id: identity-deny-retention
+    title: Deny retention
+    steps:
+      - at: intake
+        input:
+          intake_outcome: actionable
+          operating_mode: autonomous
+          research_question: Does the museum offer guided tours on weekdays?
+          research_use: Decide whether to plan a weekday visit
+          research_scope:
+            - Current public timetable
+            - No group bookings
+          output_language: English
+          target_audience: Trip planners
+          confidentiality_ceiling: Local files only. No retention in conversation.
+      - at: materialize-workspace
+        input: {}
+      - at: set-scope-initial
+        input:
+          storage_unavailable: true
+    expect:
+      status: completed
+      at: end-intake-blocked
+      variables:
+        storage_selected: false
+  - id: identity-conversation-only
+    title: Conversation only
+    steps:
+      - at: intake
+        input:
+          intake_outcome: actionable
+          operating_mode: autonomous
+          research_question: Does the museum offer guided tours on weekdays?
+          research_use: Decide whether to plan a weekday visit
+          research_scope:
+            - Current public timetable
+            - No group bookings
+          output_language: English
+          target_audience: Trip planners
+          confidentiality_ceiling:
+            Use only the public museum website. No personal data. Private conversation storage
+            is permitted.
+      - at: materialize-workspace
+        input: {}
+      - at: set-scope-initial
+        input:
+          storage_mode: memory
+          storage_limitation: This host can receive files in context but cannot write them to disk.
+      - at: frame-research
+        input:
+          framing_outcome: ready
+          source_policy: Read the museum's public tour timetable without signing in.
+      - at: review-source-policy
+        input:
+          policy_review_outcome: pass
+          current_findings: ""
+      - at: research-evidence
+        input:
+          evidence_status: ready
+      - at: synthesize-answer
+        input:
+          synthesis_outcome: ready
+      - at: package-completion
+        input:
+          completion_outcome: ready
+          answer_summary: The public timetable lists guided tours on Wednesdays.
+          limitation_summary: The timetable excludes group bookings.
+      - at: validate-package
+        input:
+          validation_outcome: pass
+          current_findings: ""
+      - at: semantic-review
+        input:
+          review_outcome: pass
+          current_findings: ""
+      - at: finalize-limited
+        input:
+          terminal_status: limited
+          terminal_reason: The report is available only in the working conversation.
+      - notify: notify-result-ready
+    expect:
+      status: completed
+      at: end-limited
+      variables:
+        end-limited:
+          terminal_status: limited
+          terminal_reason: The report is available only in the working conversation.
+          answer_summary: The public timetable lists guided tours on Wednesdays.
+          limitation_summary: The timetable excludes group bookings.
+          storage_limitation: This host can receive files in context but cannot write them to disk.
+          review_status: accepted
+          notification_status: delivered
+    fixtures:
+      notification: delivered
+  - id: identity-recover-source-access
+    title: Recover source access
+    steps:
+      - at: intake
+        input:
+          intake_outcome: blocked
+          operating_mode: autonomous
+          terminal_reason: The sole permitted register requires consent that has not been granted.
+    expect:
+      status: completed
+      at: end-intake-blocked
+      variables: {}
+  - id: identity-resume-storage
+    title: Resume storage
+    steps:
+      - at: intake
+        input:
+          intake_outcome: actionable
+          operating_mode: autonomous
+          research_question: Does the museum offer guided tours on weekdays?
+          research_use: Decide whether to plan a weekday visit
+          research_scope:
+            - Current public timetable
+            - No group bookings
+          output_language: English
+          target_audience: Trip planners
+          confidentiality_ceiling:
+            Use only the public museum website. No personal data. Private conversation storage
+            is permitted.
+      - at: materialize-workspace
+        input: {}
+      - at: set-scope-initial
+        input:
+          storage_mode: workspace
+    expect:
+      status: waiting
+      at: frame-research
+      variables: {}

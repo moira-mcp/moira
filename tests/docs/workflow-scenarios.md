@@ -130,6 +130,19 @@ previous=tests/fixtures/task-identity-earlier/product-orchestrator-2.0.0
 npm run simulate -- "$previous.yaml" --graph "$previous.json.fixture"
 ```
 
+For example, the [earlier Todo List](../fixtures/task-identity-earlier/todo-list-3.11.1.yaml)
+and the [current list](../workflow/cases/todo-list.yaml) both cover revising the second task.
+The archive suite runs `identity-` cases against the adjacent snapshot. The integration
+test switches definitions on a saved execution and submits the old attempt before recovery.
+A pause before the first reply needs only the stored execution test. A new simulation
+cannot prove that an existing attempt, workspace or receipt survived.
+
+```bash
+npm run simulate -- tests/workflow/cases/todo-list.yaml --case identity-revise-second-task
+npm run test:workflow -- --file tests/workflow/scenarios/task-identity-versions.test.ts
+npm run test:integration -- --file tests/integration/catalog-task-identity.test.ts
+```
+
 Use `--compare` with a local graph copy to check the same replies after an edit.
 A renamed internal router can appear in the trace while both cases still pass.
 Routing an assignment to a premature stop must fail at the next expected request.

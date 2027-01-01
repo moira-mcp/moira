@@ -1,0 +1,19 @@
+cases:
+  - id: identity-resume-design
+    title: Resume design
+    steps:
+      - at: materialize-workspace
+        input: {}
+      - at: inspect-inputs
+        input:
+          input_status: ready
+      - at: capture-design-contract
+        input:
+          operating_mode: autonomous
+          design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+          validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+          intake_status: ready
+    expect:
+      status: waiting
+      at: create-design-package
+      variables: {}

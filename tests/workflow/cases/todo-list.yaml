@@ -550,3 +550,115 @@ cases:
       status: completed
       at: end
       variables: {}
+  - id: identity-extend-checklist
+    title: Extend checklist
+    steps:
+      - at: materialize-workflow-guide
+        input: {}
+      - at: capture-requirements
+        input: {}
+      - at: obtain-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+      - notify: notify-checklist-ready
+      - at: execute-task
+        input:
+          evidence: Draft directly inspected
+          progress_execution_outcome: Release notes drafted
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - at: teleport-revise-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+            - action: Write migration notice
+              expected_result: Users can follow the migration
+          progress_checklist_outcome: Review notes and add the authorized migration notice
+          progress_execution_outcome: Release notes draft remains valid
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+  - id: identity-resume-first-task
+    title: Resume first task
+    steps:
+      - &id001
+        at: materialize-workflow-guide
+        input: {}
+      - &id002
+        at: capture-requirements
+        input: {}
+      - &id003
+        at: obtain-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+      - &id004
+        notify: notify-checklist-ready
+      - at: execute-task
+        input:
+          evidence: The draft lists CSV export and matches the release manifest
+          progress_execution_outcome: Release notes drafted
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+  - id: identity-revise-second-task
+    title: Revise second task
+    steps:
+      - *id001
+      - *id002
+      - *id003
+      - *id004
+      - at: execute-task
+        input:
+          evidence: The draft lists CSV export and matches the release manifest
+          progress_execution_outcome: Release notes drafted
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - at: teleport-revise-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Check CSV examples
+              expected_result: Examples match the export
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: The owner requires a CSV example check before review
+          progress_execution_outcome: Release notes drafted
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+  - id: identity-resume-verified-draft
+    title: Resume verified draft
+    steps:
+      - *id001
+      - *id002
+      - *id003
+      - *id004
+      - at: execute-task
+        input:
+          evidence: Draft directly inspected
+          progress_execution_outcome: Release notes drafted
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2

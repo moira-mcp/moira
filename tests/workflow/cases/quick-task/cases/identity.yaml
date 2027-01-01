@@ -1,0 +1,177 @@
+cases:
+  - id: identity-retain-release-draft
+    title: Retain release draft
+    steps:
+      - at: materialize-workspace
+        input: {}
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: autonomous
+          progress_scope_outcome: Prepare an accurate release announcement
+      - at: create-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/1/plan.md
+          plan_steps:
+            - title: Draft the announcement
+            - title: Verify release facts
+          progress_plan_outcome: Draft and verify the release announcement
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/1/review.md
+          issues_count: 0
+          progress_plan_outcome: Two release announcement units independently reviewed clean
+      - notify: notify-work-started
+      - at: execute-step
+        input:
+          progress_execution_outcome: Release announcement drafted and directly verified
+      - at: execute-step
+        teleportTo: teleport-replan
+      - at: teleport-replan
+        input:
+          progress_plan_outcome: The draft remains valid. The plan lacks migration instructions.
+      - at: revise-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/2/plan.md
+          plan_steps:
+            - title: Draft the announcement
+            - title: Verify release facts
+            - title: Add migration instructions
+          progress_scope_outcome: Autonomously draft the announcement and migration guide. No publication.
+          progress_plan_outcome: Three-unit revised plan preserves the completed release draft
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/2/review.md
+          issues_count: 0
+          progress_plan_outcome: Revised release and migration announcement plan reviewed clean
+      - notify: notify-work-started
+    expect:
+      status: waiting
+      at: execute-step
+      variables:
+        current_step: 1
+        progress_scope_outcome: Autonomously draft the announcement and migration guide. No publication.
+  - id: identity-review-saved-plan
+    title: Review saved plan
+    steps:
+      - at: materialize-workspace
+        input: {}
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: interactive
+          progress_scope_outcome: Draft a release announcement for approval without publishing it
+      - at: create-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/1/plan.md
+          plan_steps:
+            - title: Draft the announcement
+          progress_plan_outcome: One unit to draft and check the announcement
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/1/review.md
+          issues_count: 0
+          progress_plan_outcome: The original single-unit plan passed review
+      - notify: notify-plan-approval
+    expect:
+      status: waiting
+      at: present-plan
+      variables: {}
+  - id: identity-continue-second-unit
+    title: Continue second unit
+    steps:
+      - at: materialize-workspace
+        input: {}
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: autonomous
+          progress_scope_outcome: Prepare an accurate release announcement
+      - at: create-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/1/plan.md
+          plan_steps:
+            - title: Draft the announcement
+            - title: Verify release facts
+          progress_plan_outcome: Two release announcement units ready for review
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/1/review.md
+          issues_count: 0
+          progress_plan_outcome: Release announcement plan independently reviewed clean
+      - notify: notify-work-started
+      - at: execute-step
+        input:
+          progress_execution_outcome: Announcement draft produced and directly verified
+      - at: execute-step
+        input:
+          progress_execution_outcome: Release announcement facts directly verified against the captured task
+    expect:
+      status: waiting
+      at: final-review
+      variables:
+        current_step: 2
+  - id: identity-recheck-corrected-copy
+    title: Recheck corrected copy
+    steps:
+      - at: materialize-workspace
+        input: {}
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: interactive
+          progress_scope_outcome: Draft a release announcement for approval without publishing it
+      - at: create-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/1/plan.md
+          plan_steps:
+            - title: Draft the announcement
+          progress_plan_outcome: One unit to draft and check the announcement
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/1/review.md
+          issues_count: 0
+          progress_plan_outcome: The single announcement unit passed review
+      - notify: notify-plan-approval
+      - at: present-plan
+        input:
+          approval: "yes"
+          decision_file: ./moira-ws/quick-task-${executionId}/plans/1/decision.md
+          progress_plan_outcome: The user approved the single announcement unit
+      - at: execute-step
+        input:
+          progress_execution_outcome: The one-sentence draft matches the task
+      - at: final-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+          issues_count: 0
+          result_summary: The draft announces CSV export in v1.0
+          progress_review_outcome: The first draft passed review
+          result_ref: ./moira-ws/quick-task-${executionId}/announcement-1.md
+      - notify: notify-result-ready
+      - at: present-to-user
+        input:
+          decision: rework
+          decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+          progress_result_outcome: The user requested a wording correction
+      - at: rework
+        input:
+          progress_result_outcome: The revised draft preserves the release facts
+          rework_outcome: corrected
+      - at: final-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/result-reviews/002/review.md
+          issues_count: 0
+          result_summary: Accepting the revised CSV export announcement for v1.0 finishes the task
+          progress_review_outcome: The revised draft passed review
+          result_ref: ./moira-ws/quick-task-${executionId}/announcement-2.md
+      - notify: notify-result-ready
+    expect:
+      status: waiting
+      at: present-to-user
+      variables:
+        result_ref: ./moira-ws/quick-task-${executionId}/announcement-2.md

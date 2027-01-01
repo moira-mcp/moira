@@ -1,0 +1,187 @@
+sequences:
+  inspect-csv:
+    - at: capture-task-and-context
+      input:
+        progress_intake_outcome: CSV quoting requirements and no-release authority captured
+        workspace_path: ./moira-ws/software-development-flow-csv-test
+        operating_mode: autonomous
+        visual_validation_preference: disabled
+        goal_summary: Users can export punctuation-containing values as valid CSV
+    - at: materialize-development-standards
+      input: {}
+    - at: inspect-project
+      input: {}
+  accept-quoted-export:
+    - inspect-csv
+    - at: assess-project-health
+      input:
+        progress_intake_outcome: The captured CSV export contract and current evidence support this responsibility
+        health_outcome: pass
+    - at: map-plan-scope
+      input: {}
+    - at: design-solution
+      input: {}
+    - at: review-solution
+      input:
+        progress_plan_outcome: The shared CSV encoder design passed review
+        design_outcome: pass
+    - at: create-plan
+      input:
+        progress_plan_outcome: Plan r1 preserves exact outcomes and completed origins
+        plan_units:
+          - title: Implement quoted CSV export
+          - title: Verify the export consumer
+    - at: review-plan
+      input:
+        progress_plan_outcome: The captured CSV export contract and current evidence support this responsibility
+        review_outcome: pass
+        goal_summary: Users can export punctuation-containing values as valid CSV
+        owner_review_required: false
+    - notify: notify-implementation-started
+    - at: activate-reviewed-plan
+      input:
+        progress_plan_outcome: "Plan r1: 2 executable units — quoted CSV export, consumer verification"
+        current_step_index: 1
+    - at: prepare-plan-unit-implementation
+      input:
+        progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+        preparation_outcome: ready
+        visual_mode: disabled
+    - at: design-plan-unit
+      input: {}
+    - at: critique-plan-unit
+      input:
+        decision: ready
+        assessment: Keep quoting in the encoder so callers never have to escape punctuation themselves.
+    - at: implement-plan-unit
+      input:
+        progress_implementation_outcome: CSV quoting behavior and native assertions exist; README deferred
+    - at: complete-plan-unit
+      input:
+        progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+        completion_outcome: ready
+    - at: validate-cheap
+      input:
+        progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+        issues_count: 0
+    - at: review-test-adequacy
+      input:
+        progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+        review_outcome: pass
+    - at: validate-runtime
+      input:
+        progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+        validation_outcome: pass
+    - at: update-unit-documentation
+      input:
+        progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+        progress_checkpoint_outcome: No local commit authority was granted
+        documentation_outcome: ready
+    - at: checkpoint-plan-unit
+      input:
+        progress_checkpoint_outcome: No local commit authority was granted
+        checkpoint_outcome: completed
+    - at: review-unit-completeness
+      input:
+        progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+        review_outcome: pass
+        unit_result_summary: CSV export correctly quotes punctuation-containing values
+        approval_required: false
+        review_reason: none
+        coverage:
+          unit_dod:
+            status: pass
+            basis: The encoder passed Node syntax and CSV quoting assertions.
+          obligations_and_exceptions:
+            status: pass
+            basis: Quoting verified locally, no publication
+          use_and_failures:
+            status: pass
+            basis: Commas and newlines stay inside quoted cells
+          joins_and_returns:
+            status: pass
+            basis: The native sample calls the encoder
+          interface_and_first_use:
+            status: pass
+            basis: The README reproduces the sample
+        architecture:
+          ownership_and_boundaries:
+            status: pass
+            basis: Only the encoder escapes fields
+          dependencies_and_cycles:
+            status: pass
+            basis: Native module without external dependencies
+          contracts_and_consumers:
+            status: pass
+            basis: The consumer preserves the CSV header and row
+          complexity_and_evolution:
+            status: pass
+            basis: A pure encoder accepts additional rows
+          compatibility_data_and_recovery:
+            status: not_applicable
+            basis: Fresh isolated project without stored data
+          permissions_and_risks:
+            status: pass
+            basis: No VCS writes or deployment
+        verification:
+          tests_and_regressions:
+            status: pass
+            basis: The assertions distinguish naive joining from escaping quotes, commas and embedded newlines.
+          current_evidence_and_limits:
+            status: pass
+            basis: The encoder passed Node syntax and CSV quoting assertions.
+          documentation:
+            status: pass
+            basis: README matches the native output
+          consent_and_decisions:
+            status: pass
+            basis: Delegated local checks only
+  revise-csv-scope:
+    - accept-quoted-export
+    - at: prepare-plan-unit-implementation
+      teleportTo: teleport-replan
+    - at: teleport-replan
+      input:
+        progress_plan_outcome: Authorized migration example requires a new plan; completed CSV export stays valid
+        replan_rationale:
+          The user explicitly authorized a migration example. Completed CSV encoder unit1 remains
+          valid at plan1/step1; retain consumer verification and add a new migration unit before any such mutation.
+    - at: revise-plan-for-teleport
+      input:
+        progress_plan_outcome: Add the authorized migration example after consumer verification
+    - at: map-plan-scope
+      input: {}
+    - at: design-solution
+      input: {}
+    - at: review-solution
+      input:
+        progress_plan_outcome: The shared CSV encoder design passed review
+        design_outcome: pass
+    - at: assemble-revised-plan
+      input:
+        progress_intake_outcome: The owner added the migration example without release
+        progress_plan_outcome: Plan r2 preserves exact outcomes and completed origins
+        progress_implementation_outcome: CSV quoting is complete. The example is pending.
+        progress_tests_outcome: Encoder assertions passed. Consumer verification is pending.
+        progress_review_outcome: The encoder review remains valid
+        progress_checkpoint_outcome: No commits authorized
+        progress_finalize_outcome: Consumer verification and migration example pending
+        plan_units:
+          - title: Implement quoted CSV export
+          - title: Verify the export consumer
+          - title: Add the authorized migration example
+        goal_summary: Users can export quoted CSV and follow a migration example
+  activate-csv-revision:
+    - at: review-plan
+      input:
+        progress_plan_outcome: The captured CSV export contract and current evidence support this responsibility
+        review_outcome: pass
+        goal_summary: Users can export quoted CSV and follow a migration example
+        owner_review_required: false
+    - notify: notify-implementation-started
+    - at: activate-reviewed-plan
+      input:
+        progress_plan_outcome:
+          "Plan r2: 3 executable units — quoted CSV export, consumer verification, authorized
+          migration example"
+        current_step_index: 2
