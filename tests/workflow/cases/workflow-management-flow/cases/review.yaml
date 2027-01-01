@@ -300,8 +300,34 @@ cases:
       - notify: notify-create-started
       - create-workflow-json
       - review-workflow-minimum-pass
+      - notify: notify-final-review
+      - answer: clarify-completion
+        with: { final_feedback: Keep the report as a separate file }
+      - revise-simple-basis
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
       - finish-without-upload
     checks:
+      - at: revise-create-requirements
+        visit: all
+        variables:
+          complexity_tier: simple
+          approve-structure: { structure_feedback: Drop the optional report }
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - Match the current rejection
+          - incoming proposal or final feedback
+          - Resume after a pause
+        notDirective:
+          [execution_context, Drop the optional report, Keep the report as a separate file]
+      - at: resolve-final-feedback
+        directive: [Keep the report as a separate file]
+      - at: revise-create-requirements
+        visit: 2
+        variables:
+          user-final-review: { final_feedback: Keep the report as a separate file }
       - at: review-workflow-minimum
         visit: 2
         variables:

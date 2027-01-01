@@ -270,8 +270,32 @@ cases:
       - present-edit-plan-none-2
       - revise-edit-requirements-none
       - check-minimal-edit
+      - notify: notify-final-review
+      - answer: clarify-completion
+        with: { final_feedback: Keep the detailed checklist }
+      - revise-simple-basis
+      - revise-edit-requirements-none
+      - check-minimal-edit
       - finish-without-upload
     checks:
+      - at: revise-edit-requirements
+        visit: all
+        variables:
+          complexity_tier: simple
+          present-edit-plan: { user_feedback: This is too much for a small change }
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/edit-requirements.md
+          - Match the active rejection
+          - incoming proposal or final feedback
+          - Resume after a pause
+        notDirective:
+          [execution_context, This is too much for a small change, Keep the detailed checklist]
+      - at: resolve-final-feedback
+        directive: [Keep the detailed checklist]
+      - at: revise-edit-requirements
+        visit: 2
+        variables:
+          user-final-review: { final_feedback: Keep the detailed checklist }
       - at: revise-edit-requirements
         directive:
           - ./moira-ws/workflow-management-flow-checklist-edit/reference/conversation.md → Requirements that apply across the work
