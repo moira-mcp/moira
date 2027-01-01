@@ -71,7 +71,19 @@ export type TelegramFactory = (
       Partial<Pick<TelegramClient, "setWebhook" | "answerCallbackQuery">>)
   | null;
 
+/** Trusted embedded hosts may end a local run between node effects.
+ * Return true to stop. This is not an input supplied by a workflow or an MCP client.
+ */
+export type ExecutionBoundary = (visit: {
+  phase: "before" | "after";
+  executionId: string;
+  workflowId: string;
+  nodeId: string;
+  variables: Readonly<Record<string, unknown>>;
+}) => boolean;
+
 export interface WorkflowRuntimeOptions {
+  executionBoundary?: ExecutionBoundary;
   workflowRemindersEnabled?: () => boolean;
   db: ApplicationServices["db"];
   baseUrl: string;
@@ -86,6 +98,7 @@ export interface WorkflowRuntimeOptions {
 }
 
 export interface ExecutionBindings {
+  executionBoundary?: ExecutionBoundary;
   workflowRemindersEnabled: () => boolean;
   services: ApplicationServices;
   baseUrl: () => string;
@@ -132,6 +145,7 @@ export interface WorkflowRuntime<R extends IDataRepository = DatabaseRepository>
 
 export interface WorkflowServices<R extends IDataRepository = DatabaseRepository>
   extends ApplicationDependencies, WorkflowRuntime<R> {
+  executionBoundary: ExecutionBoundary | undefined;
   workflowRemindersEnabled: () => boolean;
   validator: GraphValidator;
   services: ApplicationServices;
@@ -156,6 +170,7 @@ export function workflowRegistrations<R extends IDataRepository>(
 ): Registrations<WorkflowServices<R>> {
   return {
     ...applicationRegistrations,
+    executionBoundary: () => undefined,
     workflowRemindersEnabled: () => () => false,
     appPrefix: () => "",
     registry: () => null,
@@ -181,6 +196,7 @@ export function workflowRegistrations<R extends IDataRepository>(
         new GraphTemplateProcessor(note, playbook, encode, runUrl),
     templates: ({ template }) => template(),
     bindings: ({
+      executionBoundary,
       workflowRemindersEnabled,
       services,
       baseUrl,
@@ -201,6 +217,7 @@ export function workflowRegistrations<R extends IDataRepository>(
       const url = applicationBaseUrl(baseUrl);
       return {
         services,
+        executionBoundary,
         workflowRemindersEnabled,
         baseUrl: () => url,
         registry,

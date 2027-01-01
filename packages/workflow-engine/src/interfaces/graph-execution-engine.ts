@@ -31,7 +31,7 @@ export interface IGraphExecutionEngine {
 }
 
 export interface GraphExecutionResult {
-  action: "pause" | "complete";
+  action: "pause" | "complete" | "boundary";
   context: ExecutionContext;
   nextNodeId?: string;
   visitedNodes?: string[]; // All nodes visited during this execution cycle

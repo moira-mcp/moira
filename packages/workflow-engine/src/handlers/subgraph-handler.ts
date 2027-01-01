@@ -29,6 +29,8 @@ function childWait(
   childExecutionId: string,
   result: GraphExecutionResult,
 ): NodeExecutionResult {
+  if (result.action === "boundary")
+    return { nodeId, action: "boundary", answeredInline: advancedOnAnswer(result.visits?.[0]) };
   return {
     ...NodeResultBuilder.pause(nodeId, { subprocess: true, childExecutionId }),
     refusal: result.refusal,

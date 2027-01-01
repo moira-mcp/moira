@@ -418,9 +418,10 @@ class MCPEngineClass {
         });
       }
 
-      // Log EXECUTION_COMPLETE if workflow completed
+      // Stops and normal completions share a terminal storage state.
       if (statusBefore !== "completed" && statusAfter === "completed") {
-        await this.logWorkflowComplete(processId, userId, {
+        await this.logWorkflowEnd(processId, userId, {
+          stopReason: executionAfter?.stopReason,
           workflowId,
           createdAt: executionAfter?.createdAt,
           completedAt: executionAfter?.completedAt,
@@ -559,16 +560,27 @@ class MCPEngineClass {
    * Log workflow completion to audit trail
    * Includes totalSteps (from audit log) and durationMs for analytics
    */
-  private async logWorkflowComplete(
+  private async logWorkflowEnd(
     processId: string,
     userId: string,
     context: {
       workflowId?: string;
       createdAt?: number;
       completedAt?: number;
+      stopReason?: string | null;
     },
   ): Promise<void> {
     try {
+      if (context.stopReason) {
+        await logAuditEventDirect(this.audit, {
+          userId,
+          action: AuditAction.EXECUTION_CANCEL,
+          resource: "execution",
+          resourceId: processId,
+          metadata: { reason: context.stopReason, outcome: "stopped" },
+        });
+        return;
+      }
       // Count execution steps from audit log
       const audit = this.audit;
       const totalSteps =
