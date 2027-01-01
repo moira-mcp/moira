@@ -37,9 +37,9 @@ async function startRun(graph: WorkflowGraph) {
   });
   const read = async () => (await repository.getExecution(executionId))!;
   const attempt = async () => (await repository.getCurrentExecutionAttempt(executionId, userId))!;
-  async function answer(nodeId: string, input: Record<string, unknown>) {
+  async function answer(nodeId: string, input: Record<string, unknown>, originalId?: string) {
     expect((await read()).currentNodeId).toBe(nodeId);
-    const { attemptId } = await attempt();
+    const attemptId = originalId ?? (await attempt()).attemptId;
     return executor.executeStep(executionId, input, undefined, { userId, attemptId });
   }
   async function resume(nodeId: string) {
@@ -108,7 +108,9 @@ describe("Product Orchestrator runs without a program", () => {
         ]),
       });
 
-      await expect(answer(nodeId, oldAnswer.input)).rejects.toThrow("ATTEMPT_STALE");
+      await expect(answer(nodeId, oldAnswer.input, attempt.attemptId)).rejects.toThrow(
+        "ATTEMPT_STALE",
+      );
       expect(await recover(confirmed, "verify-outcome", {})).toMatchObject({
         outcome: "refused",
         refusal: {
@@ -191,7 +193,9 @@ describe("Product Orchestrator runs paused on 5.0.0", () => {
     expect(paused).toMatchObject({ currentNodeId: node, workflowVersion: "5.0.0" });
     await repository.saveWorkflow(workflow, userId);
     const previousInput = node === "choose-work" ? legacy.input : input;
-    await expect(answer(node, previousInput)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
+    await expect(answer(node, previousInput, original.attemptId)).rejects.toThrow(
+      "GUIDANCE_UPDATE_REQUIRED",
+    );
 
     const graph = (await repository.getWorkflowGraph(paused.workflowId, userId))!;
     const workspace = graph.nodes.find((candidate) => candidate.id === "materialize-workspace");
@@ -217,7 +221,9 @@ describe("Product Orchestrator runs paused on 5.0.0", () => {
           expect.objectContaining({ kind: "continuation_changed", blocks: true }),
         ]),
       });
-      await expect(answer(node, previousInput)).rejects.toThrow("ATTEMPT_STALE");
+      await expect(answer(node, previousInput, original.attemptId)).rejects.toThrow(
+        "ATTEMPT_STALE",
+      );
       const recovered = await recover(confirmed, node, {});
       if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
       expect((await attempt()).attemptId).not.toBe(original.attemptId);
@@ -275,6 +281,17 @@ test.each(persisted)("resumes $id without repeating actions", async (scenario) =
       if (!("at" in check) || check.at !== node || (check.visit ?? 1) !== visit) continue;
       for (const part of check.directive ?? []) expect(presentation).toContain(part);
       if (check.variables) expect(state.globalContext.variables).toMatchObject(check.variables);
+      // Include the position of each write relative to the pending request.
+      // A correct final count cannot prove that a receipt preceded the credit.
+      if (check.variables && Object.hasOwn(check.variables, "accepted_parts")) {
+        const counts = state.visits
+          ?.slice(1)
+          .flatMap((v) =>
+            Object.hasOwn(v.changes, "accepted_parts") ? [v.changes.accepted_parts] : [],
+          );
+        const credited = check.variables.accepted_parts as number;
+        expect(counts).toEqual(Array.from({ length: credited }, (_, i) => i + 1));
+      }
     }
   }
   for (const step of scenario.steps) {

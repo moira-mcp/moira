@@ -98,6 +98,8 @@ cases:
     checks:
       - at: review-release
         variables: { accepted_parts: 1, part_number: 2 }
+      - at: deliver-release
+        variables: { accepted_parts: 1, part_number: 2 }
     expect:
       status: waiting
       at: choose-work
@@ -151,6 +153,11 @@ cases:
         with: { technical_status: not_applicable }
       - report
     checks:
+      - at: deliver-release
+        variables: { accepted_parts: 1, part_number: 2 }
+      - at: deliver-release
+        visit: 2
+        variables: { accepted_parts: 2, part_number: 3 }
       - at: choose-work
         visit: 3
         variables: { accepted_parts: 2, part_number: 3, part_title: Publish the customer guide }
