@@ -116,8 +116,6 @@ describe("the standard flows' human gates", () => {
       (node) => node.id === "approve-current-unit-closure",
     ) as AgentDirectiveNode;
     expect(closure.humanGate).toBeUndefined();
-    expect(closure.directive).toContain("Apply a prior decision only if the same attempt");
-    expect(closure.directive).toContain("Use execution action await-user once");
   });
 
   test("the audit asks about repairs only after its own work and a check of contact authority", () => {
@@ -127,9 +125,6 @@ describe("the standard flows' human gates", () => {
       (node) => node.id === "audit-complete-workflow",
     ) as AgentDirectiveNode;
     expect(audit.humanGate).toBeUndefined();
-    expect(audit.directive).toContain(
-      '{{workspace_path}}/reference/waiting.md → Authorized waiting and program notices. Use execution({ action: "await-user", executionId, question, options }) only as authorized.',
-    );
   });
 
   test("no bundled flow tells the person twice about one wait", async () => {

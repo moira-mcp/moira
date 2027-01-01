@@ -1,0 +1,5 @@
+cases:
+  - id: separate
+    title: Review outside the selected group
+    steps: [reviewed, close]
+    expect: incomplete

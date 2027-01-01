@@ -14,10 +14,10 @@ import {
   type RunBlock,
 } from "../../../packages/web-frontend/src/components/run/model.js";
 import { TabBadge } from "../../../packages/web-frontend/src/components/run/TabBadge.js";
+import { reviewProcess } from "../../fixtures/review-process.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
-function blocksOf(slug: string): { blocks: RunBlock[]; graph: WorkflowGraph } {
-  const graph = catalogGraph(slug);
+function blocksOf(graph: WorkflowGraph): { blocks: RunBlock[]; graph: WorkflowGraph } {
   const process = deriveProcess(graph)!;
   const blocks = process.blocks.map((block, index) => ({
     id: block.id,
@@ -41,7 +41,7 @@ describe("stepConnections", () => {
   test.each(["quick-task", "software-development-flow"])(
     "%s: every connection of every step is internal to its block or names the owning block",
     (slug) => {
-      const { blocks, graph } = blocksOf(slug);
+      const { blocks, graph } = blocksOf(catalogGraph(slug));
       const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
       const byId = blockById(blocks);
       let external = 0;
@@ -70,7 +70,7 @@ describe("stepConnections", () => {
   );
 
   test("a node without connections yields none", () => {
-    const { blocks } = blocksOf("quick-task");
+    const { blocks } = blocksOf(reviewProcess());
     expect(stepConnections(undefined, blocks[0], blocks)).toEqual([]);
     expect(stepConnections({}, blocks[0], blocks)).toEqual([]);
   });

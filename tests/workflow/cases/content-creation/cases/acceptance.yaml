@@ -142,17 +142,21 @@ cases:
           {
             user_decision: rework,
             rework_owner: evidence,
-            revision_request: Separate customer assertions.,
+            revision_request: Separate customer assertions from verified claims.,
           }
       - build-evidence-ready
       - create-content-ready
       - answer: finish-copy
-        with: { content_summary: The revised email cites verified terms only. }
+        with:
+          {
+            content_summary: Only verified claims remain in the email.,
+            limitation_summary: Evidence and applicability limits remain explicit.,
+          }
       - send-reminder
       - accept
       - finalize-copy
     checks:
-      - final: { end: { content_summary: The revised email cites verified terms only. } }
+      - final: { end: { content_summary: Only verified claims remain in the email. } }
     expect:
       status: completed
       at: end

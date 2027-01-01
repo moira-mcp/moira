@@ -1,0 +1,33 @@
+cases:
+  - id: identity-checklist-request
+    title: Checklist request
+    steps:
+      - at: get-action-type
+        input:
+          action_type: create
+          operating_mode: autonomous
+          workspace_path: ./moira-ws/workflow-management-flow-release-checklist-create-20261003-1420
+          progress_source_outcome: Selected a private workspace for the new release checklist
+          request_basis: Create a private release checklist workflow autonomously. Keep it local. Do not publish it.
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: gather-workflow-requirements
+        input:
+          complexity_tier: complex
+          progress_requirements_outcome: Scope revised to include approval requirements
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: complex
+    checks:
+      - at: get-action-type
+        directive:
+          - Before completing intake, persist
+          - update-task-title
+        notDirective:
+          - reference/
+      - at: gather-workflow-requirements
+        directive:
+          - Create a private release checklist workflow autonomously. Keep it local. Do not publish it.
+          - reference/identity.md

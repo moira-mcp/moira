@@ -1,0 +1,61 @@
+workflow: quick-task
+cases:
+  - id: identity-review-saved-plan
+    title: Review saved plan
+    steps:
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: interactive
+          progress_scope_outcome: Draft a release announcement for approval without publishing it
+    expect:
+      status: waiting
+      at: create-plan
+  - id: identity-recheck-corrected-copy
+    title: Recheck corrected copy
+    steps:
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: interactive
+          progress_scope_outcome: Draft a release announcement for approval without publishing it
+      - at: create-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/1/plan.md
+          plan_steps:
+            - title: Draft the announcement
+          progress_plan_outcome: One unit to draft and check the announcement
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/1/review.md
+          issues_count: 0
+          progress_plan_outcome: The single announcement unit passed review
+      - notify: notify-plan-approval
+      - at: present-plan
+        input:
+          approval: "yes"
+          decision_file: ./moira-ws/quick-task-${executionId}/plans/1/decision.md
+          progress_plan_outcome: The user approved the single announcement unit
+      - at: execute-step
+        input:
+          progress_execution_outcome: The one-sentence draft matches the task
+      - at: final-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/review.md
+          issues_count: 0
+          result_summary: The draft announces CSV export in v1.0
+          progress_review_outcome: The first draft passed review
+      - notify: notify-result-ready
+      - at: present-to-user
+        input:
+          decision: rework
+          decision_file: ./moira-ws/quick-task-${executionId}/result-reviews/001/decision.md
+          progress_result_outcome: The user requested a wording correction
+      - at: rework
+        input:
+          progress_result_outcome: The revised draft preserves the release facts
+    expect:
+      status: waiting
+      at: final-review

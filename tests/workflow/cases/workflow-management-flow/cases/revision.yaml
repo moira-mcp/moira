@@ -272,6 +272,13 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: design-workflow-structure
+        visit: 2
+        directive:
+          - existing ./moira-ws/workflow-management-flow-checklist-create/workflow.json
+        notDirective:
+          - raised
     expect:
       status: completed
       at: end

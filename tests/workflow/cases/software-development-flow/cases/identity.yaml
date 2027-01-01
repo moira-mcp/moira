@@ -1,0 +1,334 @@
+cases:
+  - id: identity-require-revised-goal
+    title: Reject missing goal and missing owner decision independently before activating revision two
+    steps:
+      - revise-csv-scope
+      - at: review-plan
+        input:
+          progress_plan_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+          owner_review_required: false
+        reject:
+          rule: required
+          field: goal_summary
+          because: Revised plans need both a confirmed goal and an explicit owner review decision.
+      - at: review-plan
+        input:
+          progress_plan_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+          goal_summary: Users can export quoted CSV and follow a migration example
+        reject:
+          rule: required
+          field: owner_review_required
+          because: Revised plans need both a confirmed goal and an explicit owner review decision.
+      - activate-csv-revision
+    expect:
+      status: waiting
+      at: prepare-plan-unit-implementation
+      variables: &id001
+        current_step_index: 2
+        completed_units: 1
+        plan_revision: 2
+        previous_plan_revision: 1
+        goal_summary: Users can export quoted CSV and follow a migration example
+  - id: identity-retain-quoted-export
+    title: Retain quoted export when extension is authorized
+    steps:
+      - revise-csv-scope
+      - activate-csv-revision
+    expect:
+      status: waiting
+      at: prepare-plan-unit-implementation
+      variables: *id001
+  - id: identity-deliver-csv
+    title: Deliver CSV
+    checks:
+      - at: review-unit-completeness
+        visit: 2
+        directive:
+          - Check Deterministic and Runtime
+          - against primary results
+      - at: review-test-adequacy
+        visit: all
+        directive:
+          - Match Deterministic in
+    steps:
+      - accept-quoted-export
+      - at: prepare-plan-unit-implementation
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+          preparation_outcome: ready
+          visual_mode: disabled
+      - at: design-plan-unit
+        input: {}
+      - at: critique-plan-unit
+        input:
+          decision: ready
+          assessment: Use the real consumer sample because checking the encoder alone cannot show what users receive.
+      - at: implement-plan-unit
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+      - at: complete-plan-unit
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+          completion_outcome: ready
+      - at: validate-cheap
+        input:
+          progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+          issues_count: 0
+      - at: review-test-adequacy
+        input:
+          progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+      - at: validate-runtime
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          validation_outcome: pass
+      - at: update-unit-documentation
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          progress_checkpoint_outcome: No local commit authority was granted
+          documentation_outcome: ready
+      - at: checkpoint-plan-unit
+        input:
+          progress_checkpoint_outcome: No project changes to commit
+          checkpoint_outcome: completed
+      - at: review-unit-completeness
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_reason: evidence
+          coverage:
+            unit_dod:
+              status: pass
+              basis: The CSV consumer sample has the expected header and one quoted field.
+            obligations_and_exceptions:
+              status: pass
+              basis: Quoting verified locally, no publication
+            use_and_failures:
+              status: pass
+              basis: Commas and newlines stay inside quoted cells
+            joins_and_returns:
+              status: pass
+              basis: The native sample calls the encoder
+            interface_and_first_use:
+              status: pass
+              basis: The README reproduces the sample
+          architecture:
+            ownership_and_boundaries:
+              status: pass
+              basis: Only the encoder escapes fields
+            dependencies_and_cycles:
+              status: pass
+              basis: Native module without external dependencies
+            contracts_and_consumers:
+              status: pass
+              basis: The consumer preserves the CSV header and row
+            complexity_and_evolution:
+              status: pass
+              basis: A pure encoder accepts additional rows
+            compatibility_data_and_recovery:
+              status: not_applicable
+              basis: Fresh isolated project without stored data
+            permissions_and_risks:
+              status: pass
+              basis: No VCS writes or deployment
+          verification:
+            tests_and_regressions:
+              status: pass
+              basis: The assertions distinguish naive joining from escaping quotes, commas and embedded newlines.
+            current_evidence_and_limits:
+              status: pass
+              basis: The CSV consumer sample has the expected header and one quoted field.
+            documentation:
+              status: fail
+              basis: Missing comparison to the README
+            consent_and_decisions:
+              status: pass
+              basis: Delegated local checks only
+          review_outcome: repair
+      - at: recover-review-evidence
+        input:
+          progress_review_outcome: The README contains the exact two rows observed at runtime.
+      - at: review-unit-completeness
+        input:
+          progress_review_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+          review_reason: none
+          coverage:
+            unit_dod:
+              status: pass
+              basis: The CSV consumer sample has the expected header and one quoted field.
+            obligations_and_exceptions:
+              status: pass
+              basis: Quoting verified locally, no publication
+            use_and_failures:
+              status: pass
+              basis: Commas and newlines stay inside quoted cells
+            joins_and_returns:
+              status: pass
+              basis: The native sample calls the encoder
+            interface_and_first_use:
+              status: pass
+              basis: The README reproduces the sample
+          architecture:
+            ownership_and_boundaries:
+              status: pass
+              basis: Only the encoder escapes fields
+            dependencies_and_cycles:
+              status: pass
+              basis: Native module without external dependencies
+            contracts_and_consumers:
+              status: pass
+              basis: The consumer preserves the CSV header and row
+            complexity_and_evolution:
+              status: pass
+              basis: A pure encoder accepts additional rows
+            compatibility_data_and_recovery:
+              status: not_applicable
+              basis: Fresh isolated project without stored data
+            permissions_and_risks:
+              status: pass
+              basis: No VCS writes or deployment
+          verification:
+            tests_and_regressions:
+              status: pass
+              basis: The assertions distinguish naive joining from escaping quotes, commas and embedded newlines.
+            current_evidence_and_limits:
+              status: pass
+              basis: The CSV consumer sample has the expected header and one quoted field.
+            documentation:
+              status: pass
+              basis: README matches the native output
+            consent_and_decisions:
+              status: pass
+              basis: Delegated local checks only
+          unit_result_summary: The consumer receives the quoted feature name
+          approval_required: false
+      - at: validate-feature-wide
+        input:
+          progress_finalize_outcome: The captured CSV export contract and current evidence support this responsibility
+          validation_outcome: pass
+      - at: review-final-semantics
+        input:
+          progress_finalize_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+          review_reason: none
+          coverage:
+            overall_dod:
+              status: pass
+              basis: Both native assertions and the documented consumer sample passed
+            obligations_and_exceptions:
+              status: pass
+              basis: Quoting verified locally, no publication
+            use_and_failures:
+              status: pass
+              basis: Commas and newlines stay inside quoted cells
+            joins_and_returns:
+              status: pass
+              basis: The native sample calls the encoder
+            interface_and_first_use:
+              status: pass
+              basis: The README reproduces the sample
+          architecture:
+            ownership_and_boundaries:
+              status: pass
+              basis: Only the encoder escapes fields
+            dependencies_and_cycles:
+              status: pass
+              basis: Native module without external dependencies
+            contracts_and_consumers:
+              status: pass
+              basis: The consumer preserves the CSV header and row
+            complexity_and_evolution:
+              status: pass
+              basis: A pure encoder accepts additional rows
+            compatibility_data_and_recovery:
+              status: not_applicable
+              basis: Fresh isolated project without stored data
+            permissions_and_risks:
+              status: pass
+              basis: No VCS writes or deployment
+          verification:
+            tests_and_regressions:
+              status: pass
+              basis: The assertions distinguish naive joining from escaping quotes, commas and embedded newlines.
+            current_evidence_and_limits:
+              status: pass
+              basis: Both native assertions and the documented consumer sample passed
+            documentation:
+              status: pass
+              basis: README matches the native output
+            consent_and_decisions:
+              status: pass
+              basis: Delegated local checks only
+          gaps_count: 0
+          review_file: ./moira-ws/software-development-flow-csv-test/final-reviews/001/review.md
+      - at: create-final-report
+        input:
+          progress_finalize_outcome: The captured CSV export contract and current evidence support this responsibility
+          final_disposition: delegated
+          final_report_url: https://moira.example/reports/csv-v1
+          outcome_summary: CSV quoting and the consumer sample passed
+          limitations_summary: The checks cover the local sample only
+      - at: finalize-feature
+        input:
+          progress_finalize_outcome: Local result verified without commit authority
+          finalization_outcome: pass
+      - at: reconcile-completion
+        input:
+          progress_finalize_outcome: The local sample passed without a commit and publication was withdrawn.
+          handoff_outcome: ready
+          technical_status: passed
+          local_closure: settled
+          checked_scope: CSV quoting and the local consumer sample
+          next_owner: Requester
+          handoff_summary: The local sample passed without a commit and publication was withdrawn.
+          result_ref: ./moira-ws/software-development-flow-csv-test/final-reviews/001/review.md
+      - notify: notify-workflow-complete
+    expect:
+      status: completed
+      at: end
+      variables:
+        end:
+          workspace_path: ./moira-ws/software-development-flow-csv-test
+          technical_status: passed
+          local_closure: settled
+          checked_scope: CSV quoting and the local consumer sample
+          next_owner: Requester
+          handoff_summary: The local sample passed without a commit and publication was withdrawn.
+          result_ref: ./moira-ws/software-development-flow-csv-test/final-reviews/001/review.md
+  - id: identity-stop-before-planning
+    title: Stop before planning
+    steps:
+      - inspect-csv
+      - at: assess-project-health
+        input:
+          progress_intake_outcome: The captured CSV export contract and current evidence support this responsibility
+          health_outcome: external_blocker
+          blocker_summary: The required CSV fixtures are unavailable
+      - at: wait-for-health-state-change
+        input:
+          progress_intake_outcome: The captured CSV export contract and current evidence support this responsibility
+          blocker_decision: end_workflow
+      - at: reconcile-stop
+        input:
+          progress_finalize_outcome: The owner stopped work before planning. CSV export remains open.
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No CSV implementation verified
+          next_owner: Requester
+          handoff_summary: The owner stopped work before planning. CSV export remains open.
+          result_ref: ./moira-ws/software-development-flow-csv-test/project-health.md
+      - notify: notify-workflow-stopped
+    expect:
+      status: completed
+      at: end-aborted
+      variables:
+        end-aborted:
+          workspace_path: ./moira-ws/software-development-flow-csv-test
+          technical_status: stopped
+          local_closure: aborted
+          checked_scope: No CSV implementation verified
+          next_owner: Requester
+          handoff_summary: The owner stopped work before planning. CSV export remains open.
+          result_ref: ./moira-ws/software-development-flow-csv-test/project-health.md

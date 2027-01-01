@@ -1,13 +1,19 @@
 import { expect, test } from "@jest/globals";
-import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { TestUtils } from "../../utils/test-helpers.js";
+import type { AgentDirectiveNode, WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { execFileSync, spawnSync } from "node:child_process";
-import { catalogGraph } from "../../helpers/catalog-graphs.js";
+import { readFileSync } from "node:fs";
 import { loadCases, parseCases, runCase, simulateCases } from "../../helpers/simulation-cases.js";
 
-const suite = loadCases("tests/workflow/cases/robust-task.yaml");
+const file = "tests/fixtures/comparison/replies.yaml";
+const graphFile = "tests/fixtures/comparison/graph.json";
+const suite = loadCases(file);
+function fixture(): WorkflowGraph {
+  return JSON.parse(readFileSync(graphFile, "utf8"));
+}
 
-function compareNoStatement(graph: WorkflowGraph) {
-  const args = ["--case", "no-statement", "--compare", "/dev/stdin", "--json"];
+function compareRetry(graph: WorkflowGraph) {
+  const args = [file, "--graph", graphFile, "--case", "retry", "--compare", "/dev/stdin", "--json"];
   const { status, stdout, stderr, error } = spawnSync(
     process.execPath,
     ["--import", "tsx", "tests/simulate.ts", ...args],
@@ -24,34 +30,46 @@ function agentNode(graph: WorkflowGraph, id: string) {
   return node;
 }
 
+test("without a suite or graph the CLI runs the bundled Robust Task cases", () => {
+  const output = execFileSync(
+    process.execPath,
+    ["--import", "tsx", "tests/simulate.ts", "--case", "no-statement", "--json"],
+    { encoding: "utf8" },
+  );
+  expect(JSON.parse(output)).toMatchObject({
+    workflow: "robust-task",
+    results: [{ id: "no-statement", passed: true }],
+  });
+});
+
 test("comparison reports rendered handoff and notice changes without flagging the generated intake ID", () => {
-  const graph = catalogGraph(suite.workflow);
-  agentNode(graph, "create-plan").directive = "Plan work in {{workspace_path}}";
-  const schema = agentNode(graph, "deliver-incomplete").inputSchema!;
+  const graph = fixture();
+  agentNode(graph, "review").directive = "Plan work in {{subject}}";
+  const schema = agentNode(graph, "report").inputSchema!;
   if (!Array.isArray(schema.required)) throw new Error("Missing delivery requirements");
   schema.required = schema.required.filter((key) => key !== "summary");
-  const notice = graph.nodes.find((n) => n.id === "notify-completion");
+  const notice = graph.nodes.find((n) => n.id === "announce");
   if (notice?.type !== "user-notification") throw new Error("Missing completion notice");
   notice.message = "Still open — {{summary}}";
 
-  const { status, results } = compareNoStatement(graph);
+  const { status, results } = compareRetry(graph);
   expect(status).toBe(0);
   expect(results).toMatchObject([
     {
-      id: "no-statement",
+      id: "retry",
       passed: true,
       before: { passed: true },
       after: { passed: true },
       differences: [
         {
           kind: "request",
-          before: { nodeId: "create-plan" },
-          after: { directive: "Plan work in ./moira-ws/robust-task-ledger-20261001-0900/" },
+          before: { nodeId: "review" },
+          after: { directive: "Plan work in draft" },
         },
         {
           kind: "schema",
           before: {
-            nodeId: "deliver-incomplete",
+            nodeId: "report",
             schema: { required: expect.arrayContaining(["summary"]) },
           },
           after: { schema: { required: expect.not.arrayContaining(["summary"]) } },
@@ -59,11 +77,11 @@ test("comparison reports rendered handoff and notice changes without flagging th
         {
           kind: "notification",
           before: {
-            nodeId: "notify-completion",
+            nodeId: "announce",
             text: expect.stringContaining("Completed with open items"),
           },
           after: {
-            text: "Still open — September cannot be reconciled without the missing bank records.",
+            text: "Still open — Missing rows",
           },
         },
       ],
@@ -72,44 +90,43 @@ test("comparison reports rendered handoff and notice changes without flagging th
 });
 
 test("a different exit to the same target cannot hide a later missing rejection", () => {
-  const graph = catalogGraph(suite.workflow);
-  const intake = agentNode(graph, "initialize-workspace");
+  const graph = fixture();
+  const intake = agentNode(graph, "open");
   intake.connections.interactive = intake.connections.success;
   intake.cases = [
+    ...(intake.cases ?? []),
     {
-      when: { operator: "eq", left: { contextPath: "operating_mode" }, right: "interactive" },
+      when: { operator: "eq", left: { contextPath: "mode" }, right: "interactive" },
       output: "interactive",
     },
   ];
-  delete agentNode(graph, "deliver-incomplete").inputSchema?.allOf;
+  delete agentNode(graph, "report").inputSchema?.allOf;
 
-  const { status, results } = compareNoStatement(graph);
+  const { status, results } = compareRetry(graph);
   expect(status).toBe(1);
   const [result] = results;
   expect(result).toMatchObject({
-    id: "no-statement",
-    file: suite.locations.get("no-statement")!.file,
+    id: "retry",
+    file: suite.locations.get("retry")!.file,
     passed: false,
     before: { passed: true },
     after: {
       passed: false,
-      error: expect.stringContaining(
-        "deliver-incomplete: expected rejection and retry, got completed",
-      ),
+      error: expect.stringContaining("report: expected rejection and retry, got completed"),
     },
   });
   const difference = (kind: string) =>
     result.differences.find((entry: { kind: string }) => entry.kind === kind);
   expect(difference("route")).toMatchObject({
-    before: { nodeId: "initialize-workspace", exitKey: "success" },
-    after: { nodeId: "initialize-workspace", exitKey: "interactive" },
+    before: { nodeId: "open", exitKey: "success" },
+    after: { nodeId: "open", exitKey: "interactive" },
   });
   expect(difference("schema")).toMatchObject({
     before: {
-      nodeId: "deliver-incomplete",
+      nodeId: "report",
       schema: { allOf: [{ properties: { delivery_status: { const: "incomplete" } } }] },
     },
-    after: { nodeId: "deliver-incomplete" },
+    after: { nodeId: "report" },
   });
   expect(difference("rejection")).toMatchObject({
     before: { rejection: { rule: "const", field: "delivery_status" } },
@@ -117,17 +134,20 @@ test("a different exit to the same target cannot hide a later missing rejection"
   });
 });
 
-test("group search finds even approvals inside a shared sequence and excludes autonomous work", () => {
+test("group search finds even approvals inside a shared sequence and excludes direct work", () => {
   const output = execFileSync(
     process.execPath,
     [
       "--import",
       "tsx",
       "tests/simulate.ts",
+      file,
+      "--graph",
+      graphFile,
       "--group",
       "basic",
       "--node",
-      "approve-plan",
+      "review",
       "--json",
     ],
     { encoding: "utf8" },
@@ -137,35 +157,50 @@ test("group search finds even approvals inside a shared sequence and excludes au
     suite.cases.filter((c) => suite.locations.get(c.id)?.group === "basic").length,
   );
   const ids = results.map((result: { id: string }) => result.id);
-  expect(ids).toContain("late-discrepancy");
-  expect(ids).not.toContain("autonomous");
-  expect(ids).not.toContain("replan-after-close");
+  expect(ids).toContain("retry");
+  expect(ids).not.toContain("direct");
+  expect(ids).not.toContain("separate");
 });
 
 test("an author can stop at an open request but cannot silently skip it", async () => {
-  const graph = catalogGraph(suite.workflow);
-  const example = suite.cases.find((c) => c.id === "interactive")!;
-  const partial = {
-    ...example,
-    steps: example.steps.slice(0, 1),
-    expect: { status: "waiting" as const, at: "materialize-workflow-guide" },
+  const request = (id: string, target: string): AgentDirectiveNode => ({
+    id,
+    type: "agent-directive",
+    directive: id,
+    completionCondition: "Answered",
+    connections: { success: target },
+  });
+  const graph: WorkflowGraph = {
+    ...TestUtils.createSimpleWorkflow(),
+    nodes: [
+      { id: "start", type: "start", connections: { default: "first" } },
+      request("first", "second"),
+      request("second", "third"),
+      request("third", "end"),
+      { id: "end", type: "end" },
+    ],
   };
+  const partial = parseCases(`workflow: requests
+cases:
+  - id: open
+    title: Stop at the second question
+    steps: [{ at: first, input: {} }]
+    expect: { status: waiting, at: second }
+`).cases[0];
   const { coverage, results } = await simulateCases(graph, [partial]);
   expect(results[0].passed).toBe(true);
-  expect(coverage.uncoveredBranches).toContainEqual({
-    nodeId: "materialize-workflow-guide",
-    branch: "success",
-  });
+  expect(coverage.uncoveredBranches).toContainEqual({ nodeId: "second", branch: "success" });
   const skipped = await runCase(graph, {
-    ...example,
-    steps: [...partial.steps, ...example.steps.slice(2)],
+    ...partial,
+    steps: [...partial.steps, { at: "third", input: {} }],
+    expect: { status: "completed", variables: {} },
   });
   expect(skipped.passed).toBe(false);
-  expect(skipped.error).toContain("materialize-workflow-guide");
+  expect(skipped.error).toContain("second");
 });
 
 test("a typo cannot stand in for the required rejection of complete delivery", async () => {
-  const example = suite.cases.find((c) => c.id === "no-statement")!;
+  const example = suite.cases.find((c) => c.id === "retry")!;
   const steps = example.steps.map((step) =>
     "reject" in step && step.reject?.field === "delivery_status" && typeof step.input === "object"
       ? {
@@ -174,7 +209,7 @@ test("a typo cannot stand in for the required rejection of complete delivery", a
         }
       : step,
   );
-  const result = await runCase(catalogGraph(suite.workflow), { ...example, steps });
+  const result = await runCase(fixture(), { ...example, steps });
   expect(result.passed).toBe(false);
   expect(result.error).toContain(
     "expected const delivery_status, got additionalProperties delivery_statuz",
@@ -200,7 +235,7 @@ cases:
 test("a misspelled reference cannot fall back to an empty answer", () => {
   expect(() =>
     parseCases(`
-workflow: robust-task
+workflow: decision
 cases:
   - id: missing
     title: The intake answer is missing

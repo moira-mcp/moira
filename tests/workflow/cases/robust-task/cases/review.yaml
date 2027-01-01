@@ -9,7 +9,21 @@ cases:
       - final-needs-dates
       - no-register-after-final-review
       - report-missing-dates
-    checks: [dates-unverified, register-missing]
+    checks:
+      - at: replan-from-final-review
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - dates-unverified
+      - register-missing
     expect: accepted-matches-retained
 
   - id: final-assumption
@@ -56,7 +70,21 @@ cases:
       - reassess-report
       - no-register-after-final-reassess
       - report-missing-dates
-    checks: [dates-unverified, register-missing]
+    checks:
+      - at: replan-from-final-reassess
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - dates-unverified
+      - register-missing
     expect: accepted-matches-retained
 
   - id: final-blocked
@@ -88,7 +116,20 @@ cases:
           reassessment_file: final/reviews/001-reassess.md
           progress_final_review_outcome: No copy of the receipt survives.
       - report-gap
-    checks: [missing-records]
+    checks:
+      - at: fix-final-review
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - work.md
+          - decisions.md
+          - retry.md
+          - review.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
     expect:
       status: completed
       variables: { final_review_round: 1, delivery_status: incomplete }

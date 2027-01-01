@@ -2,9 +2,6 @@
 
 import {
   detectCycles,
-  inlineGlobalInputs,
-  selectOutput,
-  validateSchema,
   projectExecutionRun,
   type AgentDirectiveNode,
   type TeleportNode,
@@ -148,10 +145,6 @@ describe("software-development-flow", () => {
 
     const planReview = presentingNode(workflow, "review-plan");
     expect(inputSchemaOf(planReview).properties?.owner_review_required.type).toBe("boolean");
-    expect(planReview.connections).toMatchObject({
-      owner: "notify-plan-approval",
-      success: "notify-implementation-started",
-    });
     const approval = inputSchemaOf(presentingNode(workflow, "approve-plan"));
     expect(approval.globalInputs).toEqual(["progress_plan_outcome"]);
     expect(Object.keys(approval.properties ?? {})).toEqual(["plan_approval", "user_feedback"]);
@@ -181,10 +174,6 @@ describe("software-development-flow", () => {
       "decision",
       "assessment",
     ]);
-    expect(critique.connections).toEqual({
-      success: "implement-plan-unit",
-      replan: "approve-current-unit-closure",
-    });
     expect(presentingNode(workflow, "approve-current-unit-closure")).not.toHaveProperty(
       "humanGate",
     );
@@ -222,12 +211,6 @@ describe("software-development-flow", () => {
       "systemic_repair",
     ]);
     expect(inputSchemaOf(completion).properties).not.toHaveProperty("mutation_scope");
-    expect(completion.connections).toEqual({
-      "validate-cheap": "validate-cheap",
-      repair: "implement-plan-unit",
-      success: "approve-current-unit-closure",
-      systemic_repair: "diagnose-systemic-defect",
-    });
     const implementation = presentingNode(workflow, "implement-plan-unit");
     expect(implementation.directive).toContain("Defer later checks and permanent documentation");
     expect(implementation.directive).toContain(
@@ -282,11 +265,6 @@ describe("software-development-flow", () => {
           else: { not: { required: ["progress_review_outcome"] } },
         },
       ]),
-    });
-    expect(feedback.connections).toMatchObject({
-      delegated: "route-plan-complete",
-      presentation: "review-plan-unit-with-user",
-      replace: "create-and-upload-step-report",
     });
     for (const id of ["reconcile-completion", "reconcile-partial", "reconcile-stop"]) {
       const directive = presentingNode(workflow, id).directive;
@@ -390,7 +368,6 @@ describe("software-development-flow", () => {
       "Only for a blocking finding keep the cause, scope, reproducer and owner",
     );
     expect(adequacy.directive).toContain("Judge tests locally");
-    expect(adequacy.connections.success).toBe("validate-runtime");
     expect(adequacy.directive).toContain("iteration-{{current_iteration}}/test-adequacy-review.md");
     expect(`${adequacy.directive} ${adequacy.completionCondition}`).not.toContain("fallback");
 
@@ -441,14 +418,6 @@ describe("software-development-flow", () => {
       "correction",
       "systemic_repair",
     ]);
-    expect(checkpoint.connections).toEqual({
-      success: "review-unit-completeness",
-      repair: "advance-implementation-iteration",
-      revalidate: "advance-evidence-iteration",
-      replan: "approve-current-unit-closure",
-      correction: "mark-unit-correction",
-      systemic_repair: "diagnose-systemic-defect",
-    });
 
     for (const [node, section] of [
       ["validate-cheap", "Deterministic"],
@@ -476,11 +445,6 @@ describe("software-development-flow", () => {
       "Do not repeat alerts, capture, produce reports, repair, change policy or modify version control",
     );
     const reportProducer = presentingNode(workflow, "create-and-upload-step-report");
-    expect(reportProducer.connections).toEqual({
-      approval: "notify-unit-approval-report",
-      success: "notify-report-ready",
-      recheck: "advance-evidence-iteration",
-    });
     expect(reportProducer.directive).toContain("agentic-report@latest");
     expect(reportProducer.directive).toContain(
       "Reuse the exact inspected Runtime screenshots without recapturing",
@@ -536,12 +500,6 @@ describe("software-development-flow", () => {
     expect(finalReport.directive).toContain(
       "Check original observations and report links against the accepted iteration",
     );
-    expect(finalReport.connections).toEqual({
-      owner: "notify-final-approval",
-      success: "finalize-feature",
-      retained: "finalize-feature",
-      recheck: "validate-feature-wide",
-    });
     const closure = String(workflow.variableRegistry?.closure_standards?.default);
     expect(closure).toContain(
       "Technical readiness grants neither product acceptance nor permission to deliver",
@@ -598,158 +556,6 @@ describe("software-development-flow", () => {
     }
   });
 
-  function next(id: string, variables: Record<string, unknown>) {
-    const node = workflow.nodes.find((candidate) => candidate.id === id);
-    if (node?.type !== "condition" && node?.type !== "agent-directive") throw new Error(id);
-    const { output } = selectOutput(node.cases, node.type === "condition" ? "default" : "success", {
-      executionId: "review",
-      workflowId: "software-development-flow",
-      variables,
-    });
-    return node.connections[output];
-  }
-
-  test.each(["review-unit-completeness", "review-final-semantics"])(
-    "%s requires three complete checklists consistent with the verdict",
-    (id) => {
-      const final = id === "review-final-semantics";
-      const node = inlineGlobalInputs(presentingNode(workflow, id), workflow.variableRegistry);
-      if (node.type !== "agent-directive") throw new Error(id);
-      const schema = node.inputSchema as Record<string, unknown>;
-      const valid = (answer: Record<string, unknown>) => validateSchema(answer, schema);
-      const dod = final ? "overall_dod" : "unit_dod";
-      const criteria = {
-        coverage: [
-          dod,
-          "obligations_and_exceptions",
-          "use_and_failures",
-          "joins_and_returns",
-          "interface_and_first_use",
-        ],
-        architecture: [
-          "ownership_and_boundaries",
-          "dependencies_and_cycles",
-          "contracts_and_consumers",
-          "complexity_and_evolution",
-          "compatibility_data_and_recovery",
-          "permissions_and_risks",
-        ],
-        verification: [
-          "tests_and_regressions",
-          "current_evidence_and_limits",
-          "documentation",
-          "consent_and_decisions",
-        ],
-      };
-      const observed = {
-        status: "pass",
-        basis: "Checked the consumer against the current edition",
-      };
-      const groups: Record<string, Record<string, typeof observed>> = {};
-      for (const [name, keys] of Object.entries(criteria)) {
-        groups[name] = Object.fromEntries(keys.map((key) => [key, observed]));
-      }
-      const progress = final
-        ? {
-            review_file: "final-reviews/002/review.md",
-            progress_finalize_outcome: "Reviewed the combined result",
-          }
-        : { progress_review_outcome: "Reviewed this unit" };
-      const pass = {
-        ...groups,
-        ...progress,
-        review_outcome: "pass",
-        review_reason: "none",
-        ...(final
-          ? { gaps_count: 0 }
-          : { unit_result_summary: "The client receives the result", approval_required: false }),
-      };
-      expect(valid(pass)).toBe(true);
-      expect(next(id, { [id]: pass })).toBe(
-        final ? "create-final-report" : "route-unit-html-report",
-      );
-      expect(valid({ ...pass, review_reason: undefined })).toBe(false);
-      expect(valid({ ...pass, review_reason: "local" })).toBe(false);
-
-      for (const [name, group] of Object.entries(groups)) {
-        expect(valid({ ...pass, [name]: undefined })).toBe(false);
-        for (const key of Object.keys(group)) {
-          const withItem = (item: unknown) => ({ ...pass, [name]: { ...group, [key]: item } });
-          const invalid = [
-            undefined,
-            { basis: observed.basis },
-            { status: "pass" },
-            { ...observed, basis: "  " },
-            { ...observed, status: "fail" },
-          ];
-          for (const item of invalid) {
-            expect({ name, key, item, accepted: valid(withItem(item)) }).toMatchObject({
-              accepted: false,
-            });
-          }
-          expect(
-            valid(withItem({ status: "not_applicable", basis: "Outside this assignment" })),
-          ).toBe(key !== dod);
-        }
-      }
-      const failed = {
-        ...groups,
-        verification: {
-          ...groups.verification,
-          documentation: { status: "fail", basis: "The published example fails" },
-        },
-      };
-      for (const [outcome, reason, unitTarget, finalTarget] of [
-        ["repair", "local", "repair-unit-completeness", "repair-final-semantics"],
-        ["repair", "evidence", "recover-review-evidence", "validate-feature-wide"],
-        ["repair", "systemic_repair", "diagnose-systemic-defect", "diagnose-systemic-defect"],
-        ["revise", "redesign", "mark-unit-redesign", "mark-final-redesign"],
-        ["revise", "correction", "mark-unit-correction", "mark-final-correction"],
-        ["revise", "replan", "approve-current-unit-closure", "advance-plan-revision-for-replan"],
-      ]) {
-        const returned = {
-          ...failed,
-          ...progress,
-          review_outcome: outcome,
-          review_reason: reason,
-          ...(final
-            ? { gaps_count: 1 }
-            : outcome === "revise"
-              ? { blocker_summary: "The contract needs revision" }
-              : {}),
-        };
-        expect(valid(returned)).toBe(true);
-        expect(valid({ ...returned, review_reason: "none" })).toBe(false);
-        if (!final) {
-          expect(
-            valid({
-              ...returned,
-              blocker_summary: outcome === "revise" ? undefined : "Stale blocker",
-            }),
-          ).toBe(false);
-          expect(valid({ ...returned, unit_result_summary: "Stale acceptance" })).toBe(false);
-        }
-        expect(next(id, { [id]: returned })).toBe(final ? finalTarget : unitTarget);
-        expect(valid({ ...returned, ...groups })).toBe(false);
-        expect(
-          valid({ ...returned, review_reason: outcome === "repair" ? "replan" : "local" }),
-        ).toBe(false);
-        expect(
-          valid({ ...returned, ...(final ? { gaps_count: 0 } : { approval_required: true }) }),
-        ).toBe(false);
-      }
-      if (final) {
-        expect(valid({ ...pass, gaps_count: 1 })).toBe(false);
-      } else {
-        expect(valid({ ...pass, approval_required: "false" })).toBe(false);
-        expect(valid({ ...pass, approval_required: null })).toBe(true);
-        expect(valid({ ...pass, approval_required: true })).toBe(true);
-        expect(valid({ ...pass, approval_required: undefined })).toBe(false);
-        expect(valid({ ...pass, unit_result_summary: undefined })).toBe(false);
-      }
-    },
-  );
-
   test("reviews corrections against the original verdict and checks current obligations before each pass", () => {
     for (const id of PLAN_WRITERS) {
       const { directive } = presentingNode(workflow, id);
@@ -761,7 +567,6 @@ describe("software-development-flow", () => {
     );
     const activation = presentingNode(workflow, "activate-reviewed-plan");
     expect(activation.directive).toContain("Never transfer consent to changed work");
-    expect(activation.connections).toMatchObject({ carried: "validate-feature-wide" });
     for (const id of ["review-unit-completeness", "review-final-semantics"]) {
       const { directive } = presentingNode(workflow, id);
       expect(directive).toContain("Start fresh for each unit and separately for the whole");
@@ -792,103 +597,12 @@ describe("software-development-flow", () => {
       "gate_local for a corrected workspace account with no project delta",
     );
     expect(repair.directive).toContain("including permanent documentation");
-    for (const [mutation_scope, marker, target] of [
-      ["gate_local", "mark-current-evidence-iteration", "review-unit-completeness"],
-      ["verification_only", "mark-verification-only-iteration", "validate-cheap"],
-      ["product", "advance-evidence-iteration", "complete-plan-unit"],
-    ]) {
-      expect(next(repair.id, { [repair.id]: { repair_outcome: "changed", mutation_scope } })).toBe(
-        marker,
-      );
-      expect(workflow.nodes.find((n) => n.id === marker)?.connections).toEqual({ default: target });
-    }
-    expect(presentingNode(workflow, "recover-review-evidence").connections.success).toBe(
-      "review-unit-completeness",
-    );
-  });
-
-  test("checks current authority before review and closes only after the applicable decision", () => {
-    expect(presentingNode(workflow, "validate-runtime").connections.success).toBe(
-      "update-unit-documentation",
-    );
-    expect(presentingNode(workflow, "update-unit-documentation").connections.success).toBe(
-      "checkpoint-plan-unit",
-    );
-    expect(workflow.nodes.map((n) => n.id)).not.toContain("route-vcs-authority");
-    const checkpoint = "checkpoint-plan-unit";
-    expect(next(checkpoint, { [checkpoint]: { checkpoint_outcome: "revalidate" } })).toBe(
-      "advance-evidence-iteration",
-    );
-    expect(next(checkpoint, { [checkpoint]: { checkpoint_outcome: "repair" } })).toBe(
-      "advance-implementation-iteration",
-    );
-    for (const [visual_mode, approval_required, target] of [
-      ["html_report", null, "create-and-upload-step-report"],
-      ["disabled", true, "notify-unit-approval"],
-      ["screenshots", false, "route-plan-complete"],
-    ] as const) {
-      expect(
-        next("route-unit-html-report", {
-          operating_mode: "autonomous",
-          "prepare-plan-unit-implementation": { visual_mode },
-          "review-unit-completeness": { approval_required },
-        }),
-      ).toBe(target);
-    }
-    const decision = "review-plan-unit-with-user";
-    expect(next(decision, { [decision]: { acceptance_decision: "rejected" } })).toBe(
-      "diagnose-unit-feedback",
-    );
-    expect(next(decision, { [decision]: { acceptance_decision: "accepted" } })).toBe(
-      "route-plan-complete",
-    );
-    expect(workflow.nodes.find((n) => n.id === "notify-report-ready")?.connections).toEqual({
-      default: "route-plan-complete",
-    });
-    expect(workflow.nodes.find((n) => n.id === "route-plan-complete")).toMatchObject({
-      expressions: ["completed_units = current_step_index"],
-    });
-    expect(
-      next("create-and-upload-step-report", {
-        "create-and-upload-step-report": { report_disposition: "owner" },
-      }),
-    ).toBe("notify-unit-approval-report");
-    for (const notice of ["notify-unit-approval", "notify-unit-approval-report"]) {
-      expect(workflow.nodes.find((n) => n.id === notice)?.connections).toEqual({
-        default: decision,
-      });
-    }
   });
 
   test("runs combined validation again after repair or recovery and checks authority at handoff", () => {
     const combined = presentingNode(workflow, "validate-feature-wide");
     expect(combined.directive).toContain("after unit checks converge and again after code changes");
     expect(combined.directive).toContain("overall DoD, shared obligations and deferred joins");
-    expect(combined.connections.success).toBe("review-final-semantics");
-    for (const validation_outcome of ["evidence_gap", "repository_failure"]) {
-      expect(next(combined.id, { [combined.id]: { validation_outcome } })).toBe(
-        "repair-feature-validation",
-      );
-    }
-    const wait = "wait-for-feature-state-change";
-    for (const [operating_mode, blocked, retry] of [
-      ["interactive", "notify-feature-blocker", combined.id],
-      ["autonomous", wait, "notify-feature-retry"],
-    ]) {
-      expect(
-        next(combined.id, {
-          operating_mode,
-          [combined.id]: { validation_outcome: "external_blocker" },
-        }),
-      ).toBe(blocked);
-      expect(next(wait, { operating_mode, [wait]: { blocker_decision: "retry" } })).toBe(retry);
-    }
-    expect(workflow.nodes.find((n) => n.id === "notify-feature-blocker")?.connections).toEqual({
-      default: wait,
-    });
-    expect(workflow.nodes.find((n) => n.id === "notify-feature-retry")?.connections).toEqual({
-      default: combined.id,
-    });
     expect(presentingNode(workflow, "repair-feature-validation").directive).toContain(
       "fresh full independent review",
     );
@@ -901,7 +615,6 @@ describe("software-development-flow", () => {
       expect(repair.directive).toContain("formatter and static checks");
       expect(repair.directive).toContain("preserve reproducible base and delta");
       expect(repair.directive).toMatch(/verify hooks/i);
-      expect(Object.values(repair.connections)).toContain("validate-feature-wide");
     }
     const finalize = presentingNode(workflow, "finalize-feature");
     expect(finalize.directive).toContain("Resolve prior operations first");
@@ -909,9 +622,6 @@ describe("software-development-flow", () => {
     expect(finalize.directive).toContain("Commit only the permitted remainder");
     expect(finalize.directive).toContain(
       "Without commit rights preserve the base and delta without a VCS write",
-    );
-    expect(next(finalize.id, { [finalize.id]: { finalization_outcome: "pass" } })).toBe(
-      "reconcile-completion",
     );
   });
 

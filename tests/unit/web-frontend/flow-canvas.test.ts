@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
+import { editorProcess } from "../../fixtures/editor-process.js";
 import {
   NEW_OUTPUT_HANDLE,
   connectIntent,
@@ -14,10 +14,6 @@ import {
   edgeActions,
   insertAfterEdge,
 } from "../../../packages/web-frontend/src/components/flow/canvas.js";
-import type { WorkflowGraph } from "../../../packages/web-frontend/src/types/workflow-types.js";
-
-const quickTask = (): WorkflowGraph =>
-  JSON.parse(JSON.stringify(findCatalogEntryBySlug("quick-task")!.graph)) as WorkflowGraph;
 
 describe("drag to connect", () => {
   test.each([
@@ -50,12 +46,12 @@ describe("drag to connect", () => {
       { kind: "none" },
     ],
   ])("%s", (_name, gesture, intent) => {
-    expect(connectIntent(quickTask(), gesture)).toEqual(intent);
+    expect(connectIntent(editorProcess(), gesture)).toEqual(intent);
   });
 
   test("an output key with a hyphen is read whole from its handle", () => {
     expect(
-      connectIntent(quickTask(), {
+      connectIntent(editorProcess(), {
         source: "plan-review",
         sourceHandle: "out:plan-review.route-operating-mode-plan-approval",
         target: "present-plan",
@@ -90,33 +86,33 @@ describe("drop on the empty canvas", () => {
       null,
     ],
   ])("%s", (_name, gesture, intent) => {
-    expect(dropOnCanvasIntent(quickTask(), gesture)).toEqual(intent);
+    expect(dropOnCanvasIntent(editorProcess(), gesture)).toEqual(intent);
   });
 });
 
 describe("insert after and edge actions", () => {
   test("insert after follows the primary output; an end step has none", () => {
-    expect(insertAfterEdge(quickTask(), "create-plan")).toEqual({
+    expect(insertAfterEdge(editorProcess(), "create-plan")).toEqual({
       source: "create-plan",
       key: "success",
     });
-    expect(insertAfterEdge(quickTask(), "check-steps-remaining")).toEqual({
+    expect(insertAfterEdge(editorProcess(), "check-steps-remaining")).toEqual({
       source: "check-steps-remaining",
       key: "default",
     });
-    expect(insertAfterEdge(quickTask(), "end")).toBeNull();
+    expect(insertAfterEdge(editorProcess(), "end")).toBeNull();
   });
 
   test("an edge's actions name its parts and whether it is a primary output", () => {
-    expect(edgeActions(quickTask(), "plan-review.success")).toEqual({
+    expect(edgeActions(editorProcess(), "plan-review.success")).toEqual({
       source: "plan-review",
       key: "success",
       target: "repair-plan",
       protected: true,
     });
     expect(
-      edgeActions(quickTask(), "plan-review.route-operating-mode-plan-approval"),
+      edgeActions(editorProcess(), "plan-review.route-operating-mode-plan-approval"),
     ).toMatchObject({ protected: false });
-    expect(edgeActions(quickTask(), "plan-review.nothing")).toBeNull();
+    expect(edgeActions(editorProcess(), "plan-review.nothing")).toBeNull();
   });
 });

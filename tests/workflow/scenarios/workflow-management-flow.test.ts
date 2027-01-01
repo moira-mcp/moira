@@ -90,41 +90,6 @@ describe("workflow-management-flow", () => {
     ).toHaveLength(1);
   });
 
-  test.each([
-    ["autonomous-workspace-only", "notify-upload-not-saving", "declined", "not_requested"],
-    [
-      "autonomous-edit-selects-the-audit-scope-itself-and-skips-both-approval-gates",
-      "notify-upload-not-saving",
-      "declined",
-      "authorized",
-    ],
-    ["missing-autonomous-target", "notify-upload-saving", "pending", "not_requested"],
-    [
-      "after-losing-the-reply-reconciliation-returns-unknown-without-a-second-save",
-      "notify-upload-saving",
-      "pending",
-      "authorized",
-    ],
-  ])(
-    "%s resolves both permissions before announcing delivery",
-    async (id, notice, server, project) => {
-      const result = await runCase(
-        workflow,
-        cases.find((item) => item.id === id)!,
-      );
-      expect(result.error).toBeUndefined();
-      const decision = result.visits.findIndex((visit) => visit.nodeId === "ask-upload");
-      const announcement = result.visits.findIndex((visit) => visit.nodeId === notice);
-      expect(decision).toBeGreaterThanOrEqual(0);
-      expect(announcement).toBeGreaterThan(decision);
-      const state: Record<string, unknown> = {};
-      for (const visit of result.visits.slice(decision, announcement)) {
-        Object.assign(state, visit.changes);
-      }
-      expect(state).toMatchObject({ upload_success: server, repository_result: project });
-    },
-  );
-
   test("only approval gates and requirements owners accept a lowering request", () => {
     const lowering = workflow.nodes
       .filter(

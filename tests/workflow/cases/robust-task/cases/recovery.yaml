@@ -50,7 +50,21 @@ cases:
       - new-statement
       - no-register-after-reality
       - report-gap
-    checks: [missing-records, register-missing]
+    checks:
+      - at: replan-from-reality
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect: original-plan-open
 
   - id: binding-stop
@@ -67,6 +81,16 @@ cases:
       - new-statement
       - report-gap
     checks:
+      - at: teleport-replan
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - decisions.md
+          - retry.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
       - missing-records
       - at: teleport-replan
         variables: { delivery_status: incomplete }

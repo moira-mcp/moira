@@ -31,14 +31,14 @@ import type {
   RunBlock,
   WorkflowVersionStatistics,
 } from "../../../packages/web-frontend/src/components/run/model.js";
-import { catalogGraph } from "../../helpers/catalog-graphs.js";
+import { editorProcess } from "../../fixtures/editor-process.js";
 import { deriveProcess } from "../../../packages/workflow-engine/src/utils/process-derivation.js";
 
 const BLOCK_WIDTH = 260;
 
-/** The projection of a bundled flow, with run state on the first three blocks. */
-function projectionOf(slug: string): ExecutionProgress {
-  const graph = catalogGraph(slug);
+/** An editor projection, with run state on the first three blocks. */
+function projectionOf(): ExecutionProgress {
+  const graph = editorProcess();
   const process = deriveProcess(graph)!;
   const nodes = process.blocks.map((block, index) => ({
     id: block.id,
@@ -107,7 +107,7 @@ function projectionOf(slug: string): ExecutionProgress {
   }));
   return {
     taskTitle: graph.metadata.name,
-    title: "Robust Task · retry 2",
+    title: "Draft · retry 2",
     goal: "Finish the unit without leaving the flow",
     facts: [
       { label: "Attempt", value: "2 of 3", tone: "neutral" as const },
@@ -214,7 +214,7 @@ async function renderMap(
   overrides: Partial<ReturnType<typeof projectionOf>> = {},
   statistics: WorkflowVersionStatistics | null = null,
 ): Promise<ReturnType<typeof runBlocks>> {
-  const progress = { ...projectionOf("robust-task"), ...overrides };
+  const progress = { ...projectionOf(), ...overrides };
   const blocks = runBlocks(progress, statistics);
   render(
     <I18nextProvider i18n={i18n}>
@@ -283,7 +283,7 @@ describe("the map view", () => {
   });
 
   test("the contents name a block's typical run time when the version's statistics carry one", async () => {
-    const base = projectionOf("robust-task");
+    const base = projectionOf();
     const first = base.process.blocks[0].id;
     const sample = (medianMs: number | null, sampleCount: number) => ({
       sampleCount,
@@ -294,7 +294,7 @@ describe("the map view", () => {
       maxMs: medianMs,
     });
     const statistics: WorkflowVersionStatistics = {
-      workflowId: "robust-task",
+      workflowId: "editor-example",
       workflowVersion: base.workflowVersion,
       computedAt: 0,
       sampledRuns: 3,
@@ -324,7 +324,7 @@ describe("the map view", () => {
   });
 
   test("an unresolved list counter reads — on the contents and the card, never 0", async () => {
-    const base = projectionOf("robust-task");
+    const base = projectionOf();
     const bound = base.nodes.findIndex((node) => node.list !== null);
     const nodes = base.nodes.map((node, index) =>
       index === bound ? { ...node, list: { ...node.list!, done: null } } : node,
@@ -389,7 +389,7 @@ describe("the map view", () => {
   });
 
   test("a card clamps a long block name to two lines and keeps the whole name in the band", async () => {
-    const base = projectionOf("robust-task");
+    const base = projectionOf();
     const longName =
       "Reconcile the plan with the review findings and the user's late scope change".padEnd(
         90,

@@ -189,7 +189,9 @@ test("a step in the block panel opens on the graph as the node level of the pane
   await expect(nodePanel).toHaveAttribute("data-node-id", "final-review");
   const connections = page.getByTestId("node-panel-connections");
   await expect(connections).toBeVisible();
-  await expect(connections).toContainText("route-operating-mode-result-presentation");
+  const definition = (await detailOf(page, "moira/quick-task")).workflow;
+  const review = definition.nodes.find((n: any) => n.id === "final-review");
+  await expect(connections).toContainText(review.connections[review.cases[0].output]);
   const repairConnection = connections.getByRole("button", { name: "Repair review findings" });
   await expect(repairConnection).toBeVisible();
   await expect(connections).not.toContainText("Decision");
@@ -222,7 +224,16 @@ test("an owner edits the definition in place; the save persists and advances the
   await page.setViewportSize({ width: 1440, height: 900 });
   const id = await copyQuickTask(page);
   try {
-    expect((await detailOf(page, id)).fileInfo.revision).toBe(0);
+    const original = await detailOf(page, id);
+    expect(original.fileInfo.revision).toBe(0);
+    const counters = original.workflow.nodes.filter(
+      (n: any) =>
+        n.type === "expression" &&
+        n.progressNodeId === "execute" &&
+        n.expressions.some((line: string) => /^current_step\s*=/.test(line)),
+    );
+    expect(counters).toHaveLength(1);
+    const counterId = counters[0].id;
     await openEditing(page, id);
 
     // Rename a block in its own panel. Switching blocks happens in the app: a page load would
@@ -273,7 +284,7 @@ test("an owner edits the definition in place; the save persists and advances the
     await openBlock(page, "execute");
     await openSteps(page);
     await page
-      .getByTestId("edit-node-close-completed-step-expressions")
+      .getByTestId(`edit-node-${counterId}-expressions`)
       .fill("current_step = current_step + 2");
     await page.getByRole("tab", { name: /Variables|Переменные/ }).click();
     await page.getByTestId("registry-total_steps-default").fill("4");
@@ -286,7 +297,7 @@ test("an owner edits the definition in place; the save persists and advances the
     await page.getByTestId("flow-edit-export-toggle").click();
     await expect(page.locator("[data-export-path]")).toHaveCount(5);
     await expect(
-      page.locator('[data-export-path="nodes[close-completed-step].expressions"]'),
+      page.locator(`[data-export-path="nodes[${counterId}].expressions"]`),
     ).toBeVisible();
     await expect(page.locator('[data-export-path="progress.nodes[1].label"]')).toBeVisible();
     await expect(
@@ -310,9 +321,9 @@ test("an owner edits the definition in place; the save persists and advances the
       default: 4,
       minimum: 1,
     });
-    expect(
-      saved.workflow.nodes.find((n: any) => n.id === "close-completed-step").expressions,
-    ).toEqual(["current_step = current_step + 2"]);
+    expect(saved.workflow.nodes.find((n: any) => n.id === counterId).expressions).toEqual([
+      "current_step = current_step + 2",
+    ]);
     await page.goto(`${BASE_URL}/workflows/${id}?block=plan`);
     await expect(page.getByTestId("block-detail")).toContainText(LONG_BLOCK_NAME);
     await openSteps(page);
@@ -620,20 +631,19 @@ test("a reconnection into a return is explained before it saves, and connections
       page.locator(`${MAP} [data-block-id="plan"] [data-port-kind="return"]`).first(),
     ).toBeAttached();
 
+    const output = saved.nodes.find((n: any) => n.id === "plan-review").cases[0].output;
     // Removing an output that a case names is allowed; the server reports the case inline.
     await openEditing(page, id);
     await openBlock(page, "plan-review");
     await openSteps(page);
-    await page
-      .getByTestId("connection-remove-plan-review-route-operating-mode-plan-approval")
-      .click();
+    await page.getByTestId(`connection-remove-plan-review-${output}`).click();
     await expect(page.getByTestId("flow-edit-gate")).toHaveAttribute(
       "data-gate",
       /invalid|diagnostics/,
     );
     await expect(
       page.locator('[data-node-id="plan-review"] [data-testid="inline-diagnostic"]'),
-    ).toContainText("route-operating-mode-plan-approval");
+    ).toContainText(output);
     await expect(page.getByTestId("flow-edit-save")).toBeDisabled();
   } finally {
     await page.request.delete(`${BASE_URL}/api/workflows/${id}`);

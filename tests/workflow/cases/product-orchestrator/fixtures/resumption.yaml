@@ -1,0 +1,57 @@
+answers:
+  confirm-staff:
+    at: review-release
+    input:
+      state: ready
+      summary: The reviewed branch confirmation is approved for staff.
+      decision_ref: staff-approval
+      candidate: selector-v2
+      target: staff pilot
+  release-confirmation:
+    at: frame-product
+    input:
+      direction: continue
+      program_ref: program/booking.md
+      goal_summary: Identify the pickup branch before confirming a booking.
+      code_scope: development
+      delivery_request: staged
+      program_parts:
+        - { title: Release branch confirmation to staff, kind: development_release }
+      progress_program_outcome: Release the approved confirmation to staff.
+  stop-shipment:
+    at: deliver-release
+    input: { state: stop, summary: The owner withdrew pilot access. }
+sequences:
+  consent-to-use: [review-selector, reserve-decision, approve-selector]
+  return-for-proof: [consent-to-use, disputed-selection]
+  uphold-consent:
+    - answer: accept-selector
+      with: { choice: confirmed, review_ref: assessment-3 }
+  single-release: [start-program, release-confirmation, announce]
+  approve-part:
+    - answer: accept-selector
+      with: { verdict: accept_part }
+  review-build: [single-release, build-confirmation]
+  ask-about-build:
+    - review-build
+    - answer: accept-selector
+      with: { verdict: accept_part, choice: reserved }
+    - seek-consent
+  release-and-extend:
+    - start-program
+    - answer: release-confirmation
+      with:
+        program_parts:
+          - { title: Release branch confirmation to staff, kind: development_release }
+          - { title: Add opening times, kind: development }
+    - announce
+    - build-confirmation
+outcomes:
+  held-before-acceptance:
+    status: completed
+    at: end
+    variables: { accepted_parts: 0, product_status: blocked, release_state: held }
+observations:
+  return-reason:
+    - at: return-work
+      directive: [The first booking appears to lose the branch before confirmation.]

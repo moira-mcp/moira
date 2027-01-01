@@ -1,0 +1,249 @@
+cases:
+  - id: final-only-before-assignment
+    title: Final approval alone cannot start a combined build and delivery
+    steps:
+      - start-program
+      - answer: release-confirmation
+        with: { delivery_request: requested }
+      - announce
+      - hold
+    expect:
+      status: completed
+      at: end
+      avoids: [choose-work]
+      variables: { product_status: blocked, release_state: held }
+
+  - id: support-before-release
+    title: Accepting advice leaves the implementation open for its own review
+    steps:
+      - single-release
+      - answer: request-advice
+        with: { assignment_ref: check-branch-names }
+      - at: collect-result
+        input: { stage: support, candidate_ref: names, finding: The branch names are distinct. }
+      - approve-part
+      - build-confirmation
+      - answer: accept-selector
+        with: { verdict: accept_part, review_ref: build-review }
+    checks:
+      - at: choose-work
+        visit: 2
+        variables: { accepted_parts: 0, part_number: 1 }
+    expect: { status: waiting, at: review-release }
+
+  - id: revise-before-staff-dispatch
+    title: Reopen changed work without credit or another announcement
+    steps:
+      - review-build
+      - approve-part
+      - confirm-staff
+      - at: deliver-release
+        input: { state: revise, summary: The staff build now includes an unreviewed change. }
+      - design-booking
+      - release-confirmation
+      - answer: approve-program
+        with: { verdict: delivered }
+    checks:
+      - at: design-product
+        visit: 2
+        directive: [The staff build now includes an unreviewed change.]
+    expect: { status: waiting, at: choose-work, variables: { accepted_parts: 0, part_number: 1 } }
+
+  - id: advance-after-receipt
+    title: Consent and one valid receipt advance exactly one position
+    steps:
+      - release-and-extend
+      - answer: accept-selector
+        with: { verdict: accept_part, choice: reserved }
+      - seek-consent
+      - approve-selector
+      - confirm-staff
+      - answer: staff-receipt
+        without: [receipt_ref]
+        reject: { rule: required, field: receipt_ref, because: A summary alone is not a receipt. }
+      - staff-receipt
+      - advance
+    checks:
+      - at: review-release
+        directive: [selector-v2]
+      - at: deliver-release
+        directive: [staff-approval, staff pilot]
+        variables: { accepted_parts: 0, part_number: 1 }
+      - changes: { accepted_parts: [1] }
+    expect:
+      status: waiting
+      at: choose-work
+      variables:
+        accepted_parts: 1
+        part_number: 2
+        part_title: Add opening times
+        deliver-release:
+          { state: delivered, summary: Staff received the picker., receipt_ref: staff-receipt }
+
+  - id: separate-staff-delivery
+    title: A separate delivery follows ordinary development before whole review
+    steps:
+      - start-program
+      - answer: release-confirmation
+        with:
+          program_parts:
+            - { title: Branch confirmation, kind: development }
+            - { title: Ship to staff, kind: release }
+      - announce
+      - build-confirmation
+      - approve-part
+      - advance
+      - confirm-staff
+      - staff-receipt
+    checks:
+      - at: review-release
+        variables: { accepted_parts: 1, part_number: 2 }
+      - at: deliver-release
+        variables: { accepted_parts: 1, part_number: 2 }
+    expect:
+      status: waiting
+      at: choose-work
+      variables: { accepted_parts: 2, part_number: 0, part_kind: whole }
+
+  - id: sequential-publications
+    title: Close each publication once before comparing the two published guides
+    steps:
+      - start-program
+      - answer: publish-plan
+        with:
+          program_parts:
+            - { title: Write pickup instructions, kind: other }
+            - { title: Publish the staff guide, kind: other_release }
+            - { title: Publish the customer guide, kind: other_release }
+      - announce
+      - answer: write-plan
+        with: { assignment_ref: draft }
+      - answer: booking-plan
+        with: { candidate_ref: draft-v1 }
+      - answer: accept-plan
+        with: { verdict: accept_part, review_ref: draft-review }
+      - advance
+      - answer: write-plan
+        with: { assignment_ref: staff }
+      - answer: booking-plan
+        with: { candidate_ref: staff-v1 }
+      - answer: accept-plan
+        with: { verdict: accept_part, review_ref: staff-review }
+      - answer: confirm-staff
+        with: { candidate: staff-v1, summary: The staff guide is ready. }
+      - staff-receipt
+      - advance
+      - answer: write-plan
+        with: { assignment_ref: customers }
+      - answer: booking-plan
+        with: { candidate_ref: customers-v1 }
+      - answer: accept-plan
+        with: { verdict: accept_part, review_ref: customers-review }
+      - answer: release-plan
+        with: { candidate: customers-v1, decision_ref: public-approval, target: help center }
+      - answer: plan-receipt
+        with: { receipt_ref: public-receipt }
+      - answer: write-plan
+        with: { assignment_ref: compare-guides }
+      - answer: booking-plan
+        with: { candidate_ref: both-guides, finding: Both audiences follow the same steps. }
+      - answer: accept-plan
+        with: { review_ref: guide-comparison }
+      - answer: verify-branch
+        with: { technical_status: not_applicable }
+      - report
+    checks:
+      - at: deliver-release
+        variables: { accepted_parts: 1, part_number: 2 }
+      - at: deliver-release
+        visit: 2
+        variables: { accepted_parts: 2, part_number: 3 }
+      - at: choose-work
+        visit: 3
+        variables: { accepted_parts: 2, part_number: 3, part_title: Publish the customer guide }
+      - at: choose-work
+        visit: 4
+        variables: { accepted_parts: 3, part_number: 0, part_kind: whole }
+      - changes: { accepted_parts: [1, 2, 3] }
+    expect:
+      status: completed
+      at: end
+      variables: { product_status: accepted, release_state: held }
+
+  - id: acceptance-before-staging
+    title: Accepting the whole cannot bypass the required staff release
+    steps: [review-build, accept-selector, hold]
+    expect: held-before-acceptance
+
+  - id: limited-before-staging
+    title: Limited acceptance cannot bypass the required staff release
+    steps: [review-build, pilot-only, hold]
+    expect: held-before-acceptance
+
+  - id: refuse-staff-use
+    title: Refusal at consent leaves the entire release open
+    steps:
+      - ask-about-build
+      - at: confirm-use
+        input: { answer: stop, response: Do not use this build. }
+      - hold
+    expect: held-before-acceptance
+
+  - id: refuse-staff-review
+    title: Withdrawing access at review prevents dispatch
+    steps:
+      - ask-about-build
+      - approve-selector
+      - at: review-release
+        input: { state: stop, summary: The owner withdrew pilot access. }
+      - hold
+    expect: held-before-acceptance
+
+  - id: refuse-staff-dispatch
+    title: Withdrawing access during dispatch prevents delivery credit
+    steps: [ask-about-build, approve-selector, confirm-staff, stop-shipment, hold]
+    expect: held-before-acceptance
+
+  - id: preserve-staff-prefix
+    title: Feedback can change only work after the delivered position
+    steps:
+      - release-and-extend
+      - approve-part
+      - confirm-staff
+      - answer: staff-receipt
+        with: { state: feedback, summary: Staff need directions before opening times. }
+      - answer: design-booking
+        with:
+          program_parts: &rewritten
+            - { title: Release to customers, kind: development_release }
+            - { title: Add directions, kind: development }
+        reject: { rule: xPreservePlanPrefix, because: A new model cannot rewrite delivered work. }
+      - design-booking
+      - answer: release-confirmation
+        with: { program_parts: *rewritten }
+        reject: { rule: xPreservePlanPrefix, because: Replanning cannot rewrite delivered work. }
+      - answer: release-confirmation
+        with:
+          program_ref: program/002.md
+          program_parts: &revised
+            - { title: Release branch confirmation to staff, kind: development_release }
+            - { title: Add directions, kind: development }
+      - announce
+    checks:
+      - at: design-product
+        visit: 2
+        directive: [staff-receipt]
+    expect:
+      status: waiting
+      at: choose-work
+      variables:
+        accepted_parts: 1
+        part_number: 2
+        part_title: Add directions
+        program_parts: *revised
+        deliver-release:
+          {
+            state: feedback,
+            summary: Staff need directions before opening times.,
+            receipt_ref: staff-receipt,
+          }

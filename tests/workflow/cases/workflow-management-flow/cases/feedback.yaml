@@ -138,7 +138,13 @@ cases:
       - at: review-workflow-minimum
         visit: 2
         variables: { light_repair_pending: yes }
-        directive: [I declined with a reason and the release stayed unready.]
+        directive:
+          - I declined with a reason and the release stayed unready.
+          - Check that claim against the original and the current artifact.
+          - A repeated dispute is not evidence of success.
+          - Keep this step open while a material question remains unresolved.
+          - Return to repair only for a confirmed local defect with new evidence.
+        notDirective: [check the correction]
       - at: user-final-review
         visit: 2
         variables:

@@ -24,6 +24,14 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
+[Assignment scenarios](workflow/cases/product-orchestrator/cases/upgrade.yaml) supply the
+[stored version transition](workflow/scenarios/product-orchestrator.test.ts) with the old
+selection and its correction. The same suite reopens stored requests from the
+[decision](workflow/cases/product-orchestrator/cases/resumption.yaml) and
+[delivery](workflow/cases/product-orchestrator/cases/release-resumption.yaml) cases.
+[Earlier replies](fixtures/task-identity-earlier/product-orchestrator-2.0.0.yaml) run against the
+matching historical graph before the upgrade test checks stale attempts and recovery.
+
 [Branching](workflow/scenarios/conditional-branching.test.ts) covers rejected input and
 retry through simulation. [Earlier questions](helpers/resume-earlier-question.ts) exercise
 guidance changes and recovery with saved attempts. [Materialization](workflow/engine/materialize-node.test.ts)
@@ -88,7 +96,27 @@ presentations retain durable originals and attempt identity through the
 | MCP         | Public attempt/input/current-step and external answer contracts: [workflow execution](mcp-tools/workflow-execution.test.ts), [execution answer](mcp-tools/execution-answer.test.ts), [variables](mcp-tools/execution-variables.test.ts).                                                                                                                 |
 | E2E         | Live run inspection and route lifetime: [inspector](e2e/execution-inspector-ux.spec.ts), [inspector lifetime](e2e/execution-inspector-lifetime.spec.ts). Backend authority and browser stale-response isolation are distinct.                                                                                                                            |
 
+## Authoring and development workflows
+
+Both development workflows use the same [required inputs](workflow/cases/software-development-flow/cases/reader-inputs.yaml),
+[review checklists](workflow/cases/software-development-flow/cases/checklist-inputs.yaml) and
+[review decisions](workflow/cases/software-development-flow/cases/dispositions.yaml).
+The decision cases check that a documentation failure alone can send a review back for
+each reason, alongside refusals for inconsistent decisions. Use the corresponding suite
+entry to check each language.
+
+Workflow Management Flow uses [response cases](workflow/cases/workflow-management-flow/cases/response-contracts.yaml)
+for accepted answers and refusals. The [compatibility suite](workflow/scenarios/workflow-management-flow-compatibility.test.ts)
+combines archived pauses with [current replies](workflow/cases/workflow-management-flow/cases/continuation.yaml)
+to check recovery on the same execution. The [template tests](unit/workflow-engine/wmf-complexity-tiers.test.ts)
+run [approval and repair cases](fixtures/workflow-templates/) against the graphs delivered by the bootstrap.
+
 ## Task identity
+
+[Current scenarios](workflow/cases/) exercise task changes, review decisions and completion.
+[Historical scenarios](workflow/scenarios/task-identity-versions.test.ts) run the `identity-`
+cases beside each [earlier definition](fixtures/task-identity-earlier/) up to the saved pause.
+They contribute no coverage to the current release. See [shared replies](docs/workflow-scenarios.md#share-a-case-with-a-persisted-test).
 
 [Catalog identity](integration/catalog-task-identity.test.ts) starts complete earlier definitions,
 then verifies ordinary continuation where the paused contract is compatible or explicit public
@@ -141,13 +169,20 @@ from observed nodes and exits. The same runner checks the separate
 note reads, writes, summary updates and failures. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
 cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
 cover possible missing reads through joins, guards, loops and jumps.
-[Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,
-search, rejection, open questions and revision comparisons.
+[Decision checks](workflow/engine/decision-order.test.ts) distinguish a change before a notice
+from a late one, compare repeated questions and check exact occurrence counts in [translated notices](fixtures/decision-fr.yaml).
+[Simulation CLI](workflow/scenarios/simulation-cli.test.ts) uses an independent
+[comparison graph](fixtures/comparison/) for case loading, search, rejection, open questions
+and revision comparisons. [Recorded routes](workflow/engine/execution-route.test.ts) replay
+shared cases on the stateful executor and verify visit timing, adjustments, the projected list
+and the revision of the rendered image.
 See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
 [Product coordination cases](workflow/cases/product-orchestrator/cases/) cover prototype consent,
 acceptance, repair, missing evidence, changed assignments and delivery holds.
 [Compatibility](workflow/scenarios/product-orchestrator.test.ts) exercises recovery of an old pause.
+[Notification adapter checks](workflow/engine/notification-adapter.test.ts) use an independent
+graph for internal value detection and the refusal of an invalid answer on a stored run.
 [Notification delivery](workflow/scenarios/notification-harness.test.ts) reuses the cases marked
 with `delivery` to check stored gates, named runs and messages on a local channel in separate
 [scenario copies](TESTING-GUIDE.md#start-two-clients-at-the-same-visit).

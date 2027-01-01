@@ -100,6 +100,11 @@ outcomes:
     at: end
     variables: { total_tasks: 3, current_task: 4, tasks: *release }
 
+observations:
+  name-at-intake:
+    - at: capture-requirements
+      directive: [persist the human name, workflow-guide.md]
+      notDirective: [never persist the human name, do not persist the human name]
 cases:
   - id: intake-needs-an-outcome
     title: A note cannot replace the checklist or the expected result of a task
@@ -550,3 +555,204 @@ cases:
       status: completed
       at: end
       variables: {}
+  - id: identity-extend-checklist
+    title: Extend checklist
+    steps:
+      - at: materialize-workflow-guide
+        input: {}
+      - at: capture-requirements
+        input: {}
+      - at: obtain-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+      - notify: notify-checklist-ready
+      - at: execute-task
+        input:
+          evidence: Draft directly inspected
+          progress_execution_outcome: Release notes drafted
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - at: teleport-revise-tasks
+        input:
+          tasks: &id001
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+            - action: Write migration notice
+              expected_result: Users can follow the migration
+          progress_checklist_outcome: Review notes and add the authorized migration notice
+          progress_execution_outcome: Release notes draft remains valid
+    checks:
+      - at: obtain-tasks
+        visit: all
+        directive:
+          - ./moira-ws/todo-list-${executionId}
+          - coordination.md
+          - authority.md
+          - workflow-guide.md
+          - caller-supplied schema-valid task array
+          - otherwise plan the checklist once
+        notDirective:
+          - Content and order are separate responsibilities
+      - at: execute-task
+        visit: all
+        directive:
+          - ./moira-ws/todo-list-${executionId}
+          - coordination.md
+          - authority.md
+          - execution.md
+          - workflow-guide.md → Project and caller requirements
+          - acceptance.md → Handling findings
+          - personally verify the entire assignment as lead
+          - do not ask for approval between tasks
+          - or add an aggregate result report
+          - 'If the task is incomplete or blocked, do not call `execution({ action: "step", processId, attemptId, input })`'
+        notDirective:
+          - Build or revise the list
+      - at: teleport-revise-tasks
+        visit: all
+        directive:
+          - ./moira-ws/todo-list-${executionId}
+          - coordination.md
+          - authority.md
+          - revision.md
+          - workflow-guide.md
+          - acceptance.md
+          - personally verify the entire assignment as lead
+      - name-at-intake
+      - at: teleport-revise-tasks
+        directive:
+          - Update the title for a scope change
+          - Name the run in workflow-guide.md
+      - at: execute-task
+        visit: last
+        directive:
+          - Review release notes
+          - The approved notes are accurate
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+        total_tasks: 3
+        tasks: *id001
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+
+  - id: identity-resume-first-task
+    title: Resume first task
+    steps:
+      - &id003
+        at: materialize-workflow-guide
+        input: {}
+      - &id004
+        at: capture-requirements
+        input: {}
+      - &id005
+        at: obtain-tasks
+        input:
+          tasks: &id002
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+      - &id006
+        notify: notify-checklist-ready
+      - at: execute-task
+        input:
+          evidence: The draft lists CSV export and matches the release manifest
+          progress_execution_outcome: Release notes drafted
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+        total_tasks: 2
+        tasks: *id002
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+    checks:
+      - name-at-intake
+      - at: execute-task
+        visit: last
+        directive:
+          - Review release notes
+          - The approved notes are accurate
+  - id: identity-revise-second-task
+    title: Revise second task
+    steps:
+      - *id003
+      - *id004
+      - *id005
+      - *id006
+      - at: execute-task
+        input:
+          evidence: The draft lists CSV export and matches the release manifest
+          progress_execution_outcome: Release notes drafted
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+      - at: teleport-revise-tasks
+        input:
+          tasks: &id007
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Check CSV examples
+              expected_result: Examples match the export
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: The owner requires a CSV example check before review
+          progress_execution_outcome: Release notes drafted
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+        total_tasks: 3
+        tasks: *id007
+        current_task_action: Check CSV examples
+        current_task_expected_result: Examples match the export
+    checks:
+      - name-at-intake
+      - at: teleport-revise-tasks
+        directive:
+          - Update the title for a scope change
+          - Name the run in workflow-guide.md
+      - at: execute-task
+        visit: last
+        directive:
+          - Check CSV examples
+          - Examples match the export
+  - id: identity-resume-verified-draft
+    title: Resume verified draft
+    steps:
+      - *id003
+      - *id004
+      - *id005
+      - *id006
+      - at: execute-task
+        input:
+          evidence: Draft directly inspected
+          progress_execution_outcome: Release notes drafted
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+        total_tasks: 2
+        tasks: *id002
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+    checks:
+      - name-at-intake
+      - at: execute-task
+        visit: last
+        directive:
+          - Review release notes
+          - The approved notes are accurate

@@ -1,0 +1,161 @@
+cases:
+  - id: third-unit-after-repair
+    title: Correct the plan once and wait at the third of five approved units
+    steps:
+      - materialize-workspace
+      - &invalid
+        at: get-task
+        input: { task_file: nope }
+        reject:
+          rule: required
+          field: execution_file
+          because: A partial task cannot advance the plan.
+      - get-task-interactive
+      - answer: create-plan
+        with: &five
+          plan_steps: &units
+            - { title: Unit 1 }
+            - { title: Unit 2 }
+            - { title: Unit 3 }
+            - { title: Unit 4 }
+            - { title: Unit 5 }
+          progress_plan_outcome: Five-unit plan ready for review
+      - plan-review-3
+      - answer: repair-plan
+        with:
+          plan_steps: *units
+          progress_plan_outcome: Corrected plan replaced the rejected revision
+      - answer: plan-review-4
+        with: { progress_plan_outcome: Plan reviewed clean }
+      - notify: notify-plan-approval
+      - answer: present-plan-2
+        with: { approval: yes, progress_plan_outcome: Plan approved }
+      - repeat: 2
+        steps:
+          - answer: execute-step
+            with: { progress_execution_outcome: "Unit ${index} done" }
+    expect:
+      status: waiting
+      at: execute-step
+      variables: { current_step: 2, total_steps: 5, plan_steps: *units }
+
+  - id: automatic-five-unit-plan
+    title: Start work without an approval wait after a clean autonomous review
+    steps:
+      - materialize-workspace
+      - *invalid
+      - get-task-autonomous
+      - answer: create-plan
+        with: *five
+      - answer: plan-review
+        with: { progress_plan_outcome: Plan reviewed clean }
+      - notify: notify-work-started
+    expect:
+      status: waiting
+      at: execute-step
+      variables: { current_step: 0, total_steps: 5 }
+
+  - id: replace-monthly-draft
+    title: Preserve the January decision and approve the replacement quarterly plan
+    steps:
+      - materialize-workspace
+      - answer: get-task-interactive
+        without: [execution_note]
+        with: { progress_scope_outcome: "Interactive draft for January only, no publication" }
+      - answer: create-plan
+        with:
+          plan_steps: [&january { title: Draft January figures }]
+          progress_plan_outcome: One monthly draft
+      - plan-review
+      - notify: notify-plan-approval
+      - answer: present-plan
+        with: { approval: no, progress_plan_outcome: The owner requested all three months }
+      - answer: revise-plan
+        with:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/002/plan.md
+          plan_steps: [*january, { title: Draft February figures }, { title: Draft March figures }]
+          progress_scope_outcome: &quarter "Interactive draft for the first quarter, no publication"
+          progress_plan_outcome: Three monthly drafts
+      - answer: plan-review-4
+        with: { progress_plan_outcome: Plan reviewed clean }
+      - notify: notify-plan-approval
+      - answer: present-plan-2
+        with: { approval: yes, progress_plan_outcome: Plan approved }
+    checks:
+      - at: present-plan
+        visit: 2
+        variables: { progress_scope_outcome: *quarter }
+      - changes:
+          present-plan.decision_file:
+            - ./moira-ws/quick-task-${executionId}/plans/001/decision.md
+            - ./moira-ws/quick-task-${executionId}/plans/002/decision.md
+    expect:
+      status: waiting
+      at: execute-step
+      variables: { total_steps: 3, progress_scope_outcome: *quarter }
+
+  - id: inspect-plan-repair
+    title: Show the three tasks and the second review after a rejected draft
+    steps:
+      - materialize-workspace
+      - answer: get-task-autonomous
+        with:
+          execution_note: Show the repair loop
+          progress_scope_outcome: Task contract captured
+      - answer: create-plan
+        with:
+          plan_steps: &pipeline [{ title: Parse }, { title: Build }, { title: Verify }]
+          progress_plan_outcome: Three-unit plan ready for review
+      - answer: plan-review-3
+        with: { progress_plan_outcome: Plan review found a blocking issue }
+      - answer: repair-plan
+        with:
+          plan_steps: *pipeline
+          progress_plan_outcome: Corrected plan replaced the rejected revision
+    expect:
+      status: waiting
+      at: plan-review
+      variables:
+        {
+          plan_steps: *pipeline,
+          current_plan_file: "./moira-ws/quick-task-${executionId}/plans/002/plan.md",
+        }
+
+  - id: page-answer
+    title: Continue to plan review after the owner supplies the missing task
+    steps:
+      - materialize-workspace
+      - answer: get-task-autonomous
+        with:
+          progress_scope_outcome: Task contract captured from the run page
+          execution_note: Task named on the run page
+      - answer: create-plan
+        with:
+          plan_steps: &pair [{ title: Draft }, { title: Check }]
+          progress_plan_outcome: Two-unit plan ready for review
+    expect:
+      status: waiting
+      at: plan-review
+      variables: { plan_steps: *pair, operating_mode: autonomous }
+
+  - id: form-retry
+    title: Correct only the invalid task path in a complete answer from the page
+    steps:
+      - materialize-workspace
+      - answer: get-task-autonomous
+        with:
+          task_file: nope
+          progress_scope_outcome: &summary Captured from the page
+          execution_note: &note Task named on the page
+        reject:
+          rule: pattern
+          field: task_file
+          because: The task path must belong to this workspace.
+      - answer: get-task-autonomous
+        with:
+          progress_scope_outcome: *summary
+          execution_note: *note
+    expect:
+      status: waiting
+      at: create-plan
+      variables: { progress_scope_outcome: *summary, operating_mode: autonomous }

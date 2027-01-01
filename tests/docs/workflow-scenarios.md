@@ -101,6 +101,52 @@ coverage of both graphs. If a case declares `variables: {}`, it can still check 
 rejections, notices and status, and partial fields in `checks.final` when supplied. Include the fields that
 matter, such as `delivery_status`, before relying on a passing comparison.
 
+### Share a case with a persisted test
+
+Give the case a stable ID and describe what a caller must observe. For a refused answer, check
+the rejection rule and supply a corrected reply. Keep the observable decision independent of
+private router names. For example, the [assignment cases](../workflow/cases/product-orchestrator/cases/upgrade.yaml)
+use [the same two replies](../workflow/cases/product-orchestrator/fixtures/upgrade.yaml) for a regular
+assignment and a staged release.
+
+From the repository root, run both cases and then check the persisted upgrade.
+
+```bash
+npm run simulate -- tests/workflow/cases/product-orchestrator.yaml --group upgrade
+npm run test:workflow -- --file tests/workflow/scenarios/product-orchestrator.test.ts
+```
+
+The [upgrade test](../workflow/scenarios/product-orchestrator.test.ts) reads the cases with
+`loadCases`. Version 5 accepts the old selection. On version 6 the caller must omit it.
+The simulator checks the corrected route. The persisted test also verifies which attempt
+survives a guide refresh and whether the assignment stays intact. Preserve rejected inputs
+when replaying that boundary. A delivery-only run can skip those inputs.
+
+When a previous version accepted a different sequence, keep its inputs beside its fixture.
+Run the historical case on that version before exercising recovery on the stored execution.
+
+```bash
+previous=tests/fixtures/task-identity-earlier/product-orchestrator-2.0.0
+npm run simulate -- "$previous.yaml" --graph "$previous.json.fixture"
+```
+
+For example, the [earlier Todo List](../fixtures/task-identity-earlier/todo-list-3.11.1.yaml)
+and the [current list](../workflow/cases/todo-list.yaml) both cover revising the second task.
+The archive suite runs `identity-` cases against the adjacent snapshot. The integration
+test switches definitions on a saved execution and submits the old attempt before recovery.
+A pause before the first reply needs only the stored execution test. A new simulation
+cannot prove that an existing attempt, workspace or receipt survived.
+
+```bash
+npm run simulate -- tests/workflow/cases/todo-list.yaml --case identity-revise-second-task
+npm run test:workflow -- --file tests/workflow/scenarios/task-identity-versions.test.ts
+npm run test:integration -- --file tests/integration/catalog-task-identity.test.ts
+```
+
+Use `--compare` with a local graph copy to check the same replies after an edit.
+A renamed internal router can appear in the trace while both cases still pass.
+Routing an assignment to a premature stop must fail at the next expected request.
+
 ### Write and organize examples
 
 Keep a small suite in one file with `workflow` and `cases`. For a larger suite, use an
@@ -152,6 +198,9 @@ how someone answered.
 - For an invalid reply, specify `reject` with the expected validation `rule`, optional
   `field` and a human explanation in `because`. Follow it with a corrected answer or
   end with `expect: { status: rejected, at: review }` to test just the refusal.
+  Before adding another refusal, expand the cases and compare the preceding accepted actions,
+  the invalid input, the rule and the field. Keep a repeated input when its history or a client
+  checks a distinct consequence, such as retaining the same open attempt after a refusal.
   A refusal must leave variables unchanged.
   The engine reports the first error. Change one thing at a time to distinguish the intended
   refusal from a broken fixture.
@@ -200,12 +249,30 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
   at least one match and checks each occurrence.
 - On a request, use `directive` or `notDirective` for specific required or forbidden fragments.
   Use `directiveOnce` when each listed fragment must appear exactly once.
+  To ensure an earlier answer does not change the next question, compare the complete rendered
+  instructions with `{ at: ask, visit: 2, sameDirectiveAsVisit: 1 }`. The reference must be a
+  positive visit number strictly earlier than the selected visit of the same request. Both
+  instructions must contain text. Select a later visit explicitly or use `last` on a repeated
+  request. See the [renewed audit choice](../workflow/cases/workflow-management-flow/cases/audit.yaml).
   Use `directiveVars` or `notDirectiveVars` for complete text held in a named variable.
   `variables` selects fields at that pause and `absent` forbids top-level keys.
 - `final` selects fields from the last state. Objects in checkpoints may have extra keys.
   Arrays must match in length and order. Use `expect.variables` to reject extra nested keys.
   `exits` maps a node to its ordered non-null exit keys. Use it when two choices reach
   the same successor but must stay distinguishable.
+- Use `changedTo` to check that a value changed in time. The interval starts with
+  the first visit to `from` and ends just before the first visit to `before`. Both visits
+  must exist in that order. Each named field must change within the interval and its last
+  observed change must match. The initial snapshot and assignments that leave the value
+  unchanged do not count. See [delivery decisions](../workflow/cases/workflow-management-flow/cases/delivery.yaml).
+
+  ```yaml
+  checks:
+    - from: ask-upload
+      before: notify-upload-not-saving
+      changedTo: { upload_success: declined, repository_result: not_requested }
+  ```
+
 - For a length boundary, declare a [repeated character](../workflow/cases/software-development-flow/fixtures/strings.yaml)
   under `strings`, for example `limit: { text: R, repeat: 8000 }`. Use `${limit}` and
   `${limit}R` in inputs to distinguish 8,000 from 8,001 characters. A character may repeat
@@ -214,7 +281,10 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
 ### Check user messages and gates
 
 Use `notify` in the ordered steps. To check its text, add a checkpoint with `notify` and
-`includes`, `excludes` or an exact `firstLine`. With `delivery`, use `progressList` to match everything from
+`includes`, `excludes` or an exact `firstLine`. Use `includesOnce` for fragments that must occur
+exactly once in each selected message, such as the [reason for an audit decision](../workflow/cases/workflow-management-flow/cases/messages-publication.yaml).
+Use ordered steps to check the number of messages.
+With `delivery`, use `progressList` to match everything from
 the first 📝 to the end of the message, or `progressList: null` to require that it is absent.
 Local simulation records the authored message.
 For the full message with its heading and progress, mark a production catalog case with
@@ -348,6 +418,27 @@ cannot supply, such as recovering a persisted pause from an older graph, inspect
 materialization grant, checking the process projection or comparing two language definitions.
 Reuse `loadCases` and `runCase` from [simulation-cases.ts](../helpers/simulation-cases.ts)
 when a technical assertion needs the visits of a catalog example.
+
+For a linear MCP or browser setup, [caseReplies](../helpers/case-replies.ts) expands the execution
+ID and returns accepted answers in order. Use `input(nodeId)` only if that request has one accepted
+answer. Use `actions` for repeated visits. Both skip refusals and notifications. For a form or API
+test, `rejectedInput(nodeId, field)` retrieves the single refused answer matching the rejection
+field. Submit it through the client and check the error and unchanged state before retrying.
+These helpers reject jumps. For a teleport or an external actor,
+[replay the actual steps](../workflow/engine/execution-route.test.ts) and check the waiting
+node before submitting each action.
+
+For an upgrade, run the [archived replies](../fixtures/task-identity-earlier/) up to the original
+pause, then take the continuation from the current case. [Question recovery](../helpers/resume-earlier-question.ts)
+uses the first accepted answer at the named boundary. Choose a case where that occurrence represents
+the saved question. Check the original attempt, guide update and subsequent state on the stored run.
+
+Test the simulator itself with a [small standalone graph](../fixtures/comparison/graph.json).
+For example, to inspect only reviews in one group, run
+
+```bash
+npm run simulate -- tests/fixtures/comparison/replies.yaml --graph tests/fixtures/comparison/graph.json --group basic --node review
+```
 
 The [synthetic scenario runner](../helpers/scenario-runner.ts) serves engine tests with small
 graphs built for a single property. It drives the same simulation frames as YAML cases.

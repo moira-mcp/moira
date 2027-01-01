@@ -2,7 +2,6 @@
  * An update can change a paused directive or file list even after guidance is refreshed.
  * Start on the complete earlier definition and continue the same run with an ordinary step.
  */
-
 import { executionFixture } from "../../fixtures/execution.js";
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
@@ -12,7 +11,7 @@ import {
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
-
+import { loadCases } from "../../helpers/simulation-cases.js";
 const USER_ID = "wmf-compatibility-user";
 const current = catalogGraph("workflow-management-flow");
 const internalNodes = new Set(
@@ -20,7 +19,6 @@ const internalNodes = new Set(
     .filter((node) => node.type === "condition" || node.type === "expression")
     .map((node) => node.id),
 );
-
 function earlierDefinition(version: string): WorkflowGraph {
   return JSON.parse(
     readFileSync(
@@ -34,59 +32,38 @@ function earlierDefinition(version: string): WorkflowGraph {
 }
 const beforeDelivery = earlierDefinition("6.19.3");
 const beforeFeedback = earlierDefinition("8.4.0");
+const workspace = "./moira-ws/wmf";
+const currentCases = loadCases("tests/workflow/cases/workflow-management-flow.yaml");
 
-/** The first step's answer: what the run is for, in which mode, and where it works. */
-const WORKSPACE = {
-  action_type: "create",
-  operating_mode: "interactive",
-  workspace_path: "./moira-ws/wmf",
-  execution_note: "Release list",
-  progress_source_outcome: "A new workflow, interactive",
-};
+function routeFor(id: string, version?: string) {
+  const suite = version
+    ? loadCases(
+        "tests/fixtures/task-identity-earlier/workflow-management-flow-" + version + ".yaml",
+      )
+    : currentCases;
+  const scenario = suite.cases.find((c) => c.id === (version ? "identity-" : "resume-") + id);
+  if (!scenario) throw new Error("Missing continuation: " + id);
+  const inputs = scenario.steps.flatMap((s) => {
+    if (!("input" in s)) return [];
+    if (!s.input || Array.isArray(s.input) || typeof s.input !== "object")
+      throw new Error("Expected object at " + s.at);
+    return [{ at: s.at, input: s.input }];
+  });
+  return { inputs, wait: scenario.expect.at };
+}
+function answerFor(id: string, node: string) {
+  const answer = routeFor(id)
+    .inputs.reverse()
+    .find((a) => a.at === node);
+  if (!answer) throw new Error("Missing reply at " + node + " in " + id);
+  return answer.input;
+}
 
-const ANSWERS: Record<string, Record<string, unknown>> = {
-  "gather-workflow-requirements": {
-    complexity_tier: "standard",
-    progress_requirements_outcome: "Collect release items for approval",
-  },
-  "prepare-edit-workflow": {
-    workflow_artifact_path: "./moira-ws/wmf/workflow.json",
-    local_workflow_path: "",
-    progress_source_outcome: "Selected the current server workflow",
-  },
-  "gather-edit-requirements": {
-    recorded_tier: "complex",
-    complexity_tier: "complex",
-    progress_requirements_outcome: "Retain the subworkflow and add a sign-off",
-  },
-  "approve-structure": { structure_approved: "yes" },
-  "present-edit-plan": { plan_approval: "yes" },
-  "design-workflow-structure": {
-    planned_changes: [{ title: "Collect the release items" }],
-    progress_design_outcome: "Design ready",
-  },
-  "create-edit-plan": {
-    planned_changes: [{ title: "Add the sign-off step" }],
-    progress_design_outcome: "Edit plan ready",
-  },
-  "create-workflow-json": {
-    workflow_artifact_path: "./moira-ws/wmf/workflow.json",
-    progress_build_outcome: "Built",
-  },
-  "apply-workflow-changes": { progress_build_outcome: "Changes applied" },
-  "review-workflow-design": { design_review_outcome: "pass" },
-  "review-workflow-quality": {
-    quality_review_outcome: "pass",
-    progress_review_outcome: "No findings",
-  },
-  "audit-complete-workflow": { additional_edit_scope: "none" },
-};
-
-async function startAtBootstrap(
-  before: WorkflowGraph,
-  action: "create" | "edit" = "create",
-  requestBasis?: string,
-) {
+async function pauseAt(before: WorkflowGraph, boundary = "materialize-workspace-bootstrap") {
+  const inputs =
+    before.metadata.version === current.metadata.version
+      ? routeFor("progress").inputs.slice(0, 1)
+      : routeFor(boundary, before.metadata.version).inputs;
   const { repository, executor, diagnose, recover } = executionFixture();
   await repository.saveWorkflow(before, USER_ID);
   const executionId = await executor.startWorkflow(before, undefined, USER_ID, "Release list");
@@ -97,24 +74,13 @@ async function startAtBootstrap(
     if (!attemptId) throw new Error("Missing step attempt in the presentation");
     return executor.executeStep(executionId, input, undefined, { userId: USER_ID, attemptId });
   };
-  const bootstrap = await step(await present(executionId), {
-    ...WORKSPACE,
-    ...(requestBasis && { request_basis: requestBasis }),
-    ...(action === "edit"
-      ? {
-          action_type: "edit",
-          workflow_identity: "release-list",
-          offline_mode: false,
-          progress_source_outcome: "Resolve the release list to edit",
-        }
-      : {}),
-  });
-  expect((await repository.getExecution(executionId))!.currentNodeId).toBe(
-    "materialize-workspace-bootstrap",
-  );
-  return { repository, executionId, diagnose, recover, step, bootstrap };
+  let pause = await present(executionId);
+  for (const { at, input } of inputs) {
+    expect((await repository.getExecution(executionId))!.currentNodeId).toBe(at);
+    pause = await step(pause, input);
+  }
+  return { repository, executionId, diagnose, recover, step, bootstrap: pause };
 }
-
 async function refreshGuidance(repository: InMemoryRepository, executionId: string) {
   const paused = (await repository.getExecution(executionId))!;
   const graph = (await repository.getWorkflowGraph(paused.workflowId, USER_ID))!;
@@ -124,64 +90,11 @@ async function refreshGuidance(repository: InMemoryRepository, executionId: stri
   await repository.acknowledgeGuidance(executionId, USER_ID, graph.metadata.version);
   return { files, confirmed: (await repository.getExecution(executionId))! };
 }
-
-const createPath = [
-  "gather-workflow-requirements",
-  "design-workflow-structure",
-  "review-workflow-design",
-  "approve-structure",
-  "create-workflow-json",
-  "review-workflow-quality",
-  "user-final-review",
-];
-const editPath = [
-  "prepare-edit-workflow",
-  "gather-edit-requirements",
-  "audit-complete-workflow",
-  "create-edit-plan",
-  "review-workflow-design",
-  "present-edit-plan",
-  "apply-workflow-changes",
-  "review-workflow-quality",
-];
-
-async function startEarlierEditAtRequirements() {
-  const run = await startAtBootstrap(earlierDefinition("7.3.1"), "edit");
-  const prepare = await run.step(run.bootstrap);
-  const requirements = await run.step(prepare, {
-    ...ANSWERS["prepare-edit-workflow"],
-    escalation_reason: "",
-  });
-  return { ...run, requirements };
-}
-
-const earlierAnswer = {
-  recorded_tier: "standard",
-  complexity_tier: "standard",
-  progress_requirements_outcome: "Add release sign-off",
-};
-const declineAudit = {
-  full_antipattern_audit: "no",
-  decision_summary: "The owner declined the optional audit for this release list.",
-};
-
 describe("Workflow Management Flow runs paused on 8.4.0", () => {
   const request = "Collect release items for approval. Keep delivery on hold.";
-  const refusal = {
-    work_approved: "no",
-    final_feedback: "Collect titles only. Keep the result private.",
-    lowering_request: "Use the simple level for titles only.",
-    complexity_tier: "simple",
-    escalation_reason: "",
-    progress_delivery_outcome: "Scope changed, delivery on hold",
-  };
-
+  const refusal = answerFor("scope", "user-final-review");
   test("the original bootstrap continues after refreshing the guides and templates", async () => {
-    const { repository, executionId, diagnose, step, bootstrap } = await startAtBootstrap(
-      beforeFeedback,
-      "create",
-      request,
-    );
+    const { repository, executionId, diagnose, step, bootstrap } = await pauseAt(beforeFeedback);
     await repository.saveWorkflow(current, USER_ID);
     await expect(step(bootstrap)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
     const { files, confirmed } = await refreshGuidance(repository, executionId);
@@ -201,13 +114,11 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
       currentNodeId: "gather-workflow-requirements",
     });
   });
-
   test.each([
     {
       nodeId: "user-final-review",
       changed: "node.connections",
-      prior: [ANSWERS["review-workflow-quality"]],
-      answer: refusal,
+      source: "scope",
       next: "resolve-final-feedback",
       reference: refusal.final_feedback,
       preserved: { complexity_tier: "simple" },
@@ -215,43 +126,31 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
     {
       nodeId: "revise-create-requirements",
       changed: "node.directive",
-      // A refusal recorded on 8.4.0 already took the old route. Do not ask for it twice.
-      prior: [ANSWERS["review-workflow-quality"], refusal],
-      answer: {
-        planned_changes: [{ title: "Collect titles" }],
-        progress_requirements_outcome: "Titles only, private",
-        revision_base: "current",
-      },
+      source: "titles",
       next: "create-workflow-json",
-      reference: `${WORKSPACE.workspace_path}/workflow-requirements.md`,
+      reference: `${workspace}/workflow-requirements.md`,
       preserved: { "user-final-review": refusal, complexity_tier: "simple" },
     },
     {
       nodeId: "fix-quality-issues",
       changed: "node.inputSchema",
-      prior: [{ quality_review_outcome: "repair", progress_review_outcome: "Check the refusal" }],
-      answer: {
-        repair_outcome: "not_reproduced",
-        progress_review_outcome: "Counterevidence awaits independent review",
-      },
+      source: "challenge",
       next: "review-workflow-quality",
-      reference: `${WORKSPACE.workspace_path}/workflow-quality-review.md`,
+      reference: `${workspace}/workflow-quality-review.md`,
       preserved: { complexity_tier: "standard", progress_build_outcome: "Built" },
     },
   ])("recovers $nodeId and continues to $next on the same run", async (scenario) => {
-    const { nodeId, changed, prior, answer, next, reference, preserved } = scenario;
-    const { repository, executionId, diagnose, recover, step, bootstrap } = await startAtBootstrap(
-      beforeFeedback,
-      "create",
-      request,
-    );
-    let pause = await step(bootstrap);
-    for (const previous of createPath.slice(0, createPath.indexOf("review-workflow-quality"))) {
-      pause = await step(pause, ANSWERS[previous]);
-    }
-    for (const input of prior) pause = await step(pause, input);
+    const { nodeId, changed, source, next, reference, preserved } = scenario;
+    const answer = answerFor(source, nodeId);
+    const {
+      repository,
+      executionId,
+      diagnose,
+      recover,
+      step,
+      bootstrap: pause,
+    } = await pauseAt(beforeFeedback, nodeId);
     expect((await repository.getExecution(executionId))!.currentNodeId).toBe(nodeId);
-
     await repository.saveWorkflow(current, USER_ID);
     const { confirmed } = await refreshGuidance(repository, executionId);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
@@ -278,7 +177,7 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
       globalContext: {
         variables: {
           ...preserved,
-          workflow_artifact_path: ANSWERS["create-workflow-json"].workflow_artifact_path,
+          workflow_artifact_path: workspace + "/workflow.json",
           "get-action-type": { request_basis: request },
           [nodeId]: answer,
         },
@@ -286,7 +185,6 @@ describe("Workflow Management Flow runs paused on 8.4.0", () => {
     });
   });
 });
-
 describe("Workflow Management Flow runs started before the authoring rules changed", () => {
   test.each([
     { choice: "settled at intake", predecided: true, revisit: false, waiting: false },
@@ -295,25 +193,16 @@ describe("Workflow Management Flow runs started before the authoring rules chang
   ])(
     "updating at the 7.3.1 audit question keeps the same wait and visit ($choice)",
     async ({ predecided, revisit, waiting }) => {
-      const { repository, executionId, diagnose, recover, step, requirements } =
-        await startEarlierEditAtRequirements();
+      const source = revisit ? "revisited" : predecided ? "settled" : "open";
+      const {
+        repository,
+        executionId,
+        diagnose,
+        recover,
+        step,
+        bootstrap: question,
+      } = await pauseAt(earlierDefinition("7.3.1"), source);
       const nodeId = "ask-full-antipattern-audit";
-      let question = await step(requirements, { ...earlierAnswer, audit_predecided: predecided });
-      if (revisit) {
-        const plan = await step(question, declineAudit);
-        const review = await step(plan, ANSWERS["create-edit-plan"]);
-        const reassess = await step(review, { design_review_outcome: "replan" });
-        question = await step(reassess, {
-          revision_base: "audit",
-          additional_edit_scope: "none",
-          planned_changes: [{ title: "Add the sign-off step" }],
-          progress_requirements_outcome: "The owner now wants a full audit before planning",
-          progress_design_outcome: "Replan after the audit",
-          progress_build_outcome: "Pending",
-          progress_review_outcome: "Pending",
-          progress_delivery_outcome: "Pending",
-        });
-      }
       const paused = (await repository.getExecution(executionId))!;
       const open = {
         executionId,
@@ -330,7 +219,6 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       expect(paused.visits?.filter((v) => v.nodeId === "notify-audit-question")).toHaveLength(
         predecided ? 0 : 1,
       );
-
       // Saving the definition re-evaluates the gate before the agent can refresh or recover.
       // A false-to-true change here would schedule a reminder in the database repository.
       await repository.saveWorkflow(current, USER_ID);
@@ -347,9 +235,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
           }),
         ]),
       });
-      const answer = revisit
-        ? { full_antipattern_audit: "yes", decision_summary: "The owner requested a full audit." }
-        : declineAudit;
+      const answer = answerFor(source, nodeId);
       await expect(step(question, answer)).rejects.toThrow("ATTEMPT_STALE");
       const recovered = await recover(confirmed, nodeId, {});
       if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
@@ -367,16 +253,25 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       ]);
     },
   );
-
   test("a 7.3.1 edit needs its original request to recover and honors a settled audit choice", async () => {
-    const { repository, executionId, diagnose, recover, step, requirements } =
-      await startEarlierEditAtRequirements();
     const nodeId = "gather-edit-requirements";
+    const {
+      repository,
+      executionId,
+      diagnose,
+      recover,
+      step,
+      bootstrap: requirements,
+    } = await pauseAt(earlierDefinition("7.3.1"), nodeId);
+    const earlierAnswer = {
+      recorded_tier: "standard",
+      complexity_tier: "standard",
+      progress_requirements_outcome: "Add release sign-off",
+    };
     const paused = (await repository.getExecution(executionId))!;
     expect(paused.currentNodeId).toBe(nodeId);
     const intake = paused.globalContext.variables["get-action-type"];
     if (!intake || typeof intake !== "object") throw new Error("Missing original edit intake");
-
     await repository.saveWorkflow(current, USER_ID);
     await expect(step(requirements, earlierAnswer)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
     const { confirmed } = await refreshGuidance(repository, executionId);
@@ -396,7 +291,6 @@ describe("Workflow Management Flow runs started before the authoring rules chang
       outcome: "refused",
       refusal: { kind: "missing_variables", references: ["get-action-type.request_basis"] },
     });
-
     // Recovery replaces a whole node-local value. Keep the saved identity and source permissions.
     const request = "Add sign-off to the release list. Skip the optional full audit.";
     const recovered = await recover(confirmed, nodeId, {
@@ -404,11 +298,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
     });
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     expect(recovered.result.presentation).toContain(request);
-    const decision = await step(recovered.result.presentation, {
-      ...earlierAnswer,
-      additional_edit_scope: "none",
-      audit_predecided: true,
-    });
+    const decision = await step(recovered.result.presentation, answerFor("request", nodeId));
     expect(await repository.getExecution(executionId)).toMatchObject({
       executionId,
       workflowVersion: "7.3.1",
@@ -421,7 +311,7 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         },
       },
     });
-    await step(decision, declineAudit);
+    await step(decision, answerFor("request", "ask-full-antipattern-audit"));
     const moved = (await repository.getExecution(executionId))!;
     expect(
       moved.visits
@@ -430,7 +320,6 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         .filter((id) => !internalNodes.has(id)),
     ).toEqual([nodeId, "ask-full-antipattern-audit", "create-edit-plan"]);
   });
-
   test.each([
     ["create", "design-workflow-structure", "waiting"],
     ["create", "create-workflow-json", "engine"],
@@ -442,14 +331,14 @@ describe("Workflow Management Flow runs started before the authoring rules chang
   ] as const)(
     "the 6.19.3 %s run paused at %s receives the current %s guide on direct recovery",
     async (action, nodeId, topic) => {
-      const { repository, executionId, diagnose, recover, step, bootstrap } =
-        await startAtBootstrap(beforeDelivery, action);
-      const path = action === "create" ? createPath : editPath;
-      const index = path.indexOf(nodeId);
-      let presentation = await step(bootstrap);
-      for (const previous of path.slice(0, index)) {
-        presentation = await step(presentation, ANSWERS[previous]);
-      }
+      const { repository, executionId, diagnose, recover, step, bootstrap } = await pauseAt(
+        beforeDelivery,
+        nodeId,
+      );
+      let presentation = bootstrap;
+      const { inputs: route, wait } = routeFor(action);
+      const index = route.findIndex((r) => r.at === nodeId);
+      if (index < 0) throw new Error("Missing upgrade reply at " + nodeId);
       const paused = (await repository.getExecution(executionId))!;
       expect(paused.currentNodeId).toBe(nodeId);
       await repository.saveWorkflow(current, USER_ID);
@@ -465,27 +354,28 @@ describe("Workflow Management Flow runs started before the authoring rules chang
           }),
         ]),
       });
-
       const recovered = await recover(confirmed, nodeId, {});
       if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
       presentation = recovered.result.presentation;
       expect(presentation).not.toContain(`Step attempt ID: ${attempt!.attemptId}`);
       expect((await repository.getExecution(executionId))!.currentNodeId).toBe(nodeId);
-      expect(presentation).toContain(`${WORKSPACE.workspace_path}/reference/`);
+      expect(presentation).toContain(`${workspace}/reference/`);
       expect(presentation).toContain(`${topic}.md`);
       expect(files).toContainEqual({
         path: `reference/${topic}.md`,
         content: current.variableRegistry![`workflow_reference_${topic}`].default,
       });
-      await step(presentation, ANSWERS[nodeId]);
+      await step(presentation, route[index].input);
       const moved = (await repository.getExecution(executionId))!;
-      expect(moved).toMatchObject({ executionId, currentNodeId: path[index + 1] });
+      expect(moved).toMatchObject({
+        executionId,
+        currentNodeId: route[index + 1]?.at ?? wait,
+      });
       expect(moved.visits?.filter((visit) => visit.nodeId === nodeId).at(-1)).toMatchObject({
         exitKey: nodeId.startsWith("review-") ? "pass" : "success",
       });
     },
   );
-
   test("a run paused on the workspace bootstrap is untouched by the new progress reference", async () => {
     // The reference is a registry value a run copies when it starts, and the bootstrap step does
     // not declare it as an input: its wording is not part of what the paused step is bound to.
@@ -499,13 +389,8 @@ describe("Workflow Management Flow runs started before the authoring rules chang
         },
       },
     };
-    const { repository, executionId, diagnose, step, bootstrap } = await startAtBootstrap(
-      before,
-      "create",
-      "Collect release items for approval",
-    );
+    const { repository, executionId, diagnose, step, bootstrap } = await pauseAt(before);
     const paused = (await repository.getExecution(executionId))!;
-
     await repository.saveWorkflow(current, USER_ID);
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
     const diagnosis = await diagnose(paused, attempt);
@@ -520,11 +405,10 @@ describe("Workflow Management Flow runs started before the authoring rules chang
     );
   });
 });
-
 describe("Workflow Management Flow runs paused on 6.19.3", () => {
   test("the changed file list blocks the original bootstrap even after a guidance refresh", async () => {
     const { repository, executionId, diagnose, recover, step, bootstrap } =
-      await startAtBootstrap(beforeDelivery);
+      await pauseAt(beforeDelivery);
     await repository.saveWorkflow(current, USER_ID);
     await expect(step(bootstrap)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
     const { files, confirmed } = await refreshGuidance(repository, executionId);
@@ -550,26 +434,15 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
       currentNodeId: "gather-workflow-requirements",
     });
   });
-
   test("a changed upload decision is diagnosed, recovered and declined on the same run", async () => {
-    const { repository, executionId, diagnose, recover, step, bootstrap } =
-      await startAtBootstrap(beforeDelivery);
-    const requirements = await step(bootstrap);
-    const build = await step(requirements, {
-      complexity_tier: "simple",
-      planned_changes: [{ title: "Collect the release items" }],
-      progress_requirements_outcome: "One release list",
-    });
-    const review = await step(build, ANSWERS["create-workflow-json"]);
-    const approval = await step(review, {
-      light_review_outcome: "pass",
-      light_repair_pending: "",
-      progress_review_outcome: "Release list checked",
-    });
-    const upload = await step(approval, {
-      work_approved: "yes",
-      progress_delivery_outcome: "Approved",
-    });
+    const {
+      repository,
+      executionId,
+      diagnose,
+      recover,
+      step,
+      bootstrap: upload,
+    } = await pauseAt(beforeDelivery, "ask-upload");
     const paused = (await repository.getExecution(executionId))!;
     expect(paused.currentNodeId).toBe("ask-upload");
     const attempt = await repository.getCurrentExecutionAttempt(executionId, USER_ID);
@@ -584,7 +457,6 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
         }),
       ]),
     });
-
     const { files, confirmed } = await refreshGuidance(repository, executionId);
     const earlierDecline = {
       workflow_name: "Release list",
@@ -598,18 +470,13 @@ describe("Workflow Management Flow runs paused on 6.19.3", () => {
     if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
     for (const topic of ["authority", "delivery"]) {
       const path = `reference/${topic}.md`;
-      expect(recovered.result.presentation).toContain(`${WORKSPACE.workspace_path}/${path}`);
+      expect(recovered.result.presentation).toContain(`${workspace}/${path}`);
       expect(files).toContainEqual({
         path,
         content: current.variableRegistry![`workflow_reference_${topic}`].default,
       });
     }
-    await step(recovered.result.presentation, {
-      ...earlierDecline,
-      delivery_ref: "./moira-ws/wmf/delivery.md",
-      upload_method: "none",
-      sync_authorized: false,
-    });
+    await step(recovered.result.presentation, answerFor("decline", "ask-upload"));
     const finished = (await repository.getExecution(executionId))!;
     expect(finished).toMatchObject({ executionId, workflowVersion: "6.19.3", status: "completed" });
     expect(finished.globalContext.variables).toMatchObject({

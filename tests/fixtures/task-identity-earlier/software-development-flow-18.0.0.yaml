@@ -1,0 +1,55 @@
+workflow: software-development-flow
+cases:
+  - id: identity-review-saved-tests
+    title: Review saved tests
+    steps:
+      - at: capture-task-and-context
+        input:
+          progress_intake_outcome: CSV quoting requirements and no-release authority captured
+          workspace_path: ./moira-ws/software-development-flow-csv-test
+          operating_mode: autonomous
+          visual_validation_preference: disabled
+          goal_summary: Users can export punctuation-containing values as valid CSV
+      - at: materialize-development-standards
+        input: {}
+      - at: assess-project-health
+        input:
+          progress_intake_outcome: The captured CSV export contract and current evidence support this responsibility
+          health_outcome: pass
+      - at: create-plan
+        input:
+          progress_plan_outcome: Plan r1 preserves exact outcomes and completed origins
+          plan_units:
+            - title: Implement quoted CSV export
+            - title: Verify the export consumer
+      - at: review-plan
+        input:
+          progress_plan_outcome: The captured CSV export contract and current evidence support this responsibility
+          review_outcome: pass
+          goal_summary: Users can export punctuation-containing values as valid CSV
+      - notify: notify-implementation-started
+      - at: activate-reviewed-plan
+        input:
+          progress_plan_outcome: "Plan r1: 2 executable units — quoted CSV export, consumer verification"
+          current_step_index: 1
+          vcs_commits_authorized: false
+      - at: prepare-plan-unit-implementation
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+          preparation_outcome: ready
+          visual_mode: disabled
+          approval_required: false
+      - at: implement-plan-unit
+        input:
+          progress_implementation_outcome: CSV quoting behavior and native assertions exist; README deferred
+      - at: complete-plan-unit
+        input:
+          progress_implementation_outcome: The captured CSV export contract and current evidence support this responsibility
+          completion_outcome: ready
+      - at: validate-cheap
+        input:
+          progress_tests_outcome: The captured CSV export contract and current evidence support this responsibility
+          issues_count: 0
+    expect:
+      status: waiting
+      at: review-test-adequacy

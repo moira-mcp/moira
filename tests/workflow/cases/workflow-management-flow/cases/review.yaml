@@ -21,6 +21,11 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: design-workflow-structure
+        directive:
+          - Design for complex
+          - The flow has to call a sub-process
     expect:
       status: completed
       at: end
@@ -77,6 +82,13 @@ cases:
       - decline-audit
       - approve-apply-and-review-edit
       - keep-checklist
+    checks:
+      - at: present-edit-plan
+        directive:
+          - raising the level to standard (The change adds a review-and-redo loop)
+          - cost
+        notDirective:
+          - the review gave this reason
     expect:
       status: completed
       at: end
@@ -112,6 +124,32 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: approve-structure
+        visit: all
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - "decision, edition"
+          - access to the original
+      - at: user-final-review
+        visit: all
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - "decision, presented edition"
+          - authorized source
+      - at: revise-create-requirements
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - Match the current rejection
+          - incoming proposal or final feedback
+          - Resume after a pause
+        notDirective:
+          - execution_context
+          - Add an approval boundary
+          - Clarify the completion contract
+        variables:
+          approve-structure: { structure_feedback: Add an approval boundary }
+          user-final-review: { final_feedback: Clarify the completion contract }
     expect:
       status: completed
       at: end
@@ -161,6 +199,17 @@ cases:
           progress_review_outcome: Withdrawn. On this build I declined with a blank reason and the release stayed unready.
       - finish-without-upload
     checks:
+      - at: fix-light-review-findings
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/review-repair.md → Findings across the run
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/antipatterns.md
+          - Simple tier
+        notDirective:
+          - Standard tier
+          - state.md
+          - handoffs.md
+          - evidence.md
       - at: review-workflow-minimum
         notDirective:
           - &dispute I declined with a reason and the release stayed unready.
@@ -209,6 +258,80 @@ cases:
           fix-light-review-findings: { not_reproduced_reason: *dispute }
       - at: review-workflow-minimum
         visit: 3
-        variables: { light_repair_pending: "" }
-        notDirective: [*dispute]
+        variables:
+          light_repair_pending: ""
+          fix-light-review-findings: { repair_outcome: not_reproduced }
+        notDirective: &staleRepair [*dispute, could not reproduce, The preceding repair reported]
+    expect: simple-create
+
+  - id: change-before-jump
+    title: A rebuilt workflow does not inherit an earlier repair
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-changed
+      - at: review-workflow-minimum
+        teleportTo: teleport-revise-process
+      - teleport-revise-process-none
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: review-workflow-minimum
+        visit: 3
+        variables:
+          light_repair_pending: ""
+          fix-light-review-findings: { repair_outcome: changed }
+        notDirective: *staleRepair
+    expect: simple-create
+
+  - id: lower-after-escalated-repair
+    title: A simpler replacement no longer presents the repair that raised the level
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-repair
+      - fix-light-review-findings-escalate
+      - design-workflow-structure
+      - review-workflow-design-pass
+      - notify: notify-structure-approval
+      - approve-structure-3
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - notify: notify-final-review
+      - answer: clarify-completion
+        with: { final_feedback: Keep the report as a separate file }
+      - revise-simple-basis
+      - revise-create-requirements
+      - notify: notify-create-started
+      - create-workflow-json
+      - review-workflow-minimum-pass
+      - finish-without-upload
+    checks:
+      - at: revise-create-requirements
+        visit: all
+        variables:
+          complexity_tier: simple
+          approve-structure: { structure_feedback: Drop the optional report }
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/workflow-requirements.md
+          - Match the current rejection
+          - incoming proposal or final feedback
+          - Resume after a pause
+        notDirective:
+          [execution_context, Drop the optional report, Keep the report as a separate file]
+      - at: resolve-final-feedback
+        directive: [Keep the report as a separate file]
+      - at: revise-create-requirements
+        visit: 2
+        variables:
+          user-final-review: { final_feedback: Keep the report as a separate file }
+      - at: review-workflow-minimum
+        visit: 2
+        variables:
+          light_repair_pending: ""
+          fix-light-review-findings: { repair_outcome: escalate }
+        notDirective: *staleRepair
     expect: simple-create

@@ -135,6 +135,41 @@ cases:
           rule: required
           field: decision_summary
           because: The owner needs the reason for declining the server save.
+    checks:
+      - at: ask-upload
+        directive:
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/reporting.md → Remaining suggestions
+      - at: review-workflow-minimum
+        directive:
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/review-repair.md → Findings across the run
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/antipatterns.md
+          - Simple tier
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/workflow-requirements.md
+          - the run then continues into structure design from the current requirements
+        notDirective:
+          - Standard tier
+          - state.md
+          - handoffs.md
+          - evidence.md
+      - at: user-final-review
+        directive:
+          - workflow-requirements.md
+        notDirective:
+          - edit-requirements.md
+          - Explain the raise
+      - at: create-workflow-json
+        directive:
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/antipatterns.md
+          - Simple tier
+          - Build directly from these requirements
+        notDirective:
+          - Standard tier
+          - state.md
+          - handoffs.md
+          - evidence.md
+          - workflow-design.md
     expect:
       status: rejected
       at: ask-upload

@@ -100,6 +100,9 @@ cases:
       - approve-apply-and-review-edit
       - keep-checklist
     checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        sameDirectiveAsVisit: 1
       - at: create-edit-plan
         directive: [Check the release date]
       - at: create-edit-plan
@@ -123,6 +126,15 @@ cases:
       - approve-apply-and-review-edit
       - keep-checklist
     checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        sameDirectiveAsVisit: 1
+        variables:
+          ask-full-antipattern-audit:
+            full_antipattern_audit: "no"
+            decision_summary: Decided on the evidence at hand
+        directive: ["Use the latest applicable choice in either mode, including a reversal"]
+        notDirective: [Decided on the evidence at hand]
       - at: create-edit-plan
         variables:
           ask-full-antipattern-audit: { full_antipattern_audit: no }
@@ -147,6 +159,15 @@ cases:
       - approve-apply-and-review-edit
       - keep-checklist
     checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        sameDirectiveAsVisit: 1
+        variables:
+          ask-full-antipattern-audit:
+            full_antipattern_audit: "yes"
+            decision_summary: Decided on the evidence at hand
+        directive: ["Use the latest applicable choice in either mode, including a reversal"]
+        notDirective: [Decided on the evidence at hand]
       - at: create-edit-plan
         variables:
           ask-full-antipattern-audit: { full_antipattern_audit: yes }
@@ -276,6 +297,9 @@ cases:
       - at: prepare-edit-workflow
         visit: 2
         variables: { progress_source_outcome: Check the active checklist before continuing }
+      - at: gather-edit-requirements
+        visit: 2
+        variables: { escalation_reason: "" }
       - at: user-final-review
         visit: 2
         variables: { complexity_tier: simple, escalation_reason: "" }

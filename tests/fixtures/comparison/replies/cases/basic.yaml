@@ -1,0 +1,17 @@
+cases:
+  - id: retry
+    title: Retry a refused answer on the same question
+    steps:
+      - reviewed
+      - at: report
+        input: { delivery_status: complete, summary: Missing rows }
+        reject: { rule: const, field: delivery_status, because: The report has gaps. }
+      - close
+    expect: incomplete
+  - id: direct
+    title: Skip the review and record the gaps
+    steps:
+      - at: open
+        input: { mode: direct, subject: draft }
+      - close
+    expect: incomplete

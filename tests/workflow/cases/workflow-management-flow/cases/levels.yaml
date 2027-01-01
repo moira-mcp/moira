@@ -11,6 +11,34 @@ cases:
       - review-workflow-minimum-pass
       - finish-without-upload
     checks:
+      - at: review-workflow-minimum
+        directive:
+          - reference/review.md → Check the original assignment and Checking a correction
+          - reference/artifacts.md
+          - one independent assignment by default
+          - original request, current terms and fixed subject together
+          - Separate exchanges only when
+          - bias the observation
+          - judge before weighing prior conclusions
+          - Hold for missing access or independence
+          - reachable example or reliable evidence before demanding a fix
+          - bounded correction or new counterevidence
+          - return to the finding author
+          - full affected delta
+          - Restore fresh full review if
+          - basis changed
+          - reach is uncertain
+          - context or independence is lost
+          - critic is unavailable
+          - either side requests it
+        notDirective:
+          - wait for expectations
+      - at: review-workflow-minimum
+        directive:
+          - reference/engine.md → Waiting and notifications
+          - answer four questions
+          - does every notification's message
+          - notification content rules in
       - at: gather-workflow-requirements
         directive: [Create a release checklist that checks each item before sign-off.]
       - at: create-workflow-json
@@ -79,6 +107,10 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: user-final-review
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/review-repair.md → Findings across the run
     expect:
       status: completed
       at: end
@@ -93,6 +125,35 @@ cases:
       - approve-apply-and-review-edit
       - keep-checklist
     checks:
+      - at: review-workflow-quality
+        directive:
+          - reference/review.md → Check the original assignment and Checking a correction
+          - reference/artifacts.md
+          - one independent assignment by default
+          - original request, current terms and fixed subject together
+          - Separate exchanges only when
+          - bias the observation
+          - judge before weighing prior conclusions
+          - Hold for missing access or independence
+          - reachable example or reliable evidence before demanding a fix
+          - bounded correction or new counterevidence
+          - return to the finding author
+          - full affected delta
+          - Restore fresh full review if
+          - basis changed
+          - reach is uncertain
+          - context or independence is lost
+          - critic is unavailable
+          - either side requests it
+        notDirective:
+          - wait for expectations
+      - at: review-workflow-quality
+        directive:
+          - reference/waiting.md → Review
+          - reference/engine.md → Waiting and notifications
+          - Block violations
+          - unauthorized effects
+          - missing or duplicate notices
       - at: audit-complete-workflow
         directive:
           - Assess impact on every complex edit.
@@ -125,6 +186,10 @@ cases:
       - keep-local-artifact
       - notify: notify-upload-not-saving
       - notify: notify-finished
+    checks:
+      - at: ask-upload
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/reporting.md → Remaining suggestions
     expect:
       status: completed
       at: end
@@ -155,6 +220,23 @@ cases:
       - notify: notify-upload-not-saving
       - notify: notify-finished
     checks:
+      - at: report-final-result
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/reporting.md
+          - edit-requirements.md
+          - complex
+          - Two review loops now interact
+          - workflow-quality-review.md
+          - after a raise from simple
+          - workflow-light-review.md
+        notDirective:
+          - full antipattern audit of the whole workflow did not run
+      - at: apply-workflow-changes
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
       - at: audit-complete-workflow
         variables:
           ask-full-antipattern-audit: { full_antipattern_audit: no }
@@ -175,6 +257,13 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: approve-structure
+        directive:
+          - raising the level to standard (The check must be redone until it passes, which is a review-and-redo loop)
+          - cost
+        notDirective:
+          - the review gave this reason
     expect:
       status: completed
       at: end
@@ -299,3 +388,76 @@ cases:
       status: completed
       at: end
       variables: { complexity_tier: standard, upload_success: declined }
+
+  - id: complex-rework
+    title: Keep the complex design guidance through a rejected plan and a quality repair
+    steps:
+      - open-checklist
+      - edit-complex
+      - audit-complete-workflow-none
+      - create-edit-plan
+      - review-workflow-design-pass
+      - notify: notify-edit-plan-approval
+      - present-edit-plan-2
+      - revise-edit-plan-none
+      - approve-edit
+      - review-workflow-quality-repair
+    checks:
+      - at: revise-edit-plan
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md
+          - Apply the relevant authoring rules
+      - at: fix-quality-issues
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md
+          - Apply the relevant authoring rules
+    expect:
+      status: waiting
+      at: fix-quality-issues
+      variables: { complexity_tier: complex }
+
+  - id: revise-raised-create
+    title: A new requirements decision supersedes the light review's reason for escalation
+    steps:
+      - start-simple-create
+      - review-workflow-minimum-escalate
+      - at: design-workflow-structure
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with: { revision_base: requirements, planned_changes: [] }
+      - create-complex
+    checks:
+      - at: gather-workflow-requirements
+        visit: 2
+        variables: { escalation_reason: The change adds a review-and-redo loop }
+        directive: [actual reason for the current level]
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables: { complexity_tier: complex, escalation_reason: "" }
+
+  - id: revise-raised-edit
+    title: A new edit scope supersedes the escalation before the complex audit
+    steps:
+      - open-checklist
+      - edit-simple
+      - notify: notify-edit-started
+      - apply-workflow-changes
+      - review-workflow-minimum-escalate
+      - notify: notify-audit-question
+      - decline-audit
+      - at: create-edit-plan
+        teleportTo: teleport-revise-process
+      - answer: teleport-revise-process-none
+        with: { revision_base: requirements, planned_changes: [] }
+      - answer: edit-complex
+        with: { recorded_tier: simple }
+    checks:
+      - at: gather-edit-requirements
+        visit: 2
+        variables: { escalation_reason: The change adds a review-and-redo loop }
+        directive: [actual reason for the current level]
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables: { complexity_tier: complex, escalation_reason: "" }

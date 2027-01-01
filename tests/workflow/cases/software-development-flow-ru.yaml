@@ -33,7 +33,10 @@ localization:
       Even if coverage is complete: Даже при полном охвате
       Name the earlier check: назови раннюю проверку
       repair for harmful grouping: Проёб лишь в разбивке — repair
+    review-test-adequacy:
+      Match Deterministic in: Сверь Deterministic в
     review-unit-completeness:
+      against primary results: с первичными итогами
       counterevidence: опровержения по ссылкам даже этой итерации
       Check Deterministic and Runtime: сверь Deterministic и Runtime
       finding author: не проеби автора, весь diff
@@ -53,6 +56,8 @@ localization:
     repair-cheap-validation:
       current Deterministic failure to ./moira-ws/example/plans/1/step-1/unit-report.md: нынешний сбой Deterministic с ./moira-ws/example/plans/1/step-1/unit-report.md
     approve-current-unit-closure:
+      Apply a prior decision only if the same attempt: прежнее решение применяй лишь к той же попытке
+      Use execution action await-user once: один раз вызови действие запуска await-user
       In iteration-1/ use test-adequacy-review.md: В iteration-1/ не проеби нужное ревью — test-adequacy-review.md
       for the corresponding review: нужное ревью — test-adequacy-review.md или completeness-review.md
       A rejection is not permission to close: отказ ни хуя не разрешает закрыть

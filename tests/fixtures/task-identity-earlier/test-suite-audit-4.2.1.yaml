@@ -1,0 +1,136 @@
+workflow: test-suite-audit
+sequences:
+  before-discover-corpus:
+    - at: resolve-scope
+      input: {}
+    - at: materialize-workspace
+      input: {}
+cases:
+  - id: identity-discover-corpus
+    title: Preserve the open discover-corpus request on 4.2.1
+    steps:
+      - before-discover-corpus
+    expect:
+      status: waiting
+      at: discover-corpus
+  - id: identity-notify-user
+    title: Preserve the open notify-user request on 4.2.1
+    steps:
+      - before-discover-corpus
+      - at: discover-corpus
+        input:
+          batch_total: 0
+          batch_cursor: 0
+      - at: review-taxonomy
+        input:
+          issues_count: 0
+      - at: confirm-scope-taxonomy
+        input:
+          decision: accept
+      - at: analyze-suite
+        input: {}
+      - at: review-analysis
+        input:
+          issues_count: 0
+      - at: present-recommendations
+        input:
+          decision: analysis_only
+      - at: write-final-report
+        input: {}
+      - at: review-final-report
+        input:
+          issues_count: 0
+      - at: delivery-decision
+        input:
+          delivery: publish_notify
+      - at: upload-report
+        input:
+          upload_state: uploaded
+          report_url: https://audit.static.moira-mcp.com/
+    expect:
+      status: waiting
+      at: notify-user
+  - id: identity-repair-changes
+    title: Preserve the open repair-changes request on 4.2.1
+    steps:
+      - before-discover-corpus
+      - at: discover-corpus
+        input:
+          batch_total: 0
+          batch_cursor: 0
+      - at: review-taxonomy
+        input:
+          issues_count: 0
+      - at: confirm-scope-taxonomy
+        input:
+          decision: accept
+      - at: analyze-suite
+        input: {}
+      - at: review-analysis
+        input:
+          issues_count: 0
+      - at: present-recommendations
+        input:
+          decision: apply
+      - at: establish-baseline
+        input:
+          baseline_state: ready
+          change_class_total: 1
+          change_class_cursor: 0
+      - at: apply-change-class
+        input: {}
+      - at: targeted-check-class
+        input:
+          check_state: pass
+      - at: review-changes
+        input:
+          issues_count: 1
+    expect:
+      status: waiting
+      at: repair-changes
+  - id: identity-repair-final-report
+    title: Preserve the open repair-final-report request on 4.2.1
+    steps:
+      - before-discover-corpus
+      - at: discover-corpus
+        input:
+          batch_total: 0
+          batch_cursor: 0
+      - at: review-taxonomy
+        input:
+          issues_count: 0
+      - at: confirm-scope-taxonomy
+        input:
+          decision: accept
+      - at: analyze-suite
+        input: {}
+      - at: review-analysis
+        input:
+          issues_count: 0
+      - at: present-recommendations
+        input:
+          decision: apply
+      - at: establish-baseline
+        input:
+          baseline_state: ready
+          change_class_total: 1
+          change_class_cursor: 0
+      - at: apply-change-class
+        input: {}
+      - at: targeted-check-class
+        input:
+          check_state: pass
+      - at: review-changes
+        input:
+          issues_count: 0
+      - at: broad-verification
+        input:
+          verification_state: pass
+      - at: write-final-report
+        input: {}
+      - at: review-final-report
+        input:
+          issues_count: 1
+    expect:
+      status: waiting
+      at: repair-final-report

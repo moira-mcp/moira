@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
+import { editorProcess } from "../../fixtures/editor-process.js";
 import { builtinNodeTypeDescriptors } from "@mcp-moira/workflow-engine";
 import { deriveProcess } from "@mcp-moira/workflow-engine/process";
 import {
@@ -31,9 +31,6 @@ import { runBlocks } from "../../../packages/web-frontend/src/components/run/mod
 import type { NodeTypeDescriptor } from "../../../packages/web-frontend/src/types/node-type-catalog.js";
 import type { WorkflowGraph } from "../../../packages/web-frontend/src/types/workflow-types.js";
 
-const quickTask = (): WorkflowGraph =>
-  JSON.parse(JSON.stringify(findCatalogEntryBySlug("quick-task")!.graph)) as WorkflowGraph;
-
 describe("rename preview", () => {
   test.each([
     ["plan.review", "invalid"],
@@ -43,11 +40,11 @@ describe("rename preview", () => {
     ["plan-review", "unchanged"],
     ["plan-check", null],
   ])("the id %p reads as %p", (next, problem) => {
-    expect(renamePreview(quickTask(), "plan-review", next).problem).toBe(problem);
+    expect(renamePreview(editorProcess(), "plan-review", next).problem).toBe(problem);
   });
 
   test("lists every reference the rename rewrites, connections included, and warns only for a teleport", () => {
-    const graph = quickTask();
+    const graph = editorProcess();
     const preview = renamePreview(graph, "plan-review", "plan-check");
     expect(preview.references).toEqual([
       { path: "nodes[plan-review].directive", count: 2 },
@@ -63,7 +60,7 @@ describe("rename preview", () => {
   });
 
   test("lists prose outside the steps too: a block's summary mentioning the id", () => {
-    const graph = quickTask();
+    const graph = editorProcess();
     const block = graph.progress!.nodes.find((b) => b.id === "plan")!;
     block.content = { ...block.content, summary: "Runs until plan-review approves." };
     const index = graph.progress!.nodes.indexOf(block);
@@ -77,7 +74,7 @@ describe("rename preview", () => {
 describe("the block of a step inserted on a connection", () => {
   const derive = (graph: WorkflowGraph) => deriveProcess(graph)!;
   const insert = (edge: { source: string; key: string }, blockId?: string) =>
-    applyOperation(quickTask(), {
+    applyOperation(editorProcess(), {
       kind: "insert-on-edge",
       source: edge.source,
       key: edge.key,
@@ -100,12 +97,12 @@ describe("the block of a step inserted on a connection", () => {
     ["a return between two blocks offers none", "revise-plan", null],
     ["a connection inside one block offers none", "repair-plan", null],
   ])("%s", (_name, source, choice) => {
-    expect(insertBlockChoice(quickTask(), { source, key: "success" })).toEqual(choice);
+    expect(insertBlockChoice(editorProcess(), { source, key: "success" })).toEqual(choice);
   });
 
   test("in the target's block the label stays on the crossing connection; by default it moves", () => {
     const edge = { source: "get-task", key: "success" };
-    const label = node(quickTask(), "get-task").connectionLabels!.success;
+    const label = node(editorProcess(), "get-task").connectionLabels!.success;
     const intoTarget = insert(edge, "plan");
     expect(node(intoTarget, "check").progressNodeId).toBe("plan");
     expect(node(intoTarget, "get-task").connectionLabels?.success).toEqual(label);
@@ -131,7 +128,7 @@ describe("the block of a step inserted on a connection", () => {
 
 describe("delete plan", () => {
   test("every incoming edge is proposed to lead on to where the deleted step led", () => {
-    const plan = deletePlan(quickTask(), "revise-plan");
+    const plan = deletePlan(editorProcess(), "revise-plan");
     expect(plan.refused).toBeNull();
     expect(plan.incoming).toEqual([
       {
@@ -160,7 +157,7 @@ describe("delete plan", () => {
 
   test("a non-primary incoming edge may be dropped, and references to the step's values dangle", () => {
     // A condition leads on through its default output.
-    const plan = deletePlan(quickTask(), "route-operating-mode-plan-approval");
+    const plan = deletePlan(editorProcess(), "route-operating-mode-plan-approval");
     expect(plan.incoming).toEqual([
       {
         edge: "plan-review.route-operating-mode-plan-approval",
@@ -171,7 +168,7 @@ describe("delete plan", () => {
         proposed: "notify-plan-approval",
       },
     ]);
-    const draft = quickTask();
+    const draft = editorProcess();
     // A workflow author can also refer to this decision from a shared template.
     draft.variableRegistry!.feedback_guide = {
       type: "string",
@@ -186,13 +183,13 @@ describe("delete plan", () => {
   });
 
   test("the start step is refused", () => {
-    expect(deletePlan(quickTask(), "start").refused).toBe("only-start");
+    expect(deletePlan(editorProcess(), "start").refused).toBe("only-start");
   });
 });
 
 describe("connection targets", () => {
   test("steps are grouped by block in process order, without the start step", () => {
-    const graph = quickTask();
+    const graph = editorProcess();
     const blocks = runBlocks(definitionProgress(graph, deriveProcess(graph)!));
     const groups = targetGroups(graph, blocks);
     expect(groups.map((g) => g.blockId)).toEqual(blocks.map((b) => b.id));

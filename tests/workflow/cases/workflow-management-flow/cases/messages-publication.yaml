@@ -141,7 +141,16 @@ cases:
       - audit-without-additions
       - finish-auto-edit-locally
     checks:
+      - at: ask-full-antipattern-audit
+        directive:
+          - decision_summary as one safe sentence
+          - choice and reason for the person
+          - without file names or internal values
       - notify: notify-audit-chosen
+        includesOnce: [The flow was imported from an unknown source]
+        excludes:
+          - full_antipattern_audit
+          - "?"
         includes:
           - 🔁 *Decision* — auditing the whole workflow before planning the change. The flow was imported from
             an unknown source
@@ -162,7 +171,16 @@ cases:
       - notify: notify-audit-skipped
       - finish-auto-edit-locally
     checks:
+      - at: ask-full-antipattern-audit
+        directive:
+          - decision_summary as one safe sentence
+          - choice and reason for the person
+          - without file names or internal values
       - notify: notify-audit-skipped
+        includesOnce: [The flow was imported from an unknown source]
+        excludes:
+          - full_antipattern_audit
+          - "?"
         includes:
           - 🔁 *Decision* — planning only the requested change, without a full audit. The flow was imported
             from an unknown source
@@ -232,6 +250,11 @@ cases:
       - confirm-project-update
       - notify: notify-finished
     checks:
+      - at: handle-upload-error
+        directive:
+          - Do not ask.
+          - Either requires explicit authority for its actual effect
+          - Never choose a special method yourself
       - notify: notify-finished
         includes:
           - >-
@@ -262,6 +285,12 @@ cases:
           decision_summary: The owner authorized this operation
       - announce-and-save
     checks:
+      - notify: notify-upload-saving
+        includes:
+          - saving a separate copy
+        excludes:
+          - copy_new
+          - admin_override
       - notify: notify-upload-saving
         includes:
           - saving a separate copy
@@ -314,6 +343,31 @@ cases:
           decision_summary: The owner authorized this operation
       - announce-and-save
     checks:
+      - at: save-workflow-to-target
+        directive:
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/reporting.md → Remaining suggestions
+      - at: apply-workflow-changes
+        directive:
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/antipatterns.md
+          - Simple tier
+          - Apply the requirements directly
+        notDirective:
+          - Standard tier
+          - state.md
+          - handoffs.md
+          - evidence.md
+          - edit-plan.md
+      - at: review-workflow-minimum
+        directive:
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/edit-requirements.md
+          - the run then continues into the impact assessment and edit plan for the raised level from the current requirements
+      - notify: notify-upload-saving
+        includes:
+          - replacing the other owner's workflow
+        excludes:
+          - copy_new
+          - admin_override
       - notify: notify-upload-saving
         includes:
           - replacing the other owner's workflow

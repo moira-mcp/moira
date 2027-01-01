@@ -1,0 +1,432 @@
+cases:
+  - id: resume-scope
+    title: Resolve the changed scope before rebuilding
+    steps:
+      - release-refused
+      - at: user-final-review
+        input:
+          work_approved: "no"
+          final_feedback: Collect titles only. Keep the result private.
+          lowering_request: Use the simple level for titles only.
+          complexity_tier: simple
+          escalation_reason: ""
+          progress_delivery_outcome: Scope changed, delivery on hold
+    expect:
+      status: waiting
+      at: resolve-final-feedback
+      variables:
+        action_type: create
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+  - id: resume-titles
+    title: Keep titles only after a revised request
+    steps:
+      - release-refused
+      - at: user-final-review
+        input:
+          work_approved: "no"
+          final_feedback: Collect titles only. Keep the result private.
+          lowering_request: Use the simple level for titles only.
+          complexity_tier: simple
+          escalation_reason: ""
+          progress_delivery_outcome: Scope changed, delivery on hold
+      - revise-basis
+      - at: revise-create-requirements
+        input:
+          planned_changes:
+            - title: Collect titles
+          progress_requirements_outcome: Titles only, private
+          revision_base: current
+      - notify: notify-create-started
+    checks:
+      - at: revise-create-requirements
+        directive:
+          - ./moira-ws/wmf/reference/conversation.md → Requirements that apply across the work
+      - at: create-workflow-json
+        visit: 2
+        directive:
+          - ./moira-ws/wmf/reference/design.md → Apply the rules in the resulting workflow
+          - ./moira-ws/wmf/reference/review-repair.md → Findings across the run
+      - at: design-workflow-structure
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+      - at: create-workflow-json
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+      - at: review-workflow-design
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+      - at: review-workflow-quality
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+    expect:
+      status: waiting
+      at: create-workflow-json
+      variables:
+        action_type: create
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+  - id: resume-challenge
+    title: Recheck a disputed defect before deciding on delivery
+    steps:
+      - release-build
+      - at: review-workflow-quality
+        input:
+          quality_review_outcome: repair
+          progress_review_outcome: Check the refusal
+      - at: fix-quality-issues
+        input:
+          repair_outcome: not_reproduced
+          progress_review_outcome: Counterevidence awaits independent review
+    checks:
+      - at: fix-quality-issues
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+      - at: approve-structure
+        notDirective:
+          - raising the level
+      - at: fix-quality-issues
+        directive:
+          - "run the CLI `derive` on the changed artifact: the repair completes only when it reports no diagnostic"
+    expect:
+      status: waiting
+      at: review-workflow-quality
+      variables:
+        action_type: create
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+  - id: resume-settled
+    title: Use the audit decision already made at intake
+    steps:
+      - release-edit
+      - at: gather-edit-requirements
+        input:
+          recorded_tier: standard
+          complexity_tier: standard
+          progress_requirements_outcome: Add release sign-off
+          audit_predecided: true
+          additional_edit_scope: none
+      - at: ask-full-antipattern-audit
+        input: &id001
+          full_antipattern_audit: "no"
+          decision_summary: The owner declined the optional audit for this release list.
+    expect:
+      status: waiting
+      at: create-edit-plan
+      variables:
+        action_type: edit
+        ask-full-antipattern-audit: *id001
+  - id: resume-open
+    title: Ask for the audit decision when the request left it open
+    steps:
+      - release-audit-question
+      - at: ask-full-antipattern-audit
+        input: &id002
+          full_antipattern_audit: "no"
+          decision_summary: The owner declined the optional audit for this release list.
+    checks:
+      - at: ask-full-antipattern-audit
+        directive:
+          - Explain the recommendation
+      - notify: notify-audit-question
+        includes:
+          - checks the entire workflow
+          - only the requested change and what it depends on
+    expect:
+      status: waiting
+      at: create-edit-plan
+      variables:
+        action_type: edit
+        ask-full-antipattern-audit: *id002
+  - id: resume-revisited
+    title: Revisit audit after planning expands the request
+    steps:
+      - release-audit-question
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: "no"
+          decision_summary: The owner declined the optional audit for this release list.
+      - at: create-edit-plan
+        input:
+          planned_changes:
+            - title: Add the sign-off step
+          progress_design_outcome: Edit plan ready
+      - at: review-workflow-design
+        input:
+          design_review_outcome: replan
+      - at: reassess-design-contract
+        input:
+          revision_base: audit
+          additional_edit_scope: none
+          planned_changes:
+            - title: Add the sign-off step
+          progress_requirements_outcome: The owner now wants a full audit before planning
+          audit_predecided: true
+      - at: ask-full-antipattern-audit
+        input: &id003
+          full_antipattern_audit: "yes"
+          decision_summary: The owner requested a full audit.
+    checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        sameDirectiveAsVisit: 1
+        variables:
+          ask-full-antipattern-audit:
+            full_antipattern_audit: "no"
+            decision_summary: The owner declined the optional audit for this release list.
+        directive: ["Use the latest applicable choice in either mode, including a reversal"]
+        notDirective: [The owner declined the optional audit for this release list.]
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables:
+        action_type: edit
+        ask-full-antipattern-audit: *id003
+  - id: resume-request
+    title: Keep the explicit audit refusal with recovered requirements
+    steps:
+      - at: get-action-type
+        input:
+          action_type: edit
+          operating_mode: interactive
+          workspace_path: ./moira-ws/wmf
+          progress_source_outcome: Resolve the release list to edit
+          workflow_identity: release-list
+          offline_mode: false
+          request_basis: Add sign-off to the release list. Skip the optional full audit.
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: prepare-edit-workflow
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          local_workflow_path: ""
+          progress_source_outcome: Selected the current server workflow
+      - at: gather-edit-requirements
+        input:
+          recorded_tier: standard
+          complexity_tier: standard
+          progress_requirements_outcome: Add release sign-off
+          additional_edit_scope: none
+          audit_predecided: true
+      - at: ask-full-antipattern-audit
+        input: &id004
+          full_antipattern_audit: "no"
+          decision_summary: The owner declined the optional audit for this release list.
+    expect:
+      status: waiting
+      at: create-edit-plan
+      variables:
+        action_type: edit
+        ask-full-antipattern-audit: *id004
+  - id: resume-create
+    title: Check the completed release list before delivery
+    steps:
+      - release-intake
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: gather-workflow-requirements
+        input:
+          complexity_tier: standard
+          progress_requirements_outcome: Collect release items for approval
+      - at: design-workflow-structure
+        input:
+          planned_changes:
+            - title: Collect the release items
+          progress_design_outcome: Design ready
+      - at: review-workflow-design
+        input:
+          design_review_outcome: pass
+      - notify: notify-structure-approval
+      - at: approve-structure
+        input:
+          structure_approved: "yes"
+      - at: create-workflow-json
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          progress_build_outcome: Built
+      - at: review-workflow-quality
+        input:
+          quality_review_outcome: pass
+          progress_review_outcome: No findings
+      - notify: notify-final-review
+    expect:
+      status: waiting
+      at: user-final-review
+      variables:
+        action_type: create
+  - id: resume-edit
+    title: Verify the edited workflow after sign-off
+    steps:
+      - at: get-action-type
+        input:
+          action_type: edit
+          operating_mode: interactive
+          workspace_path: ./moira-ws/wmf
+          progress_source_outcome: Resolve the release list to edit
+          workflow_identity: release-list
+          offline_mode: false
+          request_basis: Add a release sign-off to the existing file.
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: prepare-edit-workflow
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          local_workflow_path: ""
+          progress_source_outcome: Selected the current server workflow
+      - at: gather-edit-requirements
+        input:
+          recorded_tier: complex
+          complexity_tier: complex
+          progress_requirements_outcome: Retain the subworkflow and add a sign-off
+          additional_edit_scope: full
+          audit_predecided: true
+      - at: audit-complete-workflow
+        input:
+          additional_edit_scope: none
+      - at: create-edit-plan
+        input:
+          planned_changes:
+            - title: Add the sign-off step
+          progress_design_outcome: Edit plan ready
+      - at: review-workflow-design
+        input:
+          design_review_outcome: pass
+      - notify: notify-edit-plan-approval
+      - at: present-edit-plan
+        input:
+          plan_approval: "yes"
+      - at: apply-workflow-changes
+        input:
+          progress_build_outcome: Changes applied
+    checks:
+      - at: apply-workflow-changes
+        directive:
+          - ./moira-ws/wmf/reference/design.md → Apply the rules in the resulting workflow
+          - ./moira-ws/wmf/reference/review-repair.md → Findings across the run
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+      - at: review-workflow-design
+        directive:
+          - ./moira-ws/wmf/reference/review-repair.md → Findings across the run
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+      - at: review-workflow-quality
+        directive:
+          - ./moira-ws/wmf/reference/review-repair.md → Findings across the run
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+      - at: create-edit-plan
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+      - at: audit-complete-workflow
+        directive:
+          - ./moira-ws/wmf/reference/design.md
+          - Apply the relevant authoring rules
+          - Assess impact on every complex edit
+          - affected paths, indirect effects and existing pauses
+          - Expand for systemic causes or unclear reach
+          - Audit the whole workflow when requested, required or unbounded
+          - ./moira-ws/wmf/workspace/workflow-schema.txt and confirm behavior in ./moira-ws/wmf/workflow.json
+          - For bounded assessment keep the basis, consequences and reproducible findings in the requirements
+        notDirective:
+          - Inspect the complete current workflow in the selected full audit
+      - at: review-workflow-design
+        directive:
+          - reference/review.md → Check the original assignment and Checking a correction
+          - reference/artifacts.md
+          - one independent assignment by default
+          - original request, current terms and fixed subject together
+          - Separate exchanges only when
+          - bias the observation
+          - judge before weighing prior conclusions
+          - Hold for missing access or independence
+          - reachable example or reliable evidence before demanding a fix
+          - bounded correction or new counterevidence
+          - return to the finding author
+          - full affected delta
+          - Restore fresh full review if
+          - basis changed
+          - reach is uncertain
+          - context or independence is lost
+          - critic is unavailable
+          - either side requests it
+        notDirective:
+          - wait for expectations
+      - at: audit-complete-workflow
+        directive:
+          - reference/waiting.md → Authorized waiting and program notices
+          - 'Use execution({ action: "await-user", executionId, question, options }) only as authorized.'
+    expect:
+      status: waiting
+      at: review-workflow-quality
+      variables:
+        action_type: edit
+  - id: resume-progress
+    title: A change to the progress guide preserves the bootstrap
+    steps:
+      - release-intake
+      - at: materialize-workspace-bootstrap
+        input: {}
+    expect:
+      status: waiting
+      at: gather-workflow-requirements
+      variables:
+        action_type: create
+  - id: resume-decline
+    title: Close the release locally after declining upload
+    steps:
+      - release-intake
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: gather-workflow-requirements
+        input:
+          complexity_tier: simple
+          planned_changes:
+            - title: Collect the release items
+          progress_requirements_outcome: One release list
+      - notify: notify-create-started
+      - at: create-workflow-json
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          progress_build_outcome: Built
+      - at: review-workflow-minimum
+        input:
+          light_review_outcome: pass
+          progress_review_outcome: Release list checked
+      - notify: notify-final-review
+      - at: user-final-review
+        input:
+          work_approved: "yes"
+          progress_delivery_outcome: Approved
+          delivery_predecided: false
+      - notify: notify-upload-question
+      - at: ask-upload
+        input:
+          workflow_name: Release list
+          workflow_version: 1.0.0
+          decision_summary: The owner wants only the workspace file
+          upload_confirmed: false
+          progress_delivery_outcome: Kept only in the workspace
+          delivery_ref: ./moira-ws/wmf/delivery.md
+          upload_method: none
+          sync_authorized: false
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        upload_success: declined
+        repository_result: not_requested

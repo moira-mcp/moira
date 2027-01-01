@@ -1,0 +1,15 @@
+sequences:
+  reviewed:
+    - at: open
+      input: { mode: interactive, subject: draft }
+    - at: review
+      input: {}
+  close:
+    - at: report
+      input: { delivery_status: incomplete, summary: Missing rows }
+    - notify: announce
+outcomes:
+  incomplete:
+    status: completed
+    at: end
+    variables: { summary: Missing rows }

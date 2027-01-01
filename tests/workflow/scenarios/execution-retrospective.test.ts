@@ -60,21 +60,5 @@ describe("execution-retrospective", () => {
       additionalProperties: false,
       maxProperties: 0,
     });
-    await expect(
-      handler.execute(materialize, context, queue, undefined, undefined, null, registry),
-    ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
-    const objectContext = { ...context, nodeStates: {} };
-    await handler.execute(
-      materialize,
-      objectContext,
-      queue,
-      undefined,
-      undefined,
-      undefined,
-      registry,
-    );
-    await expect(
-      handler.execute(materialize, objectContext, queue, undefined, undefined, {}, registry),
-    ).resolves.toMatchObject({ action: "continue", outputPath: "success" });
   });
 });

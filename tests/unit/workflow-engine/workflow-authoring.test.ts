@@ -28,7 +28,7 @@ import {
   setConnection,
   type Choice,
 } from "@mcp-moira/workflow-engine/authoring";
-import { catalogGraph } from "../../helpers/catalog-graphs.js";
+import { choiceProcess } from "../../fixtures/choice-process.js";
 
 function graph(value: unknown): WorkflowGraph {
   return value as WorkflowGraph;
@@ -572,23 +572,8 @@ describe("kebab-case node ids in the schema", () => {
 });
 
 describe("a step's choice", () => {
-  /** Example 2 ("One choice") and the same flow with `check-result`'s choice taken out by hand. */
-  const example = () => catalogGraph("example-one-choice");
-  const withoutChoice = () => {
-    const bare = example();
-    const step = node(bare, "check-result") as {
-      inputSchema: { properties: Record<string, unknown>; required: string[] };
-      cases?: unknown;
-      connections: Record<string, string>;
-      connectionLabels?: Record<string, unknown>;
-    };
-    delete step.inputSchema.properties.matches;
-    step.inputSchema.required = [];
-    delete step.cases;
-    delete step.connections.no;
-    delete step.connectionLabels;
-    return bare;
-  };
+  const example = () => choiceProcess();
+  const withoutChoice = () => choiceProcess(false);
   const exampleChoice = (): Choice => {
     const source = node(example(), "check-result") as {
       inputSchema: { properties: { matches: { description: string } } };

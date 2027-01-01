@@ -84,6 +84,12 @@ consumer the source at the point of use. Verify the result through the supported
 interface or reliable evidence before requiring a defect fix. Keep the user
 reference aligned.
 
+Put bundled workflow decisions, replies and expected outcomes in
+[external YAML scenarios](tests/docs/workflow-scenarios.md#share-a-case-with-a-persisted-test).
+Reuse them for live adapter checks. Test generic engine behavior with an independent graph.
+Reproduce a shared tool gap on a minimal graph before extending the tool. Keep fixes for
+consumer assumptions in that consumer.
+
 Use `moira-workflow` for workflow JSON changes; inspect its current help and the
 [CLI guide](docs/reference/workflow-cli.md). Do not hand-edit definitions with text/JSON
 rewrites. Change `metadata.version` with the CLI and validate the actual definition.

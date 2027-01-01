@@ -3,6 +3,7 @@ import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { buildWorkflowProcessResponse } from "../../../packages/web-backend/src/services/workflow-process.js";
 import { renderWorkflowDerivation } from "../../../packages/workflow-cli/src/workflow-derive.js";
 import { formatProcessProjection } from "../../../packages/workflow-cli/src/workflow-derive.js";
+import { reviewProcess } from "../../fixtures/review-process.js";
 import { systemCatalogGraph } from "../../helpers/catalog-graphs.js";
 
 function bundled(slug: string): WorkflowGraph {
@@ -23,14 +24,14 @@ describe("GET /api/workflows/:id/process response", () => {
   });
 
   test("carries diagnostics for a workflow that violates the contract", () => {
-    const workflow = bundled("robust-task");
-    delete workflow.nodes.find((node) => node.id === "check-plan-review-limit")!.progressNodeId;
+    const workflow = reviewProcess();
+    delete workflow.nodes.find((node) => node.id === "verify")!.progressNodeId;
     const response = buildWorkflowProcessResponse("wf-2", workflow);
     expect(response.process?.diagnostics.some((d) => d.code === "unowned-node")).toBe(true);
   });
 
   test("returns a null process for a workflow without progress", () => {
-    const workflow = bundled("quick-task");
+    const workflow = reviewProcess();
     delete workflow.progress;
     expect(buildWorkflowProcessResponse("wf-3", workflow).process).toBeNull();
   });

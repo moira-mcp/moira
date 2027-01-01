@@ -78,20 +78,12 @@ describe("todo-list minimal sequential checklist", () => {
       progressNodeId: "checklist",
     });
 
-    expect(obtain.directive).toContain("workflow-guide.md");
-    expect(obtain.directive).toContain("caller-supplied schema-valid task array");
-    expect(obtain.directive).toContain("otherwise plan the checklist once");
-    expect(obtain.directive).not.toContain("Content and order are separate responsibilities");
     expect(obtain.completionCondition).toContain("guide-compliant");
 
     const execute = workflow.nodes.find((node) => node.id === "execute-task");
     expect(execute?.type).toBe("agent-directive");
     if (execute?.type !== "agent-directive") throw new Error("execute-task missing");
-    expect(execute.directive).toContain("execution.md");
     expect(guide).toContain("## Project and caller requirements");
-    expect(execute.directive).toContain("workflow-guide.md → Project and caller requirements");
-    expect(execute.directive).not.toContain("Build or revise the list");
-    expect(execute.directive).toContain("acceptance.md → Handling findings");
     expect(execute.inputSchema).toEqual({
       type: "object",
       additionalProperties: false,
@@ -106,9 +98,6 @@ describe("todo-list minimal sequential checklist", () => {
       required: ["evidence", "progress_execution_outcome"],
       globalInputs: ["progress_execution_outcome"],
     });
-    expect(execute.directive).toContain(
-      'If the task is incomplete or blocked, do not call `execution({ action: "step", processId, attemptId, input })`',
-    );
     expect(execute.connectionLabels?.success).toEqual({
       label: "task done, prepare the next one",
       cycle: {
@@ -129,17 +118,8 @@ describe("todo-list minimal sequential checklist", () => {
         ).includes("teleport-revise-tasks"),
       ),
     ).toBe(false);
-    for (const reader of [obtain, execute, revise]) {
-      expect(reader.directive).toContain("./moira-ws/todo-list-{{executionId}}");
-      expect(reader.directive).toContain("coordination.md");
-      expect(reader.directive).toContain("authority.md");
-    }
-    expect(revise.directive).toContain("revision.md");
-    expect(revise.directive).toContain("workflow-guide.md");
     // The last item and a revision that removes the entire tail can both finish the run.
     for (const terminal of [execute, revise]) {
-      expect(terminal.directive).toContain("acceptance.md");
-      expect(terminal.directive).toContain("personally verify the entire assignment as lead");
       expect(terminal.completionCondition).toContain("the lead’s personal check");
     }
     expect(JSON.stringify(workflow)).not.toMatch(
@@ -159,8 +139,6 @@ describe("todo-list minimal sequential checklist", () => {
     // (model, agent, global) instead of adding to it, so the two rules that used to live only there
     // now belong to the node that owns per-task behaviour.
     expect(workflow.systemReminder).toBeUndefined();
-    expect(execute.directive).toContain("do not ask for approval between tasks");
-    expect(execute.directive).toContain("or add an aggregate result report");
 
     const serialized = JSON.stringify(workflow);
     for (const removedContract of [

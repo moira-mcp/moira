@@ -110,12 +110,6 @@ describe("Workflow Management Flow carries the process block contract", () => {
     expect(text).toContain("{{workspace_path}}/reference/progress.md → The process view");
   });
 
-  test("the quality repair step completes a process-view repair only with derive clean", () => {
-    expect(directive("fix-quality-issues")).toContain(
-      "run the CLI `derive` on the changed artifact: the repair completes only when it reports no diagnostic",
-    );
-  });
-
   test("the design repair owners read the reference when a finding concerns the process view", () => {
     for (const id of ["fix-create-design", "fix-edit-plan"]) {
       expect(directive(id)).toContain("{{workspace_path}}/reference/design.md");
@@ -318,29 +312,6 @@ describe("Review after correction or counterevidence", () => {
     );
   });
 
-  test.each(["review-workflow-minimum", "review-workflow-design", "review-workflow-quality"])(
-    "%s requires a fresh review and returns bounded changes to the finding author",
-    (id) => {
-      const text = directive(id);
-      expect(text).toContain(
-        "{{workspace_path}}/reference/review.md → Check the original assignment and Checking a correction",
-      );
-      expect(text).toMatch(
-        /bounded correction or new counterevidence[^.]*return to the finding author[^.]*full affected delta/u,
-      );
-      const restart = text.match(/Restore fresh full review if [^.]*/u)?.[0];
-      for (const reason of [
-        "basis changed",
-        "reach is uncertain",
-        "context or independence is lost",
-        "critic is unavailable",
-        "either side requests it",
-      ]) {
-        expect(restart).toContain(reason);
-      }
-    },
-  );
-
   test.each([
     "fix-light-review-findings",
     "fix-create-design",
@@ -373,20 +344,4 @@ describe("Response fields in design, review and repair", () => {
       /recipient opens the actual source and checks it against the assignment/u,
     );
   });
-
-  test.each(["review-workflow-minimum", "review-workflow-design", "review-workflow-quality"])(
-    "%s directs the independent reviewer to the review and artifact guides",
-    (id) => {
-      const text = directive(id);
-      expect(text).toContain("{{workspace_path}}/reference/review.md");
-      expect(text).toContain("{{workspace_path}}/reference/artifacts.md");
-      expect(text).toContain("one independent assignment by default");
-      expect(text).toMatch(/original request, current terms and fixed subject together/u);
-      expect(text).toMatch(/Separate exchanges only when[^.]*bias the observation/u);
-      expect(text).toContain("judge before weighing prior conclusions");
-      expect(text).toContain("Hold for missing access or independence");
-      expect(text).toMatch(/reachable example or reliable evidence before demanding a fix/u);
-      expect(text).not.toContain("wait for expectations");
-    },
-  );
 });

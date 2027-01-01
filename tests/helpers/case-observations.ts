@@ -11,12 +11,14 @@ const notice = z
     notify: name,
     visit,
     includes: fragments,
+    includesOnce: fragments,
     excludes: fragments,
     firstLine: name.optional(),
     progressList: z.string().startsWith("📝").nullable().optional(),
   })
   .refine(
-    (o) => o.includes || o.excludes || o.firstLine || o.progressList !== undefined,
+    (o) =>
+      o.includes || o.includesOnce || o.excludes || o.firstLine || o.progressList !== undefined,
     "Specify expected or forbidden text",
   );
 const request = z
@@ -25,6 +27,7 @@ const request = z
     visit,
     directive: fragments,
     directiveOnce: fragments,
+    sameDirectiveAsVisit: z.number().int().positive().optional(),
     notDirective: fragments,
     directiveVars: z.array(name).min(1).optional(),
     notDirectiveVars: z.array(name).min(1).optional(),
@@ -39,6 +42,7 @@ export const observation = z.union([
   request,
   notice,
   z.strictObject({ final: fields }),
+  z.strictObject({ from: name, before: name, changedTo: fields }),
   z.strictObject({
     changes: z.record(name, z.array(z.json())).refine((r) => Object.keys(r).length > 0),
   }),
@@ -97,8 +101,11 @@ function textError(
   id: string,
   includes?: string[],
   excludes?: string[],
+  once?: string[],
 ) {
-  if (!includes && !excludes) return;
+  if (!includes && !excludes && !once) return;
+  for (const part of once ?? [])
+    if (value?.split(interpolate(part, id)).length !== 2) return `expected exactly one "${part}"`;
   if (value === undefined) return "missing text";
   for (const part of includes ?? [])
     if (!value.includes(interpolate(part, id))) return "missing " + JSON.stringify(part);
@@ -139,7 +146,7 @@ export function checkNotices(
         if (line !== interpolate(check.firstLine, id))
           return `Notice ${check.notify}: unexpected first line ${JSON.stringify(line)}`;
       }
-      const error = textError(message.text, id, check.includes, check.excludes);
+      const error = textError(message.text, id, check.includes, check.excludes, check.includesOnce);
       if (error) return `Notice ${check.notify}: ${error}`;
     }
   }
@@ -155,15 +162,20 @@ export function checkTrace(
   const visits = frames.flatMap((f) => f.visits);
   for (const check of checks) {
     if ("at" in check) {
-      const matches = select(
-        frames.filter((f) => f.status === "waiting" && f.nodeId === check.at),
-        check.visit,
-      );
+      const requests = frames.filter((f) => f.status === "waiting" && f.nodeId === check.at);
+      const matches = select(requests, check.visit);
       if (!matches.length) return `No request ${check.at} at visit ${check.visit ?? 1}`;
       for (const f of matches) {
-        for (const part of check.directiveOnce ?? []) {
-          if (f.directive?.split(interpolate(part, id)).length !== 2)
-            return `Request ${check.at} at visit ${check.visit ?? 1}: expected exactly one "${part}"`;
+        if (check.sameDirectiveAsVisit !== undefined) {
+          const prior = check.sameDirectiveAsVisit;
+          const current = requests.indexOf(f) + 1;
+          const label = `Request ${check.at} at visit ${current}`;
+          if (prior >= current)
+            return `${label}: expected an earlier visit than ${current}, got ${prior}`;
+          const expected = requests[prior - 1].directive;
+          if (!expected?.trim() || !f.directive?.trim())
+            return `${label}: missing directive at visit ${prior} or ${current}`;
+          if (expected !== f.directive) return `${label}: directive differs from visit ${prior}`;
         }
         for (const key of [...(check.directiveVars ?? []), ...(check.notDirectiveVars ?? [])]) {
           const value = f.variables[key];
@@ -173,7 +185,7 @@ export function checkTrace(
             return `Request ${check.at}: wrong inclusion of ${key}`;
         }
         const error =
-          textError(f.directive, id, check.directive, check.notDirective) ??
+          textError(f.directive, id, check.directive, check.notDirective, check.directiveOnce) ??
           (check.variables && difference("variables", f.variables, check.variables, id));
         if (error) return `Request ${check.at} at visit ${check.visit ?? 1}: ${error}`;
         for (const key of check.absent ?? [])
@@ -182,6 +194,22 @@ export function checkTrace(
       }
     } else if ("final" in check) {
       const error = difference("final", frames.at(-1)?.variables, check.final, id);
+      if (error) return error;
+    } else if ("changedTo" in check) {
+      // Visit zero is the initial snapshot. Later visits only record value changes.
+      const start = visits.findIndex((v) => v.nodeId === check.from);
+      const stop = visits.findIndex((v) => v.nodeId === check.before);
+      if (start < 0 || stop <= start) return `Expected ${check.from} before ${check.before}`;
+      const changes = new Map<string, unknown>();
+      for (const visit of visits.slice(Math.max(1, start), stop)) {
+        for (const [key, value] of Object.entries(visit.changes)) changes.set(key, value);
+      }
+      const error = difference(
+        `Changes from ${check.from} before ${check.before}`,
+        Object.fromEntries(changes),
+        check.changedTo,
+        id,
+      );
       if (error) return error;
     } else if ("changes" in check) {
       for (const [key, values] of Object.entries(check.changes)) {

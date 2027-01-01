@@ -1,0 +1,15 @@
+workflow: workflow-management-flow
+cases:
+  - id: identity-deliver-checklist-guides
+    title: Deliver checklist guides
+    steps:
+      - at: get-action-type
+        input:
+          action_type: create
+          operating_mode: autonomous
+          workspace_path: ./moira-ws/task-identity-test
+          progress_source_outcome: Create a release checklist workflow
+          execution_note: A legacy note, not a title
+    expect:
+      status: waiting
+      at: materialize-workspace-bootstrap

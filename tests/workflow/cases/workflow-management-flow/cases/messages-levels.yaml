@@ -38,6 +38,12 @@ cases:
       - request-auto-simple-create
       - finish-auto-simple-build-locally
     checks:
+      - at: report-final-result
+        directive:
+          - workflow-requirements.md
+        notDirective:
+          - edit-requirements.md
+          - Explain the raise
       - message-create-started
       - message-upload-not-saving
       - message-local-completion
@@ -212,6 +218,25 @@ cases:
       - pass-quality-review
       - finish-autonomously-without-saving
     checks:
+      - at: create-workflow-json
+        directive:
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/design.md → Apply the rules in the resulting workflow
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/review-repair.md → Findings across the run
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/design.md
+          - Apply the relevant authoring rules
+      - at: ask-upload
+        directive:
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/reporting.md → Remaining suggestions
+      - at: review-workflow-design
+        directive:
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/review-repair.md → Findings across the run
+      - at: review-workflow-quality
+        directive:
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/review-repair.md → Findings across the run
+      - at: design-workflow-structure
+        directive:
+          - ./moira-ws/workflow-management-flow-create-complex-autonomous/reference/design.md
+          - Apply the relevant authoring rules
       - message-create-started
       - message-upload-not-saving
       - message-local-completion

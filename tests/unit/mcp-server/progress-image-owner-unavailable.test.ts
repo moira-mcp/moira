@@ -9,7 +9,7 @@ import { runWithMCPContext } from "../../../packages/mcp-server/src/core/request
 import { getSessionInfo } from "../../../packages/mcp-server/src/tools/get-session-info.js";
 import { invokeToolDefinition } from "../../../packages/mcp-server/src/tools/tool-bindings.js";
 import { TOOL_DEFINITIONS } from "../../../packages/mcp-server/src/tools/tool-definitions.js";
-import { sdfExecution, sdfWorkflow } from "../../helpers/sdf-progress-fixture.js";
+import { reviewProcess } from "../../fixtures/review-process.js";
 import { communicationDeviceId } from "../../fixtures/communication-owner.js";
 
 const originalDbPath = process.env.DB_PATH;
@@ -28,8 +28,25 @@ afterEach(() => {
 });
 
 async function setup(failure: Error) {
-  const graph = sdfWorkflow();
-  const run = sdfExecution(graph, graph.nodes.find((node) => node.type === "start")!.id);
+  const graph = reviewProcess();
+  const run = {
+    executionId: "image-test",
+    userId: "test-user",
+    workflowId: graph.id!,
+    currentNodeId: "do",
+    waitingForInputNodeId: "do",
+    status: "running" as const,
+    revision: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    globalContext: {
+      variables: {},
+      nodeStates: {},
+      workflowId: graph.id!,
+      executionId: "image-test",
+      userId: "test-user",
+    },
+  };
   const repository = new InMemoryRepository();
   await repository.saveWorkflow(graph, run.userId);
   await repository.saveExecution(run);

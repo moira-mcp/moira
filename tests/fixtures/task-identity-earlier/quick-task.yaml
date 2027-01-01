@@ -1,0 +1,31 @@
+workflow: quick-task
+cases:
+  - id: identity-continue-second-unit
+    title: Continue second unit
+    steps:
+      - at: get-task
+        input:
+          task_file: ./moira-ws/quick-task-${executionId}/task.md
+          execution_file: ./moira-ws/quick-task-${executionId}/execution.md
+          operating_mode: autonomous
+          progress_scope_outcome: Prepare an accurate release announcement
+          execution_note: An arbitrary old-run observation
+      - at: create-plan
+        input:
+          current_plan_file: ./moira-ws/quick-task-${executionId}/plans/1/plan.md
+          plan_steps:
+            - title: Draft the announcement
+            - title: Verify release facts
+          progress_plan_outcome: Two release announcement units ready for review
+      - at: plan-review
+        input:
+          review_file: ./moira-ws/quick-task-${executionId}/plans/1/review.md
+          issues_count: 0
+          progress_plan_outcome: Release announcement plan independently reviewed clean
+      - notify: notify-work-started
+      - at: execute-step
+        input:
+          progress_execution_outcome: Announcement draft produced and directly verified
+    expect:
+      status: waiting
+      at: execute-step

@@ -8,35 +8,32 @@ import { describe, test, expect, beforeAll, afterAll } from "@jest/globals";
 import { createAuthenticatedMCPClient, callMCPTool } from "../utils/mcp-auth.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
-function requiredId(response: string, label: "Start attempt" | "Process" | "Step attempt"): string {
-  const id = response.match(new RegExp(`${label} ID:\\s*([a-f0-9-]+)`, "i"))?.[1];
-  if (!id) throw new Error(`${label} ID missing from MCP response: ${response}`);
-  return id;
-}
+import { caseReplies } from "../helpers/case-replies.js";
+import { requireMCPResponseId } from "../utils/mcp-auth.js";
 
 /** Run a flow with the given answers, returning the directive text shown before each answer. */
 async function run(
   client: Client,
-  workflowId: string,
-  answers: Array<Record<string, string>>,
+  slug: string,
+  caseId: string,
 ): Promise<{ shown: string[]; last: string }> {
   const preparation = await callMCPTool<string>(client, "execution", {
     action: "prepare",
     parentExecutionId: "none",
-    workflowId,
+    workflowId: "moira/" + slug,
   });
   let response = await callMCPTool<string>(client, "execution", {
     action: "execute",
-    startAttemptId: requiredId(preparation, "Start attempt"),
+    startAttemptId: requireMCPResponseId(preparation, "Start attempt"),
   });
-  const processId = requiredId(response, "Process");
+  const processId = requireMCPResponseId(response, "Process");
   const shown: string[] = [];
-  for (const input of answers) {
+  for (const { input } of caseReplies(slug, caseId, processId).actions) {
     shown.push(response);
     response = await callMCPTool<string>(client, "execution", {
       action: "step",
       processId,
-      attemptId: requiredId(response, "Step attempt"),
+      attemptId: requireMCPResponseId(response, "Step attempt"),
       input,
     });
   }
@@ -56,33 +53,21 @@ describe("learning examples over MCP", () => {
   });
 
   test("Example 1 runs its four steps in order and completes", async () => {
-    const { shown, last } = await run(client, "moira/example-simple-steps", [
-      { task: "Rename the file" },
-      { result: "Renamed it" },
-      { check: "Listed the folder" },
-      { report: "Renamed the file and checked the folder" },
-    ]);
+    const { shown, last } = await run(client, "example-simple-steps", "rename-file");
     expect(shown[0]).toContain("restate the task in one sentence");
     expect(shown[3]).toContain("what you did and how you checked it");
     expect(last).toContain("Workflow completed");
   });
 
   test("Example 2 in Russian takes the 'no' branch and says what is missing", async () => {
-    const { shown, last } = await run(client, "moira/example-one-choice-ru", [
-      { result: "Написал половину заметки" },
-      { matches: "no" },
-      { report: "Для второй половины нет данных" },
-    ]);
+    const { shown, last } = await run(client, "example-one-choice-ru", "missing-figures");
     expect(shown[1]).toContain("Проверьте результат по запросу");
     expect(shown[2]).toContain("чего не хватает и почему");
     expect(last).toContain("Workflow completed");
   });
 
   test("Example 3 sends a bug down its own path", async () => {
-    const { shown, last } = await run(client, "moira/example-several-paths", [
-      { kind: "bug" },
-      { fix: "Fixed the typo and reran the script" },
-    ]);
+    const { shown, last } = await run(client, "example-several-paths", "bug");
     expect(shown[1]).toContain("Reproduce the bug");
     expect(last).toContain("Workflow completed");
   });

@@ -1,0 +1,9 @@
+sequences:
+  assign-after-upgrade:
+    - answer: assign-engineer
+      with: { workflow: moira/software-development-flow }
+      reject:
+        rule: additionalProperties
+        because: A previous workflow selection must be removed from a new assignment.
+    - assign-engineer
+    - selector-ready

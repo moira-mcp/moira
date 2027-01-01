@@ -1,0 +1,58 @@
+{
+  "metadata": { "name": "Decision", "description": "Compare two decisions", "version": "1.0.0" },
+  "variableRegistry": {
+    "mode": { "type": "string", "description": "Review mode" },
+    "subject": { "type": "string", "description": "Review subject" },
+    "summary": { "type": "string", "description": "Result explanation" }
+  },
+  "nodes": [
+    { "type": "start", "id": "start", "connections": { "default": "open" } },
+    {
+      "type": "agent-directive",
+      "id": "open",
+      "directive": "Review {{executionId}}",
+      "completionCondition": "Select a mode",
+      "inputSchema": {
+        "type": "object",
+        "globalInputs": ["mode", "subject"],
+        "required": ["mode", "subject"]
+      },
+      "cases": [
+        {
+          "when": { "operator": "eq", "left": { "contextPath": "mode" }, "right": "direct" },
+          "output": "direct"
+        }
+      ],
+      "connections": { "success": "review", "direct": "report" }
+    },
+    {
+      "type": "agent-directive",
+      "id": "review",
+      "directive": "Review {{subject}}",
+      "completionCondition": "Review done",
+      "connections": { "success": "report" }
+    },
+    {
+      "type": "agent-directive",
+      "id": "report",
+      "directive": "Report findings",
+      "completionCondition": "Findings recorded",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "delivery_status": { "type": "string" } },
+        "globalInputs": ["summary"],
+        "required": ["summary", "delivery_status"],
+        "additionalProperties": false,
+        "allOf": [{ "properties": { "delivery_status": { "const": "incomplete" } } }]
+      },
+      "connections": { "success": "announce" }
+    },
+    {
+      "type": "user-notification",
+      "id": "announce",
+      "message": "Completed with open items: {{summary}}",
+      "connections": { "default": "end" }
+    },
+    { "type": "end", "id": "end" }
+  ]
+}

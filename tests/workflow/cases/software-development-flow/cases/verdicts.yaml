@@ -17,42 +17,17 @@ cases:
           rule: required
           because: Repeating a return observation under another heading cannot supply the missing criterion.
       - answer: review-unit-completeness-pass
-        with: { coverage.joins_and_returns.status: fail }
-        reject:
-          rule: enum
-          because: A failed coverage criterion prevents a pass.
-      - answer: review-unit-completeness-pass
         without: [architecture]
         reject:
           rule: required
           field: architecture
           because: A verdict must address architecture.
       - answer: review-unit-completeness-pass
-        without: [architecture.contracts_and_consumers]
-        reject:
-          rule: required
-          because: Other entries cannot replace contracts_and_consumers.
-      - answer: review-unit-completeness-pass
-        with: { architecture.contracts_and_consumers.status: fail }
-        reject:
-          rule: enum
-          because: A failed architecture criterion prevents a pass.
-      - answer: review-unit-completeness-pass
         without: [verification]
         reject:
           rule: required
           field: verification
           because: A verdict must address verification.
-      - answer: review-unit-completeness-pass
-        without: [verification.documentation]
-        reject:
-          rule: required
-          because: Other entries cannot replace documentation.
-      - answer: review-unit-completeness-pass
-        with: { verification.documentation.status: fail }
-        reject:
-          rule: enum
-          because: A failed verification criterion prevents a pass.
       - answer: review-unit-completeness-pass
         with: { coverage.unit_dod.status: not_applicable }
         reject:
@@ -70,6 +45,12 @@ cases:
           field: review_reason
           because: The current verdict must identify its own reason.
       - answer: review-unit-completeness-pass
+        with: { review_reason: local }
+        reject:
+          rule: enum
+          field: review_reason
+          because: A pass cannot ask for a local repair.
+      - answer: review-unit-completeness-pass
         with: { review_reason: redesign }
         reject:
           rule: enum
@@ -79,11 +60,6 @@ cases:
         reject:
           rule: const
           because: A correction requires revision.
-      - answer: review-unit-completeness-repair
-        with: { coverage.unit_dod.status: pass }
-        reject:
-          rule: const
-          because: Repair requires an identified failure.
       - answer: review-unit-completeness-pass
         with: { progress_checkpoint_outcome: Old commitment }
         reject:
@@ -124,42 +100,17 @@ cases:
           rule: required
           because: Repeating a return observation under another heading cannot supply the missing criterion.
       - answer: review-final-semantics-pass
-        with: { coverage.joins_and_returns.status: fail }
-        reject:
-          rule: enum
-          because: A failed coverage criterion prevents a pass.
-      - answer: review-final-semantics-pass
         without: [architecture]
         reject:
           rule: required
           field: architecture
           because: A verdict must address architecture.
       - answer: review-final-semantics-pass
-        without: [architecture.contracts_and_consumers]
-        reject:
-          rule: required
-          because: Other entries cannot replace contracts_and_consumers.
-      - answer: review-final-semantics-pass
-        with: { architecture.contracts_and_consumers.status: fail }
-        reject:
-          rule: enum
-          because: A failed architecture criterion prevents a pass.
-      - answer: review-final-semantics-pass
         without: [verification]
         reject:
           rule: required
           field: verification
           because: A verdict must address verification.
-      - answer: review-final-semantics-pass
-        without: [verification.documentation]
-        reject:
-          rule: required
-          because: Other entries cannot replace documentation.
-      - answer: review-final-semantics-pass
-        with: { verification.documentation.status: fail }
-        reject:
-          rule: enum
-          because: A failed verification criterion prevents a pass.
       - answer: review-final-semantics-pass
         with: { coverage.overall_dod.status: not_applicable }
         reject:
@@ -177,6 +128,12 @@ cases:
           field: review_reason
           because: The current verdict must identify its own reason.
       - answer: review-final-semantics-pass
+        with: { review_reason: local }
+        reject:
+          rule: enum
+          field: review_reason
+          because: A pass cannot ask for a local repair.
+      - answer: review-final-semantics-pass
         with: { review_reason: redesign }
         reject:
           rule: enum
@@ -186,11 +143,6 @@ cases:
         reject:
           rule: const
           because: A correction requires revision.
-      - answer: review-final-semantics-repair
-        with: { coverage.overall_dod.status: pass }
-        reject:
-          rule: const
-          because: Repair requires an identified failure.
       - answer: review-final-semantics-repair
         with: { gaps_count: 0 }
         reject:

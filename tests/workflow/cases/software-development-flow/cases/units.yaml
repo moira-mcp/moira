@@ -272,3 +272,30 @@ cases:
     checks:
       - final: { completed_units: 2 }
     expect: replanned
+
+  - id: progress-before-approval
+    title: Make the two submitted units visible while the plan awaits review
+    steps:
+      - at: capture-task-and-context
+        input:
+          workspace_path: ./moira-ws/sdf-e2e
+          progress_intake_outcome: Task and repository context captured
+          goal_summary: Check the progress report for a cloud workflow user
+          operating_mode: autonomous
+          visual_validation_preference: disabled
+      - materialize-development-standards
+      - inspect-project
+      - answer: assess-project-health-pass
+        with: { progress_intake_outcome: Checked the sample project }
+      - map-plan-scope
+      - design-solution
+      - answer: review-solution-pass
+        with: { progress_plan_outcome: The report design preserves the original data }
+      - answer: create-plan
+        with:
+          plan_units: &reportUnits [{ title: Read the source data }, { title: Render the summary }]
+          progress_plan_outcome: Two units ready for review
+    expect:
+      status: waiting
+      at: review-plan
+      variables: { plan_units: *reportUnits, progress_plan_outcome: Two units ready for review }

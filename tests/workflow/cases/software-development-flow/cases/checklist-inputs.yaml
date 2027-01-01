@@ -1,0 +1,1044 @@
+cases:
+  - id: check-unit-observations
+    title: Require every unit checklist entry and reject failures, missing decisions and blank evidence
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.unit_dod
+        reject: &reject-required
+          rule: required
+          because: The current decision cannot borrow a missing field from an earlier visit.
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.unit_dod.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.unit_dod.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.unit_dod.basis: "  "
+        reject: &reject-pattern
+          rule: pattern
+          because: Evidence must contain more than whitespace.
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.unit_dod.status: fail
+        reject: &reject-enum
+          rule: enum
+          because: An incompatible verdict cannot advance the work.
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.obligations_and_exceptions
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.obligations_and_exceptions.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.obligations_and_exceptions.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.obligations_and_exceptions.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.obligations_and_exceptions.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.use_and_failures
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.use_and_failures.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.use_and_failures.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.use_and_failures.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.use_and_failures.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.joins_and_returns
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.joins_and_returns.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.joins_and_returns.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.joins_and_returns.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.joins_and_returns.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.interface_and_first_use
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.interface_and_first_use.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - coverage.interface_and_first_use.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.interface_and_first_use.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.interface_and_first_use.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.ownership_and_boundaries
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.ownership_and_boundaries.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.ownership_and_boundaries.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.ownership_and_boundaries.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.ownership_and_boundaries.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.dependencies_and_cycles
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.dependencies_and_cycles.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.dependencies_and_cycles.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.dependencies_and_cycles.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.dependencies_and_cycles.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.contracts_and_consumers
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.contracts_and_consumers.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.contracts_and_consumers.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.contracts_and_consumers.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.contracts_and_consumers.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.complexity_and_evolution
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.complexity_and_evolution.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.complexity_and_evolution.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.complexity_and_evolution.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.complexity_and_evolution.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.compatibility_data_and_recovery
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.compatibility_data_and_recovery.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.compatibility_data_and_recovery.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.compatibility_data_and_recovery.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.compatibility_data_and_recovery.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.permissions_and_risks
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.permissions_and_risks.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - architecture.permissions_and_risks.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.permissions_and_risks.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          architecture.permissions_and_risks.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.tests_and_regressions
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.tests_and_regressions.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.tests_and_regressions.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          verification.tests_and_regressions.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          verification.tests_and_regressions.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.current_evidence_and_limits
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.current_evidence_and_limits.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.current_evidence_and_limits.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          verification.current_evidence_and_limits.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          verification.current_evidence_and_limits.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.documentation
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.documentation.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.documentation.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          verification.documentation.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          verification.documentation.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.consent_and_decisions
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.consent_and_decisions.basis
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - verification.consent_and_decisions.status
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          verification.consent_and_decisions.basis: "  "
+        reject: *reject-pattern
+      - answer: review-unit-completeness-pass
+        with:
+          verification.consent_and_decisions.status: fail
+        reject: *reject-enum
+      - answer: review-unit-completeness-pass
+        without:
+          - approval_required
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - unit_result_summary
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        with:
+          review_outcome: replan
+        reject: &reject-const
+          rule: const
+          because: The decision must agree with its supporting findings.
+      - answer: review-unit-completeness-pass
+        with:
+          approval_required: "false"
+        reject: &reject-type
+          rule: type
+          because: The typed decision must not depend on coercion.
+      - answer: review-unit-completeness-pass
+        without:
+          - unit_result_summary
+        with:
+          approval_required: null
+        reject: *reject-required
+      - answer: review-unit-completeness-pass
+        without:
+          - unit_result_summary
+        with:
+          approval_required: false
+        reject: *reject-required
+    expect:
+      status: rejected
+      at: review-unit-completeness
+  - id: check-unit-repair
+    title: Require a failed criterion and a matching repair reason at unit review
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: local
+          coverage.unit_dod.status: pass
+        reject: *reject-const
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: local
+          review_outcome: revise
+        reject: *reject-const
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: local
+          approval_required: true
+        reject: &reject-not
+          rule: not
+          because: A return cannot carry a conflicting decision or an earlier permission.
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: local
+          unit_result_summary: Already accepted
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: local
+          blocker_summary: Stale reason
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: evidence
+          coverage.unit_dod.status: pass
+        reject: *reject-const
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: evidence
+          review_outcome: revise
+        reject: *reject-const
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: evidence
+          approval_required: true
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: evidence
+          unit_result_summary: Already accepted
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: evidence
+          blocker_summary: Stale reason
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: systemic_repair
+          coverage.unit_dod.status: pass
+        reject: *reject-const
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: systemic_repair
+          review_outcome: revise
+        reject: *reject-const
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: systemic_repair
+          approval_required: true
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: systemic_repair
+          unit_result_summary: Already accepted
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: systemic_repair
+          blocker_summary: Stale reason
+        reject: *reject-not
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: none
+        reject: *reject-const
+    expect:
+      status: rejected
+      at: review-unit-completeness
+  - id: check-unit-revision
+    title: Require a failed criterion and a matching revision reason at unit review
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: redesign
+          coverage.unit_dod.status: pass
+        reject: *reject-const
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: redesign
+          review_outcome: repair
+        reject: *reject-const
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: redesign
+          approval_required: true
+        reject: *reject-not
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: redesign
+          unit_result_summary: Already accepted
+        reject: *reject-not
+      - answer: review-unit-completeness-replan
+        without:
+          - blocker_summary
+        with:
+          review_reason: redesign
+        reject: *reject-required
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: correction
+          coverage.unit_dod.status: pass
+        reject: *reject-const
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: correction
+          review_outcome: repair
+        reject: *reject-const
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: correction
+          approval_required: true
+        reject: *reject-not
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: correction
+          unit_result_summary: Already accepted
+        reject: *reject-not
+      - answer: review-unit-completeness-replan
+        without:
+          - blocker_summary
+        with:
+          review_reason: correction
+        reject: *reject-required
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: replan
+          coverage.unit_dod.status: pass
+        reject: *reject-const
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: replan
+          review_outcome: repair
+        reject: *reject-const
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: replan
+          approval_required: true
+        reject: *reject-not
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: replan
+          unit_result_summary: Already accepted
+        reject: *reject-not
+      - answer: review-unit-completeness-replan
+        without:
+          - blocker_summary
+        with:
+          review_reason: replan
+        reject: *reject-required
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: none
+        reject: *reject-const
+    expect:
+      status: rejected
+      at: review-unit-completeness
+  - id: check-final-observations
+    title: Require every final checklist entry and reject failures, missing decisions and blank evidence
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.overall_dod
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.overall_dod.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.overall_dod.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          coverage.overall_dod.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          coverage.overall_dod.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.obligations_and_exceptions
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.obligations_and_exceptions.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.obligations_and_exceptions.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          coverage.obligations_and_exceptions.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          coverage.obligations_and_exceptions.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.use_and_failures
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.use_and_failures.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.use_and_failures.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          coverage.use_and_failures.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          coverage.use_and_failures.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.joins_and_returns
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.joins_and_returns.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.joins_and_returns.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          coverage.joins_and_returns.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          coverage.joins_and_returns.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.interface_and_first_use
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.interface_and_first_use.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - coverage.interface_and_first_use.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          coverage.interface_and_first_use.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          coverage.interface_and_first_use.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.ownership_and_boundaries
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.ownership_and_boundaries.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.ownership_and_boundaries.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          architecture.ownership_and_boundaries.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          architecture.ownership_and_boundaries.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.dependencies_and_cycles
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.dependencies_and_cycles.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.dependencies_and_cycles.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          architecture.dependencies_and_cycles.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          architecture.dependencies_and_cycles.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.contracts_and_consumers
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.contracts_and_consumers.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.contracts_and_consumers.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          architecture.contracts_and_consumers.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          architecture.contracts_and_consumers.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.complexity_and_evolution
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.complexity_and_evolution.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.complexity_and_evolution.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          architecture.complexity_and_evolution.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          architecture.complexity_and_evolution.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.compatibility_data_and_recovery
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.compatibility_data_and_recovery.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.compatibility_data_and_recovery.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          architecture.compatibility_data_and_recovery.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          architecture.compatibility_data_and_recovery.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.permissions_and_risks
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.permissions_and_risks.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - architecture.permissions_and_risks.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          architecture.permissions_and_risks.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          architecture.permissions_and_risks.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - verification.tests_and_regressions
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.tests_and_regressions.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.tests_and_regressions.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          verification.tests_and_regressions.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          verification.tests_and_regressions.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - verification.current_evidence_and_limits
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.current_evidence_and_limits.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.current_evidence_and_limits.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          verification.current_evidence_and_limits.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          verification.current_evidence_and_limits.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - verification.documentation
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.documentation.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.documentation.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          verification.documentation.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          verification.documentation.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - verification.consent_and_decisions
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.consent_and_decisions.basis
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - verification.consent_and_decisions.status
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          verification.consent_and_decisions.basis: "  "
+        reject: *reject-pattern
+      - answer: review-final-semantics-pass
+        with:
+          verification.consent_and_decisions.status: fail
+        reject: *reject-enum
+      - answer: review-final-semantics-pass
+        without:
+          - review_file
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        without:
+          - gaps_count
+        reject: *reject-required
+      - answer: review-final-semantics-pass
+        with:
+          review_outcome: replan
+        reject: *reject-const
+      - answer: review-final-semantics-pass
+        with:
+          gaps_count: 1
+        reject: *reject-const
+    expect:
+      status: rejected
+      at: review-final-semantics
+  - id: check-final-repair
+    title: Require a failed criterion and a matching repair reason at final review
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: local
+          coverage.overall_dod.status: pass
+        reject: *reject-const
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: local
+          review_outcome: revise
+        reject: *reject-const
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: local
+          approval_required: true
+        reject: &reject-additionalProperties
+          rule: additionalProperties
+          because: This decision belongs to a different phase.
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: local
+          gaps_count: 0
+        reject: &reject-minimum
+          rule: minimum
+          because: An unresolved verdict must name a gap.
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: evidence
+          coverage.overall_dod.status: pass
+        reject: *reject-const
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: evidence
+          review_outcome: revise
+        reject: *reject-const
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: evidence
+          approval_required: true
+        reject: *reject-additionalProperties
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: evidence
+          gaps_count: 0
+        reject: *reject-minimum
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: systemic_repair
+          coverage.overall_dod.status: pass
+        reject: *reject-const
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: systemic_repair
+          review_outcome: revise
+        reject: *reject-const
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: systemic_repair
+          approval_required: true
+        reject: *reject-additionalProperties
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: systemic_repair
+          gaps_count: 0
+        reject: *reject-minimum
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: none
+        reject: *reject-const
+    expect:
+      status: rejected
+      at: review-final-semantics
+  - id: check-final-revision
+    title: Require a failed criterion and a matching revision reason at final review
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: redesign
+          coverage.overall_dod.status: pass
+        reject: *reject-const
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: redesign
+          review_outcome: repair
+        reject: *reject-const
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: redesign
+          approval_required: true
+        reject: *reject-additionalProperties
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: redesign
+          gaps_count: 0
+        reject: *reject-minimum
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: correction
+          coverage.overall_dod.status: pass
+        reject: *reject-const
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: correction
+          review_outcome: repair
+        reject: *reject-const
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: correction
+          approval_required: true
+        reject: *reject-additionalProperties
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: correction
+          gaps_count: 0
+        reject: *reject-minimum
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: replan
+          coverage.overall_dod.status: pass
+        reject: *reject-const
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: replan
+          review_outcome: repair
+        reject: *reject-const
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: replan
+          approval_required: true
+        reject: *reject-additionalProperties
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: replan
+          gaps_count: 0
+        reject: *reject-minimum
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: none
+        reject: *reject-const
+    expect:
+      status: rejected
+      at: review-final-semantics
+  - id: accept-note-one
+    title: Keep the one note separate from the goal
+    steps:
+      - answer: request-export
+        with:
+          execution_note: 17
+        reject: *reject-type
+      - answer: request-export
+        with:
+          execution_note: ""
+        reject:
+          rule: minLength
+          because: A supplied note cannot be empty.
+      - answer: request-export
+        with:
+          execution_note: NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
+        reject:
+          rule: maxLength
+          because: A note cannot exceed the intake limit.
+      - answer: request-export
+        with:
+          execution_note: N
+    expect:
+      status: waiting
+      at: materialize-development-standards
+      variables:
+        goal_summary: Users can download their data as a spreadsheet
+  - id: accept-note-boundary
+    title: Keep the boundary note separate from the goal
+    steps:
+      - answer: request-export
+        with:
+          execution_note: NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
+    expect:
+      status: waiting
+      at: materialize-development-standards
+      variables:
+        goal_summary: Users can download their data as a spreadsheet
+  - id: accept-note-text
+    title: Keep the text note separate from the goal
+    steps:
+      - answer: request-export
+        with:
+          execution_note: The test environment differs from production
+    expect:
+      status: waiting
+      at: materialize-development-standards
+      variables:
+        goal_summary: Users can download their data as a spreadsheet

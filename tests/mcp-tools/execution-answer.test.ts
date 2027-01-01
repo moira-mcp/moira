@@ -21,16 +21,10 @@ import {
 } from "../utils/mcp-auth.js";
 import { getAdminCredentials, getTestBaseUrl, getTestFetchUrl } from "../utils/test-config.js";
 
+import { caseReplies } from "../helpers/case-replies.js";
 const BASE_URL = getTestBaseUrl();
 function getTaskInput({ processId }: RunningWorkflowExecution) {
-  const workspace = `./moira-ws/quick-task-${processId}`;
-  return {
-    task_file: `${workspace}/task.md`,
-    execution_file: `${workspace}/execution.md`,
-    operating_mode: "autonomous",
-    progress_scope_outcome: "Task contract captured from the run page",
-    execution_note: "Task named on the run page",
-  };
+  return caseReplies("quick-task", "page-answer", processId).input("get-task");
 }
 
 async function answer(
@@ -73,7 +67,11 @@ describe("answering a waiting step from the run page", () => {
       skipTelegramCheck: true,
     });
 
-    await advanceWorkflowExecution(client, run, {});
+    await advanceWorkflowExecution(
+      client,
+      run,
+      caseReplies("quick-task", "page-answer", run.processId).input("materialize-workspace"),
+    );
 
     const foreignEmail = `run-answer-foreign-${randomUUID()}@example.com`;
     const foreignPassword = "TestPass123!";
@@ -131,7 +129,10 @@ describe("answering a waiting step from the run page", () => {
     expect(badBody.status).toBe(400);
 
     const invalid = await answer(cookie, run.processId, {
-      input: { task_file: "nope" },
+      input: caseReplies("quick-task", "third-unit-after-repair", run.processId).rejectedInput(
+        "get-task",
+        "execution_file",
+      ),
       expectedRevision: revision,
     });
     expect(invalid.status).toBe(400);
@@ -209,11 +210,7 @@ describe("answering a waiting step from the run page", () => {
       action: "step",
       processId: run.processId,
       attemptId: nextAttempt,
-      input: {
-        current_plan_file: `./moira-ws/quick-task-${run.processId}/plans/001/plan.md`,
-        plan_steps: [{ title: "Draft" }, { title: "Check" }],
-        progress_plan_outcome: "Two-unit plan ready for review",
-      },
+      input: caseReplies("quick-task", "page-answer", run.processId).input("create-plan"),
     });
     expect(advanced).toContain("Step attempt ID:");
     expect(advanced).not.toContain("ATTEMPT_STALE");
@@ -259,7 +256,11 @@ describe("answering a waiting step from the run page", () => {
     const foreignRun = await startWorkflowExecutionState(foreignClient, "moira/quick-task", {
       skipTelegramCheck: true,
     });
-    await advanceWorkflowExecution(foreignClient, foreignRun, {});
+    await advanceWorkflowExecution(
+      foreignClient,
+      foreignRun,
+      caseReplies("quick-task", "page-answer", foreignRun.processId).input("materialize-workspace"),
+    );
     const revision = await revisionOf(foreignCookie, foreignRun.processId);
     const byAdmin = await answer(cookie, foreignRun.processId, {
       input: getTaskInput(foreignRun),

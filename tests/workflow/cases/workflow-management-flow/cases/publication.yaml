@@ -104,6 +104,9 @@ cases:
       - upload-success
       - notify: notify-finished
     checks:
+      - from: ask-upload
+        before: notify-upload-saving
+        changedTo: { upload_success: pending, repository_result: not_requested }
       - exits: { ask-upload: [no-target] }
       - notify: notify-upload-saving
         includes: [The project update was withdrawn. Save only on the server.]

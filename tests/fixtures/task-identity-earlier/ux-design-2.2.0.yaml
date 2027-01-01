@@ -1,0 +1,10 @@
+workflow: ux-design
+cases:
+  - id: identity-resume-design
+    title: Resume design
+    steps:
+      - at: materialize-workspace
+        input: {}
+    expect:
+      status: waiting
+      at: capture-design-contract

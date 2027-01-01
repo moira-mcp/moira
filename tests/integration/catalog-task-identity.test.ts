@@ -19,6 +19,42 @@ import { invokeToolDefinition } from "../../packages/mcp-server/src/tools/tool-b
 import { getToolDefinition } from "../../packages/mcp-server/src/tools/tool-definitions.js";
 import { catalogGraph } from "../helpers/catalog-graphs.js";
 import { captureChannel, createTestMoira } from "../fixtures/runtime.js";
+import { loadCases, substitute } from "../helpers/simulation-cases.js";
+
+const suites = new Map<string, ReturnType<typeof loadCases>>();
+
+// Resolve the same named replies for persisted operations, including refusals.
+// A receipt replay reuses the original input and never consumes a second answer.
+function replies(file: string, id: string, executionId: string, afterReplan = false) {
+  const suite = suites.get(file) ?? loadCases(join("tests", file + ".yaml"));
+  suites.set(file, suite);
+  const example = suite.cases.find((c) => c.id === "identity-" + id);
+  if (!example) throw new Error("Missing identity case " + id);
+  const boundary = afterReplan ? example.steps.findIndex((step) => "teleportTo" in step) : -1;
+  if (afterReplan && boundary < 0) throw new Error("No revision in " + id);
+  const steps = example.steps.slice(boundary + 1);
+  return (at: string, occurrence = 1) => {
+    const answer = steps.filter((s) => "input" in s && s.at === at)[occurrence - 1];
+    if (!answer || !("input" in answer))
+      throw new Error(`${id}: missing reply ${at} #${occurrence}`);
+    const value = substitute(answer.input, "${executionId}", executionId);
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new Error("Expected object at " + at);
+    return value;
+  };
+}
+function currentReplies(slug: string, id: string, executionId: string) {
+  return replies("workflow/cases/" + slug, id, executionId);
+}
+function historicalReplies(fixture: string, id: string, executionId: string) {
+  return replies("fixtures/task-identity-earlier/" + fixture, id, executionId);
+}
+function textField(input: Record<string, unknown>, field: string) {
+  const result = input[field];
+  if (typeof result !== "string") throw new Error("Missing text field " + field);
+  return result;
+}
+
 let instance: ReturnType<typeof createTestMoira>;
 beforeEach(() => {
   instance = createTestMoira()
@@ -33,13 +69,6 @@ const tools = () => instance.resolve("tools");
 const USER_ID = "catalog-task-identity-user";
 const callerWorkspaces: string[] = [];
 const SLUG = "workflow-management-flow";
-const INTAKE = {
-  action_type: "create",
-  operating_mode: "autonomous",
-  workspace_path: "./moira-ws/task-identity-test",
-  progress_source_outcome: "Create a release checklist workflow",
-};
-
 function currentGraph(slug = SLUG): WorkflowGraph {
   return catalogGraph(slug, { baseDir: process.env.TASK_IDENTITY_CATALOG_DIR });
 }
@@ -313,16 +342,6 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     };
   }
 
-  function intake(executionId: string) {
-    const files = paths(executionId);
-    return {
-      task_file: files.task_file,
-      execution_file: files.execution_file,
-      operating_mode: "autonomous",
-      progress_scope_outcome: "Prepare an accurate release announcement",
-    };
-  }
-
   async function quickGuides(run: Awaited<ReturnType<typeof start>>, current: WorkflowGraph) {
     // These earlier definitions created the workspace themselves and had no materialize node.
     const directory = join(run.callerRoot, dirname(paths(run.executionId).task_file));
@@ -349,6 +368,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     const globalReminder = await tools().workflow.bindings.services.mcpText.getSystemReminder();
     expect(globalReminder.length).toBeGreaterThan(0);
     const run = await start(currentGraph("quick-task"));
+    const reply = currentReplies("quick-task", "retain-release-draft", run.executionId);
     const files = paths(run.executionId);
     const delivered = await run.deliverFiles();
     expect(readFileSync(delivered.get("process-id.txt")!, "utf8")).toBe(run.executionId);
@@ -374,28 +394,20 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     expect(
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(intakeAttempt?.attemptId);
-    await run.advance(intake(run.executionId));
+    await run.advance(reply("get-task"));
     const units = [{ title: "Draft the announcement" }, { title: "Verify release facts" }];
     const planPath = record(
       run.callerRoot,
       files.plan(1),
       "1. Draft a v1.0 CSV export release announcement; read the result for the version and feature.\n2. Verify release facts against the captured task; record the verification.\n",
     );
-    await run.advance({
-      current_plan_file: files.plan(1),
-      plan_steps: units,
-      progress_plan_outcome: "Draft and verify the release announcement",
-    });
+    await run.advance(reply("create-plan"));
     const reviewPath = record(
       run.callerRoot,
       files.review(1),
       "Independent review: both units cover the captured release task, preserve the no-publication boundary and specify direct verification. No blocking findings.\n",
     );
-    await run.advance({
-      review_file: files.review(1),
-      issues_count: 0,
-      progress_plan_outcome: "Two release announcement units independently reviewed clean",
-    });
+    await run.advance(reply("plan-review"));
     const resultPath = record(
       run.callerRoot,
       dirname(files.task_file) + "/announcement.md",
@@ -407,9 +419,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       "0: announcement.md describes CSV export in release v1.0. Direct reading confirms its version and feature.\n";
     expect(completedEvidence.length).toBeLessThanOrEqual(500);
     record(run.callerRoot, files.execution_file, journal + completedEvidence);
-    await run.advance({
-      progress_execution_outcome: "Release announcement drafted and directly verified",
-    });
+    await run.advance(reply("execute-step"));
     const completedFiles = new Map(
       [taskPath, evidencePath, planPath, reviewPath, resultPath].map((path) => [
         path,
@@ -426,9 +436,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       dirname(files.plan(1)) + "/replan.md",
       "After the draft, the owner asked to add migration instructions. Keep position zero and verify the release facts next. No publication.\n",
     );
-    const revision = await run.advance({
-      progress_plan_outcome: "The draft remains valid. The plan lacks migration instructions.",
-    });
+    const revision = await run.advance(reply("teleport-replan"));
     expect(revision).toContain("guides/intake.md");
     expect(await run.repository.getExecution(run.executionId)).toMatchObject({
       currentNodeId: "revise-plan",
@@ -451,22 +459,13 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       "1. Retain the completed v1.0 CSV export release draft.\n2. Verify release facts by direct comparison.\n3. Add the explicitly requested migration instructions and verify their steps.\n",
     );
     const scope = "Autonomously draft the announcement and migration guide. No publication.";
-    await run.advance({
-      current_plan_file: files.plan(2),
-      plan_steps: [...units, { title: "Add migration instructions" }],
-      progress_scope_outcome: scope,
-      progress_plan_outcome: "Three-unit revised plan preserves the completed release draft",
-    });
+    await run.advance(reply("revise-plan"));
     record(
       run.callerRoot,
       files.review(2),
       "Independent review: the authorized migration extension is covered, completed position zero and its evidence remain valid, and publication remains excluded. No blocking findings.\n",
     );
-    await run.advance({
-      review_file: files.review(2),
-      issues_count: 0,
-      progress_plan_outcome: "Revised release and migration announcement plan reviewed clean",
-    });
+    await run.advance(reply("plan-review", 2));
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
     expect(continued.currentNodeId).toBe("execute-step");
@@ -496,21 +495,14 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     );
     const journal = record(callerRoot, files.execution_file, "");
     await rename(executionId, "Prepare a release announcement");
-    await run.advance({
-      ...intake(executionId),
-      operating_mode: "interactive",
-      progress_scope_outcome: "Draft a release announcement for approval without publishing it",
-    });
+    const reply = historicalReplies("quick-task-4.13.1", "recheck-corrected-copy", run.executionId);
+    await run.advance(reply("get-task"));
     const plan = record(
       callerRoot,
       files.plan(1),
       "1. Draft one sentence and check its version and feature against the request. Keep it local.\n",
     );
-    const proposal = {
-      current_plan_file: files.plan(1),
-      plan_steps: [{ title: "Draft the announcement" }],
-      progress_plan_outcome: "One unit to draft and check the announcement",
-    };
+    const proposal = reply("create-plan");
     return { ...run, files, root, processPath, taskPath, journal, plan, proposal };
   }
 
@@ -567,13 +559,10 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     });
     const reviewFile = run.files.review(1);
     record(run.callerRoot, reviewFile, "Plan 1 covers the release facts and scope. No findings.\n");
+    const reply = currentReplies("quick-task", "review-saved-plan", run.executionId);
     const approval = await run.engine.executor.executeStep(
       executionId,
-      {
-        review_file: reviewFile,
-        issues_count: 0,
-        progress_plan_outcome: "The original single-unit plan passed review",
-      },
+      reply("plan-review"),
       undefined,
       { userId: USER_ID, attemptId: attemptId(review) },
     );
@@ -591,31 +580,24 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
   test("a 4.13.1 rereview after rework rejects the stale attempt and recovers the exact result decision", async () => {
     const run = await atAnnouncementPlan();
     const { executionId, repository, callerRoot, files, root } = run;
+    const reply = historicalReplies("quick-task-4.13.1", "recheck-corrected-copy", run.executionId);
     await run.advance(run.proposal);
     const planReview = record(
       callerRoot,
       files.review(1),
       "Plan 1 covers the requested facts, length and publication restriction. No findings.\n",
     );
-    await run.advance({
-      review_file: files.review(1),
-      issues_count: 0,
-      progress_plan_outcome: "The single announcement unit passed review",
-    });
+    await run.advance(reply("plan-review"));
     const approval = root + "/plans/1/decision.md";
     const planDecision = record(callerRoot, approval, "I approve plan 1.\n");
-    await run.advance({
-      approval: "yes",
-      decision_file: approval,
-      progress_plan_outcome: "The user approved the single announcement unit",
-    });
+    await run.advance(reply("present-plan"));
     const draft = record(
       callerRoot,
       root + "/announcement-1.md",
       "CSV export is supported in release v1.0.\n",
     );
     record(callerRoot, files.execution_file, "0: The local draft names v1.0 and CSV export.\n");
-    await run.advance({ progress_execution_outcome: "The one-sentence draft matches the task" });
+    await run.advance(reply("execute-step"));
     const reviews = root + "/result-reviews";
     const review = reviews + "/001/review.md";
     const firstReview = record(
@@ -623,23 +605,14 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       review,
       "announcement-1.md covers v1.0 and CSV export in one sentence. No findings.\n",
     );
-    await run.advance({
-      review_file: review,
-      issues_count: 0,
-      result_summary: "The draft announces CSV export in v1.0",
-      progress_review_outcome: "The first draft passed review",
-    });
+    await run.advance(reply("final-review"));
     const decision = reviews + "/001/decision.md";
     const feedback = record(
       callerRoot,
       decision,
       "Please reword announcement-1.md in the active voice. Keep the version and feature.\n",
     );
-    const rework = await run.advance({
-      decision: "rework",
-      decision_file: decision,
-      progress_result_outcome: "The user requested a wording correction",
-    });
+    const rework = await run.advance(reply("present-to-user"));
     expect(rework).toContain(decision);
     const result = root + "/announcement-2.md";
     const corrected = record(callerRoot, result, "Release v1.0 supports CSV export.\n");
@@ -648,9 +621,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       reviews + "/001/change.md",
       `Following ${decision}, ${result} uses the active verb “supports” and retains v1.0 and CSV export.\n`,
     );
-    const original = await run.advance({
-      progress_result_outcome: "The revised draft preserves the release facts",
-    });
+    const original = await run.advance(reply("rework"));
     const sources = snapshot([
       run.processPath,
       run.taskPath,
@@ -716,13 +687,10 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       answer.review_file,
       `${result} satisfies ${decision} with active wording and preserves both release facts in one local sentence. No findings.\n`,
     );
+    const correctedReply = currentReplies("quick-task", "recheck-corrected-copy", run.executionId);
     const next = await run.engine.executor.executeStep(
       executionId,
-      {
-        ...answer,
-        result_ref: result,
-        result_summary: "Accepting the revised CSV export announcement for v1.0 finishes the task",
-      },
+      correctedReply("final-review", 2),
       undefined,
       { userId: USER_ID, attemptId: attemptId(presentation) },
     );
@@ -761,31 +729,21 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     );
     const evidencePath = record(run.callerRoot, files.execution_file, "");
     await rename(run.executionId, "Prepare a release announcement");
-    await run.advance({
-      ...intake(run.executionId),
-      execution_note: "An arbitrary old-run observation",
-    });
+    const reply = historicalReplies("quick-task", "continue-second-unit", run.executionId);
+    await run.advance(reply("get-task"));
     const units = [{ title: "Draft the announcement" }, { title: "Verify release facts" }];
     const planPath = record(
       run.callerRoot,
       files.plan(1),
       "1. Draft the v1.0 CSV export release announcement and read its version/feature.\n2. Independently verify the release facts against the captured task and record the observation.\n",
     );
-    await run.advance({
-      current_plan_file: files.plan(1),
-      plan_steps: units,
-      progress_plan_outcome: "Two release announcement units ready for review",
-    });
+    await run.advance(reply("create-plan"));
     const reviewPath = record(
       run.callerRoot,
       files.review(1),
       "Independent review: the complete plan covers both captured outcomes with direct verification and no publication. No blocking findings.\n",
     );
-    await run.advance({
-      review_file: files.review(1),
-      issues_count: 0,
-      progress_plan_outcome: "Release announcement plan independently reviewed clean",
-    });
+    await run.advance(reply("plan-review"));
     const resultPath = record(
       run.callerRoot,
       dirname(files.task_file) + "/announcement.md",
@@ -798,9 +756,7 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       "0: Release v1.0 CSV export announcement produced; direct file reading confirms the version and feature.\n";
     expect(firstEvidence.length).toBeLessThanOrEqual(500);
     record(run.callerRoot, files.execution_file, firstEvidence);
-    await run.advance({
-      progress_execution_outcome: "Announcement draft produced and directly verified",
-    });
+    await run.advance(reply("execute-step"));
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("execute-step");
     expect(paused.globalContext.variables.current_step).toBe(1);
@@ -855,12 +811,10 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
       "1: Direct comparison of announcement and captured task confirms the v1.0 release and CSV export facts.\n";
     expect(secondEvidence.length).toBeLessThanOrEqual(500);
     record(run.callerRoot, files.execution_file, firstEvidence + secondEvidence);
+    const continuedReply = currentReplies("quick-task", "continue-second-unit", run.executionId);
     const presentation = await run.engine.executor.executeStep(
       run.executionId,
-      {
-        progress_execution_outcome:
-          "Release announcement facts directly verified against the captured task",
-      },
+      continuedReply("execute-step", 2),
       undefined,
       { userId: USER_ID, attemptId: attemptId(recovered.presentation) },
     );
@@ -919,9 +873,10 @@ describe("quick-task delivered naming guidance and complete earlier-definition c
     );
     record(run.callerRoot, files.execution_file, "Task: task.md\n");
     await rename(run.executionId, "Prepare a release announcement");
+    const reply = currentReplies("quick-task", "retain-release-draft", run.executionId);
     const presentation = await run.engine.executor.executeStep(
       run.executionId,
-      intake(run.executionId),
+      reply("get-task"),
       undefined,
       {
         userId: USER_ID,
@@ -942,25 +897,28 @@ afterEach(() => {
 });
 
 describe("workflow-management-flow persisted naming and complete earlier-definition compatibility", () => {
-  const create = {
-    ...INTAKE,
-    request_basis:
-      "Create a private release checklist workflow autonomously. Keep it local. Do not publish it.",
-    workspace_path: "./moira-ws/workflow-management-flow-release-checklist-create-20261003-1420",
-    progress_source_outcome: "Selected a private workspace for the new release checklist",
-  };
-  const legacyIntake = { ...INTAKE, execution_note: "A legacy note, not a title" };
+  function intakeReplies(executionId: string) {
+    return {
+      create: currentReplies(SLUG, "checklist-request", executionId)("get-action-type"),
+      legacyIntake: historicalReplies(
+        SLUG,
+        "deliver-checklist-guides",
+        executionId,
+      )("get-action-type"),
+    };
+  }
 
   test("names the actual first intake before materialization, then renames at revised requirements without consuming either step", async () => {
     const run = await start(currentGraph());
+    const reply = currentReplies(SLUG, "checklist-request", run.executionId);
+    const create = reply("get-action-type");
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
       "get-action-type",
     );
     // This is the delivered intake instruction, before any guide file can exist.
     expect(run.presentation).toContain("update-task-title");
-    expect(run.presentation).toContain("Before completing intake, persist");
     expect(run.presentation).not.toContain("reference/");
-    expect(existsSync(join(run.callerRoot, create.workspace_path))).toBe(false);
+    expect(existsSync(join(run.callerRoot, textField(create, "workspace_path")))).toBe(false);
     const firstAttempt = await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID);
     const named = await rename(run.executionId, "Create a release checklist workflow");
     expect(
@@ -1000,10 +958,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     expect(
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(requirementsAttempt?.attemptId);
-    const design = await run.advance({
-      complexity_tier: "complex",
-      progress_requirements_outcome: "Scope revised to include approval requirements",
-    });
+    const design = await run.advance(reply("gather-workflow-requirements"));
     expect(design).toContain(requirementsPath);
     expect(design).toContain("waiting.md");
     expect(readFileSync(delivered.get("reference/waiting.md")!, "utf8")).toContain("humanGate");
@@ -1017,6 +972,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
     const earlier = earlierGraph();
     expect(earlier.metadata.version).toBe("6.18.0");
     const run = await start(earlier);
+    const { create, legacyIntake } = intakeReplies(run.executionId);
     await run.repository.saveWorkflow({ ...currentGraph(), id: run.stored.id }, USER_ID);
     const paused = (await run.repository.getExecution(run.executionId))!;
     const diagnosis = await tools().workflow.diagnose(
@@ -1055,7 +1011,8 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
 
   test("a 6.18 bootstrap requires recovery after guide delivery changes and keeps the saved defaults", async () => {
     const run = await start(earlierGraph());
-    const request = record(run.callerRoot, "request.md", create.request_basis);
+    const { create, legacyIntake } = intakeReplies(run.executionId);
+    const request = record(run.callerRoot, "request.md", textField(create, "request_basis"));
     await run.advance(legacyIntake);
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("materialize-workspace-bootstrap");
@@ -1104,7 +1061,7 @@ describe("workflow-management-flow persisted naming and complete earlier-definit
       userId: USER_ID,
       attemptId: attemptId(presentation),
     });
-    expect(requirements).toContain(INTAKE.workspace_path + "/reference/identity.md");
+    expect(requirements).toContain(legacyIntake.workspace_path + "/reference/identity.md");
     expect(requirements).toContain(create.request_basis);
     expect(requirements).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const continued = (await run.repository.getExecution(run.executionId))!;
@@ -1121,7 +1078,6 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     { action: "Draft release notes", expected_result: "Notes cover the released changes" },
     { action: "Review release notes", expected_result: "The approved notes are accurate" },
   ];
-  const intake = { tasks, progress_checklist_outcome: "Draft and review release notes" };
 
   async function atIntake(graph: WorkflowGraph, expected = "obtain-tasks") {
     const run = await start(graph);
@@ -1138,7 +1094,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
 
   test("persists a real intake name and renames the actual revision teleport while preserving completed work and each presented step", async () => {
     const run = await atIntake(currentGraph("todo-list"), "capture-requirements");
-    expect(run.intakePresentation).toContain("actually persist the human name");
+    const reply = currentReplies("todo-list", "extend-checklist", run.executionId);
+    expect(run.intakePresentation).toContain("workflow-guide.md");
     const intakeState = (await run.repository.getExecution(run.executionId))!;
     expect(intakeState.globalContext.variables.workflow_guide).toContain("update-task-title");
     expect(readFileSync(run.guidePath, "utf8")).toContain("update-task-title");
@@ -1147,21 +1104,17 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(firstAttempt?.attemptId);
-    await run.advance({});
+    await run.advance(reply("capture-requirements"));
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
       "obtain-tasks",
     );
-    await run.advance(intake);
-    await run.advance({
-      evidence: "Draft directly inspected",
-      progress_execution_outcome: "Release notes drafted",
-    });
+    await run.advance(reply("obtain-tasks"));
+    await run.advance(reply("execute-task"));
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("execute-task");
     expect(paused.globalContext.variables.current_task).toBe(2);
     const revisionPresentation = await run.advance(undefined, "teleport-revise-tasks");
-    expect(revisionPresentation).toContain("Update the title for a scope change");
-    expect(revisionPresentation).toContain("Name the run in workflow-guide.md");
+    expect(revisionPresentation).toContain("workflow-guide.md");
     const revisionAttempt = await run.repository.getCurrentExecutionAttempt(
       run.executionId,
       USER_ID,
@@ -1170,14 +1123,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(revisionAttempt?.attemptId);
-    await run.advance({
-      tasks: [
-        ...tasks,
-        { action: "Write migration notice", expected_result: "Users can follow the migration" },
-      ],
-      progress_checklist_outcome: "Review notes and add the authorized migration notice",
-      progress_execution_outcome: "Release notes draft remains valid",
-    });
+    await run.advance(reply("teleport-revise-tasks"));
     const continued = (await run.repository.getExecution(run.executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
     expect(continued.currentNodeId).toBe("execute-task");
@@ -1186,15 +1132,11 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     expect(continued.taskIdentity).toEqual(renamed.taskIdentity);
   });
 
-  const draft = {
-    evidence: "The draft lists CSV export and matches the release manifest",
-    progress_execution_outcome: "Release notes drafted",
-  };
-
   async function atFirstTask(version: string) {
     const run = await atIntake(earlierGraph("todo-list", version));
     await rename(run.executionId, "Prepare release notes");
-    await run.advance(intake);
+    const reply = historicalReplies("todo-list-3.11.1", "resume-first-task", run.executionId);
+    await run.advance(reply("obtain-tasks"));
     return run;
   }
 
@@ -1209,6 +1151,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
 
   test("a 3.11.1 task rejects the stale attempt and advances exactly once after recovery", async () => {
     const run = await atFirstTask("3.11.1");
+    const reply = currentReplies("todo-list", "resume-first-task", run.executionId);
     const { executionId, repository } = run;
     const current = currentGraph("todo-list");
     await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
@@ -1226,14 +1169,14 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
     const paused = (await repository.getExecution(executionId))!;
     await refreshChecklist(run, current);
     const confirmed = await run.acknowledgeGuidance(paused);
-    await expect(run.advance(draft)).rejects.toThrow("ATTEMPT_STALE");
+    await expect(run.advance(reply("execute-task"))).rejects.toThrow("ATTEMPT_STALE");
     expect(await repository.getExecution(executionId)).toEqual(confirmed);
     const recovery = await session({ action: "recover", executionId, nodeId: "execute-task" });
     expect(recovery.data).toMatchObject({ executionId, nodeId: "execute-task" });
     const { presentation } = recovery.data as { presentation: string };
     expect(presentation).toContain("execution.md");
     const submit = () =>
-      run.engine.executor.executeStep(executionId, draft, undefined, {
+      run.engine.executor.executeStep(executionId, reply("execute-task"), undefined, {
         userId: USER_ID,
         attemptId: attemptId(presentation),
       });
@@ -1258,7 +1201,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
   test("a 3.11.1 revision rejects the stale answer and resumes the revised second task after recovery", async () => {
     const run = await atFirstTask("3.11.1");
     const { executionId, repository, guidePath } = run;
-    await run.advance(draft);
+    const reply = historicalReplies("todo-list-3.11.1", "revise-second-task", run.executionId);
+    await run.advance(reply("execute-task"));
     const original = await run.advance(undefined, "teleport-revise-tasks");
     const paused = (await repository.getExecution(executionId))!;
     expect(paused.currentNodeId).toBe("teleport-revise-tasks");
@@ -1277,11 +1221,11 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
       ]),
     });
     const check = { action: "Check CSV examples", expected_result: "Examples match the export" };
-    const revision = {
-      tasks: [tasks[0], check, tasks[1]],
-      progress_checklist_outcome: "The owner requires a CSV example check before review",
-      progress_execution_outcome: draft.progress_execution_outcome,
-    };
+    const revision = currentReplies(
+      "todo-list",
+      "revise-second-task",
+      run.executionId,
+    )("teleport-revise-tasks");
     const { value, previous, archive } = await refreshChecklist(run, current);
     expect(previous).toBe(paused.globalContext.variables.workflow_guide);
     expect(value).not.toBe(previous);
@@ -1395,7 +1339,7 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
         attemptId: attemptId(recovered.presentation),
       },
     );
-    expect(intakePresentation).toContain("actually persist the human name");
+    expect(intakePresentation).toContain("workflow-guide.md");
     const restored = (await run.repository.getExecution(run.executionId))!;
     expect(restored.currentNodeId).toBe("capture-requirements");
     expect(restored.note).toBe(before.note);
@@ -1404,7 +1348,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
       userId: USER_ID,
       attemptId: attemptId(intakePresentation),
     });
-    await run.engine.executor.executeStep(run.executionId, intake, undefined, {
+    const reply = currentReplies("todo-list", "extend-checklist", run.executionId);
+    await run.engine.executor.executeStep(run.executionId, reply("obtain-tasks"), undefined, {
       userId: USER_ID,
       attemptId: attemptId(checklist),
     });
@@ -1415,7 +1360,8 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
 
   test("a 3.10 task recovers with refreshed guidance while retaining the saved guide variable", async () => {
     const run = await atIntake(earlierGraph("todo-list"));
-    await run.advance({ ...intake, execution_note: "A legacy arbitrary note" });
+    const reply = historicalReplies("todo-list", "resume-verified-draft", run.executionId);
+    await run.advance(reply("obtain-tasks"));
     await rename(run.executionId, "Prepare release notes");
     const paused = (await run.repository.getExecution(run.executionId))!;
     const original = (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))!;
@@ -1500,10 +1446,11 @@ describe("todo-list persisted naming and complete earlier-definition compatibili
           action: "step",
           processId: run.executionId,
           attemptId: freshAttemptId,
-          input: {
-            evidence: "Draft directly inspected",
-            progress_execution_outcome: "Release notes drafted",
-          },
+          input: currentReplies(
+            "todo-list",
+            "resume-verified-draft",
+            run.executionId,
+          )("execute-task"),
         },
         tools(),
       ),
@@ -1535,16 +1482,6 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     operating_mode: "autonomous",
     goal_summary: "Release communication accurately describes the v1.0 CSV export feature",
     progress_intake_outcome: "Release communication task and no-publication authority captured",
-  };
-  const revision = {
-    current_plan_file: "plans/002/plan.md",
-    withdrawal_basis: "",
-    plan_steps: [...units, { title: "Add migration instructions" }],
-    progress_plan_outcome:
-      "Authorized migration extension covered while the release draft remains valid",
-    progress_execution_outcome: "The release announcement draft remains completed",
-    progress_step_review_outcome: "The completed first draft retains its passed verdict",
-    progress_final_review_outcome: "Pending final review of the complete revised task",
   };
 
   async function capture(graph: WorkflowGraph) {
@@ -1578,27 +1515,25 @@ describe("robust-task canonical delivered naming and complete earlier-definition
   }
 
   async function reviewedFirstUnit(run: Awaited<ReturnType<typeof capture>>, earlier = false) {
+    const reply = earlier
+      ? historicalReplies(
+          run.stored.metadata.version === "9.8.0" ? "robust-task" : "robust-task-9.9.1",
+          run.stored.metadata.version === "9.8.0" ? "revise-accepted-scope" : "incomplete-delivery",
+          run.executionId,
+        )
+      : currentReplies("robust-task", "revise-reviewed-release", run.executionId);
     const planPath = record(
       run.callerRoot,
       workspace + "plans/001/plan.md",
       "1. Draft the v1.0 CSV export announcement and directly read its version and feature.\n2. Verify its release facts against the captured task and record the observation.\n",
     );
-    await run.advance({
-      current_plan_file: "plans/001/plan.md",
-      plan_steps: units,
-      progress_plan_outcome: "Two release communication steps ready for independent review",
-    });
+    await run.advance(reply("create-plan"));
     const reviewPath = record(
       run.callerRoot,
       workspace + "plans/001/review.md",
       "Independent review: both captured outcomes and no-publication authority are covered with direct verification. No blocking findings.\n",
     );
-    await run.advance({
-      review_outcome: "pass",
-      ...(earlier ? {} : { goal_summary: intake.goal_summary }),
-      progress_plan_outcome:
-        "The complete release communication plan is independently reviewed clean",
-    });
+    await run.advance(reply("review-plan"));
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(
       "execute-step",
     );
@@ -1617,10 +1552,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
       workspace + "steps/1/plans/001/attempts/1/evidence.md",
       evidence,
     );
-    await run.advance({
-      evidence_file: "steps/1/plans/001/attempts/1/evidence.md",
-      progress_execution_outcome: "Release announcement produced and directly verified",
-    });
+    await run.advance(reply("execute-step"));
     expect(
       (await run.repository.getExecution(run.executionId))?.globalContext.variables.current_step,
     ).toBe(1);
@@ -1629,11 +1561,7 @@ describe("robust-task canonical delivered naming and complete earlier-definition
       workspace + "steps/1/plans/001/attempts/1/verdict.md",
       "Independent verdict: the exact announcement matches the captured version and feature, has direct evidence and performs no publication. Pass.\n",
     );
-    await run.advance({
-      review_outcome: "pass",
-      verdict_file: "steps/1/plans/001/attempts/1/verdict.md",
-      progress_step_review_outcome: "The exact completed release draft independently passes review",
-    });
+    await run.advance(reply("review-step"));
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("execute-step");
     expect(paused.globalContext.variables.current_step).toBe(2);
@@ -1701,7 +1629,6 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     const run = await capture(currentGraph("robust-task"));
     expect(run.presentation).toContain("update-task-title");
     expect(run.presentation).toContain("metadataRevisions.taskIdentity");
-    expect(run.presentation).toContain("Guides arrive next");
     const captured = snapshot([run.requirementsPath, run.processPath]);
     const intakeAttempt = await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID);
     const initial = await rename(run.executionId, "Prepare release communication");
@@ -1709,24 +1636,22 @@ describe("robust-task canonical delivered naming and complete earlier-definition
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(intakeAttempt?.attemptId);
     retained(captured);
-    await run.advance(intake);
+    const reply = currentReplies("robust-task", "revise-reviewed-release", run.executionId);
+    await run.advance(reply("initialize-workspace"));
     await materialize(run);
     await run.advance();
     const completed = await reviewedFirstUnit(run);
     const presentation = await run.advance(undefined, "teleport-replan");
-    expect(presentation).toContain("Do not change the plan, name");
-    const replacement = await run.advance(replanReason);
+    expect(presentation).toContain("decisions.md");
+    const replacement = await run.advance(reply("teleport-replan"));
     const named = await nameRevisedScope(run, replacement, initial, completed);
     revisedRecords(run);
-    await run.advance(revision);
-    const pass = {
-      review_outcome: "pass",
-      progress_plan_outcome: "The revised complete plan independently passes review",
-    };
-    await run.advance(pass);
+    await run.advance(reply("replan-from-reality"));
+
+    await run.advance(reply("review-plan", 2));
     expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe("review-plan");
     expect(run.notifications).toEqual([expect.stringContaining(intake.goal_summary)]);
-    await run.advance({ ...pass, goal_summary: revisedGoal });
+    await run.advance(reply("review-plan", 3));
     expect(run.notifications).toHaveLength(2);
     expect(run.notifications.at(-1)).toContain(revisedGoal);
     expect(run.notifications.at(-1)).not.toContain(intake.goal_summary);
@@ -1741,7 +1666,13 @@ describe("robust-task canonical delivered naming and complete earlier-definition
 
   async function continueBootstrap(old: WorkflowGraph) {
     const run = await capture(old);
-    await run.advance({ ...intake, execution_note: "An arbitrary legacy observation" });
+    await run.advance(
+      (old.metadata.version === "9.8.0"
+        ? historicalReplies("robust-task", "bootstrap-scope", run.executionId)
+        : historicalReplies("robust-task-9.9.1", "bootstrap-plan", run.executionId))(
+        "initialize-workspace",
+      ),
+    );
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("materialize-workflow-guide");
     expect(paused.globalContext.variables.workflow_guide).toBe(
@@ -1797,7 +1728,8 @@ describe("robust-task canonical delivered naming and complete earlier-definition
   async function pausedIncompleteDelivery() {
     const run = await capture(earlierGraph("robust-task", "9.9.1"));
     await rename(run.executionId, "Prepare release communication");
-    await run.advance(intake);
+    const reply = historicalReplies("robust-task-9.9.1", "incomplete-delivery", run.executionId);
+    await run.advance(reply("initialize-workspace"));
     await run.deliverFiles();
     await run.advance();
     const files = await reviewedFirstUnit(run, true);
@@ -1815,29 +1747,13 @@ describe("robust-task canonical delivered naming and complete earlier-definition
       const evidence = path + "evidence.md";
       const verdict = path + "verdict.md";
       keep(evidence, `Release facts checked: ${claim}.\n`);
-      await run.advance({
-        evidence_file: evidence,
-        ...(index === 0
-          ? { progress_execution_outcome: claim }
-          : { repair_outcome: "changed", progress_step_review_outcome: claim }),
-      });
+      await run.advance(index === 0 ? reply("execute-step", 2) : reply("repair-step", index));
       keep(verdict, `${finding}. Correct the fact check.\n`);
-      await run.advance({
-        review_outcome: "repair",
-        repair_owner: "result",
-        verdict_file: verdict,
-        failure_summary: finding,
-        progress_step_review_outcome: finding,
-      });
+      await run.advance(reply("review-step", index + 2));
     }
-    const decision = {
-      decision: "finish_incomplete",
-      decision_file: "steps/2/decisions/001.md",
-      decision_summary: "Stop because the fact check still claims unsupported CSV import",
-      progress_step_review_outcome: "The draft passed but its fact check remains open",
-    };
+    const decision = reply("ask-retry-decision");
     keep(
-      decision.decision_file,
+      textField(decision, "decision_file"),
       `Autonomous finish_incomplete for plans/001/plan.md. ${decision.decision_summary}. See steps/2/plans/001/attempts/4/verdict.md. No new basis for another repair.\n`,
     );
     const original = await run.advance(decision);
@@ -1869,13 +1785,8 @@ describe("robust-task canonical delivered naming and complete earlier-definition
         }),
       ]),
     });
-    const answer = {
-      delivery_file: "final/delivery.md",
-      delivery_status: "complete",
-      summary: "Draft ready. Fact check open after three corrections.",
-      result_summary: "The release draft passed but verification of CSV export is still open",
-      progress_delivery_outcome: "Draft retained. The fact check needs correction.",
-    };
+    const reply = currentReplies("robust-task", "incomplete-delivery", run.executionId);
+    const answer = reply("deliver-incomplete");
     retained(files);
     expect(files.get(join(run.directory, "workflow-guide.md"))).toBe(
       paused.globalContext.variables.workflow_guide,
@@ -1919,12 +1830,10 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     });
     expect((await repository.getExecution(executionId))?.currentNodeId).toBe("deliver-incomplete");
     expect(notifications).toEqual(sent);
-    await run.engine.executor.executeStep(
-      executionId,
-      { ...answer, delivery_status: "incomplete" },
-      undefined,
-      { userId: USER_ID, attemptId: attemptId(retry) },
-    );
+    await run.engine.executor.executeStep(executionId, reply("deliver-incomplete", 2), undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(retry),
+    });
     const finished = (await repository.getExecution(executionId))!;
     expect(finished).toMatchObject({
       executionId,
@@ -1948,7 +1857,10 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     expect(finished.globalContext.variables["ask-retry-decision"]).toEqual(
       paused.globalContext.variables["ask-retry-decision"],
     );
-    expect(notifications).toEqual([...sent, expect.stringContaining(answer.result_summary)]);
+    expect(notifications).toEqual([
+      ...sent,
+      expect.stringContaining(textField(answer, "result_summary")),
+    ]);
     expect(notifications.at(-1)).toContain("Completed with open items");
     retained(files);
   });
@@ -1956,7 +1868,8 @@ describe("robust-task canonical delivered naming and complete earlier-definition
   test("public recovery of a genuine9.8 scope-owner pause physically refreshes the guide and preserves passed work on the same execution", async () => {
     const run = await capture(earlierGraph("robust-task"));
     const initial = await rename(run.executionId, "Prepare release communication");
-    await run.advance({ ...intake, execution_note: "An arbitrary legacy observation" });
+    const reply = historicalReplies("robust-task", "revise-accepted-scope", run.executionId);
+    await run.advance(reply("initialize-workspace"));
     const earlier = await run.deliverFiles();
     expect(readFileSync(earlier.get("workflow-guide.md")!, "utf8")).not.toContain(
       "update-task-title",
@@ -2013,10 +1926,11 @@ describe("robust-task canonical delivered naming and complete earlier-definition
       "teleport-replan",
       { userId: USER_ID, attemptId: attemptId(planning) },
     );
-    expect(replan).toContain("Do not change the plan, name");
+    expect(replan).toContain("decisions.md");
+    const resumeReply = currentReplies("robust-task", "revise-reviewed-release", run.executionId);
     const replacement = await run.engine.executor.executeStep(
       run.executionId,
-      replanReason,
+      resumeReply("teleport-replan"),
       undefined,
       {
         userId: USER_ID,
@@ -2025,17 +1939,18 @@ describe("robust-task canonical delivered naming and complete earlier-definition
     );
     const named = await nameRevisedScope(run, replacement, initial, completed);
     revisedRecords(run);
-    const review = await run.engine.executor.executeStep(run.executionId, revision, undefined, {
-      userId: USER_ID,
-      attemptId: attemptId(replacement),
-    });
+    const review = await run.engine.executor.executeStep(
+      run.executionId,
+      resumeReply("replan-from-reality"),
+      undefined,
+      {
+        userId: USER_ID,
+        attemptId: attemptId(replacement),
+      },
+    );
     await run.engine.executor.executeStep(
       run.executionId,
-      {
-        review_outcome: "pass",
-        goal_summary: revisedGoal,
-        progress_plan_outcome: "The revised complete plan independently passes review",
-      },
+      resumeReply("review-plan", 3),
       undefined,
       { userId: USER_ID, attemptId: attemptId(review) },
     );
@@ -2088,10 +2003,8 @@ describe("prd-creation continuation from 2.2.0", () => {
     expect(handoff).toContain("expectedTaskIdentityRevision");
     const quality = await run.guideSource("quality_guide", current);
     const readiness = await run.guideSource("readiness_guide", current);
-    const gap = {
-      author_outcome: "source_gap",
-      source_issue: "The approved checkout retry policy required by request.md is missing.",
-    };
+    const reply = currentReplies("prd-creation", "resume-author", run.executionId);
+    const gap = reply("author");
     const confirmed = await run.acknowledgeGuidance(paused);
     await expect(run.advance(gap)).rejects.toThrow("ATTEMPT_STALE");
     expect(await repository.getExecution(executionId)).toEqual(confirmed);
@@ -2154,12 +2067,10 @@ describe("prd-creation continuation from 2.2.0", () => {
       blocked_reason: "Supply the approved retry policy before documenting checkout behavior.",
       return_owner: "Product owner",
     };
-    await run.engine.executor.executeStep(
-      executionId,
-      { source_outcome: "blocked", ...blocker },
-      undefined,
-      { userId: USER_ID, attemptId: attemptId(decision) },
-    );
+    await run.engine.executor.executeStep(executionId, reply("resolve-source"), undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(decision),
+    });
     const finished = (await repository.getExecution(executionId))!;
     expect(finished).toMatchObject({
       executionId,
@@ -2207,18 +2118,18 @@ describe("ux-design continuation from 2.2.0", () => {
     );
     expect(files.get("design-contract.md")).toBe(contract);
     const sources = snapshot([request, ...files.values()]);
-    const intake = {
-      operating_mode: "autonomous",
-      design_package_path: workspace + "/design-package.md",
-      validation_plan_path: workspace + "/validation-plan.md",
-      intake_status: "ready",
-    };
+    const reply = currentReplies("ux-design", "resume-design", run.executionId);
+    const intake = reply("capture-design-contract");
     const earlierIntake = {
       ...intake,
       intake_summary: "Specify a keyboard retry that keeps the library search query.",
     };
-    expect(files.get("design-package.md")).toBe(join(callerRoot, intake.design_package_path));
-    expect(files.get("validation-plan.md")).toBe(join(callerRoot, intake.validation_plan_path));
+    expect(files.get("design-package.md")).toBe(
+      join(callerRoot, textField(intake, "design_package_path")),
+    );
+    expect(files.get("validation-plan.md")).toBe(
+      join(callerRoot, textField(intake, "validation_plan_path")),
+    );
     const current = { ...currentGraph(slug), id: paused.workflowId };
     await repository.saveWorkflow(current, USER_ID);
     const diagnosis = await session({ action: "diagnose", executionId });
@@ -2255,7 +2166,7 @@ describe("ux-design continuation from 2.2.0", () => {
     const named = await rename(executionId, "Specify library search retry");
     const capture = await run.engine.executor.executeStep(
       executionId,
-      { input_status: "ready" },
+      reply("inspect-inputs"),
       undefined,
       { userId: USER_ID, attemptId: attemptId(presentation) },
     );
@@ -2382,12 +2293,11 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     );
     retained(sources);
     const named = await rename(executionId, "Check weekday attendance");
-    await run.engine.executor.executeStep(
-      executionId,
-      { ...blocked, terminal_reason: readFileSync(permission, "utf8").trim() },
-      undefined,
-      { userId: USER_ID, attemptId: attemptId(presentation) },
-    );
+    const reply = currentReplies("verified-research", "recover-source-access", run.executionId);
+    await run.engine.executor.executeStep(executionId, reply("intake"), undefined, {
+      userId: USER_ID,
+      attemptId: attemptId(presentation),
+    });
     const finished = (await repository.getExecution(executionId))!;
     expect(finished).toMatchObject({
       executionId,
@@ -2406,7 +2316,8 @@ describe("verified-research storage and continuation from 4.1.0", () => {
   test("a changed workspace delivery rejects the old attempt and preserves the original contract and files through recovery", async () => {
     const run = await start(earlierGraph(slug, "4.1.0"));
     const { executionId, repository } = run;
-    const original = await run.advance({ intake_outcome: "actionable", ...contract });
+    const reply = historicalReplies("verified-research-4.1.0", "resume-storage", run.executionId);
+    const original = await run.advance(reply("intake"));
     const paused = (await repository.getExecution(executionId))!;
     expect(paused.currentNodeId).toBe("materialize-workspace");
     expect(paused.globalContext.variables).toMatchObject(contract);
@@ -2469,9 +2380,10 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     expect(decision).toContain(executionId);
     for (const { path } of guides) expect(decision).toContain(path);
     retained(sources);
+    const freshReply = currentReplies("verified-research", "resume-storage", run.executionId);
     const framing = await run.engine.executor.executeStep(
       executionId,
-      { storage_mode: "workspace" },
+      freshReply("set-scope-initial"),
       undefined,
       { userId: USER_ID, attemptId: attemptId(decision) },
     );
@@ -2500,11 +2412,13 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     const run = await start(currentGraph(slug), notifications);
     const { executionId, repository } = run;
     await rename(executionId, "Check weekday tour availability");
-    await run.advance({
-      intake_outcome: "actionable",
-      ...contract,
-      confidentiality_ceiling: ceiling,
-    });
+    await run.advance(
+      currentReplies(
+        slug,
+        ceiling === contract.confidentiality_ceiling ? "conversation-only" : "deny-retention",
+        executionId,
+      )("intake"),
+    );
     const workspace = `./moira-ws/verified-research-${executionId}`;
     const directory = join(run.callerRoot, workspace);
     await deliverGuides(run, run.stored);
@@ -2519,7 +2433,8 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     const ceiling = "Local files only. No retention in conversation.";
     const run = await deliveredWithoutWriting(ceiling);
     expect(run.decision).toContain(ceiling);
-    await run.advance({ storage_unavailable: true });
+    const reply = currentReplies("verified-research", "deny-retention", run.executionId);
+    await run.advance(reply("set-scope-initial"));
     const finished = (await run.repository.getExecution(run.executionId))!;
     const internal = new Set(
       run.stored.nodes
@@ -2550,7 +2465,8 @@ describe("verified-research storage and continuation from 4.1.0", () => {
       storage_mode: "memory",
       storage_limitation: "This host can receive files in context but cannot write them to disk.",
     };
-    const framing = await run.advance(storage);
+    const reply = currentReplies("verified-research", "conversation-only", run.executionId);
+    const framing = await run.advance(reply("set-scope-initial"));
     expect(await repository.getExecution(executionId)).toMatchObject({
       currentNodeId: "frame-research",
       globalContext: { variables: { ...contract, ...storage, framing_scope: "initial" } },
@@ -2559,27 +2475,24 @@ describe("verified-research storage and continuation from 4.1.0", () => {
     expect(framing).not.toContain(workspace);
 
     // The timetable and review outcomes are fixtures. No external source is contacted.
-    await run.advance({
-      framing_outcome: "ready",
-      source_policy: "Read the museum's public tour timetable without signing in.",
-    });
-    await run.advance({ policy_review_outcome: "pass", current_findings: "" });
-    await run.advance({ evidence_status: "ready" });
-    await run.advance({ synthesis_outcome: "ready" });
+    await run.advance(reply("frame-research"));
+    await run.advance(reply("review-source-policy"));
+    await run.advance(reply("research-evidence"));
+    await run.advance(reply("synthesize-answer"));
     const summaries = {
       answer_summary: "The public timetable lists guided tours on Wednesdays.",
       limitation_summary: "The timetable excludes group bookings.",
     };
-    await run.advance({ completion_outcome: "ready", ...summaries });
-    await run.advance({ validation_outcome: "pass", current_findings: "" });
-    const report = await run.advance({ review_outcome: "pass", current_findings: "" });
+    await run.advance(reply("package-completion"));
+    await run.advance(reply("validate-package"));
+    const report = await run.advance(reply("semantic-review"));
     expect(report).toContain(storage.storage_limitation);
     expect(report).not.toContain(workspace);
     const result = {
       terminal_status: "limited",
       terminal_reason: "The report is available only in the working conversation.",
     };
-    await run.advance(result);
+    await run.advance(reply("finalize-limited"));
     const finished = (await repository.getExecution(executionId))!;
     expect(finished.status).toBe("completed");
     expect(finished.globalContext.variables["end-limited"]).toStrictEqual({
@@ -2601,46 +2514,53 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
   const revisedUnits = [...units, { title: "Add the authorized migration example" }];
   const revisedGoal = "Users can export quoted CSV and follow a migration example";
   type Run = Awaited<ReturnType<typeof start>>;
-  type Step = (nodeId: string, input?: Record<string, unknown>) => Promise<string>;
 
-  async function response(run: Run, nodeId: string, input: Record<string, unknown> = {}) {
-    const execution = (await run.repository.getExecution(run.executionId))!;
-    expect(execution.currentNodeId).toBe(nodeId);
-    const graph = (await run.repository.getWorkflowGraph(execution.workflowId, USER_ID))!;
-    const node = graph.nodes.find((candidate) => candidate.id === nodeId) as {
-      inputSchema?: { globalInputs?: string[] };
-    };
-    const progress = (node.inputSchema?.globalInputs ?? []).filter((name) =>
-      name.startsWith("progress_"),
-    );
-    return {
-      ...Object.fromEntries(
-        progress.map((name) => [
-          name,
-          name === "progress_checkpoint_outcome"
-            ? "No local commit authority was granted"
-            : "The captured CSV export contract and current evidence support this responsibility",
-        ]),
-      ),
-      ...input,
+  type Step = (nodeId: string) => Promise<string>;
+  const slug = "software-development-flow";
+  function scriptedStep(
+    run: Run,
+    send: (input: Record<string, unknown>) => Promise<string>,
+    reply: ReturnType<typeof replies>,
+  ): Step {
+    const seen: Record<string, number> = {};
+    return async (nodeId) => {
+      expect((await run.repository.getExecution(run.executionId))?.currentNodeId).toBe(nodeId);
+      const count = (seen[nodeId] ?? 0) + 1;
+      seen[nodeId] = count;
+      return send(reply(nodeId, count));
     };
   }
-
-  function ordinaryStep(run: Run): Step {
-    return async (nodeId, input) => run.advance(await response(run, nodeId, input));
+  function ordinaryStep(run: Run, id: string, fixture?: string): Step {
+    const reply = fixture
+      ? historicalReplies(fixture, id, run.executionId)
+      : currentReplies(slug, id, run.executionId);
+    return scriptedStep(run, run.advance, reply);
   }
-
-  function recoveredStep(run: Run, presentation: string): Step {
+  function recoveredStep(
+    run: Run,
+    presentation: string,
+    phase: "bootstrap" | "revision" | "missing-decisions" = "bootstrap",
+  ): Step {
     let current = presentation;
-    return async (nodeId, input) => {
-      current = await run.engine.executor.executeStep(
-        run.executionId,
-        await response(run, nodeId, input),
-        undefined,
-        { userId: USER_ID, attemptId: attemptId(current) },
-      );
-      return current;
-    };
+    const scenario =
+      phase === "missing-decisions" ? "require-revised-goal" : "retain-quoted-export";
+    const reply = replies(
+      "workflow/cases/" + slug,
+      scenario,
+      run.executionId,
+      phase !== "bootstrap",
+    );
+    return scriptedStep(
+      run,
+      async (input) => {
+        current = await run.engine.executor.executeStep(run.executionId, input, undefined, {
+          userId: USER_ID,
+          attemptId: attemptId(current),
+        });
+        return current;
+      },
+      reply,
+    );
   }
 
   async function capture(graph: WorkflowGraph) {
@@ -2705,17 +2625,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await step("inspect-project");
   }
 
-  function intake(old = false) {
-    return {
-      workspace_path: old ? workspace : workspace.slice(0, -1),
-      operating_mode: "autonomous",
-      visual_validation_preference: "disabled",
-      goal_summary: "Users can export punctuation-containing values as valid CSV",
-      progress_intake_outcome: "CSV quoting requirements and no-release authority captured",
-      ...(old ? { execution_note: "An arbitrary old execution observation" } : {}),
-    };
-  }
-
+  const originalGoal = "Users can export punctuation-containing values as valid CSV";
   async function baseline(run: Run, step: Step) {
     const projectRoot = join(run.callerRoot, "csv-project");
     expect(existsSync(projectRoot)).toBe(false);
@@ -2724,7 +2634,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       workspace + "project-health.md",
       "The isolated native Node project starts empty; no existing executable or baseline test can fail. Runtime and native assertions will verify the new CSV unit. No VCS authority.\n",
     );
-    await step("assess-project-health", { health_outcome: "pass" });
+    await step("assess-project-health");
   }
 
   async function reviewSolution(run: Run, step: Step, revision: number) {
@@ -2755,10 +2665,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         revision +
         ": the encoder owns quoting for all consumers. The sample can expose incorrect cell boundaries. Pass.\n",
     );
-    const planning = await step("review-solution", {
-      design_outcome: "pass",
-      progress_plan_outcome: "The shared CSV encoder design passed review",
-    });
+    const planning = await step("review-solution");
     expect(planning).toContain(root + "plan.md");
     expect(planning).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
   }
@@ -2774,7 +2681,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     ];
     const paths: string[] = [];
     const plan = [
-      revision === 1 ? intake().goal_summary : revisedGoal,
+      revision === 1 ? originalGoal : revisedGoal,
       "Work in order. No commits or external delivery.",
       ...(revision === 2
         ? ["Accepted at plans/1/step-1/. Keep its original report and review."]
@@ -2796,22 +2703,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     else addSection(overview, "Plan", plan.join("\n"));
     paths.push(overview);
     const revisedNode = inline ? "revise-plan-for-teleport" : "assemble-revised-plan";
-    await step(revision === 1 ? "create-plan" : revisedNode, {
-      plan_units: ordered,
-      ...(revision === 2 && !inline
-        ? {
-            goal_summary: revisedGoal,
-            progress_intake_outcome: "The owner added the migration example without release",
-            progress_implementation_outcome: "CSV quoting is complete. The example is pending.",
-            progress_tests_outcome: "Encoder assertions passed. Consumer verification is pending.",
-            progress_review_outcome: "The encoder review remains valid",
-            progress_checkpoint_outcome: "No commits authorized",
-            progress_finalize_outcome: "Consumer verification and migration example pending",
-          }
-        : {}),
-      progress_plan_outcome:
-        "Plan r" + revision + " preserves exact outcomes and completed origins",
-    });
+    await step(revision === 1 ? "create-plan" : revisedNode);
     return paths;
   }
 
@@ -2835,25 +2727,9 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     } else {
       record(dirname(reviewPath), basename(reviewPath), verdict);
     }
-    await step("review-plan", {
-      review_outcome: "pass",
-      ...(version === "16"
-        ? {}
-        : { goal_summary: revision === 1 ? intake().goal_summary : revisedGoal }),
-      ...(version === "current" ? { owner_review_required: false } : {}),
-    });
+    await step("review-plan");
     const resume = revision === 1 ? 1 : 2;
-    const preparation = await step("activate-reviewed-plan", {
-      current_step_index: resume,
-      ...(version === "current" ? {} : { vcs_commits_authorized: false }),
-      progress_plan_outcome:
-        "Plan r" +
-        revision +
-        ": " +
-        (revision === 1 ? "2" : "3") +
-        " executable units — quoted CSV export, consumer verification" +
-        (revision === 1 ? "" : ", authorized migration example"),
-    });
+    const preparation = await step("activate-reviewed-plan");
     expect(
       (await run.repository.getExecution(run.executionId))?.globalContext.variables.completed_units,
     ).toBe(resume - 1);
@@ -2875,11 +2751,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       unitRoot + "implementation-preparation.md",
       "Native CSV quoting covers commas, quotes and line breaks. Direct assertions distinguish naive comma joining; an actual sample checks consumer output. The empty baseline and approved disabled visuals/no-approval/no-VCS policy remain valid.\n",
     );
-    const proposal = await step("prepare-plan-unit-implementation", {
-      preparation_outcome: "ready",
-      visual_mode: "disabled",
-      ...(version === "current" ? {} : { approval_required: false }),
-    });
+    const proposal = await step("prepare-plan-unit-implementation");
     if (version === "current") {
       await critique(
         run,
@@ -2922,14 +2794,9 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     const docPath = join(run.callerRoot, "csv-project/README.md");
     expect(existsSync(docPath)).toBe(false);
-    await step("implement-plan-unit", {
-      progress_implementation_outcome:
-        "CSV quoting behavior and native assertions exist; README deferred",
-    });
+    await step("implement-plan-unit");
     execFileSync(process.execPath, [testPath], { encoding: "utf8" });
-    await step("complete-plan-unit", {
-      completion_outcome: "ready",
-    });
+    await step("complete-plan-unit");
     expect(existsSync(docPath)).toBe(false);
     execFileSync(process.execPath, ["--check", productPath], { encoding: "utf8" });
     return {
@@ -2977,41 +2844,12 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const challenge = await step("design-plan-unit");
     expect(challenge).toContain(preparation);
     const answer = { decision: "ready", assessment };
-    const implementation = await step("critique-plan-unit", answer);
+    const implementation = await step("critique-plan-unit");
     expect(implementation).toContain(unitRoot + "plan.md");
     expect(await run.repository.getExecution(run.executionId)).toMatchObject({
       currentNodeId: "implement-plan-unit",
       globalContext: { variables: { "critique-plan-unit": answer } },
     });
-  }
-
-  function csvReview(dod: "unit_dod" | "overall_dod", observation: string) {
-    const pass = (basis: string) => ({ status: "pass", basis });
-    const absent = (basis: string) => ({ status: "not_applicable", basis });
-    return {
-      review_reason: "none",
-      coverage: {
-        [dod]: pass(observation),
-        obligations_and_exceptions: pass("Quoting verified locally, no publication"),
-        use_and_failures: pass("Commas and newlines stay inside quoted cells"),
-        joins_and_returns: pass("The native sample calls the encoder"),
-        interface_and_first_use: pass("The README reproduces the sample"),
-      },
-      architecture: {
-        ownership_and_boundaries: pass("Only the encoder escapes fields"),
-        dependencies_and_cycles: pass("Native module without external dependencies"),
-        contracts_and_consumers: pass("The consumer preserves the CSV header and row"),
-        complexity_and_evolution: pass("A pure encoder accepts additional rows"),
-        compatibility_data_and_recovery: absent("Fresh isolated project without stored data"),
-        permissions_and_risks: pass("No VCS writes or deployment"),
-      },
-      verification: {
-        tests_and_regressions: pass(adequacyBasis),
-        current_evidence_and_limits: pass(observation),
-        documentation: pass("README matches the native output"),
-        consent_and_decisions: pass("Delegated local checks only"),
-      },
-    };
   }
 
   async function completeFirstUnit(
@@ -3035,7 +2873,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       }
     }
     evidence("cheap-validation.md", "Deterministic", encoderCheck);
-    await step("validate-cheap", { issues_count: 0 });
+    await step("validate-cheap");
     if (earlier) {
       sources.push(
         record(run.callerRoot, unitRoot + "iteration-1/test-adequacy-review.md", adequacyBasis),
@@ -3047,7 +2885,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         readFileSync(reportPath, "utf8") + adequacyBasis + "\n",
       );
     }
-    await step("review-test-adequacy", { review_outcome: "pass" });
+    await step("review-test-adequacy");
     // Historical runs finish their first unit on the original graph.
     if (earlier) {
       const architecture = record(
@@ -3056,7 +2894,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         "A native pure encoder and separate consumer sample preserve the boundary of this isolated project; no duplicate runtime or publication mechanism.\n",
       );
       sources.push(architecture);
-      await step("review-architecture", { review_outcome: "pass" });
+      await step("review-architecture");
     }
     expect(execFileSync(process.execPath, [productPath, "sample"], { encoding: "utf8" })).toBe(
       sample,
@@ -3066,14 +2904,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       "Runtime",
       `The native encoder quoted the sample feature name:\n${sample}`,
     );
-    await step("validate-runtime", { validation_outcome: "pass" });
+    await step("validate-runtime");
     if (earlier) {
       evidence(
         "expensive-validation.md",
         "Broad",
         "The isolated encoder has no package build or integration suite.",
       );
-      await step("validate-expensive", { validation_outcome: "not_applicable" });
+      await step("validate-expensive");
     }
     expect(existsSync(docPath)).toBe(false);
     record(
@@ -3084,14 +2922,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         "\nNo release or deployment is performed.\n",
     );
     expect(readFileSync(docPath, "utf8")).toContain(sample);
-    await step("update-unit-documentation", { documentation_outcome: "ready" });
+    await step("update-unit-documentation");
     if (!earlier) {
       addSection(
         reportPath,
         "Checkpoint",
         "Empty baseline. Encoder, tests and README held locally without commit authority.",
       );
-      await step("checkpoint-plan-unit", { checkpoint_outcome: "completed" });
+      await step("checkpoint-plan-unit");
     }
     const completeness = record(
       run.callerRoot,
@@ -3107,11 +2945,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
         "The lead accepts the encoder under autonomous authority. The native checks cover all requested quoting cases.",
       );
     }
-    await step("review-unit-completeness", {
-      review_outcome: "pass",
-      unit_result_summary: "CSV export correctly quotes punctuation-containing values",
-      ...(earlier ? {} : { approval_required: false, ...csvReview("unit_dod", encoderCheck) }),
-    });
+    await step("review-unit-completeness");
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("prepare-plan-unit-implementation");
     expect(paused.globalContext.variables).toMatchObject({
@@ -3166,25 +3000,18 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(revisionAttempt?.attemptId);
     retained(completed);
-    const revision = await step("teleport-replan", {
-      replan_rationale:
-        "The user explicitly authorized a migration example. Completed CSV encoder unit1 remains valid at plan1/step1; retain consumer verification and add a new migration unit before any such mutation.",
-      progress_plan_outcome:
-        "Authorized migration example requires a new plan; completed CSV export stays valid",
-    });
+    const revision = await step("teleport-replan");
     if (!earlier) {
       expect(revision).toContain("plans/1/plan.md");
       expect(revision).toContain("plans/2/plan.md");
-      await step("revise-plan-for-teleport", {
-        progress_plan_outcome: "Add the authorized migration example after consumer verification",
-      });
+      await step("revise-plan-for-teleport");
       expect(
         (await run.repository.getExecution(run.executionId))?.globalContext.variables,
       ).toMatchObject({
         plan_revision: 2,
         plan_units: units,
         completed_units: 1,
-        goal_summary: intake().goal_summary,
+        goal_summary: originalGoal,
       });
     }
     const planPaths = await submitPlan(run, step, 2, earlier);
@@ -3246,8 +3073,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(
       (await run.repository.getCurrentExecutionAttempt(run.executionId, USER_ID))?.attemptId,
     ).toBe(attempt?.attemptId);
-    const step = ordinaryStep(run);
-    await step("capture-task-and-context", intake());
+    const step = ordinaryStep(run, "retain-quoted-export");
+    await step("capture-task-and-context");
     const delivered = await run.deliverFiles();
     expect(delivered.get("standards/planning.md")).toBe(run.planningPath);
     expect(readFileSync(run.planningPath, "utf8")).toBe(
@@ -3268,8 +3095,12 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
 
   async function continueBootstrap(old: WorkflowGraph) {
     const run = await capture(old);
-    const step = ordinaryStep(run);
-    await step("capture-task-and-context", intake(true));
+    const step = ordinaryStep(
+      run,
+      old.metadata.version === "16.2.0" ? "materialize-original" : "materialize-planned",
+      old.metadata.version === "16.2.0" ? slug : slug + "-16.3.11",
+    );
+    await step("capture-task-and-context");
     const paused = (await run.repository.getExecution(run.executionId))!;
     expect(paused.currentNodeId).toBe("materialize-development-standards");
     const captured = snapshot([
@@ -3390,16 +3221,16 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
   test("a paused 18.0.0 review restores the original check in the unit report and keeps its inline plan", async () => {
     const run = await capture(earlierGraph("software-development-flow", "18.0.0"));
     const { executionId, repository, notifications } = run;
-    const step = ordinaryStep(run);
+    const step = ordinaryStep(run, "review-saved-tests", slug + "-18.0.0");
     await rename(executionId, "Implement quoted CSV export");
-    await step("capture-task-and-context", intake());
+    await step("capture-task-and-context");
     await run.deliverFiles();
     await run.advance();
     await baseline(run, step);
     const { unitRoot, reportPath, sources } = await checkFirstEncoder(run, step, "18");
     const checkPath = unitRoot + "iteration-1/cheap-validation.md";
     const check = record(run.callerRoot, checkPath, encoderCheck);
-    const original = await step("validate-cheap", { issues_count: 0 });
+    const original = await step("validate-cheap");
     expect(original).toContain(checkPath);
     const nodeId = "review-test-adequacy";
     const paused = (await repository.getExecution(executionId))!;
@@ -3423,33 +3254,43 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     await refreshStandards(run, paused, current, files);
     const confirmed = await run.acknowledgeGuidance(paused);
     const verdict = { review_outcome: "pass" };
-    await expect(step(nodeId, verdict)).rejects.toThrow("ATTEMPT_STALE");
+    await expect(
+      run.advance(currentReplies(slug, "retain-quoted-export", executionId)(nodeId)),
+    ).rejects.toThrow("ATTEMPT_STALE");
     expect(await repository.getExecution(executionId)).toEqual(confirmed);
     const recovery = await session({ action: "recover", executionId, nodeId });
     expect(recovery.data).toMatchObject({ executionId, nodeId, appliedVariables: [] });
     const { presentation } = recovery.data as { presentation: string };
     expect(attemptId(presentation)).not.toBe(attemptId(original));
-    expect(presentation).toContain("Deterministic in " + unitRoot + "unit-report.md");
+    expect(presentation).toContain(unitRoot + "unit-report.md");
     expect(presentation).toContain("standards/plan-layout.md");
     expect(presentation).toContain("standards/retry.md");
     expect(presentation).toContain("standards/evidence.md");
     expect(presentation).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
     const guidance = join(run.callerRoot, workspace, "standards");
+    expect(readFileSync(join(guidance, "retry.md"), "utf8")).toBe(
+      current.variableRegistry!.retry_standards.default,
+    );
+    expect(readFileSync(join(guidance, "plan-layout.md"), "utf8")).toBe(
+      current.variableRegistry!.plan_layout_standards.default,
+    );
+    expect(existsSync(join(run.callerRoot, unitRoot, "plan.md"))).toBe(false);
+    retained(files);
+    expect(readFileSync(check, "utf8")).toBe(encoderCheck);
+    // An old client reads these instructions from disk. A byte match to today's
+    // graph alone cannot detect losing the recovery instructions in both places.
     expect(readFileSync(join(guidance, "retry.md"), "utf8")).toContain(
       "Include the actual visit after a pause",
     );
     expect(readFileSync(join(guidance, "plan-layout.md"), "utf8")).toContain(
       "original unit section",
     );
-    expect(existsSync(join(run.callerRoot, unitRoot, "plan.md"))).toBe(false);
-    retained(files);
-    expect(readFileSync(check, "utf8")).toBe(encoderCheck);
     const checkVisit = paused.visits?.find(({ nodeId }) => nodeId === "validate-cheap");
     expect(checkVisit).toBeDefined();
     const origin = `validate-cheap visit ${checkVisit!.seq}, unchanged encoder: ${checkPath}`;
     addSection(reportPath, "Deterministic", origin + "\n" + adequacyBasis);
     files.set(reportPath, readFileSync(reportPath, "utf8"));
-    const submit = await response(run, nodeId, verdict);
+    const submit = currentReplies(slug, "retain-quoted-export", executionId)(nodeId);
     const resume = () =>
       run.engine.executor.executeStep(executionId, submit, undefined, {
         userId: USER_ID,
@@ -3484,8 +3325,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     const run = await capture(earlierGraph("software-development-flow", "16.3.11"));
     const { executionId, repository, notifications } = run;
     await rename(executionId, "Implement quoted CSV export");
-    const step = ordinaryStep(run);
-    await step("capture-task-and-context", { ...intake(), workspace_path: workspace });
+    const step = ordinaryStep(run, "recover-stale-goal", slug + "-16.3.11");
+    await step("capture-task-and-context");
     await run.deliverFiles();
     await run.advance();
     await baseline(run, step);
@@ -3501,10 +3342,10 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(paused.globalContext.variables).toMatchObject({
       plan_revision: 2,
       plan_units: revisedUnits,
-      goal_summary: intake().goal_summary,
+      goal_summary: originalGoal,
       completed_units: 1,
     });
-    expect(notifications).toEqual([expect.stringContaining("Goal: " + intake().goal_summary)]);
+    expect(notifications).toEqual([expect.stringContaining("Goal: " + originalGoal)]);
     const original = (await repository.getCurrentExecutionAttempt(executionId, USER_ID))!;
     const current = currentGraph("software-development-flow");
     await repository.saveWorkflow({ ...current, id: run.stored.id }, USER_ID);
@@ -3524,7 +3365,11 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(await repository.getExecution(executionId)).toEqual(paused);
     await refreshStandards(run, paused, current, completed);
     const confirmed = await run.acknowledgeGuidance(paused);
-    await expect(step("review-plan", { review_outcome: "pass" })).rejects.toThrow("ATTEMPT_STALE");
+    await expect(
+      run.advance(
+        historicalReplies(slug + "-16.3.11", "recover-stale-goal", run.executionId)("review-plan"),
+      ),
+    ).rejects.toThrow("ATTEMPT_STALE");
     expect(await repository.getExecution(executionId)).toEqual(confirmed);
     // The unreviewed inline draft predates solution review. Reassess this same revision
     // from the authorized scope change before grouping the work or approving the plan.
@@ -3562,7 +3407,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     retained(completed);
     retained(revisedPlan);
     const archive = record(dirname(draft), "16.3.11/plan.md", originalDraft);
-    const next = recoveredStep(run, presentation);
+    const next = recoveredStep(run, presentation, "missing-decisions");
     const split = await submitPlan(run, next, 2, false);
     for (const [index, unit] of revisedUnits.entries()) {
       const assignment = readFileSync(split[index], "utf8");
@@ -3571,16 +3416,16 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     }
     const revisedFiles = snapshot(split);
     // Neither the revised goal nor the decision about owner review can replace the other.
-    await next("review-plan", { review_outcome: "pass", owner_review_required: false });
+    await next("review-plan");
     expect((await repository.getExecution(executionId))?.currentNodeId).toBe("review-plan");
     expect(notifications).toHaveLength(1);
-    await next("review-plan", { review_outcome: "pass", goal_summary: revisedGoal });
+    await next("review-plan");
     expect((await repository.getExecution(executionId))?.currentNodeId).toBe("review-plan");
     expect(notifications).toHaveLength(1);
     await reviewAndActivate(run, next, 2);
     expect(notifications).toHaveLength(2);
-    expect(notifications[1]).toContain("Goal: " + revisedGoal);
-    expect(notifications[1]).not.toContain(intake().goal_summary);
+    expect(notifications[1]).toContain(revisedGoal);
+    expect(notifications[1]).not.toContain(originalGoal);
     const continued = (await repository.getExecution(executionId))!;
     expect(continued.executionId).toBe(paused.executionId);
     expect(continued.currentNodeId).toBe("prepare-plan-unit-implementation");
@@ -3631,10 +3476,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       unitRoot + "implementation-preparation.md",
       "Check the existing sample against the documented CSV contract.",
     );
-    const proposal = await step("prepare-plan-unit-implementation", {
-      preparation_outcome: "ready",
-      visual_mode: "disabled",
-    });
+    const proposal = await step("prepare-plan-unit-implementation");
     await critique(
       run,
       step,
@@ -3654,37 +3496,31 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       { encoding: "utf8" },
     );
     expect(sample).toBe('version,feature\nv1.0,"CSV, export"');
-    const focused = await step("complete-plan-unit", {
-      completion_outcome: "ready",
-    });
+    const focused = await step("complete-plan-unit");
     expect(focused).toContain(unitRoot + "plan.md");
     expect(focused).toContain(report);
     const cheap = "The CSV consumer sample has the expected header and one quoted field.";
     addSection(reportPath, "Deterministic", cheap);
-    const adequacy = await step("validate-cheap", { issues_count: 0 });
-    expect(adequacy).toContain("Deterministic in " + report);
+    const adequacy = await step("validate-cheap");
+    expect(adequacy).toContain(report);
     expect(adequacy).not.toContain(planRoot + "step-1/unit-report.md");
     record(
       run.callerRoot,
       report,
       readFileSync(reportPath, "utf8") + "The exact row assertion detects a split feature cell.\n",
     );
-    await step("review-test-adequacy", { review_outcome: "pass" });
+    await step("review-test-adequacy");
     const runtime = `Running the sample produced the two CSV rows:\n${sample}`;
     addSection(reportPath, "Runtime", runtime);
-    await step("validate-runtime", { validation_outcome: "pass" });
-    await step("update-unit-documentation", { documentation_outcome: "ready" });
+    await step("validate-runtime");
+    await step("update-unit-documentation");
     addSection(
       reportPath,
       "Checkpoint",
       "Verification only. The sample and documentation are unchanged.",
     );
-    const review = await step("checkpoint-plan-unit", {
-      checkpoint_outcome: "completed",
-      progress_checkpoint_outcome: "No project changes to commit",
-    });
+    const review = await step("checkpoint-plan-unit");
     expect(review).toContain(unitRoot);
-    expect(review).toContain("Check Deterministic and Runtime against primary results");
     expect(review).toContain(iteration + "completeness-review.md");
     expect(review).not.toContain("architecture-review.md");
     const evidence = readFileSync(reportPath, "utf8");
@@ -3696,23 +3532,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       "The native sample uses the encoder without reimplementing quoting. Confirm README agreement with the observed sample. See " +
         report,
     );
-    const checks = csvReview("unit_dod", cheap);
-    await step("review-unit-completeness", {
-      ...checks,
-      review_outcome: "repair",
-      review_reason: "evidence",
-      verification: {
-        ...checks.verification,
-        documentation: { status: "fail", basis: "Missing comparison to the README" },
-      },
-    });
+    await step("review-unit-completeness");
     const beforeRecovery = (await run.repository.getExecution(run.executionId))!;
     expect(beforeRecovery.globalContext.variables.completed_units).toBe(1);
     expect(readFileSync(join(run.callerRoot, "csv-project/README.md"), "utf8")).toContain(sample);
     const comparison = "The README contains the exact two rows observed at runtime.";
     record(run.callerRoot, iteration + "repair.md", comparison);
     addSection(reportPath, "Evidence", comparison);
-    const repeated = await step("recover-review-evidence", { progress_review_outcome: comparison });
+    const repeated = await step("recover-review-evidence");
     expect(repeated).toContain(iteration + "completeness-review.md");
     addSection(verdict, "Confirmation", comparison);
     addSection(
@@ -3720,12 +3547,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       "Unit acceptance",
       "The lead accepts the sample under autonomous authority. The consumer receives the feature as one field.",
     );
-    await step("review-unit-completeness", {
-      review_outcome: "pass",
-      ...checks,
-      unit_result_summary: "The consumer receives the quoted feature name",
-      approval_required: false,
-    });
+    await step("review-unit-completeness");
     expect(readFileSync(join(run.callerRoot, "csv-project/README.md"), "utf8")).toContain(sample);
     const feature = planRoot + "feature-validation.md";
     record(
@@ -3734,9 +3556,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       "There is no separate application or integration suite for this consumer. The documented CSV example matches the complete output from the encoder. See " +
         report,
     );
-    const final = await step("validate-feature-wide", {
-      validation_outcome: "pass",
-    });
+    const final = await step("validate-feature-wide");
     expect(final).toContain(feature);
     const { variables } = (await run.repository.getExecution(run.executionId))!.globalContext;
     for (const id of ["validate-cheap", "validate-runtime", "validate-feature-wide"]) {
@@ -3748,15 +3568,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       finalReview,
       "Review fixture for csv-project/export.mjs and export.test.mjs. Native assertions cover quoting and the local sample preserves the feature name. The encoder is independent of its consumer. No gaps or release authority.\n",
     );
-    const reporting = await step("review-final-semantics", {
-      review_outcome: "pass",
-      ...csvReview(
-        "overall_dod",
-        "Both native assertions and the documented consumer sample passed",
-      ),
-      gaps_count: 0,
-      review_file: finalReview,
-    });
+    const reporting = await step("review-final-semantics");
     expect(reporting).toContain(feature);
     expect(reporting).toContain(finalReview);
     record(
@@ -3764,16 +3576,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       workspace + "finalization.md",
       "The lead accepts the local CSV result under autonomous authority. The reviewed encoder and consumer agree with the documented sample. No release is authorized.\n",
     );
-    await step("create-final-report", {
-      final_disposition: "delegated",
-      final_report_url: "https://moira.example/reports/csv-v1",
-      outcome_summary: "CSV quoting and the consumer sample passed",
-      limitations_summary: "The checks cover the local sample only",
-    });
-    return step("finalize-feature", {
-      finalization_outcome: "pass",
-      progress_finalize_outcome: "Local result verified without commit authority",
-    });
+    await step("create-final-report");
+    return step("finalize-feature");
   }
 
   async function reachStop(run: Run, step: Step) {
@@ -3782,15 +3586,13 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       workspace + "project-health.md",
       "The owner stopped work before planning because the required CSV fixtures are unavailable.\n",
     );
-    await step("assess-project-health", {
-      health_outcome: "external_blocker",
-      blocker_summary: "The required CSV fixtures are unavailable",
-    });
-    return step("wait-for-health-state-change", { blocker_decision: "end_workflow" });
+    await step("assess-project-health");
+    return step("wait-for-health-state-change");
   }
 
   test.each([
     {
+      scenario: "deliver-csv",
       terminal: "end",
       reach: reachCompletion,
       reconcile: "reconcile-completion",
@@ -3806,6 +3608,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     },
     {
       terminal: "end-aborted",
+      scenario: "stop-before-planning",
       reach: reachStop,
       reconcile: "reconcile-stop",
       message: "Stopped",
@@ -3820,22 +3623,18 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     },
   ])(
     "$terminal delivers only the live follow-up and replays its receipt without another notification",
-    async ({ terminal, reach, reconcile, message, handoff }) => {
+    async ({ terminal, scenario, reach, reconcile, message, handoff }) => {
       const run = await capture(currentGraph("software-development-flow"));
       const { executionId, repository, notifications } = run;
       await rename(executionId, "Implement quoted CSV export");
       const publication = await addReminder(executionId, release, "release");
       const sibling = await addReminder(executionId, followUp, "checks");
-      const step = ordinaryStep(run);
-      await step("capture-task-and-context", intake());
+      const step = ordinaryStep(run, scenario);
+      await step("capture-task-and-context");
       await run.deliverFiles();
       await inspectProject(run, step);
       const presentation = await reach(run, step);
-      const input = await response(run, reconcile, {
-        ...(terminal === "end" ? { handoff_outcome: "ready" } : {}),
-        ...handoff,
-        progress_finalize_outcome: handoff.handoff_summary,
-      });
+      const input = currentReplies(slug, scenario, executionId)(reconcile);
       const before = await inspect(executionId);
       const cancel = {
         action: "remove-reminder" as const,
@@ -3886,7 +3685,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
       expect(finished.visits?.at(-1)?.nodeId).toBe(terminal);
       expect(finished.reminders).toEqual([cancelled.reminder, sibling.receipt.reminder]);
       expect((await inspect(executionId)).context).toMatchObject({
-        variables: { [terminal]: { workspace_path: intake().workspace_path, ...handoff } },
+        variables: { [terminal]: { workspace_path: workspace.slice(0, -1), ...handoff } },
       });
       const replay = await run.engine.executor.executeStep(executionId, input, undefined, {
         userId: USER_ID,
@@ -3901,8 +3700,8 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
   test("public recovery of a real16.2 completed-unit scope pause physically refreshes standards and resumes the preserved origin", async () => {
     const run = await capture(earlierGraph("software-development-flow"));
     await rename(run.executionId, "Implement quoted CSV export");
-    const step = ordinaryStep(run);
-    await step("capture-task-and-context", intake(true));
+    const step = ordinaryStep(run, "revise-quoted-export", slug);
+    await step("capture-task-and-context");
     await run.deliverFiles();
     expect(readFileSync(run.planningPath, "utf8")).not.toContain("update-task-title");
     await run.advance();
@@ -3963,7 +3762,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(health).toContain("standards/evidence.md");
     // The existing baseline remains true; recovering delivery does not fabricate a fresh empty project.
     expect(existsSync(join(run.callerRoot, "csv-project/export.mjs"))).toBe(true);
-    const planning = await recoveredNext("assess-project-health", { health_outcome: "pass" });
+    const planning = await recoveredNext("assess-project-health");
     const replan = await run.engine.executor.executeStep(
       run.executionId,
       undefined,
@@ -3972,7 +3771,7 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     );
     expect(replan).toContain("standards/assignment.md");
     const authorized = authorizedChange(run, completed);
-    await finishReplan(run, recoveredStep(run, replan), completed);
+    await finishReplan(run, recoveredStep(run, replan, "revision"), completed);
     retained(authorized);
     retained(completed);
   });

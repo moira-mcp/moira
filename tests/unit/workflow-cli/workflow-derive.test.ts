@@ -1,6 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { renderWorkflowDerivation } from "../../../packages/workflow-cli/src/workflow-derive.js";
+import { reviewProcess } from "../../fixtures/review-process.js";
 import { systemCatalogGraph } from "../../helpers/catalog-graphs.js";
 
 function bundled(slug: string): WorkflowGraph {
@@ -31,10 +32,10 @@ describe("moira-workflow derive", () => {
   });
 
   test("prints every diagnostic of a flow whose annotation is incomplete", () => {
-    const workflow = bundled("todo-list");
+    const workflow = reviewProcess();
     delete workflow.nodes.find((node) => node.id === "start")!.progressNodeId;
     for (const node of workflow.nodes) {
-      if (node.progressNodeId === "prepare") node.progressNodeId = "work";
+      if (node.progressNodeId === "check") node.progressNodeId = "work";
     }
     const output = renderWorkflowDerivation(workflow);
     expect(output).toContain("DIAGNOSTICS");
@@ -43,14 +44,14 @@ describe("moira-workflow derive", () => {
   });
 
   test("says when a workflow has no block view", () => {
-    const workflow = bundled("quick-task");
+    const workflow = reviewProcess();
     delete workflow.progress;
     expect(renderWorkflowDerivation(workflow)).toMatch(/no progress definition/);
   });
 
   test("is deterministic for the same workflow", () => {
-    expect(renderWorkflowDerivation(bundled("software-development-flow"))).toBe(
-      renderWorkflowDerivation(bundled("software-development-flow")),
+    expect(renderWorkflowDerivation(reviewProcess())).toBe(
+      renderWorkflowDerivation(reviewProcess()),
     );
   });
 });

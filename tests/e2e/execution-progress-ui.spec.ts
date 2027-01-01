@@ -9,6 +9,7 @@
  * has no process view.
  */
 
+import { caseReplies } from "../helpers/case-replies.js";
 import { test, expect, type Page } from "./fixtures.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 import { advanceWorkflowExecution, createAuthenticatedMCPClient } from "../utils/mcp-auth.js";
@@ -278,7 +279,10 @@ test("answering the waiting step from the page continues the run and records the
   const authenticated = await createAuthenticatedMCPClient();
   try {
     const run = await quickTaskAtIntake(authenticated.client);
-    const { workspace } = run;
+    const replies = caseReplies("quick-task", "form-retry", run.processId);
+    const valid = replies.input("get-task");
+    const invalid = replies.rejectedInput("get-task", "task_file");
+    expect(invalid).toEqual({ ...valid, task_file: "nope" });
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/executions/${run.processId}`);
@@ -288,17 +292,21 @@ test("answering the waiting step from the page continues the run and records the
     await expect(form).toHaveAttribute("data-node-id", "get-task");
     // The form lists the step's own fields and the globals it declares; required ones gate submit.
     await expect(page.getByTestId("answer-submit")).toBeDisabled();
-    await page.getByTestId("answer-field-task_file").fill(`${workspace}/task.md`);
-    await page.getByTestId("answer-field-execution_file").fill(`${workspace}/execution.md`);
-    await page.getByTestId("answer-field-operating_mode").selectOption("autonomous");
-    await page.getByTestId("answer-field-progress_scope_outcome").fill("Captured from the page");
-    await page.getByTestId("answer-field-execution_note").fill("Task named on the page");
+    await page.getByTestId("answer-field-task_file").fill(String(valid.task_file));
+    await page.getByTestId("answer-field-execution_file").fill(String(valid.execution_file));
+    await page
+      .getByTestId("answer-field-operating_mode")
+      .selectOption(String(valid.operating_mode));
+    await page
+      .getByTestId("answer-field-progress_scope_outcome")
+      .fill(String(valid.progress_scope_outcome));
+    await page.getByTestId("answer-field-execution_note").fill(String(valid.execution_note));
     // A schema-invalid answer is refused with the step's message and changes nothing.
-    await page.getByTestId("answer-field-task_file").fill("nope");
+    await page.getByTestId("answer-field-task_file").fill(String(invalid.task_file));
     await page.getByTestId("answer-submit").click();
     await expect(page.getByTestId("answer-error")).toContainText(/validation/i);
     await expect(mapCard(page, "scope")).toHaveAttribute("data-status", "waiting");
-    await page.getByTestId("answer-field-task_file").fill(`${workspace}/task.md`);
+    await page.getByTestId("answer-field-task_file").fill(String(valid.task_file));
     const answered = page.waitForResponse(
       (r) => r.url().includes("/answer") && r.request().method() === "POST" && r.status() === 200,
     );
@@ -337,6 +345,9 @@ test("answering the waiting step from the page continues the run and records the
     await expect(changes.locator("[data-history-seq]").last()).toContainText("get-task");
     await expect(changes.locator("[data-history-seq]").last()).toContainText(/adjusted|изменено/);
     await page.goto(`${BASE_URL}/executions/${run.processId}?at=0`);
+    // Variables is the initial tab while progress loads. Wait for the cursor view
+    // before selecting it, or the arrival of the block panel can undo the click.
+    await expect(page.getByTestId("cursor-position")).toContainText("0");
     await page.getByRole("tab", { name: /Variables|Переменные/ }).click();
     await expect(page.getByTestId("variables-cursor-note")).toBeVisible();
     await expect(page.locator('[data-variable="progress_scope_outcome"]')).toHaveAttribute(
@@ -349,13 +360,11 @@ test("answering the waiting step from the page continues the run and records the
       "Captured from the page",
     );
     // The agent's attempt from before the answer is stale: it must read current_step.
-    const stale = await advanceWorkflowExecution(authenticated.client, run, {
-      task_file: `${workspace}/task.md`,
-      execution_file: `${workspace}/execution.md`,
-      operating_mode: "autonomous",
-      progress_scope_outcome: "from the agent",
-      execution_note: "Task named by the agent",
-    });
+    const stale = await advanceWorkflowExecution(
+      authenticated.client,
+      run,
+      caseReplies("quick-task", "page-answer", run.processId).input("get-task"),
+    );
     expect(stale).toContain("ATTEMPT_STALE");
   } finally {
     await authenticated.cleanup();
@@ -368,7 +377,6 @@ test("the graph follows the run to its next step after the reader travelled else
   const authenticated = await createAuthenticatedMCPClient();
   try {
     const run = await quickTaskAtIntake(authenticated.client);
-    const { workspace } = run;
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/executions/${run.processId}?view=graph`);
@@ -386,13 +394,11 @@ test("the graph follows the run to its next step after the reader travelled else
     await expect(card("create-plan")).not.toBeInViewport();
     // The run moves on, and the page's refresh (not a reload, which would forget the travel) brings
     // it in: the camera follows the run's new step.
-    await advanceWorkflowExecution(authenticated.client, run, {
-      task_file: `${workspace}/task.md`,
-      execution_file: `${workspace}/execution.md`,
-      operating_mode: "autonomous",
-      progress_scope_outcome: "from the agent",
-      execution_note: "Task named by the agent",
-    });
+    await advanceWorkflowExecution(
+      authenticated.client,
+      run,
+      caseReplies("quick-task", "page-answer", run.processId).input("get-task"),
+    );
     await page.locator("button:has(svg.lucide-refresh-cw)").first().click();
     await expect(card("create-plan")).toHaveAttribute("data-current", "true");
     await restingCamera(page, GRAPH);

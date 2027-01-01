@@ -4,53 +4,8 @@ import { readFileSync } from "node:fs";
 import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
+import { upgradeReplies } from "../../helpers/resume-earlier-question.js";
 const slug = "agentic-screencast-video";
-const commission = {
-  work_parts: [],
-  readiness: "ready",
-  workspace_path: "./moira-ws/film/",
-  operating_mode: "autonomous",
-  goal: "Explain why the tide turns",
-  scope: "story",
-  owner_draft: false,
-  owner_final: false,
-  allow_paid: false,
-  allow_commit: false,
-  allow_delivery: false,
-  progress_story_outcome: "Pending",
-  progress_draft_outcome: "Pending",
-  progress_result_outcome: "Pending",
-};
-const interactive = { ...commission, operating_mode: "interactive" };
-const narrative = {
-  work_parts: [{ title: "The turn" }],
-  story: "ready",
-  scope: "story",
-  progress_story_outcome: "The explanation follows the source",
-  progress_draft_outcome: "Pending",
-  progress_result_outcome: "Pending",
-};
-const accepted = {
-  stage: {
-    draft: "ready",
-    progress_draft_outcome: "Preview ready",
-    progress_result_outcome: "Pending",
-  },
-  "read-draft": {
-    verdict: "pass",
-    audienceEvidence: "The draft shows the water reverse against the same marker",
-    progress_draft_outcome: "Causal link understood",
-  },
-  "approve-draft": { choice: "approve" },
-  "authorize-sound": { audio: "recorded", allow_paid: false },
-  produce: { result: "ready", progress_result_outcome: "Decoded the full export" },
-  watch: {
-    verdict: "pass",
-    audienceEvidence: "The marker stays in view during the turn",
-    progress_result_outcome: "Final cut reviewed",
-  },
-};
-
 describe("Agentic Screencast Video", () => {
   test.each(["approve-draft", "approve-film"])(
     "a 3.0.1 wait at %s survives the upgrade only for its open visit",
@@ -76,25 +31,23 @@ describe("Agentic Screencast Video", () => {
         await executor.executeStep(executionId, answer, undefined, { userId, attemptId });
       };
       await present(executionId);
-      const { work_parts: _parts, ...oldRequest } = interactive;
-      const { work_parts: _queue, ...oldStory } = narrative;
-      const draft = nodeId === "approve-draft";
-      for (const answer of [
-        oldRequest,
-        {},
-        oldStory,
-        accepted.stage,
-        { verdict: "pass", progress_draft_outcome: "Reviewed draft" },
-        ...(draft
-          ? []
-          : [
-              accepted["approve-draft"],
-              accepted["authorize-sound"],
-              accepted.produce,
-              { verdict: "pass", progress_result_outcome: "Reviewed export" },
-            ]),
-      ])
-        await step(answer);
+      const { before, after } = upgradeReplies(
+        "agentic-screencast-video-3.0.1",
+        nodeId,
+        nodeId === "approve-draft"
+          ? "approve-draft-returns-stage-to-stage"
+          : "approve-film-returns-sound-to-authorize-sound",
+        executionId,
+      );
+      const submit = async (answer: (typeof before)[number]) => {
+        expect((await repository.getExecution(executionId))!.waitingForInputNodeId).toBe(answer.at);
+        await step(answer.input);
+      };
+      for (const answer of before) await submit(answer);
+      const repeat = after.findIndex((a, i) => i > 0 && a.at === nodeId);
+      expect(repeat).toBeGreaterThan(0);
+      const approval = after[repeat].input;
+      expect(approval).toEqual({ choice: "approve" });
       const wait = { executionId, currentNodeId: nodeId, gateWaiting: true };
       expect(await repository.getExecution(executionId)).toMatchObject(wait);
       const attempt = (await repository.getCurrentExecutionAttempt(executionId, userId))!;
@@ -109,7 +62,7 @@ describe("Agentic Screencast Video", () => {
         ]),
       });
       await expect(
-        executor.executeStep(executionId, { choice: "approve" }, undefined, {
+        executor.executeStep(executionId, approval, undefined, {
           userId,
           attemptId: attempt.attemptId,
         }),
@@ -117,11 +70,7 @@ describe("Agentic Screencast Video", () => {
       const recovery = await recover(confirmed, nodeId, {});
       expect(recovery).toMatchObject({ outcome: "recovered" });
       expect(await repository.getExecution(executionId)).toMatchObject(wait);
-      await step({ choice: draft ? "stage" : "sound" });
-      for (const answer of draft
-        ? [accepted.stage, accepted["read-draft"]]
-        : [accepted["authorize-sound"], accepted.produce, accepted.watch])
-        await step(answer);
+      for (const answer of after.slice(0, repeat)) await submit(answer);
       expect(await repository.getExecution(executionId)).toMatchObject({
         ...wait,
         gateWaiting: false,

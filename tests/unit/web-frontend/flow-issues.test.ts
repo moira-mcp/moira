@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { findCatalogEntryBySlug } from "@mcp-moira/shared";
+import { editorProcess } from "../../fixtures/editor-process.js";
 import {
   processDiagnosticMessage,
   type ProcessDiagnostic,
@@ -23,9 +23,6 @@ import {
 import { useDraftValidation } from "../../../packages/web-frontend/src/components/flow/useDraftValidation.js";
 import type { WorkflowValidationStatus } from "../../../packages/web-frontend/src/types/react-flow-types.js";
 import type { WorkflowGraph } from "../../../packages/web-frontend/src/types/workflow-types.js";
-
-const quickTask = (): WorkflowGraph =>
-  JSON.parse(JSON.stringify(findCatalogEntryBySlug("quick-task")!.graph)) as WorkflowGraph;
 
 function status(issues: WorkflowValidationStatus["issues"]): WorkflowValidationStatus {
   const errors = (issues ?? []).filter((i) => i.severity === "error");
@@ -45,7 +42,7 @@ const INVALID = status([
 
 describe("issue placement", () => {
   test("a connection's issue sits on its edge, a node's on the node, the rest on the block or page", () => {
-    const graph = quickTask();
+    const graph = editorProcess();
     const diagnostics: ProcessDiagnostic[] = [
       {
         code: "unlabeled-edge",
@@ -126,7 +123,7 @@ describe("issue placement", () => {
   });
 
   test("a status without located issues is read from its per-node and global lists", () => {
-    const graph = quickTask();
+    const graph = editorProcess();
     const placed = placeIssues(graph, [], {
       isValid: false,
       nodeValidation: { "get-task": { isValid: false, errors: ["broken"], warnings: ["odd"] } },
@@ -142,8 +139,8 @@ describe("issue placement", () => {
 });
 
 describe("save gate", () => {
-  const draft = quickTask();
-  const earlier = quickTask();
+  const draft = editorProcess();
+  const earlier = editorProcess();
   const states: Record<string, DryRun> = {
     pending: { status: "pending" },
     stale: { status: "done", draft: earlier, validation: CLEAN },
@@ -190,8 +187,8 @@ describe("the draft's dry run", () => {
       calls.push({ draft, answer });
       return answer.promise;
     };
-    const first = quickTask();
-    const second = quickTask();
+    const first = editorProcess();
+    const second = editorProcess();
     const { result, rerender } = renderHook(
       ({ draft }: { draft?: WorkflowGraph }) => useDraftValidation(validate, draft, 0),
       { initialProps: { draft: first } as { draft?: WorkflowGraph } },
@@ -214,7 +211,7 @@ describe("the draft's dry run", () => {
     expect(result.current.dryRun).toEqual({ status: "done", draft: second, validation: CLEAN });
 
     // The next draft is pending; the session's latest answer stays for the page to show.
-    const third = quickTask();
+    const third = editorProcess();
     rerender({ draft: third });
     expect(result.current.dryRun.status).toBe("pending");
     expect(result.current.latest).toBe(CLEAN);

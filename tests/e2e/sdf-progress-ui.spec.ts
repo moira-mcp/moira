@@ -5,6 +5,7 @@
  * much of that list is done on its card and in its panel.
  */
 
+import { caseReplies } from "../helpers/case-replies.js";
 import { test, expect } from "./fixtures.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 import {
@@ -63,13 +64,13 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
     await test.info().attach("cloud-progress.png", { body: png, contentType: "image/png" });
 
     // Answer the intake step through MCP, so the block has a measured pass behind it.
-    await advanceWorkflowExecution(authenticated.client, run, {
-      workspace_path: "./moira-ws/sdf-e2e",
-      operating_mode: "autonomous",
-      visual_validation_preference: "disabled",
-      goal_summary: "Check the progress report for a cloud workflow user",
-      progress_intake_outcome: "Task and repository context captured",
-    });
+    const { actions } = caseReplies(
+      "software-development-flow",
+      "progress-before-approval",
+      run.processId,
+    );
+    expect(actions[0].at).toBe("capture-task-and-context");
+    await advanceWorkflowExecution(authenticated.client, run, actions[0].input);
 
     await login(page, owner.email, owner.password);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -109,23 +110,13 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
 
     // Submit a plan over MCP while the page is open. At review the executable step
     // count has not been recalculated, so only the submitted list can supply the total.
-    await advanceWorkflowExecution(authenticated.client, run, {}); // materialize
-    await advanceWorkflowExecution(authenticated.client, run, {}); // inspect the project
-    await advanceWorkflowExecution(authenticated.client, run, {
-      health_outcome: "pass",
-      progress_intake_outcome: "Checked the sample project",
-    });
-    await advanceWorkflowExecution(authenticated.client, run, {}); // map scope
-    await advanceWorkflowExecution(authenticated.client, run, {}); // design
-    await advanceWorkflowExecution(authenticated.client, run, {
-      design_outcome: "pass",
-      progress_plan_outcome: "The report design preserves the original data",
-    });
+    for (const { input } of actions.slice(1, -1)) {
+      await advanceWorkflowExecution(authenticated.client, run, input);
+    }
+    const plan = actions[actions.length - 1].input;
+    expect(plan.plan_units).toHaveLength(2);
     await expect(count).toHaveText("0/—");
-    await advanceWorkflowExecution(authenticated.client, run, {
-      plan_units: [{ title: "Read the source data" }, { title: "Render the summary" }],
-      progress_plan_outcome: "Two units ready for review",
-    });
+    await advanceWorkflowExecution(authenticated.client, run, plan);
     await expect(count).toHaveText("0/2");
     await implement.click();
     await expect(page.getByTestId("block-list-progress")).toHaveText("0 of 2 done");

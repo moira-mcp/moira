@@ -1,0 +1,42 @@
+workflow: todo-list
+cases:
+  - id: identity-resume-first-task
+    title: Resume first task
+    steps:
+      - at: materialize-workflow-guide
+        input: {}
+      - at: obtain-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+      - notify: notify-checklist-ready
+    expect:
+      status: waiting
+      at: execute-task
+  - id: identity-revise-second-task
+    title: Revise second task
+    steps:
+      - at: materialize-workflow-guide
+        input: {}
+      - at: obtain-tasks
+        input:
+          tasks:
+            - action: Draft release notes
+              expected_result: Notes cover the released changes
+            - action: Review release notes
+              expected_result: The approved notes are accurate
+          progress_checklist_outcome: Draft and review release notes
+      - notify: notify-checklist-ready
+      - at: execute-task
+        input:
+          evidence: The draft lists CSV export and matches the release manifest
+          progress_execution_outcome: Release notes drafted
+      - at: execute-task
+        teleportTo: teleport-revise-tasks
+    expect:
+      status: waiting
+      at: teleport-revise-tasks

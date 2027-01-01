@@ -1,0 +1,22 @@
+workflow: verified-research
+cases:
+  - id: identity-resume-storage
+    title: Resume storage
+    steps:
+      - at: intake
+        input:
+          intake_outcome: actionable
+          operating_mode: autonomous
+          research_question: Does the museum offer guided tours on weekdays?
+          research_use: Decide whether to plan a weekday visit
+          research_scope:
+            - Current public timetable
+            - No group bookings
+          output_language: English
+          target_audience: Trip planners
+          confidentiality_ceiling:
+            Use only the public museum website. No personal data. Private conversation storage
+            is permitted.
+    expect:
+      status: waiting
+      at: materialize-workspace
