@@ -142,9 +142,8 @@ cases:
       - at: review-workflow-minimum
         directive:
           - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/review-repair.md → Findings across the run
-          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/
-          - patterns.md
-          - antipatterns.md
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/antipatterns.md
           - Simple tier
           - ./moira-ws/workflow-management-flow-create-simple-interactive/workflow-requirements.md
           - the run then continues into structure design from the current requirements
@@ -161,9 +160,8 @@ cases:
           - Explain the raise
       - at: create-workflow-json
         directive:
-          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/
-          - patterns.md
-          - antipatterns.md
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-create-simple-interactive/reference/antipatterns.md
           - Simple tier
           - Build directly from these requirements
         notDirective:

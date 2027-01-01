@@ -70,6 +70,12 @@ cases:
           field: review_reason
           because: The current verdict must identify its own reason.
       - answer: review-unit-completeness-pass
+        with: { review_reason: local }
+        reject:
+          rule: enum
+          field: review_reason
+          because: A pass cannot ask for a local repair.
+      - answer: review-unit-completeness-pass
         with: { review_reason: redesign }
         reject:
           rule: enum
@@ -176,6 +182,12 @@ cases:
           rule: required
           field: review_reason
           because: The current verdict must identify its own reason.
+      - answer: review-final-semantics-pass
+        with: { review_reason: local }
+        reject:
+          rule: enum
+          field: review_reason
+          because: A pass cannot ask for a local repair.
       - answer: review-final-semantics-pass
         with: { review_reason: redesign }
         reject:

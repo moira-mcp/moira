@@ -176,9 +176,8 @@ cases:
       - at: fix-light-review-findings
         directive:
           - ./moira-ws/workflow-management-flow-checklist-create/reference/review-repair.md → Findings across the run
-          - ./moira-ws/workflow-management-flow-checklist-create/reference/
-          - patterns.md
-          - antipatterns.md
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/antipatterns.md
           - Simple tier
         notDirective:
           - Standard tier

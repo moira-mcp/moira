@@ -123,6 +123,14 @@ cases:
       - approve-apply-and-review-edit
       - keep-checklist
     checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        variables:
+          ask-full-antipattern-audit:
+            full_antipattern_audit: "no"
+            decision_summary: Decided on the evidence at hand
+        directive: [Use the latest applicable choice in either mode, including a reversal]
+        notDirective: [Decided on the evidence at hand]
       - at: create-edit-plan
         variables:
           ask-full-antipattern-audit: { full_antipattern_audit: no }
@@ -147,6 +155,14 @@ cases:
       - approve-apply-and-review-edit
       - keep-checklist
     checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        variables:
+          ask-full-antipattern-audit:
+            full_antipattern_audit: "yes"
+            decision_summary: Decided on the evidence at hand
+        directive: [Use the latest applicable choice in either mode, including a reversal]
+        notDirective: [Decided on the evidence at hand]
       - at: create-edit-plan
         variables:
           ask-full-antipattern-audit: { full_antipattern_audit: yes }

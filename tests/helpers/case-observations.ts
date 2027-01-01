@@ -41,7 +41,7 @@ export const observation = z.union([
   request,
   notice,
   z.strictObject({ final: fields }),
-  z.strictObject({ from: name, before: name, writes: fields }),
+  z.strictObject({ from: name, before: name, changedTo: fields }),
   z.strictObject({
     changes: z.record(name, z.array(z.json())).refine((r) => Object.keys(r).length > 0),
   }),
@@ -185,20 +185,19 @@ export function checkTrace(
     } else if ("final" in check) {
       const error = difference("final", frames.at(-1)?.variables, check.final, id);
       if (error) return error;
-    } else if ("writes" in check) {
-      // As with a waiting request, start at the first presentation. A value
-      // inherited from an earlier decision cannot satisfy this checkpoint.
+    } else if ("changedTo" in check) {
+      // Visit zero is the initial snapshot. Later visits only record value changes.
       const start = visits.findIndex((v) => v.nodeId === check.from);
       const stop = visits.findIndex((v) => v.nodeId === check.before);
       if (start < 0 || stop <= start) return `Expected ${check.from} before ${check.before}`;
-      const writes = new Map<string, unknown>();
-      for (const visit of visits.slice(start, stop)) {
-        for (const [key, value] of Object.entries(visit.changes)) writes.set(key, value);
+      const changes = new Map<string, unknown>();
+      for (const visit of visits.slice(Math.max(1, start), stop)) {
+        for (const [key, value] of Object.entries(visit.changes)) changes.set(key, value);
       }
       const error = difference(
-        `Writes from ${check.from} before ${check.before}`,
-        Object.fromEntries(writes),
-        check.writes,
+        `Changes from ${check.from} before ${check.before}`,
+        Object.fromEntries(changes),
+        check.changedTo,
         id,
       );
       if (error) return error;

@@ -348,9 +348,8 @@ cases:
           - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/reporting.md → Remaining suggestions
       - at: apply-workflow-changes
         directive:
-          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/
-          - patterns.md
-          - antipatterns.md
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/patterns.md
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/antipatterns.md
           - Simple tier
           - Apply the requirements directly
         notDirective:

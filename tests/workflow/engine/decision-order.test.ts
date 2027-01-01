@@ -44,14 +44,32 @@ cases:
     checks:
       - from: ask
         before: inform
-        writes: {decision: allowed}
+        changedTo: {decision: allowed}
     expect: {status: completed, at: end, variables: {decision: allowed}}`).cases[0];
   const timely = await runCase(decision(true), example);
   const late = await runCase(decision(false), example);
   expect(timely.passed).toBe(true);
   expect(late.outcome).toEqual(timely.outcome);
-  expect(late.error).toContain("Writes from ask before inform.decision is missing");
+  expect(late.error).toContain("Changes from ask before inform.decision is missing");
 });
+
+test.each(["start", "ask"])(
+  "a default and an equal assignment cannot prove a change from %s",
+  async (from) => {
+    const example = parseCases(`workflow: decision
+cases:
+  - id: default-unchanged
+    title: Require a transition before informing
+    steps: [{at: ask, input: {}}, {notify: inform}]
+    checks: [{from: ${from}, before: inform, changedTo: {decision: allowed}}]
+    expect: {status: completed, at: end, variables: {decision: allowed}}`).cases[0];
+    const graph = decision(true);
+    graph.variableRegistry!.decision.default = "allowed";
+    const result = await runCase(graph, example);
+    expect(result.error).toContain(`Changes from ${from} before inform.decision is missing`);
+    expect((await runCase(decision(true), example)).passed).toBe(true);
+  },
+);
 
 test("an exact occurrence count rejects both an omitted and a repeated explanation", async () => {
   const example = parseCases(`workflow: decision

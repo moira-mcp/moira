@@ -85,7 +85,7 @@ cases:
     checks:
       - from: ask-upload
         before: notify-upload-saving
-        writes: { upload_success: pending, repository_result: authorized }
+        changedTo: { upload_success: pending, repository_result: authorized }
       - at: save-workflow-to-target
         variables: { upload_success: pending, repository_result: authorized }
       - at: sync-local-file

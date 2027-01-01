@@ -178,6 +178,15 @@ cases:
         input: &id003
           full_antipattern_audit: "yes"
           decision_summary: The owner requested a full audit.
+    checks:
+      - at: ask-full-antipattern-audit
+        visit: 2
+        variables:
+          ask-full-antipattern-audit:
+            full_antipattern_audit: "no"
+            decision_summary: The owner declined the optional audit for this release list.
+        directive: [Use the latest applicable choice in either mode, including a reversal]
+        notDirective: [The owner declined the optional audit for this release list.]
     expect:
       status: waiting
       at: audit-complete-workflow

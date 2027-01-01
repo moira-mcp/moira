@@ -252,17 +252,17 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
   Arrays must match in length and order. Use `expect.variables` to reject extra nested keys.
   `exits` maps a node to its ordered non-null exit keys. Use it when two choices reach
   the same successor but must stay distinguishable.
-- Use `writes` to check that a decision was recorded in time. The interval starts with
+- Use `changedTo` to check that a value changed in time. The interval starts with
   the first visit to `from` and ends just before the first visit to `before`. Both visits
-  must exist in that order. Each named field must be written within the interval and
-  its last write must match. A value inherited from an earlier decision cannot satisfy
-  this check. See [delivery decisions](../workflow/cases/workflow-management-flow/cases/delivery.yaml).
+  must exist in that order. Each named field must change within the interval and its last
+  observed change must match. The initial snapshot and assignments that leave the value
+  unchanged do not count. See [delivery decisions](../workflow/cases/workflow-management-flow/cases/delivery.yaml).
 
   ```yaml
   checks:
     - from: ask-upload
       before: notify-upload-not-saving
-      writes: { upload_success: declined, repository_result: not_requested }
+      changedTo: { upload_success: declined, repository_result: not_requested }
   ```
 
 - For a length boundary, declare a [repeated character](../workflow/cases/software-development-flow/fixtures/strings.yaml)

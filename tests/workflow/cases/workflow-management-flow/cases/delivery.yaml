@@ -154,7 +154,7 @@ cases:
     checks:
       - from: ask-upload
         before: notify-upload-not-saving
-        writes: { upload_success: declined, repository_result: authorized }
+        changedTo: { upload_success: declined, repository_result: authorized }
       - at: sync-local-file
         variables: { upload_success: declined, repository_result: authorized }
     expect:
@@ -222,7 +222,7 @@ cases:
           - missing or duplicate notices
       - from: ask-upload
         before: notify-upload-not-saving
-        writes: { upload_success: declined, repository_result: not_requested }
+        changedTo: { upload_success: declined, repository_result: not_requested }
     expect:
       status: completed
       at: end
