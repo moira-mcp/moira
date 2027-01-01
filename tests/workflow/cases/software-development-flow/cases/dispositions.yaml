@@ -3,9 +3,33 @@ cases:
     title: Route unit findings requiring local
     steps:
       - before-first-completeness
-      - answer: review-unit-completeness-repair
+      - answer: documentation-unit-repair
         with:
-          review_reason: local
+          {
+            review_reason: local,
+            verification.documentation:
+              &currentGuide { status: pass, basis: The guide matches the controls. },
+          }
+        reject: &no-finding
+          rule: const
+          because: A return needs a failed criterion.
+      - answer: documentation-unit-repair
+        with: { review_reason: local, review_outcome: revise }
+        reject: &wrong-disposition
+          rule: const
+          because: The disposition must match the reason.
+      - answer: documentation-unit-repair
+        with: { review_reason: local, approval_required: true }
+        reject: &unit-permission
+          rule: not
+          because: A return cannot set approval_required.
+      - answer: documentation-unit-repair
+        with: { review_reason: local, blocker_summary: Old plan }
+        reject: &unexpected-reason
+          rule: not
+          because: A repair cannot submit a planning blocker.
+      - answer: documentation-unit-repair
+        with: { review_reason: local }
     expect:
       status: waiting
       at: repair-unit-completeness
@@ -13,9 +37,20 @@ cases:
     title: Route unit findings requiring evidence
     steps:
       - before-first-completeness
-      - answer: review-unit-completeness-repair
-        with:
-          review_reason: evidence
+      - answer: documentation-unit-repair
+        with: { review_reason: evidence, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-unit-repair
+        with: { review_reason: evidence, review_outcome: revise }
+        reject: *wrong-disposition
+      - answer: documentation-unit-repair
+        with: { review_reason: evidence, approval_required: true }
+        reject: *unit-permission
+      - answer: documentation-unit-repair
+        with: { review_reason: evidence, blocker_summary: Old plan }
+        reject: *unexpected-reason
+      - answer: documentation-unit-repair
+        with: { review_reason: evidence }
     expect:
       status: waiting
       at: recover-review-evidence
@@ -23,9 +58,20 @@ cases:
     title: Route unit findings requiring systemic repair
     steps:
       - before-first-completeness
-      - answer: review-unit-completeness-repair
-        with:
-          review_reason: systemic_repair
+      - answer: documentation-unit-repair
+        with: { review_reason: systemic_repair, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-unit-repair
+        with: { review_reason: systemic_repair, review_outcome: revise }
+        reject: *wrong-disposition
+      - answer: documentation-unit-repair
+        with: { review_reason: systemic_repair, approval_required: true }
+        reject: *unit-permission
+      - answer: documentation-unit-repair
+        with: { review_reason: systemic_repair, blocker_summary: Old plan }
+        reject: *unexpected-reason
+      - answer: documentation-unit-repair
+        with: { review_reason: systemic_repair }
     expect:
       status: waiting
       at: diagnose-systemic-defect
@@ -33,9 +79,23 @@ cases:
     title: Route unit findings requiring redesign
     steps:
       - before-first-completeness
-      - answer: review-unit-completeness-replan
-        with:
-          review_reason: redesign
+      - answer: documentation-unit-revision
+        with: { review_reason: redesign, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-unit-revision
+        with: { review_reason: redesign, review_outcome: repair }
+        reject: *wrong-disposition
+      - answer: documentation-unit-revision
+        with: { review_reason: redesign, approval_required: true }
+        reject: *unit-permission
+      - answer: documentation-unit-revision
+        without: [blocker_summary]
+        with: { review_reason: redesign }
+        reject: &missing-reason
+          rule: required
+          because: A revised plan needs an explanation.
+      - answer: documentation-unit-revision
+        with: { review_reason: redesign }
     expect:
       status: waiting
       at: approve-current-unit-closure
@@ -45,9 +105,21 @@ cases:
     title: Route unit findings requiring correction
     steps:
       - before-first-completeness
-      - answer: review-unit-completeness-replan
-        with:
-          review_reason: correction
+      - answer: documentation-unit-revision
+        with: { review_reason: correction, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-unit-revision
+        with: { review_reason: correction, review_outcome: repair }
+        reject: *wrong-disposition
+      - answer: documentation-unit-revision
+        with: { review_reason: correction, approval_required: true }
+        reject: *unit-permission
+      - answer: documentation-unit-revision
+        without: [blocker_summary]
+        with: { review_reason: correction }
+        reject: *missing-reason
+      - answer: documentation-unit-revision
+        with: { review_reason: correction }
     expect:
       status: waiting
       at: approve-current-unit-closure
@@ -57,9 +129,21 @@ cases:
     title: Route unit findings requiring replan
     steps:
       - before-first-completeness
-      - answer: review-unit-completeness-replan
-        with:
-          review_reason: replan
+      - answer: documentation-unit-revision
+        with: { review_reason: replan, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-unit-revision
+        with: { review_reason: replan, review_outcome: repair }
+        reject: *wrong-disposition
+      - answer: documentation-unit-revision
+        with: { review_reason: replan, approval_required: true }
+        reject: *unit-permission
+      - answer: documentation-unit-revision
+        without: [blocker_summary]
+        with: { review_reason: replan }
+        reject: *missing-reason
+      - answer: documentation-unit-revision
+        with: { review_reason: replan }
     checks:
       - at: approve-current-unit-closure
         directive:
@@ -68,6 +152,7 @@ cases:
     expect:
       status: waiting
       at: approve-current-unit-closure
+      variables: { revision_kind: replan }
   - id: unit-explicit-exclusions
     title: A justified exclusion still needs a decision on the unit definition of done
     steps:
@@ -97,9 +182,24 @@ cases:
     steps:
       - closed-export
       - validate-feature-wide-pass
-      - answer: review-final-semantics-repair
-        with:
-          review_reason: local
+      - answer: documentation-final-repair
+        with: { review_reason: local, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-final-repair
+        with: { review_reason: local, review_outcome: revise }
+        reject: *wrong-disposition
+      - answer: documentation-final-repair
+        with: { review_reason: local, approval_required: true }
+        reject: &final-permission
+          rule: additionalProperties
+          because: A return cannot set approval_required.
+      - answer: documentation-final-repair
+        with: { review_reason: local, gaps_count: 0 }
+        reject: &no-gaps
+          rule: minimum
+          because: The outdated guide is an open gap.
+      - answer: documentation-final-repair
+        with: { review_reason: local }
     expect:
       status: waiting
       at: repair-final-semantics
@@ -108,9 +208,20 @@ cases:
     steps:
       - closed-export
       - validate-feature-wide-pass
-      - answer: review-final-semantics-repair
-        with:
-          review_reason: evidence
+      - answer: documentation-final-repair
+        with: { review_reason: evidence, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-final-repair
+        with: { review_reason: evidence, review_outcome: revise }
+        reject: *wrong-disposition
+      - answer: documentation-final-repair
+        with: { review_reason: evidence, approval_required: true }
+        reject: *final-permission
+      - answer: documentation-final-repair
+        with: { review_reason: evidence, gaps_count: 0 }
+        reject: *no-gaps
+      - answer: documentation-final-repair
+        with: { review_reason: evidence }
     expect:
       status: waiting
       at: validate-feature-wide
@@ -119,9 +230,20 @@ cases:
     steps:
       - closed-export
       - validate-feature-wide-pass
-      - answer: review-final-semantics-repair
-        with:
-          review_reason: systemic_repair
+      - answer: documentation-final-repair
+        with: { review_reason: systemic_repair, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-final-repair
+        with: { review_reason: systemic_repair, review_outcome: revise }
+        reject: *wrong-disposition
+      - answer: documentation-final-repair
+        with: { review_reason: systemic_repair, approval_required: true }
+        reject: *final-permission
+      - answer: documentation-final-repair
+        with: { review_reason: systemic_repair, gaps_count: 0 }
+        reject: *no-gaps
+      - answer: documentation-final-repair
+        with: { review_reason: systemic_repair }
     expect:
       status: waiting
       at: diagnose-systemic-defect
@@ -130,9 +252,20 @@ cases:
     steps:
       - closed-export
       - validate-feature-wide-pass
-      - answer: review-final-semantics-replan
-        with:
-          review_reason: redesign
+      - answer: documentation-final-revision
+        with: { review_reason: redesign, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-final-revision
+        with: { review_reason: redesign, review_outcome: repair }
+        reject: *wrong-disposition
+      - answer: documentation-final-revision
+        with: { review_reason: redesign, approval_required: true }
+        reject: *final-permission
+      - answer: documentation-final-revision
+        with: { review_reason: redesign, gaps_count: 0 }
+        reject: *no-gaps
+      - answer: documentation-final-revision
+        with: { review_reason: redesign }
     expect:
       status: waiting
       at: revise-plan-for-replan
@@ -143,9 +276,20 @@ cases:
     steps:
       - closed-export
       - validate-feature-wide-pass
-      - answer: review-final-semantics-replan
-        with:
-          review_reason: correction
+      - answer: documentation-final-revision
+        with: { review_reason: correction, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-final-revision
+        with: { review_reason: correction, review_outcome: repair }
+        reject: *wrong-disposition
+      - answer: documentation-final-revision
+        with: { review_reason: correction, approval_required: true }
+        reject: *final-permission
+      - answer: documentation-final-revision
+        with: { review_reason: correction, gaps_count: 0 }
+        reject: *no-gaps
+      - answer: documentation-final-revision
+        with: { review_reason: correction }
     expect:
       status: waiting
       at: revise-plan-for-replan
@@ -156,12 +300,24 @@ cases:
     steps:
       - closed-export
       - validate-feature-wide-pass
-      - answer: review-final-semantics-replan
-        with:
-          review_reason: replan
+      - answer: documentation-final-revision
+        with: { review_reason: replan, verification.documentation: *currentGuide }
+        reject: *no-finding
+      - answer: documentation-final-revision
+        with: { review_reason: replan, review_outcome: repair }
+        reject: *wrong-disposition
+      - answer: documentation-final-revision
+        with: { review_reason: replan, approval_required: true }
+        reject: *final-permission
+      - answer: documentation-final-revision
+        with: { review_reason: replan, gaps_count: 0 }
+        reject: *no-gaps
+      - answer: documentation-final-revision
+        with: { review_reason: replan }
     expect:
       status: waiting
       at: revise-plan-for-replan
+      variables: { revision_kind: replan }
   - id: final-explicit-exclusions
     title: A justified exclusion still needs a decision on the final definition of done
     steps:
@@ -186,3 +342,14 @@ cases:
     expect:
       status: waiting
       at: create-final-report
+
+  - id: correct-first-unit-contract
+    title: A failed definition of done can require correction before any unit has closed
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-replan
+        with: { review_reason: correction }
+    expect:
+      status: waiting
+      at: approve-current-unit-closure
+      variables: { revision_kind: correction }

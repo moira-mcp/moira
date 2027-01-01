@@ -101,7 +101,9 @@ presentations retain durable originals and attempt identity through the
 Both development workflows use the same [required inputs](workflow/cases/software-development-flow/cases/reader-inputs.yaml),
 [review checklists](workflow/cases/software-development-flow/cases/checklist-inputs.yaml) and
 [review decisions](workflow/cases/software-development-flow/cases/dispositions.yaml).
-Use the corresponding suite entry to check each language.
+The decision cases check that a documentation failure alone can send a review back for
+each reason, alongside refusals for inconsistent decisions. Use the corresponding suite
+entry to check each language.
 
 Workflow Management Flow uses [response cases](workflow/cases/workflow-management-flow/cases/response-contracts.yaml)
 for accepted answers and refusals. The [compatibility suite](workflow/scenarios/workflow-management-flow-compatibility.test.ts)

@@ -206,3 +206,56 @@ answers:
         interface_and_first_use: { status: pass, basis: The button names the export action. }
       architecture: *architecture-confirm-unit-result
       verification: *verification-confirm-unit-result
+
+  documentation-unit-repair:
+    at: review-unit-completeness
+    input:
+      progress_review_outcome: The export works but the example refers to an old control
+      review_outcome: repair
+      review_reason: local
+      coverage: *coverage-confirm-unit-result
+      architecture: *architecture-confirm-unit-result
+      verification: &outdated-guide
+        tests_and_regressions: { status: pass, basis: Exporting the filtered rows passed. }
+        current_evidence_and_limits: { status: pass, basis: The recorded check used this edition. }
+        documentation: { status: fail, basis: The example still names the retired button. }
+        consent_and_decisions: { status: pass, basis: Local export stayed within the agreed scope. }
+  documentation-unit-revision:
+    at: review-unit-completeness
+    input:
+      progress_review_outcome: The example needs a new assignment
+      blocker_summary: The plan omitted the example for the new control.
+      review_outcome: revise
+      review_reason: replan
+      coverage: *coverage-confirm-unit-result
+      architecture: *architecture-confirm-unit-result
+      verification: *outdated-guide
+  documentation-final-repair:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: The export works but the example refers to an old control
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      review_outcome: repair
+      review_reason: local
+      coverage: &covered-export
+        overall_dod: { status: pass, basis: The build exports all selected rows. }
+        obligations_and_exceptions:
+          { status: pass, basis: Filtering preserves the selection and excludes other rows. }
+        use_and_failures: { status: pass, basis: An empty selection produces no file. }
+        joins_and_returns:
+          { status: pass, basis: Returning from the preview retained the selected rows. }
+        interface_and_first_use: { status: pass, basis: The button names the export action. }
+      architecture: *architecture-confirm-unit-result
+      verification: *outdated-guide
+  documentation-final-revision:
+    at: review-final-semantics
+    input:
+      progress_finalize_outcome: The example needs a new assignment
+      gaps_count: 1
+      review_file: ./moira-ws/example/final-reviews/001/review.md
+      review_outcome: revise
+      review_reason: replan
+      coverage: *covered-export
+      architecture: *architecture-confirm-unit-result
+      verification: *outdated-guide
