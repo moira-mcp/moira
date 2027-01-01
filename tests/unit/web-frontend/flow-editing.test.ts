@@ -30,13 +30,14 @@ import type {
 } from "../../../packages/web-frontend/src/types/workflow-types.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
+import { choiceProcess } from "../../fixtures/choice-process.js";
+import { editorProcess } from "../../fixtures/editor-process.js";
+
 function loadedCatalog(slug: string): WorkflowGraph {
   const graph = catalogGraph(slug);
   if (!graph.id) throw new Error(`Catalog graph '${slug}' has no stored identity`);
   return { ...graph, id: graph.id };
 }
-
-const quickTask = (): WorkflowGraph => loadedCatalog("quick-task");
 
 const derive = (graph: WorkflowGraph) => deriveProcess(graph)!;
 
@@ -183,7 +184,7 @@ describe("flow edit log", () => {
   });
 
   test("content and structural operations fold into a draft and never mutate the saved definition", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const before = JSON.stringify(saved);
     const log = logOf(saved, [
       { kind: "block-text", blockId: "plan", field: "label", value: "Planning" },
@@ -228,7 +229,7 @@ describe("flow edit log", () => {
   });
 
   test("keystrokes into one field are one operation; a discrete action or another field is its own", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const log = logOf(saved, [
       { kind: "node-text", nodeId: "create-plan", field: "directive", value: "W" },
       { kind: "node-text", nodeId: "create-plan", field: "directive", value: "Wr" },
@@ -247,7 +248,7 @@ describe("flow edit log", () => {
   });
 
   test("undo restores the previous draft exactly and reset returns to the saved definition", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const { result } = renderHook(() => useEditLog(saved));
 
     act(() =>
@@ -283,7 +284,7 @@ describe("flow edit log", () => {
   });
 
   test("a refused structural operation throws its authoring error and leaves the log as it was", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const { result } = renderHook(() => useEditLog(saved));
     act(() =>
       result.current.apply({
@@ -305,7 +306,7 @@ describe("flow edit log", () => {
   });
 
   test("a moved routing node shows up as a derivation diagnostic before any save", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     expect(derive(saved).diagnostics).toEqual([]);
     const draft = foldOperations(saved, [
       { kind: "node-block", nodeId: "check-steps-remaining", blockId: "scope" },
@@ -316,7 +317,7 @@ describe("flow edit log", () => {
 
 describe("flow edit export", () => {
   test("names each added, removed and renamed node, each changed connection and content entry", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const directive = node(saved, "create-plan")!.directive;
     const log = logOf(saved, [
       // A content edit made before the rename is reported under the new id.
@@ -349,7 +350,7 @@ describe("flow edit export", () => {
   });
 
   test("names an added and a removed block, and a step moved out of the removed one", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const log = logOf(saved, [
       { kind: "node-block", nodeId: "create-plan", blockId: "scope" },
       { kind: "remove-block", blockId: "plan" },
@@ -371,7 +372,7 @@ describe("flow edit export", () => {
   });
 
   test("a step created where an output was dropped is one operation: the step and the output to it", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const log = logOf(saved, [
       {
         kind: "add-connected-node",
@@ -392,7 +393,7 @@ describe("flow edit export", () => {
   });
 
   test("an edit typed back to the saved value and a rename undone by another are not changes", () => {
-    const saved = quickTask();
+    const saved = editorProcess();
     const directive = node(saved, "create-plan")!.directive as string;
     const log = logOf(saved, [
       { kind: "node-text", nodeId: "create-plan", field: "directive", value: "changed" },
@@ -420,7 +421,7 @@ describe("flow edit export", () => {
 
 describe("the run-less projection", () => {
   test("renders every block pending with the definition's title and goal", () => {
-    const graph = quickTask();
+    const graph = editorProcess();
     const process = derive(graph);
     const progress = definitionProgress(graph, process);
     expect(progress.taskTitle).toBe(graph.metadata.name);
@@ -444,22 +445,7 @@ describe("the run-less projection", () => {
 });
 
 describe("a step's choice in the edit log", () => {
-  /** Example 2 with `check-result`'s choice taken out, as a person would start from. */
-  const bare = (): WorkflowGraph => {
-    const graph = loadedCatalog("example-one-choice");
-    const check = node(graph, "check-result") as unknown as {
-      inputSchema: { properties: Record<string, unknown>; required: string[] };
-      cases?: unknown;
-      connections: Record<string, string>;
-      connectionLabels?: unknown;
-    };
-    delete check.inputSchema.properties.matches;
-    check.inputSchema.required = [];
-    delete check.cases;
-    delete check.connections.no;
-    delete check.connectionLabels;
-    return graph;
-  };
+  const bare = () => choiceProcess(false);
   const choiceOp = (graph: WorkflowGraph): Operation => ({
     kind: "set-choice",
     nodeId: "check-result",
@@ -500,7 +486,7 @@ describe("a step's choice in the edit log", () => {
   });
 
   test("editing an option through the log keeps one case per non-default option", () => {
-    const saved = loadedCatalog("example-one-choice");
+    const saved = choiceProcess();
     const draft = foldOperations(
       saved,
       logOf(saved, [

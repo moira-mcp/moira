@@ -1,0 +1,47 @@
+workflow: content-creation
+cases:
+  - id: identity-interactive-acceptance
+    title: Preserve the open interactive-acceptance request on 2.2.1
+    steps:
+      - at: intake
+        input:
+          intake_outcome: ready
+          operating_mode: interactive
+          content_goal: Launch the authorized offer to the stated audience.
+          content_use: Generate qualified demo requests.
+          content_scope:
+            - Email
+            - Owner permits a private acceptance signal with a neutral title and link.
+      - at: materialize-workspace
+        input: {}
+      - at: initialize-contract
+        input:
+          contract_outcome: ready
+      - at: frame-brief
+        input:
+          brief_outcome: ready
+          revision_request: No active revision request.
+      - at: build-evidence
+        input:
+          evidence_status: ready
+          revision_request: No active revision request.
+      - at: create-content
+        input:
+          package_outcome: ready
+          revision_request: No active revision request.
+      - at: complete-content
+        input:
+          completion_outcome: ready
+          result_status: complete
+          content_summary: The reviewed text deliverable supports the stated audience use.
+          limitation_summary: Evidence and applicability limits remain explicit.
+          revision_request: No active revision request.
+      - at: validate-package
+        input:
+          validation_outcome: pass
+      - at: semantic-review
+        input:
+          review_outcome: pass
+    expect:
+      status: waiting
+      at: interactive-acceptance

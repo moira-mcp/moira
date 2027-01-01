@@ -121,13 +121,15 @@ function syntheticGraph(spec: ReadonlyArray<{ id: string; to: string[] }>): Work
               type: "condition",
               progressNodeId: block.id,
               cases: [],
-              connections: Object.fromEntries(block.to.map((to) => [`to-${to}`, `${to}-node`])),
+              connections: Object.fromEntries(
+                block.to.map((to, i) => [`to-${to}-${i}`, `${to}-node`]),
+              ),
               connectionLabels: Object.fromEntries(
-                block.to.map((to) => [
-                  `to-${to}`,
-                  index.get(to)! < index.get(block.id)!
-                    ? { label: `back to ${to}`, cycle: { cause: "retry", exit: "done" } }
-                    : `to ${to}`,
+                block.to.map((to, i) => [
+                  `to-${to}-${i}`,
+                  index.get(to)! <= index.get(block.id)!
+                    ? { label: `back to ${to} via ${i}`, cycle: { cause: "retry", exit: "done" } }
+                    : `to ${to} via ${i}`,
                 ]),
               ),
             },
@@ -514,7 +516,12 @@ describe("every layout preset on the bundled flows", () => {
 
 describe("parallel forward transitions", () => {
   test("transitions joining the same pair of adjacent blocks take distinct lines and label rows", async () => {
-    const progress = projectionOf("workflow-management-flow");
+    const progress = projectionOfGraph(
+      syntheticGraph([
+        { id: "check", to: ["finish", "finish", "finish"] },
+        { id: "finish", to: [] },
+      ]),
+    );
     const blocks = runBlocks(progress);
     const layout = await layoutBlocks(blocks, progress.process.hubs);
     const byPair = new Map<string, typeof layout.edges>();
@@ -562,7 +569,12 @@ describe("forward labels at rest", () => {
 
 describe("self-loops", () => {
   test("several self-loops of one block dip to distinct depths with distinct label rows", async () => {
-    const progress = projectionOf("workflow-management-flow");
+    const progress = projectionOfGraph(
+      syntheticGraph([
+        { id: "check", to: ["check", "check", "check", "finish"] },
+        { id: "finish", to: [] },
+      ]),
+    );
     const blocks = runBlocks(progress);
     const layout = await layoutBlocks(blocks, progress.process.hubs);
     const selfLoops = new Map<string, typeof layout.edges>();
@@ -609,7 +621,11 @@ function forkedBlocks(): RunBlock[] {
     name: block.id,
     description: "",
     nodeIds: [block.id],
-    transitions: block.to.map((to) => ({ to, label: `to ${to}`, edges: [`${block.id}.${to}`] })),
+    transitions: block.to.map((to) => ({
+      to,
+      label: `to ${to}`,
+      edges: [`${block.id}.${to}`],
+    })),
     status: "pending",
     iterations: 0,
     visits: 0,
@@ -653,7 +669,17 @@ describe("the side a branch row takes", () => {
 
 describe("the stacked preset", () => {
   test("stacks the blocks top to bottom with the cards' own width and height", async () => {
-    const progress = projectionOf("robust-task");
+    // A single row with a return has an unambiguous aspect ratio in both presets.
+    const progress = projectionOfGraph(
+      syntheticGraph([
+        { id: "intake", to: ["draft"] },
+        { id: "draft", to: ["review"] },
+        { id: "review", to: ["execute", "draft"] },
+        { id: "execute", to: ["verify"] },
+        { id: "verify", to: ["finish", "execute"] },
+        { id: "finish", to: [] },
+      ]),
+    );
     const blocks = runBlocks(progress);
     const flat = await layoutBlocks(blocks, progress.process.hubs);
     const stacked = await layoutBlocks(blocks, progress.process.hubs, { preset: "vertical" });

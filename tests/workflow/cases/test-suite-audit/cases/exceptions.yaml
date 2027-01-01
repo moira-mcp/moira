@@ -320,3 +320,24 @@ cases:
       status: completed
       variables:
         outcome: recovery_blocked
+
+  - id: decline-and-withhold
+    title: Withhold the uploaded report when notification and disclosure are both declined
+    steps:
+      - review-empty-inventory
+      - present-recommendations-analysis-only
+      - write-final-report
+      - review-final-report
+      - delivery-decision-2
+      - upload-report-2
+      - answer: notify-user
+        with: { notification_state: declined }
+    expect:
+      status: completed
+      at: end-withheld
+      variables:
+        report_url: https://audit.static.moira-mcp.com/
+        end-withheld:
+          outcome: analysis_only
+          report_path: final-report.md
+          notification_state: declined

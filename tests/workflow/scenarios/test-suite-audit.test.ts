@@ -14,22 +14,11 @@ const reportUrl = "https://audit.static.moira-mcp.com/";
 describe("test-suite-audit", () => {
   const workflow = catalogGraph("test-suite-audit");
   const earlier = { fixture: "test-suite-audit-4.2.1" };
-  const earlierInventory = [{}, undefined];
-  const earlierRecommendations = [
-    ...earlierInventory,
-    { batch_total: 0, batch_cursor: 0 },
-    { issues_count: 0 },
-    { decision: "accept" },
-    {},
-    { issues_count: 0 },
-  ];
-
   test("a 4.2.1 inventory pause can resume without a scope_basis from the old first step", async () => {
     const { question, resumed } = await resumeEarlierQuestion(workflow, {
       ...earlier,
       nodeId: "discover-corpus",
-      answers: earlierInventory,
-      response: { batch_total: 1, batch_cursor: 0 },
+      caseId: "mapping-taxonomy",
     });
     expect(question).toContain("authorized original");
     expect(question).not.toContain(GraphTemplateProcessor.UNDEFINED_PLACEHOLDER);
@@ -39,39 +28,28 @@ describe("test-suite-audit", () => {
   test.each([
     {
       nodeId: "repair-changes",
-      beforeReview: [],
+      caseId: "change-review-reopens-analysis",
       instruction: "confirmed absence of audit changes",
-      repair_reach: "scope_changing",
     },
     {
       nodeId: "repair-final-report",
-      beforeReview: [{ issues_count: 0 }, { verification_state: "pass" }, {}],
+      caseId: "final-analysis-repair",
       instruction: "return analysis for independent reassessment",
-      repair_reach: "analysis",
     },
   ])(
     "a 4.2.1 pause at $nodeId takes a clean return through review before switching to analysis only",
-    async ({ nodeId, beforeReview, instruction, repair_reach }) => {
-      const { question, resumed, step, read } = await resumeEarlierQuestion(workflow, {
+    async ({ nodeId, caseId, instruction }) => {
+      const { question, resumed, advance, read } = await resumeEarlierQuestion(workflow, {
         ...earlier,
         nodeId,
-        answers: [
-          ...earlierRecommendations,
-          { decision: "apply" },
-          { baseline_state: "ready", change_class_total: 1, change_class_cursor: 0 },
-          {},
-          { check_state: "pass" },
-          ...beforeReview,
-          { issues_count: 1 },
-        ],
-        response: { repair_reach },
+        caseId,
       });
       expect(question).toContain("separate decision");
       expect(question).toContain(instruction);
       expect(resumed.currentNodeId).toBe("review-analysis");
-      const choice = await step({ issues_count: 0 });
+      const choice = await advance();
       expect(choice).toContain("separate decision");
-      await step({ decision: "analysis_only" });
+      await advance();
       const report = await read();
       expect(report.currentNodeId).toBe("write-final-report");
       expect(report.globalContext.variables).toMatchObject({
@@ -88,15 +66,7 @@ describe("test-suite-audit", () => {
     const { question, resumed } = await resumeEarlierQuestion(workflow, {
       ...earlier,
       nodeId: "notify-user",
-      answers: [
-        ...earlierRecommendations,
-        { decision: "analysis_only" },
-        {},
-        { issues_count: 0 },
-        { delivery: "publish_notify" },
-        { upload_state: "uploaded", report_url: reportUrl },
-      ],
-      response: { notification_state: "declined", disclose_url: false },
+      caseId: "decline-and-withhold",
     });
     expect(question).toContain("original receipt");
     expect(question).not.toContain(reportUrl);

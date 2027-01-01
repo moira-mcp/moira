@@ -663,3 +663,19 @@ cases:
             - title: Export selected rows
             - title: Write an export guide
     expect: revised-result
+
+  - id: autonomous-stop-at-health
+    title: A registry outage stops autonomous work before any plan is attempted
+    steps:
+      - capture-task-and-context-autonomous
+      - materialize-development-standards
+      - inspect-project
+      - block-health-check
+      - wait-for-health-state-change-end-workflow
+      - reconcile-stop-stopped
+      - notify: notify-workflow-stopped
+    expect:
+      status: completed
+      at: end-aborted
+      avoids: [create-plan, review-final-semantics]
+      variables: { technical_status: stopped, local_closure: aborted, blocker_source: health }

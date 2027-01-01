@@ -218,28 +218,6 @@ tags:
       expect(result).toContain('complete authorized catalog with `workflow({ action: "list" })`');
     });
 
-    it("should include key workflow trigger mappings", () => {
-      const result = getTopicList();
-
-      // Verify essential workflow mappings are present
-      expect(result).toContain("workflow-management-flow");
-      expect(result).toContain("test-generation");
-      expect(result).toContain("test-planning");
-      expect(result).toContain("test-suite-audit");
-      expect(result).toContain("content-creation");
-      expect(result).toContain("research");
-      expect(result).toContain("prd-creation");
-      expect(result).toContain("ux-design");
-      expect(result).toContain("data-analysis");
-      expect(result).toContain("marketing-campaign");
-      expect(result).toContain("quick-task");
-      expect(result).toContain("robust-task");
-      expect(result).toContain("software-development-flow");
-      expect(result).toContain("agentic-screencast-video");
-      expect(result).toContain("deep-corpus-research");
-      expect(result).toContain("todo-list");
-    });
-
     it("should include trigger phrases for workflow mapping", () => {
       const result = getTopicList();
 

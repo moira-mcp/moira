@@ -167,8 +167,11 @@ from observed nodes and exits. The same runner checks the separate
 note reads, writes, summary updates and failures. [Smaller answers](workflow/engine/minimal-inputs.test.ts)
 cover valid omissions, lists and changed decisions. [Template paths](workflow/engine/template-paths.test.ts)
 cover possible missing reads through joins, guards, loops and jumps.
-[Robust Task simulation](workflow/scenarios/robust-task-simulation.test.ts) covers case loading,
-search, rejection, open questions and revision comparisons.
+[Simulation CLI](workflow/scenarios/simulation-cli.test.ts) uses an independent
+[comparison graph](fixtures/comparison/) for case loading, search, rejection, open questions
+and revision comparisons. [Recorded routes](workflow/engine/execution-route.test.ts) replay
+shared cases on the stateful executor and verify visit timing, adjustments, the projected list
+and the revision of the rendered image.
 See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-test-harness).
 
 [Product coordination cases](workflow/cases/product-orchestrator/cases/) cover prototype consent,

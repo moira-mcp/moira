@@ -52,3 +52,57 @@ cases:
       - full-launch-analysis
       - review-result-inline
     expect: full-launch
+
+  - id: reopen-approve-final
+    title: Revise the final decision for a full launch and request fresh approval
+    steps:
+      - capture-context-interactive
+      - frame-problem-2
+      - notify: notify-approve-problem
+      - approve-problem-accepted
+      - analyze-reviewed-data
+      - review-result-inline-2
+      - notify: notify-approve-final
+      - answer: approve-final-revise
+        with:
+          feedback: Evaluate a full launch instead of a controlled one.
+      - answer: apply-launch-feedback
+        with:
+          repair_summary: Evaluate a full launch instead of a controlled one.
+      - answer: frame-problem-5
+        with:
+          problem_summary:
+            Full launch framing evaluates the supplied checkout aggregate for a launch decision, preserves
+            source authority and confidentiality, and requires evidence-traceable findings, limitations, and recommendations
+            before delivery.
+      - notify: notify-approve-problem
+    expect:
+      status: waiting
+      at: approve-problem
+      variables:
+        decision_context: Decide whether the checkout change is ready for a full launch
+  - id: reopen-approve-problem
+    title: Revise the original framing for a full launch and request fresh approval
+    steps:
+      - capture-context-interactive
+      - frame-problem-2
+      - notify: notify-approve-problem
+      - answer: approve-problem-revise
+        with:
+          feedback: Evaluate a full launch instead of a controlled one.
+      - answer: revise-problem
+        with:
+          decision_context: Decide whether the checkout change is ready for a full launch
+          revision_summary: Evaluate a full launch instead of a controlled one.
+      - answer: frame-problem-5
+        with:
+          problem_summary:
+            Full launch framing evaluates the supplied checkout aggregate for a launch decision, preserves
+            source authority and confidentiality, and requires evidence-traceable findings, limitations, and recommendations
+            before delivery.
+      - notify: notify-approve-problem
+    expect:
+      status: waiting
+      at: approve-problem
+      variables:
+        decision_context: Decide whether the checkout change is ready for a full launch

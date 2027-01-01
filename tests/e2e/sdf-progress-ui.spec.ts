@@ -5,6 +5,7 @@
  * much of that list is done on its card and in its panel.
  */
 
+import { caseReplies } from "../helpers/case-replies.js";
 import { test, expect } from "./fixtures.js";
 import { getTestBaseUrl } from "../utils/test-config.js";
 import {
@@ -63,13 +64,13 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
     await test.info().attach("cloud-progress.png", { body: png, contentType: "image/png" });
 
     // Answer the intake step through MCP, so the block has a measured pass behind it.
-    await advanceWorkflowExecution(authenticated.client, run, {
-      workspace_path: "./moira-ws/sdf-e2e",
-      operating_mode: "autonomous",
-      visual_validation_preference: "disabled",
-      goal_summary: "Check the progress report for a cloud workflow user",
-      progress_intake_outcome: "Task and repository context captured",
-    });
+    await advanceWorkflowExecution(
+      authenticated.client,
+      run,
+      caseReplies("software-development-flow", "autonomous-stop-at-health", run.processId).input(
+        "capture-task-and-context",
+      ),
+    );
 
     await login(page, owner.email, owner.password);
     await page.setViewportSize({ width: 1440, height: 900 });

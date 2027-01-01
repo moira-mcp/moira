@@ -376,18 +376,18 @@ describe("the picture's cards and edges on the bundled flows", () => {
   );
 
   test("the rows preset is drawn when the image holds it, the stacked one below the phone width or when it does not", async () => {
-    const wide = await buildExecutionProgressVisualModel(bundledProgress("todo-list"), {
+    const wide = await buildExecutionProgressVisualModel(withProcess(), {
       viewportWidth: 4096,
     });
     expect(wide.diagram.preset).toBe("default");
     expect(wide.layout.transposed).toBeUndefined();
     expect(wide.diagram.scale).toBe(1);
-    const narrow = await buildExecutionProgressVisualModel(bundledProgress("todo-list"), {
+    const narrow = await buildExecutionProgressVisualModel(withProcess(), {
       viewportWidth: 1280,
     });
     expect(narrow.diagram.preset).toBe("vertical");
     expect(narrow.layout.transposed).toBe(true);
-    const phone = await buildExecutionProgressVisualModel(bundledProgress("todo-list"), {
+    const phone = await buildExecutionProgressVisualModel(withProcess(), {
       viewportWidth: 480,
     });
     expect(phone.diagram.preset).toBe("vertical");

@@ -3,6 +3,26 @@ import { expect } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { type WorkflowGraph } from "@mcp-moira/workflow-engine";
 
+import { acceptedReplies, caseReplies } from "./case-replies.js";
+import { loadCases } from "./simulation-cases.js";
+
+/** Archived answers stop at the saved question. Only subsequent answers use the current schema. */
+export function upgradeReplies(
+  fixture: string,
+  nodeId: string,
+  caseId: string,
+  executionId: string,
+) {
+  const archive = loadCases(`tests/fixtures/task-identity-earlier/${fixture}.yaml`);
+  const before = archive.cases.find((c) => c.id === "identity-" + nodeId);
+  if (!before || before.expect.at !== nodeId)
+    throw new Error("Missing historical pause at " + nodeId);
+  const { actions } = caseReplies(archive.workflow, caseId, executionId);
+  const index = actions.findIndex((a) => a.at === nodeId);
+  if (index < 0) throw new Error(`Missing ${nodeId} in ${caseId}`);
+  return { before: acceptedReplies(before, executionId), after: actions.slice(index) };
+}
+
 /** An already open question must not acquire an automatic reminder on save or recovery. */
 export async function resumeEarlierQuestion(
   current: WorkflowGraph,
@@ -11,9 +31,8 @@ export async function resumeEarlierQuestion(
     nodeId: string;
     /** A newly marked question may wait for a person without scheduling a message. */
     gateWaitingAfterUpdate?: boolean;
-    answers: (Record<string, unknown> | undefined)[];
+    caseId: string;
     variables?: Record<string, unknown>;
-    response: Record<string, unknown>;
   },
 ) {
   const earlier = JSON.parse(
@@ -33,10 +52,22 @@ export async function resumeEarlierQuestion(
     return executor.executeStep(executionId, input, undefined, { userId, attemptId });
   };
   await present(executionId);
-  for (const answer of options.answers) await step(answer);
+
   const read = async () => (await repository.getExecution(executionId))!;
+  const { nodeId } = options;
+  const { before, after } = upgradeReplies(options.fixture, nodeId, options.caseId, executionId);
+  for (const answer of before) {
+    expect((await read()).waitingForInputNodeId).toBe(answer.at);
+    await step(answer.input);
+  }
   const paused = await read();
-  const { nodeId, response } = options;
+  const response = after[0].input;
+  async function advance() {
+    const reply = after.shift();
+    if (!reply) throw new Error("No more replies in " + options.caseId);
+    expect((await read()).waitingForInputNodeId).toBe(reply.at);
+    return step(reply.input);
+  }
   const wait = {
     executionId,
     workflowVersion: earlier.metadata.version,
@@ -61,10 +92,10 @@ export async function resumeEarlierQuestion(
   const recovered = await recover(confirmed, nodeId, options.variables ?? {});
   if (recovered.outcome !== "recovered") throw new Error(JSON.stringify(recovered.refusal));
   expect(await read()).toMatchObject(wait);
-  const next = await step(response);
+  const next = await advance();
   const resumed = await read();
   expect(resumed.visits?.filter((visit) => visit.nodeId === nodeId)).toMatchObject([
     { seq: paused.visits!.at(-1)!.seq, exitKey: expect.any(String) },
   ]);
-  return { question: recovered.result.presentation, next, resumed, read, step };
+  return { question: recovered.result.presentation, next, resumed, read, advance };
 }

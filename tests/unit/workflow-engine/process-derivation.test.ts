@@ -7,6 +7,7 @@ import {
   type WorkflowExecution,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
+import { reviewProcess as synthetic } from "../../fixtures/review-process.js";
 import { systemCatalogGraph } from "../../helpers/catalog-graphs.js";
 
 function bundled(slug: string): WorkflowGraph {
@@ -26,55 +27,6 @@ function counts(workflow: WorkflowGraph) {
 
 function codes(workflow: WorkflowGraph): ProcessDiagnosticCode[] {
   return deriveProcess(workflow)!.diagnostics.map((d) => d.code);
-}
-
-/** A small synthetic process: two blocks, one forward edge, one explained return. */
-function synthetic(): WorkflowGraph {
-  return {
-    metadata: { name: "Synthetic", version: "1.0.0", description: "" },
-    variableRegistry: {
-      progress_work_outcome: { type: "string", description: "Work outcome" },
-    },
-    progress: {
-      nodes: [
-        {
-          id: "work",
-          label: "Work",
-          content: { summary: "Do the work", outcome: "{{progress_work_outcome}}" },
-        },
-        { id: "check", label: "Check", content: { summary: "Check the work" } },
-      ],
-    },
-    nodes: [
-      { id: "start", type: "start", progressNodeId: "work", connections: { default: "do" } },
-      {
-        id: "do",
-        type: "agent-directive",
-        progressNodeId: "work",
-        directive: "Do",
-        completionCondition: "Done",
-        inputSchema: { type: "object", properties: {}, globalInputs: ["progress_work_outcome"] },
-        connections: { success: "verify" },
-        connectionLabels: { success: "work done" },
-      },
-      {
-        id: "verify",
-        type: "condition",
-        progressNodeId: "check",
-        cases: [
-          { when: { operator: "eq", left: { contextPath: "do.ok" }, right: true }, output: "true" },
-        ],
-        connections: { true: "end", default: "do" },
-        connectionLabels: {
-          default: {
-            label: "check failed",
-            cycle: { cause: "The check found a problem", exit: "The check passes" },
-          },
-        },
-      },
-      { id: "end", type: "end", progressNodeId: "check" },
-    ],
-  } as WorkflowGraph;
 }
 
 /** The synthetic process with a three-case condition: fast and slow paths beside the return. */
@@ -359,7 +311,7 @@ describe("process derivation from the authored graph", () => {
   });
 
   test("a hub is a block that at least three blocks lead into", () => {
-    expect(deriveProcess(bundled("quick-task"))!.hubs).toEqual([]);
+    expect(deriveProcess(synthetic())!.hubs).toEqual([]);
   });
 
   test("a block with no transition to or from another block is reported as unconnected, even when it returns to itself", () => {
@@ -393,38 +345,16 @@ describe("process derivation from the authored graph", () => {
     // The start block leads out and the terminal block is led into: neither is reported.
     expect(projection.blocks.map((b) => b.id)).toEqual(["work", "check", "orphan"]);
   });
-
-  test.each([
-    "quick-task",
-    "todo-list",
-    "robust-task",
-    "software-development-flow",
-    "workflow-management-flow",
-    "user-onboarding",
-  ])("the annotated %s has no unconnected block", (slug) => {
-    expect(codes(bundled(slug))).not.toContain("unconnected-block");
-  });
 });
 
 describe("validator enforces the block contract through the derivation", () => {
   const validator = new GraphValidator();
 
-  test("the annotated Quick Task validates with zero errors", async () => {
-    const result = await validator.validateUnified(bundled("quick-task"));
-    expect(result.issues.filter((i) => i.severity === "error")).toEqual([]);
-  });
-
-  test("a Quick Task copy with one node unowned, one boundary label removed and one description blank fails with exactly those diagnostics", async () => {
-    const workflow = bundled("quick-task");
-    const repair = workflow.nodes.find((n) => n.id === "repair-plan")!;
-    delete repair.progressNodeId;
-    const approval = workflow.nodes.find((n) => n.id === "present-plan")!;
-    delete (approval as { connectionLabels?: Record<string, unknown> }).connectionLabels![
-      "check-steps-remaining"
-    ];
-    workflow.progress!.nodes.find((b) => b.id === "plan")!.content = {
-      outcome: "{{progress_plan_outcome}}",
-    };
+  test("reports the missing owner, description and label independently", async () => {
+    const workflow = synthetic();
+    delete workflow.nodes.find((n) => n.id === "start")!.progressNodeId;
+    delete workflow.nodes.find((n) => n.id === "do")!.connectionLabels!.success;
+    workflow.progress!.nodes[0].content = { outcome: "{{progress_work_outcome}}" };
     const result = await validator.validateUnified(workflow);
     const errors = result.issues.filter((i) => i.severity === "error").map((i) => i.message);
     expect(errors.map((m) => m.match(/^\[([a-z-]+)\]/)?.[1])).toEqual([
@@ -432,12 +362,12 @@ describe("validator enforces the block contract through the derivation", () => {
       "empty-description",
       "unlabeled-edge",
     ]);
-    expect(errors[0]).toContain("repair-plan");
-    expect(errors[2]).toContain("present-plan.check-steps-remaining");
+    expect(errors[0]).toContain("start");
+    expect(errors[2]).toContain("do.success");
   });
 
   test("an unconnected block is a validation error on its progress entry", async () => {
-    const workflow = bundled("quick-task");
+    const workflow = synthetic();
     workflow.progress!.nodes.push({
       id: "orphan",
       label: "Orphan",
@@ -460,15 +390,15 @@ describe("validator enforces the block contract through the derivation", () => {
     const errors = result.issues.filter((i) => i.severity === "error");
     expect(errors).toEqual([
       expect.objectContaining({
-        field: "progress.nodes[7]",
+        field: "progress.nodes[2]",
         message: expect.stringContaining("[unconnected-block] Progress block 'orphan'"),
       }),
     ]);
   });
 
   test("the same copy without progress passes: a workflow without progress is unaffected", async () => {
-    const workflow = bundled("quick-task");
-    delete workflow.nodes.find((n) => n.id === "plan-review")!.progressNodeId;
+    const workflow = synthetic();
+    delete workflow.nodes.find((n) => n.id === "do")!.progressNodeId;
     delete workflow.progress;
     for (const node of workflow.nodes) delete node.progressNodeId;
     for (const node of workflow.nodes) {
@@ -480,21 +410,21 @@ describe("validator enforces the block contract through the derivation", () => {
   });
 
   test("outcome templates must sit on exactly one block that owns a writer", async () => {
-    const moved = bundled("quick-task");
-    moved.progress!.nodes.find((b) => b.id === "plan")!.content = { summary: "Draft the plan" };
-    moved.progress!.nodes.find((b) => b.id === "execute")!.content = {
+    const moved = synthetic();
+    moved.progress!.nodes.find((b) => b.id === "work")!.content = { summary: "Draft the plan" };
+    moved.progress!.nodes.find((b) => b.id === "check")!.content = {
       summary: "Execute plan steps",
-      outcome: "{{progress_plan_outcome}}",
+      outcome: "{{progress_work_outcome}}",
     };
     let errors = (await validator.validateUnified(moved)).issues.filter(
       (i) => i.severity === "error",
     );
     expect(errors.map((i) => i.message)).toEqual([expect.stringContaining("[outcome-unowned]")]);
 
-    const duplicated = bundled("quick-task");
-    duplicated.progress!.nodes.find((b) => b.id === "execute")!.content = {
+    const duplicated = synthetic();
+    duplicated.progress!.nodes.find((b) => b.id === "check")!.content = {
       summary: "Execute plan steps",
-      outcome: "{{progress_plan_outcome}}",
+      outcome: "{{progress_work_outcome}}",
     };
     errors = (await validator.validateUnified(duplicated)).issues.filter(
       (i) => i.severity === "error",

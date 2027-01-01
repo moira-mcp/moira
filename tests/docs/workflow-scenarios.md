@@ -411,6 +411,25 @@ materialization grant, checking the process projection or comparing two language
 Reuse `loadCases` and `runCase` from [simulation-cases.ts](../helpers/simulation-cases.ts)
 when a technical assertion needs the visits of a catalog example.
 
+For a linear MCP or browser setup, [caseReplies](../helpers/case-replies.ts) expands the execution
+ID and returns accepted answers in order. Use `input(nodeId)` only if that request has one accepted
+answer. Use `actions` for repeated visits. This helper skips refusals and notifications and rejects
+jumps. When the operation under test involves a refusal, a teleport or an external actor,
+[replay the actual steps](../workflow/engine/execution-route.test.ts) and check the waiting
+node before submitting each action.
+
+For an upgrade, run the [archived replies](../fixtures/task-identity-earlier/) up to the original
+pause, then take the continuation from the current case. [Question recovery](../helpers/resume-earlier-question.ts)
+uses the first accepted answer at the named boundary. Choose a case where that occurrence represents
+the saved question. Check the original attempt, guide update and subsequent state on the stored run.
+
+Test the simulator itself with a [small standalone graph](../fixtures/comparison/graph.json).
+For example, to inspect only reviews in one group, run
+
+```bash
+npm run simulate -- tests/fixtures/comparison/replies.yaml --graph tests/fixtures/comparison/graph.json --group basic --node review
+```
+
 The [synthetic scenario runner](../helpers/scenario-runner.ts) serves engine tests with small
 graphs built for a single property. It drives the same simulation frames as YAML cases.
 Use [branching scenarios](../workflow/scenarios/conditional-branching.test.ts) for an

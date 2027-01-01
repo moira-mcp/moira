@@ -21,16 +21,10 @@ import {
 } from "../utils/mcp-auth.js";
 import { getAdminCredentials, getTestBaseUrl, getTestFetchUrl } from "../utils/test-config.js";
 
+import { caseReplies } from "../helpers/case-replies.js";
 const BASE_URL = getTestBaseUrl();
 function getTaskInput({ processId }: RunningWorkflowExecution) {
-  const workspace = `./moira-ws/quick-task-${processId}`;
-  return {
-    task_file: `${workspace}/task.md`,
-    execution_file: `${workspace}/execution.md`,
-    operating_mode: "autonomous",
-    progress_scope_outcome: "Task contract captured from the run page",
-    execution_note: "Task named on the run page",
-  };
+  return caseReplies("quick-task", "page-answer", processId).input("get-task");
 }
 
 async function answer(
@@ -209,11 +203,7 @@ describe("answering a waiting step from the run page", () => {
       action: "step",
       processId: run.processId,
       attemptId: nextAttempt,
-      input: {
-        current_plan_file: `./moira-ws/quick-task-${run.processId}/plans/001/plan.md`,
-        plan_steps: [{ title: "Draft" }, { title: "Check" }],
-        progress_plan_outcome: "Two-unit plan ready for review",
-      },
+      input: caseReplies("quick-task", "page-answer", run.processId).input("create-plan"),
     });
     expect(advanced).toContain("Step attempt ID:");
     expect(advanced).not.toContain("ATTEMPT_STALE");

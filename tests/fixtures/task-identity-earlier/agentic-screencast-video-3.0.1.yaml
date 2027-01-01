@@ -1,0 +1,66 @@
+workflow: agentic-screencast-video
+sequences:
+  before-approve-draft:
+    - at: commission
+      input:
+        readiness: ready
+        workspace_path: ./moira-ws/film/
+        operating_mode: interactive
+        goal: Explain why the tide turns
+        scope: story
+        owner_draft: false
+        owner_final: false
+        allow_paid: false
+        allow_commit: false
+        allow_delivery: false
+        progress_story_outcome: Pending
+        progress_draft_outcome: Pending
+        progress_result_outcome: Pending
+    - at: guide
+      input: {}
+    - at: narrative
+      input:
+        story: ready
+        scope: story
+        progress_story_outcome: The explanation follows the source
+        progress_draft_outcome: Pending
+        progress_result_outcome: Pending
+    - at: stage
+      input:
+        draft: ready
+        progress_draft_outcome: Preview ready
+        progress_result_outcome: Pending
+    - at: read-draft
+      input:
+        verdict: pass
+        progress_draft_outcome: Reviewed draft
+cases:
+  - id: identity-approve-draft
+    title: Preserve the open approve-draft request on 3.0.1
+    steps:
+      - before-approve-draft
+    expect:
+      status: waiting
+      at: approve-draft
+  - id: identity-approve-film
+    title: Preserve the open approve-film request on 3.0.1
+    steps:
+      - before-approve-draft
+      - at: approve-draft
+        input:
+          choice: approve
+      - at: authorize-sound
+        input:
+          audio: recorded
+          allow_paid: false
+      - at: produce
+        input:
+          result: ready
+          progress_result_outcome: Decoded the full export
+      - at: watch
+        input:
+          verdict: pass
+          progress_result_outcome: Reviewed export
+    expect:
+      status: waiting
+      at: approve-film

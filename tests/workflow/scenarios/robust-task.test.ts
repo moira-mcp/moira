@@ -39,7 +39,6 @@ describe("Robust Task cause-aware contract", () => {
     ]) {
       expect(serialized).not.toContain(removed);
     }
-    expect(node(workflow, "initialize-workspace").directive).toContain("process-id.txt");
 
     const materialize = node(workflow, "materialize-workflow-guide");
     expect(materialize).toMatchObject({

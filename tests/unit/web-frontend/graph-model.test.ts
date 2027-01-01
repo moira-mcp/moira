@@ -17,6 +17,7 @@ import {
   stepsOf,
 } from "../../../packages/web-frontend/src/components/run/model.js";
 import type { WorkflowGraph as FrontendGraph } from "../../../packages/web-frontend/src/types/workflow-types.js";
+import { editorProcess } from "../../fixtures/editor-process.js";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
 const FLOWS = [
@@ -89,7 +90,7 @@ describe("graphModel", () => {
   );
 
   test("without a process view nothing is grouped and every link is forward", () => {
-    const workflow = graphOf("quick-task");
+    const workflow = editorProcess();
     const model = graphModel(workflow, []);
     expect(model.blocks).toEqual([]);
     expect(model.steps.every((s) => s.blockId === null && s.connections.length === 0)).toBe(true);

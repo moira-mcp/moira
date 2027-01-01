@@ -9,32 +9,22 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import * as fs from "fs";
-import * as path from "path";
+import { reviewProcess } from "../../fixtures/review-process.js";
+import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import {
   DIAGRAM_MAX_CARDS,
   stepsModel,
   stepsPresentation,
 } from "../../../packages/web-frontend/src/components/flow/stepsModel.js";
 import { humanizeVariable } from "../../../packages/web-frontend/src/components/diagram/VariableText.js";
-import type { WorkflowGraph } from "../../../packages/web-frontend/src/types/workflow-types.js";
 import {
   preferredFlowView,
   recommendedFlows,
 } from "../../../packages/web-frontend/src/components/onboarding/recommended.js";
 
-const flowsDir = path.join(process.cwd(), "workflows/production/flows");
-function catalogFlow(slug: string): Pick<WorkflowGraph, "nodes"> {
-  for (const file of fs.readdirSync(flowsDir)) {
-    const workflow = JSON.parse(fs.readFileSync(path.join(flowsDir, file), "utf8"));
-    if (workflow.slug === slug) return workflow;
-  }
-  throw new Error(`no catalog flow ${slug}`);
-}
-
 describe("stepsModel", () => {
   test("a straight sequence is numbered instructions joined by unlabelled arrows", () => {
-    const model = stepsModel(catalogFlow("example-simple-steps"));
+    const model = stepsModel(catalogGraph("example-simple-steps"));
     expect(model.cards.map((card) => [card.kind, card.number])).toEqual([
       ["start", null],
       ["instruction", 1],
@@ -49,7 +39,7 @@ describe("stepsModel", () => {
   });
 
   test("a fork carries the authored answer labels on its ways out, in the reader's language", () => {
-    const english = stepsModel(catalogFlow("example-one-choice"));
+    const english = stepsModel(catalogGraph("example-one-choice"));
     const fork = english.edges.filter((edge) => edge.source === "check-result");
     expect(fork.map((edge) => [edge.label, edge.target])).toEqual([
       ["yes — it matches", "report"],
@@ -57,14 +47,14 @@ describe("stepsModel", () => {
     ]);
     expect(english.cards.filter((card) => card.kind === "finish")).toHaveLength(2);
 
-    const russian = stepsModel(catalogFlow("example-one-choice-ru"));
+    const russian = stepsModel(catalogGraph("example-one-choice-ru"));
     expect(
       russian.edges.filter((edge) => edge.source === "check-result").map((edge) => edge.label),
     ).toEqual(["да — совпадает", "нет — чего-то не хватает"]);
   });
 
   test("several paths keep one arrow per choice and one finish per path", () => {
-    const model = stepsModel(catalogFlow("example-several-paths"));
+    const model = stepsModel(catalogGraph("example-several-paths"));
     expect(
       model.edges.filter((edge) => edge.source === "sort-request").map((edge) => edge.label),
     ).toEqual(["a question", "a bug", "an idea"]);
@@ -178,21 +168,21 @@ describe("stepsPresentation", () => {
     "example-several-paths-ru",
     "todo-list",
   ])("%s stays a drawn diagram", (slug) => {
-    expect(stepsPresentation(stepsModel(catalogFlow(slug)))).toBe("diagram");
+    expect(stepsPresentation(stepsModel(catalogGraph(slug)))).toBe("diagram");
   });
 
   test.each(["quick-task", "robust-task", "software-development-flow"])(
     "%s reads as a list",
     (slug) => {
-      const model = stepsModel(catalogFlow(slug));
+      const model = stepsModel(catalogGraph(slug));
       expect(model.cards.length).toBeGreaterThan(DIAGRAM_MAX_CARDS);
       expect(stepsPresentation(model)).toBe("list");
     },
   );
 
   test("size decides, not returns: a small flow with a loop is still drawn", () => {
-    const todo = stepsModel(catalogFlow("todo-list"));
-    expect(todo.edges.some((edge) => edge.back)).toBe(true);
-    expect(stepsPresentation(todo)).toBe("diagram");
+    const small = stepsModel(reviewProcess());
+    expect(small.edges.some((edge) => edge.back)).toBe(true);
+    expect(stepsPresentation(small)).toBe("diagram");
   });
 });

@@ -147,6 +147,18 @@ describe("Execution metadata through a fresh MCP client", () => {
     });
     expect(afterNote.note).toBe("A different arbitrary note");
     expect(afterNote.taskIdentity).toEqual(renamed.taskIdentity);
+    const unrelated = await callMCPToolRaw(client, "execution", {
+      action: "step",
+      processId: running.processId,
+      attemptId: randomUUID(),
+      input: { result: "done" },
+    });
+    expect(unrelated).toContain("ATTEMPT_INVALID_OR_EXPIRED");
+    const stillWaiting = await callMCPTool<string>(client, "execution", {
+      action: "current_step",
+      executionId: running.processId,
+    });
+    expect(requireMCPResponseId(stillWaiting, "Step attempt")).toBe(running.attemptId);
     const result = await callMCPToolRaw(client, "execution", {
       action: "step",
       processId: running.processId,
