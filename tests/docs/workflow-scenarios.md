@@ -198,6 +198,9 @@ how someone answered.
 - For an invalid reply, specify `reject` with the expected validation `rule`, optional
   `field` and a human explanation in `because`. Follow it with a corrected answer or
   end with `expect: { status: rejected, at: review }` to test just the refusal.
+  Before adding another refusal, expand the cases and compare the preceding accepted actions,
+  the invalid input, the rule and the field. Keep a repeated input when its history or a client
+  checks a distinct consequence, such as retaining the same open attempt after a refusal.
   A refusal must leave variables unchanged.
   The engine reports the first error. Change one thing at a time to distinguish the intended
   refusal from a broken fixture.

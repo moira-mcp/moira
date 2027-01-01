@@ -75,7 +75,7 @@ cases:
       at: validate-runtime
 
   - id: notice-missing-packaging-validation-outcome
-    title: Require an explicit decision to finish packaging and reject legacy evidence
+    title: Reject obsolete evidence on combined validation
     steps:
       - approve-spreadsheet-plan
       - checkpoint-both-units
@@ -84,13 +84,7 @@ cases:
         reject:
           rule: additionalProperties
           field: observation
-          because: A skipped check must also reject the obsolete observation field.
-      - answer: validate-feature-wide-pass
-        without: [validation_outcome]
-        reject:
-          rule: required
-          field: validation_outcome
-          because: Explaining the missing packaging target alone cannot skip the check.
+          because: An obsolete observation cannot support a current validation decision.
     expect:
       status: rejected
       at: validate-feature-wide

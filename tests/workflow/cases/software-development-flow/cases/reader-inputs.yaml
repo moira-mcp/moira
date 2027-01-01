@@ -91,27 +91,18 @@ cases:
       status: rejected
       at: repair-cheap-validation
   - id: require-review-test-adequacy-replan
-    title: Explain why review-test-adequacy must stop for replan.
+    title: A blank explanation cannot justify stopping for a new plan
     steps:
       - approve-initial-plan
       - start-approved-unit
       - complete-plan-unit-ready
       - validate-cheap
-      - at: review-test-adequacy
-        input:
-          review_outcome: replan
-          progress_tests_outcome: The expected export after a filter change is undefined.
-        reject:
-          rule: required
-          field: blocker_summary
-          because: The owner must know which decision prevents a meaningful test.
       - answer: review-test-adequacy-replan
-        without:
-          - blocker_summary
+        with: { blocker_summary: "   " }
         reject:
-          rule: required
+          rule: pattern
           field: blocker_summary
-          because: Explain why review-test-adequacy must stop for replan.
+          because: The reader needs a reason that contains more than whitespace.
     expect:
       status: rejected
       at: review-test-adequacy
