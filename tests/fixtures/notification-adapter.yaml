@@ -1,0 +1,10 @@
+workflow: notification-adapter
+cases:
+  - id: choose
+    title: Send a summary after a valid choice
+    delivery: {}
+    steps:
+      - at: choose
+        input: { selected_option: accept }
+      - notify: send-summary
+    expect: { status: completed, at: end, variables: { selected_option: accept } }

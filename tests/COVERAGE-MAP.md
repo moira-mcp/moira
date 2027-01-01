@@ -179,6 +179,8 @@ See [running a case](docs/workflow-scenarios.md#run-a-case-without-writing-a-tes
 [Product coordination cases](workflow/cases/product-orchestrator/cases/) cover prototype consent,
 acceptance, repair, missing evidence, changed assignments and delivery holds.
 [Compatibility](workflow/scenarios/product-orchestrator.test.ts) exercises recovery of an old pause.
+[Notification adapter checks](workflow/engine/notification-adapter.test.ts) use an independent
+graph for internal value detection and the refusal of an invalid answer on a stored run.
 [Notification delivery](workflow/scenarios/notification-harness.test.ts) reuses the cases marked
 with `delivery` to check stored gates, named runs and messages on a local channel in separate
 [scenario copies](TESTING-GUIDE.md#start-two-clients-at-the-same-visit).
