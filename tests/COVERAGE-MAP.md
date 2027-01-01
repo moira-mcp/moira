@@ -24,6 +24,10 @@ verifies that even an authenticated administrator cannot perform this operation 
 
 ## Execution, attempts and waiting
 
+[Assignment scenarios](workflow/cases/product-orchestrator/cases/upgrade.yaml) supply the
+[stored version transition](workflow/scenarios/product-orchestrator.test.ts) with the old
+selection and its correction. The latter checks guidance updates and stale attempts.
+
 [Branching](workflow/scenarios/conditional-branching.test.ts) covers rejected input and
 retry through simulation. [Earlier questions](helpers/resume-earlier-question.ts) exercise
 guidance changes and recovery with saved attempts. [Materialization](workflow/engine/materialize-node.test.ts)

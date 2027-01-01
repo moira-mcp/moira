@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { renderMaterializeFiles, type WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 
+import { loadCases } from "../../helpers/simulation-cases.js";
+
 const workflow = catalogGraph("product-orchestrator");
 
 const ready = { intake_outcome: "ready", operating_mode: "autonomous" };
@@ -208,7 +210,7 @@ describe("product-orchestrator", () => {
 });
 
 // Keep the stored attempt across executor changes, as when the caller loses a reply.
-async function openDesign(graph = workflow) {
+async function startRun(graph: WorkflowGraph) {
   const userId = "product-owner";
   const { repository, executor: initial, diagnose, recover } = executionFixture();
   let executor = initial;
@@ -257,11 +259,17 @@ async function openDesign(graph = workflow) {
         ),
     ).toEqual([report, "notify-finished"]);
   }
+  return { read, answer, resume, finish, repository, attempt, diagnose, recover, userId };
+}
+
+async function openDesign(graph = workflow) {
+  const run = await startRun(graph);
+  const { answer } = run;
   await answer("intake", ready);
   await answer("materialize-workspace", {});
   await answer("capture-requirements", {});
   await answer("design-product", design);
-  return { read, answer, resume, finish, repository, attempt, diagnose, recover, userId };
+  return run;
 }
 
 async function openProgram(plan = frame, graph = workflow) {
@@ -479,32 +487,56 @@ describe("Product Orchestrator runs paused on 5.0.0", () => {
     ),
   ) as WorkflowGraph;
 
+  const cases = loadCases("tests/workflow/cases/product-orchestrator.yaml").cases;
+
   test.each([
-    { node: "choose-work", input: develop, next: "collect-result", changed: true },
-    { node: "collect-result", input: development, next: "review-product", changed: true },
-    { node: "review-product", input: accepted, next: "verify-outcome", changed: false },
-    { node: "review-release", input: releaseReview, next: "deliver-release", changed: false },
-    { node: "verify-outcome", input: verified, next: "report-outcome", changed: true },
-  ])("refreshes guidance and continues at $node", async ({ node, input, next, changed }) => {
-    const plan = node === "review-release" ? staged : frame;
-    const { read, answer, repository, attempt, diagnose, recover, userId } = await openProgram(
-      plan,
-      earlier,
-    );
-    await answer("review-program", programReview);
-    if (node !== "choose-work") await answer("choose-work", earlierDevelop);
-    if (node !== "choose-work" && node !== "collect-result") {
-      await answer("collect-result", development);
+    { node: "choose-work", changed: true },
+    { node: "collect-result", changed: true },
+    { node: "review-product", changed: false },
+    { node: "review-release", changed: false },
+    { node: "verify-outcome", changed: true },
+  ])("refreshes guidance and continues at $node", async ({ node, changed }) => {
+    const id = node === "review-release" ? "updated-staff-release" : "updated-assignment";
+    const scenario = cases.find((c) => c.id === id);
+    if (!scenario) throw new Error("Missing upgrade scenario " + id);
+    const replies = scenario.steps.flatMap((step) => {
+      if ("notify" in step) return [];
+      if (
+        !("input" in step) ||
+        !step.input ||
+        Array.isArray(step.input) ||
+        typeof step.input !== "object"
+      )
+        throw new Error("Expected object answers for " + id);
+      return [{ at: step.at, input: step.input, reject: step.reject }];
+    });
+    // The one answer refused on 6.0.0 is precisely the assignment accepted by 5.0.0.
+    const obsolete = replies.filter((r) => r.reject);
+    expect(obsolete).toHaveLength(1);
+    const [legacy] = obsolete;
+    expect(legacy.at).toBe("choose-work");
+    const current = replies.filter((r) => !r.reject);
+    const assignment = current.find((r) => r.at === legacy.at)!;
+    expect(legacy.input).toEqual({
+      ...assignment.input,
+      workflow: "moira/software-development-flow",
+    });
+    const index = current.findIndex((r) => r.at === node);
+    if (index < 0) throw new Error("Missing upgrade point " + node);
+    const { input } = current[index];
+    const next = current[index + 1]?.at ?? scenario.expect.at;
+    const { read, answer, repository, attempt, diagnose, recover, userId } =
+      await startRun(earlier);
+    for (const reply of current.slice(0, index)) {
+      await answer(reply.at, reply === assignment ? legacy.input : reply.input);
     }
-    if (node === "review-release") await answer("review-product", partReview);
-    if (node === "verify-outcome") await answer("review-product", accepted);
 
     const paused = await read();
     const { executionId } = paused;
     const original = await attempt();
     expect(paused).toMatchObject({ currentNodeId: node, workflowVersion: "5.0.0" });
     await repository.saveWorkflow(workflow, userId);
-    const previousInput = node === "choose-work" ? earlierDevelop : input;
+    const previousInput = node === "choose-work" ? legacy.input : input;
     await expect(answer(node, previousInput)).rejects.toThrow("GUIDANCE_UPDATE_REQUIRED");
 
     const graph = (await repository.getWorkflowGraph(paused.workflowId, userId))!;
@@ -540,7 +572,7 @@ describe("Product Orchestrator runs paused on 5.0.0", () => {
       expect((await attempt()).attemptId).toBe(original.attemptId);
     }
     if (node === "choose-work") {
-      expect(await answer(node, earlierDevelop)).toContain("VALIDATION ERROR");
+      expect(await answer(node, legacy.input)).toContain("VALIDATION ERROR");
     }
     expect((await read()).globalContext.variables).toEqual(paused.globalContext.variables);
     await answer(node, input);
@@ -551,7 +583,7 @@ describe("Product Orchestrator runs paused on 5.0.0", () => {
       currentNodeId: next,
     });
     expect(resumed.globalContext.variables["choose-work"]).toEqual(
-      node === "choose-work" ? develop : earlierDevelop,
+      node === "choose-work" ? assignment.input : legacy.input,
     );
   });
 });

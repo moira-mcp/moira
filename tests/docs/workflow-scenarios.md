@@ -101,6 +101,31 @@ coverage of both graphs. If a case declares `variables: {}`, it can still check 
 rejections, notices and status, and partial fields in `checks.final` when supplied. Include the fields that
 matter, such as `delivery_status`, before relying on a passing comparison.
 
+### Share a case with a persisted test
+
+Give the case a stable ID and describe what a caller must observe. For a refused answer, check
+the rejection rule and supply a corrected reply. Keep the observable decision independent of
+private router names. For example, the [assignment cases](../workflow/cases/product-orchestrator/cases/upgrade.yaml)
+use [the same two replies](../workflow/cases/product-orchestrator/fixtures/upgrade.yaml) for a regular
+assignment and a staged release.
+
+From the repository root, run both cases and then check the persisted upgrade.
+
+```bash
+npm run simulate -- tests/workflow/cases/product-orchestrator.yaml --group upgrade
+npm run test:workflow -- --file tests/workflow/scenarios/product-orchestrator.test.ts
+```
+
+The [upgrade test](../workflow/scenarios/product-orchestrator.test.ts) reads the cases with
+`loadCases`. Version 5 accepts the old selection. On version 6 the caller must omit it.
+The simulator checks the corrected route. The persisted test also verifies which attempt
+survives a guide refresh and whether the assignment stays intact. Preserve rejected inputs
+when replaying that boundary. A delivery-only run can skip those inputs.
+
+Use `--compare` with a local graph copy to check the same replies after an edit.
+A renamed internal router can appear in the trace while both cases still pass.
+Routing an assignment to a premature stop must fail at the next expected request.
+
 ### Write and organize examples
 
 Keep a small suite in one file with `workflow` and `cases`. For a larger suite, use an
