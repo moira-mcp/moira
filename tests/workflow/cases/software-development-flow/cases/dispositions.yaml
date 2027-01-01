@@ -1,0 +1,188 @@
+cases:
+  - id: unit-disposition-local
+    title: Route unit findings requiring local
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: local
+    expect:
+      status: waiting
+      at: repair-unit-completeness
+  - id: unit-disposition-evidence
+    title: Route unit findings requiring evidence
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: evidence
+    expect:
+      status: waiting
+      at: recover-review-evidence
+  - id: unit-disposition-systemic-repair
+    title: Route unit findings requiring systemic repair
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-repair
+        with:
+          review_reason: systemic_repair
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+  - id: unit-disposition-redesign
+    title: Route unit findings requiring redesign
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: redesign
+    expect:
+      status: waiting
+      at: approve-current-unit-closure
+      variables:
+        revision_kind: redesign
+  - id: unit-disposition-correction
+    title: Route unit findings requiring correction
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: correction
+    expect:
+      status: waiting
+      at: approve-current-unit-closure
+      variables:
+        revision_kind: correction
+  - id: unit-disposition-replan
+    title: Route unit findings requiring replan
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-replan
+        with:
+          review_reason: replan
+    checks:
+      - at: approve-current-unit-closure
+        directive:
+          - Apply a prior decision only if the same attempt
+          - Use execution action await-user once
+    expect:
+      status: waiting
+      at: approve-current-unit-closure
+  - id: unit-explicit-exclusions
+    title: A justified exclusion still needs a decision on the unit definition of done
+    steps:
+      - before-first-completeness
+      - answer: review-unit-completeness-pass
+        with:
+          coverage.obligations_and_exceptions.status: not_applicable
+          coverage.use_and_failures.status: not_applicable
+          coverage.joins_and_returns.status: not_applicable
+          coverage.interface_and_first_use.status: not_applicable
+          architecture.ownership_and_boundaries.status: not_applicable
+          architecture.dependencies_and_cycles.status: not_applicable
+          architecture.contracts_and_consumers.status: not_applicable
+          architecture.complexity_and_evolution.status: not_applicable
+          architecture.compatibility_data_and_recovery.status: not_applicable
+          architecture.permissions_and_risks.status: not_applicable
+          verification.tests_and_regressions.status: not_applicable
+          verification.current_evidence_and_limits.status: not_applicable
+          verification.documentation.status: not_applicable
+          verification.consent_and_decisions.status: not_applicable
+      - notify: notify-unit-approval
+    expect:
+      status: waiting
+      at: review-plan-unit-with-user
+  - id: final-disposition-local
+    title: Route final findings requiring local
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: local
+    expect:
+      status: waiting
+      at: repair-final-semantics
+  - id: final-disposition-evidence
+    title: Route final findings requiring evidence
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: evidence
+    expect:
+      status: waiting
+      at: validate-feature-wide
+  - id: final-disposition-systemic-repair
+    title: Route final findings requiring systemic repair
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-repair
+        with:
+          review_reason: systemic_repair
+    expect:
+      status: waiting
+      at: diagnose-systemic-defect
+  - id: final-disposition-redesign
+    title: Route final findings requiring redesign
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: redesign
+    expect:
+      status: waiting
+      at: revise-plan-for-replan
+      variables:
+        revision_kind: redesign
+  - id: final-disposition-correction
+    title: Route final findings requiring correction
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: correction
+    expect:
+      status: waiting
+      at: revise-plan-for-replan
+      variables:
+        revision_kind: correction
+  - id: final-disposition-replan
+    title: Route final findings requiring replan
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-replan
+        with:
+          review_reason: replan
+    expect:
+      status: waiting
+      at: revise-plan-for-replan
+  - id: final-explicit-exclusions
+    title: A justified exclusion still needs a decision on the final definition of done
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - answer: review-final-semantics-pass
+        with:
+          coverage.obligations_and_exceptions.status: not_applicable
+          coverage.use_and_failures.status: not_applicable
+          coverage.joins_and_returns.status: not_applicable
+          coverage.interface_and_first_use.status: not_applicable
+          architecture.ownership_and_boundaries.status: not_applicable
+          architecture.dependencies_and_cycles.status: not_applicable
+          architecture.contracts_and_consumers.status: not_applicable
+          architecture.complexity_and_evolution.status: not_applicable
+          architecture.compatibility_data_and_recovery.status: not_applicable
+          architecture.permissions_and_risks.status: not_applicable
+          verification.tests_and_regressions.status: not_applicable
+          verification.current_evidence_and_limits.status: not_applicable
+          verification.documentation.status: not_applicable
+          verification.consent_and_decisions.status: not_applicable
+    expect:
+      status: waiting
+      at: create-final-report

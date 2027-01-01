@@ -124,6 +124,12 @@ cases:
       - withhold-project-update
       - notify: notify-finished
     checks:
+      - at: reconcile-upload
+        directive:
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/reporting.md → Remaining suggestions
+      - at: sync-local-file
+        directive:
+          - ./moira-ws/workflow-management-flow-edit-simple-autonomous/reference/reporting.md → Remaining suggestions
       - notify: notify-finished
         includes:
           - >-
@@ -287,6 +293,9 @@ cases:
         with: { decision_summary: The owner cancelled the remaining server save. }
       - notify: notify-cancelled
     checks:
+      - at: handle-upload-error
+        directive:
+          - ./moira-ws/workflow-management-flow-edit-simple-interactive/reference/reporting.md → Remaining suggestions
       - at: handle-upload-error
         variables: { sync_authorized: false, repository_result: synced }
       - notify: notify-cancelled

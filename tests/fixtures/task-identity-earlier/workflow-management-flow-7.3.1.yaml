@@ -1,0 +1,87 @@
+workflow: workflow-management-flow
+sequences:
+  identity-open:
+    - identity-gather-edit-requirements
+    - at: gather-edit-requirements
+      input:
+        recorded_tier: standard
+        complexity_tier: standard
+        progress_requirements_outcome: Add release sign-off
+        audit_predecided: false
+    - notify: notify-audit-question
+  identity-gather-edit-requirements:
+    - at: get-action-type
+      input:
+        action_type: edit
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        execution_note: Release list
+        progress_source_outcome: Resolve the release list to edit
+        workflow_identity: release-list
+        offline_mode: false
+    - at: materialize-workspace-bootstrap
+      input: {}
+    - at: prepare-edit-workflow
+      input:
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+        local_workflow_path: ""
+        progress_source_outcome: Selected the current server workflow
+        escalation_reason: ""
+cases:
+  - id: identity-settled
+    title: Pause before ask full antipattern audit on 7.3.1
+    steps:
+      - identity-gather-edit-requirements
+      - at: gather-edit-requirements
+        input:
+          recorded_tier: standard
+          complexity_tier: standard
+          progress_requirements_outcome: Add release sign-off
+          audit_predecided: true
+    expect:
+      status: waiting
+      at: ask-full-antipattern-audit
+  - id: identity-open
+    title: Pause before ask full antipattern audit on 7.3.1
+    steps:
+      - identity-open
+    expect:
+      status: waiting
+      at: ask-full-antipattern-audit
+  - id: identity-revisited
+    title: Pause before ask full antipattern audit on 7.3.1
+    steps:
+      - identity-open
+      - at: ask-full-antipattern-audit
+        input:
+          full_antipattern_audit: "no"
+          decision_summary: The owner declined the optional audit for this release list.
+      - at: create-edit-plan
+        input:
+          planned_changes:
+            - title: Add the sign-off step
+          progress_design_outcome: Edit plan ready
+      - at: review-workflow-design
+        input:
+          design_review_outcome: replan
+      - at: reassess-design-contract
+        input:
+          revision_base: audit
+          additional_edit_scope: none
+          planned_changes:
+            - title: Add the sign-off step
+          progress_requirements_outcome: The owner now wants a full audit before planning
+          progress_design_outcome: Replan after the audit
+          progress_build_outcome: Pending
+          progress_review_outcome: Pending
+          progress_delivery_outcome: Pending
+    expect:
+      status: waiting
+      at: ask-full-antipattern-audit
+  - id: identity-gather-edit-requirements
+    title: Pause before gather edit requirements on 7.3.1
+    steps:
+      - identity-gather-edit-requirements
+    expect:
+      status: waiting
+      at: gather-edit-requirements

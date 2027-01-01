@@ -10,21 +10,16 @@ import { describe, expect, test } from "@jest/globals";
 import {
   GraphTemplateProcessor,
   GraphValidator,
-  inlineGlobalInputs,
   renderMaterializeFiles,
-  selectOutput,
   type AgentDirectiveNode,
   type ExecutionContext,
   type MaterializeNode,
   type WorkflowGraph,
 } from "@mcp-moira/workflow-engine";
 import AjvModule from "ajv";
-import {
-  SchemaValidator,
-  registerWorkflowSchemaKeywords,
-} from "../../../packages/workflow-engine/src/utils/schema-validator.js";
+import { registerWorkflowSchemaKeywords } from "../../../packages/workflow-engine/src/utils/schema-validator.js";
 import { systemCatalogGraph } from "../../helpers/catalog-graphs.js";
-
+import { loadCases, runCase } from "../../helpers/simulation-cases.js";
 const wmf = systemCatalogGraph("workflow-management-flow", "public");
 const directive = (id: string): string =>
   (wmf.nodes.find((node) => node.id === id) as { directive: string }).directive;
@@ -109,83 +104,34 @@ describe("the conversation reference", () => {
 });
 
 describe("Guidance available at the decision", () => {
-  test("direct work and returns use the same delivered topics as full authoring", async () => {
+  test("the bootstrap supplies the sections linked by authoring and delivery", async () => {
     const files = await materialized();
     const topic = (file: string, heading: string) => {
       const path = `reference/${file}.md`;
       expect(files.get(path)?.split("\n")).toContain(heading);
-      return `./moira-ws/tier-check/${path} → ${heading.replace(/^#+ /u, "")}`;
     };
-    const terms = topic("conversation", "## Requirements that apply across the work");
-    const authoring = topic("design", "### Apply the rules in the resulting workflow");
-    const findings = topic("review-repair", "### Findings across the run");
-    const closure = topic("reporting", "## Remaining suggestions");
-    for (const action_type of ["create", "edit"]) {
-      const simple = { action_type, complexity_tier: "simple" };
-      const full = { action_type, complexity_tier: "complex" };
-      const build = action_type === "create" ? "create-workflow-json" : "apply-workflow-changes";
-      expect(render(`revise-${action_type}-requirements`, simple)).toContain(terms);
-      for (const context of [simple, full]) {
-        expect(render(build, context)).toContain(authoring);
-        expect(render(build, context)).toContain(findings);
-        expect(render("ask-upload", context)).toContain(closure);
-      }
-      expect(render("review-workflow-minimum", simple)).toContain(findings);
-      expect(render("fix-light-review-findings", simple)).toContain(findings);
-      expect(render("review-workflow-design", full)).toContain(findings);
-      expect(render("review-workflow-quality", full)).toContain(findings);
-      expect(render("user-final-review", full)).toContain(findings);
-    }
-    // Each of these decisions can end the run without another agent turn.
-    for (const id of [
-      "save-workflow-to-target",
-      "handle-upload-error",
-      "reconcile-upload",
-      "sync-local-file",
-    ]) {
-      expect(render(id, { action_type: "edit" })).toContain(closure);
-    }
+    topic("conversation", "## Requirements that apply across the work");
+    topic("design", "### Apply the rules in the resulting workflow");
+    topic("review-repair", "### Findings across the run");
+    topic("reporting", "## Remaining suggestions");
   });
 });
 
 describe("the starting templates", () => {
-  test("a retry keeps the finding with the worker and gives the lead the revised subject", async () => {
-    const files = await materialized();
-    const template: WorkflowGraph = JSON.parse(
-      files.get("reference/templates/do-check-redo.json")!,
-    );
-    const renderVisit = (id: string) => {
-      const node = template.nodes.find((candidate) => candidate.id === id) as AgentDirectiveNode;
-      return new GraphTemplateProcessor().processDirective(node.directive, {
-        executionId: "revision",
-        workflowId: "redo",
-        userId: "author",
-        variables: {
-          "check-work": { verdict: "redo", findings: "review/previous" },
-          "do-work": { result: "edition/revised" },
-        },
-        nodeStates: {},
-      });
-    };
-
-    expect(renderVisit("do-work")).toContain("review/previous");
-    const handoff = renderVisit("check-work");
-    expect(handoff).toContain("edition/revised");
-    expect(handoff).not.toContain("review/previous");
-    expect(handoff).toMatch(
-      /fresh reviewer.*original terms.*criteria.*fixed edition in one assignment/u,
-    );
-    expect(handoff).toMatch(/Keep prior conclusions and replies out of.*initial assessment/u);
-    expect(handoff).toMatch(/Stage access only when.*would bias/u);
-    expect(handoff).toMatch(/Return a bounded fix.*reviewer who raised the issue/u);
-    expect(handoff).toMatch(/Check all intervening changes.*affected uses.*regressions/u);
-    expect(handoff).toMatch(/changed premises.*uncertain impact.*obtain a fresh full review/u);
-    expect(handoff).toMatch(
-      /redo only for a defect.*real interface.*safe reproduction.*reliable evidence/u,
-    );
-    expect(handoff).toContain("Hold if there is no basis for another attempt");
-    expect(handoff).not.toContain("Require fresh review after correction");
-  });
+  test.each(["do-check-redo", "approval-gate"])(
+    "the delivered %s template runs its examples",
+    async (name) => {
+      const template = JSON.parse(
+        (await materialized()).get(`reference/templates/${name}.json`)!,
+      ) as WorkflowGraph;
+      const suite = loadCases(`tests/fixtures/workflow-templates/${name}.yaml`);
+      for (const example of suite.cases) {
+        const result = await runCase(template, example);
+        expect(result.error).toBeUndefined();
+        expect(result.passed).toBe(true);
+      }
+    },
+  );
 
   test("the conversation recommends exactly the templates the bootstrap delivers", async () => {
     const files = await materialized();
@@ -283,150 +229,6 @@ describe("the catalogues split by tier", () => {
   });
 });
 
-/** The downstream outcomes an escalation resets, because the build and delivery are redone. */
-const RESETS = { progress_build_outcome: "Pending", progress_delivery_outcome: "Pending" };
-
-/** Validates an answer against the schema the engine actually applies to the node. */
-function acceptsAnswer(nodeId: string, answer: Record<string, unknown>): boolean {
-  const node = wmf.nodes.find((candidate) => candidate.id === nodeId)!;
-  const schema = (inlineGlobalInputs(node, wmf.variableRegistry) as AgentDirectiveNode)
-    .inputSchema as Record<string, unknown>;
-  return SchemaValidator.validate(answer, schema).isValid;
-}
-
-describe("Reopening prerequisites before a direct build", () => {
-  test.each([
-    ["revise-create-requirements", {}],
-    ["refine-structure", {}],
-    ["revise-edit-requirements", { additional_edit_scope: "none" }],
-    ["revise-edit-plan", { additional_edit_scope: "none" }],
-    ["teleport-revise-process", { additional_edit_scope: "none" }],
-    ["reassess-design-contract", { additional_edit_scope: "none" }],
-  ])("%s can reopen the level without inventing a plan or claiming progress", (id, scope) => {
-    const reopen = {
-      ...scope,
-      revision_base: "requirements",
-      planned_changes: [],
-      progress_requirements_outcome: "Added interacting review loops",
-    };
-    expect(acceptsAnswer(id, reopen)).toBe(true);
-    expect(acceptsAnswer(id, { ...reopen, progress_build_outcome: "Built" })).toBe(false);
-    expect(acceptsAnswer(id, { ...reopen, light_repair_pending: "" })).toBe(false);
-    expect(acceptsAnswer(id, { ...reopen, progress_design_outcome: "Revised" })).toBe(false);
-  });
-
-  test.each(["gather-workflow-requirements", "gather-edit-requirements"])(
-    "%s retires a stale reason when the level is reconsidered",
-    (id) => {
-      const node = wmf.nodes.find((candidate) => candidate.id === id) as AgentDirectiveNode;
-      expect(node.expressions).toContain('escalation_reason = ""');
-      expect(node.directive).toContain("actual reason for the current level");
-    },
-  );
-
-  test("source preparation clears the previous audit and escalation without caller input", () => {
-    const id = "prepare-edit-workflow";
-    const source = {
-      workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
-      local_workflow_path: "",
-      progress_source_outcome: "Verified source",
-    };
-    expect(acceptsAnswer(id, source)).toBe(true);
-    expect(acceptsAnswer(id, { ...source, escalation_reason: "" })).toBe(false);
-    const node = wmf.nodes.find((candidate) => candidate.id === id) as AgentDirectiveNode;
-    expect(node.expressions).toEqual(
-      expect.arrayContaining([
-        'escalation_reason = ""',
-        'additional_edit_scope = "none"',
-        "audit_predecided = false",
-        "planned_done = 0",
-        "planned_changes = []",
-      ]),
-    );
-  });
-});
-
-describe("the level only rises during a create run", () => {
-  test("the requirements owner sets any level", () => {
-    for (const complexity_tier of ["simple", "standard", "complex"]) {
-      expect(
-        acceptsAnswer("gather-workflow-requirements", {
-          complexity_tier,
-          progress_requirements_outcome: "Requirements captured",
-          ...(complexity_tier === "simple"
-            ? { planned_changes: [{ title: "Collect the items" }] }
-            : {}),
-        }),
-      ).toBe(true);
-    }
-  });
-
-  test.each([
-    ["review-workflow-minimum", "light_review_outcome"],
-    ["fix-light-review-findings", "repair_outcome"],
-  ])(
-    "%s, reached only on simple, raises to standard or complex and never answers simple",
-    (id, outcome) => {
-      const escalate = (complexity_tier: string) => ({
-        [outcome]: "escalate",
-        ...(id === "fix-light-review-findings" ? { light_repair_pending: "" } : {}),
-        complexity_tier,
-        escalation_reason: "It needs a review-and-redo loop",
-        progress_review_outcome: "Level raised",
-      });
-      const standard = { ...escalate("standard"), audit_predecided: false };
-      expect(acceptsAnswer(id, standard)).toBe(true);
-      expect(acceptsAnswer(id, { ...standard, ...RESETS })).toBe(false);
-      expect(acceptsAnswer(id, escalate("standard"))).toBe(false);
-      expect(acceptsAnswer(id, escalate("complex"))).toBe(true);
-      expect(acceptsAnswer(id, { ...escalate("complex"), audit_predecided: false })).toBe(false);
-      expect(acceptsAnswer(id, escalate("simple"))).toBe(false);
-      const stale = { ...standard, light_repair_pending: "yes" };
-      expect(acceptsAnswer(id, stale)).toBe(false);
-    },
-  );
-
-  test.each([
-    ["review-workflow-minimum", { light_review_outcome: "pass" }],
-    ["review-workflow-minimum", { light_review_outcome: "repair" }],
-    [
-      "fix-light-review-findings",
-      {
-        repair_outcome: "changed",
-        light_repair_pending: "yes",
-        progress_build_outcome: "New workflow",
-      },
-    ],
-    ["review-workflow-quality", { quality_review_outcome: "pass" }],
-    ["review-workflow-quality", { quality_review_outcome: "repair" }],
-  ])("%s changes neither the level nor its reason without escalating (%o)", (id, outcome) => {
-    const ordinary = { ...outcome, progress_review_outcome: "Done" };
-    expect(acceptsAnswer(id, ordinary)).toBe(true);
-    expect(acceptsAnswer(id, { ...ordinary, complexity_tier: "simple" })).toBe(false);
-    expect(acceptsAnswer(id, { ...ordinary, complexity_tier: "complex" })).toBe(false);
-    expect(acceptsAnswer(id, { ...ordinary, escalation_reason: "It grew" })).toBe(false);
-  });
-
-  test("the full quality review, shared by standard and complex, can only raise to complex", () => {
-    const answer = (complexity_tier: string) => ({
-      quality_review_outcome: "escalate",
-      complexity_tier,
-      escalation_reason: "Two loops now interact",
-      progress_review_outcome: "Level raised",
-    });
-    expect(acceptsAnswer("review-workflow-quality", answer("complex"))).toBe(true);
-    expect(acceptsAnswer("review-workflow-quality", answer("standard"))).toBe(false);
-    expect(acceptsAnswer("review-workflow-quality", answer("simple"))).toBe(false);
-    expect(
-      acceptsAnswer("review-workflow-quality", {
-        quality_review_outcome: "pass",
-        complexity_tier: "simple",
-        progress_review_outcome: "Passed",
-      }),
-    ).toBe(false);
-  });
-});
-
 describe("the create owners carry the level", () => {
   test.each([
     "create-workflow-json",
@@ -474,41 +276,6 @@ describe("the create owners carry the level", () => {
     );
   });
 
-  test.each(["user-final-review", "report-final-result"])(
-    "%s points to the reporting guide and presents the current level and reason for a raise",
-    (id) => {
-      const reason = "Two review loops interact";
-      const edit = render(id, {
-        action_type: "edit",
-        complexity_tier: "complex",
-        escalation_reason: reason,
-      });
-      expect(edit).toContain("./moira-ws/tier-check/reference/reporting.md");
-      expect(edit).toContain("edit-requirements.md");
-      expect(edit).toContain("complex");
-      expect(edit).toContain(reason);
-      expect(edit).toMatch(
-        /workflow-quality-review\.md.*after a raise from simple.*workflow-light-review\.md/u,
-      );
-      const create = render(id, { action_type: "create", complexity_tier: "simple" });
-      expect(create).toContain("workflow-requirements.md");
-      expect(create).not.toContain("edit-requirements.md");
-      expect(create).not.toContain("Explain the raise");
-      // A raise can require an assessment after an earlier refusal. The repair list
-      // does not tell us how much of the workflow was examined.
-      const completedAudit = render(id, {
-        action_type: "edit",
-        complexity_tier: "complex",
-        "ask-full-antipattern-audit": { full_antipattern_audit: "no" },
-        "audit-complete-workflow": { additional_edit_scope: "none" },
-      });
-      expect(completedAudit).toContain("./moira-ws/tier-check/reference/reporting.md");
-      expect(completedAudit).not.toContain(
-        "full antipattern audit of the whole workflow did not run",
-      );
-    },
-  );
-
   test("the shared reporting guide covers skipped work, previous reviews and the full path", async () => {
     const report = (await materialized()).get("reference/reporting.md")!.replace(/\s+/gu, " ");
     expect(report).toContain("actual level and why it applies");
@@ -526,39 +293,6 @@ describe("the create owners carry the level", () => {
     expect(report).toMatch(/request a full audit.*edit mode/u);
   });
 
-  test.each([
-    "create-workflow-json",
-    "apply-workflow-changes",
-    "review-workflow-minimum",
-    "fix-light-review-findings",
-  ])("%s directs simple work to the simple rules only", (id) => {
-    const text = render(id, { complexity_tier: "simple" });
-    expect(text).toContain("./moira-ws/tier-check/reference/");
-    expect(text).toMatch(/\bpatterns\.md.*antipatterns\.md/u);
-    expect(text).toContain("Simple tier");
-    expect(text).not.toContain("Standard tier");
-    expect(text).not.toMatch(/\b(state|handoffs|evidence)\.md/u);
-  });
-
-  test.each([
-    "design-workflow-structure",
-    "create-edit-plan",
-    "revise-edit-plan",
-    "create-workflow-json",
-    "apply-workflow-changes",
-    "audit-complete-workflow",
-    "review-workflow-design",
-    "review-workflow-quality",
-    "fix-quality-issues",
-  ])("%s directs the author to the topic map before applying tier-specific rules", (id) => {
-    for (const complexity_tier of ["standard", "complex"]) {
-      const text = render(id, { complexity_tier });
-      expect(text).toContain("./moira-ws/tier-check/reference/design.md");
-      expect(text).toContain("Apply the relevant authoring rules");
-    }
-    expect(render(id, { complexity_tier: "standard" })).not.toContain("reference/evidence.md");
-  });
-
   test("the delivered map assigns shared topics and reserves evidence for complex work", async () => {
     const map = (await materialized())
       .get("reference/design.md")!
@@ -571,84 +305,7 @@ describe("the create owners carry the level", () => {
   });
 });
 
-describe("a return to design after a build", () => {
-  const built = { workflow_artifact_path: "./moira-ws/tier-check/workflow.json" };
-
-  test("without a raise, design reads the built workflow and claims no raise", () => {
-    const text = render("design-workflow-structure", { ...built, complexity_tier: "standard" });
-    expect(text).toContain("existing ./moira-ws/tier-check/workflow.json");
-    expect(text).not.toMatch(/raised/u);
-  });
-
-  test("design receives the raised level and the reason the review gave", () => {
-    const reason = "the flow has to call a sub-process";
-    const text = render("design-workflow-structure", {
-      ...built,
-      complexity_tier: "complex",
-      escalation_reason: reason,
-    });
-    expect(text).toContain("Design for complex");
-    expect(text).toContain(reason);
-  });
-
-  test.each(["approve-structure", "present-edit-plan"])(
-    "in an interactive run, %s tells the person why the process grew and what it costs",
-    (id) => {
-      const raised = render(id, {
-        ...built,
-        complexity_tier: "standard",
-        escalation_reason: "the check must be redone until it passes",
-      });
-      expect(raised).toContain(
-        "raising the level to standard (the check must be redone until it passes)",
-      );
-      expect(raised).not.toContain("the review gave this reason");
-      expect(raised).toContain("cost");
-      expect(render(id, { ...built, complexity_tier: "standard" })).not.toContain(
-        "raising the level",
-      );
-    },
-  );
-});
-
 describe("an edit starts from the level recorded on the flow", () => {
-  const owner = (answer: Record<string, unknown>) =>
-    acceptsAnswer("gather-edit-requirements", {
-      progress_requirements_outcome: "Requirements captured",
-      ...(answer.complexity_tier === "simple"
-        ? { planned_changes: [{ title: "Rename the step" }] }
-        : {}),
-      additional_edit_scope: "none",
-      audit_predecided: false,
-      ...answer,
-    });
-
-  test.each([
-    ["none", "simple"],
-    ["none", "complex"],
-    ["simple", "simple"],
-    ["simple", "complex"],
-    ["standard", "standard"],
-    ["standard", "complex"],
-    ["complex", "complex"],
-  ])("recorded %s, agreed %s: accepted without a request", (recorded_tier, complexity_tier) => {
-    expect(owner({ recorded_tier, complexity_tier })).toBe(true);
-  });
-
-  test.each([
-    ["standard", "simple"],
-    ["complex", "standard"],
-    ["complex", "simple"],
-  ])(
-    "recorded %s, agreed %s: rejected unless the person's request is returned",
-    (recorded_tier, complexity_tier) => {
-      expect(owner({ recorded_tier, complexity_tier })).toBe(false);
-      expect(
-        owner({ recorded_tier, complexity_tier, lowering_request: "Keep it simple, please" }),
-      ).toBe(true);
-    },
-  );
-
   test("the edit requirements owner reads the tag and lowers only on the recorded interactive request", () => {
     const text = directive("gather-edit-requirements");
     expect(text).toContain(
@@ -667,54 +324,6 @@ describe("an edit starts from the level recorded on the flow", () => {
     );
     expect(text).toContain("full audit or unbounded change needs at least standard");
     expect(text).toContain("Preserve late requests");
-  });
-
-  test("an existing choice about a full audit cannot bypass the complex edit audit", () => {
-    const intake = wmf.nodes.find((node) => node.id === "gather-edit-requirements");
-    if (intake?.type !== "agent-directive") throw new Error("Expected edit intake");
-    const answer = {
-      recorded_tier: "complex",
-      complexity_tier: "complex",
-      additional_edit_scope: "none",
-      audit_predecided: true,
-      progress_requirements_outcome: "Fix the approval reminder and keep the agreed audit scope",
-    };
-    expect(acceptsAnswer(intake.id, answer)).toBe(true);
-    const { output } = selectOutput(intake.cases, "success", {
-      executionId: "wmf-tier-check",
-      workflowId: wmf.id ?? "workflow-management-flow",
-      variables: {
-        [intake.id]: answer,
-        operating_mode: "interactive",
-        complexity_tier: answer.complexity_tier,
-        audit_predecided: answer.audit_predecided,
-      },
-    });
-    expect(intake.connections[output]).toBe("audit-complete-workflow");
-  });
-
-  test("complex edits require impact assessment and selected standard audits are full", () => {
-    const audit = (complexity_tier: string) =>
-      render("audit-complete-workflow", {
-        complexity_tier,
-        operating_mode: "interactive",
-        workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
-        additional_edit_scope: "none",
-      });
-    const complex = audit("complex");
-    const full = "Inspect the complete current workflow in the selected full audit";
-    expect(audit("standard")).toContain(full);
-    expect(complex).not.toContain(full);
-    expect(complex).toContain("Assess impact on every complex edit");
-    expect(complex).toContain("affected paths, indirect effects and existing pauses");
-    expect(complex).toContain("Expand for systemic causes or unclear reach");
-    expect(complex).toContain("Audit the whole workflow when requested, required or unbounded");
-    expect(complex).toContain(
-      "./moira-ws/tier-check/workspace/workflow-schema.txt and confirm behavior in ./moira-ws/tier-check/workflow.json",
-    );
-    expect(complex).toContain(
-      "For bounded assessment keep the basis, consequences and reproducible findings in the requirements",
-    );
   });
 
   test("both independent reviews check audit coverage after a change of decision", async () => {
@@ -759,126 +368,9 @@ describe("an edit starts from the level recorded on the flow", () => {
     expect(text).toBe(render("ask-full-antipattern-audit", current));
     expect(text).toContain("Use the latest applicable choice in either mode, including a reversal");
   });
-
-  test.each([
-    ["create-workflow-json", "Build directly from these requirements", "workflow-design.md"],
-    ["apply-workflow-changes", "Apply the requirements directly", "edit-plan.md"],
-  ])("on simple, %s builds directly from the requirements", (id, instruction, excluded) => {
-    const simple = render(id, { complexity_tier: "simple" });
-    expect(simple).toContain(instruction);
-    expect(simple).not.toContain(excluded);
-  });
-
-  test.each([
-    ["create", "workflow-requirements.md", "structure design"],
-    ["edit", "edit-requirements.md", "the impact assessment and edit plan for the raised level"],
-  ])("on %s, the light review reads %s and a raise continues into %s", (action, file, next) => {
-    const text = render("review-workflow-minimum", {
-      workflow_artifact_path: "./moira-ws/tier-check/workflow.json",
-      action_type: action,
-    });
-    expect(text).toContain(`./moira-ws/tier-check/${file}`);
-    expect(text).toContain(`the run then continues into ${next} from the current requirements`);
-  });
 });
 
 describe("the person can ask for a simpler process where they are present", () => {
-  const LOWER = { lowering_request: "Please keep it simple", escalation_reason: "" };
-  const revision = {
-    progress_requirements_outcome: "Requirements updated after lowering",
-    progress_design_outcome: "Plan revised for the lower level",
-  };
-  const plan = { ...revision, planned_changes: [{ title: "List the items" }] };
-  const scope = { additional_edit_scope: "none" };
-  test.each([
-    ["approve-structure", { structure_approved: "yes" }],
-    ["approve-structure", { structure_approved: "no", structure_feedback: "Keep the old route" }],
-    ["present-edit-plan", { plan_approval: "yes" }],
-    ["present-edit-plan", { plan_approval: "no", user_feedback: "Keep the old route" }],
-  ])("%s cannot replace the plan on an ordinary decision (%o)", (id, answer) => {
-    expect(acceptsAnswer(id, answer)).toBe(true);
-    expect(acceptsAnswer(id, { ...answer, planned_changes: plan.planned_changes })).toBe(false);
-  });
-
-  const gates: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
-    ["approve-structure", { structure_approved: "yes" }, plan],
-    ["present-edit-plan", { plan_approval: "yes" }, { ...plan, ...scope }],
-    [
-      "user-final-review",
-      {
-        work_approved: "no",
-        final_feedback: "Drop the extra checks",
-        progress_delivery_outcome: "Awaiting revision",
-      },
-      {},
-    ],
-  ];
-
-  test.each(gates)("%s lowers only with the person's recorded request", (id, ordinary, changes) => {
-    const lower = { ...LOWER, ...changes };
-    expect(acceptsAnswer(id, ordinary)).toBe(true);
-    expect(acceptsAnswer(id, { ...ordinary, ...lower, complexity_tier: "simple" })).toBe(true);
-    expect(acceptsAnswer(id, { ...ordinary, ...lower, complexity_tier: "standard" })).toBe(true);
-    // No level without the request, no request without a level, never up to complex, and a
-    // lowering clears any earlier raise reason.
-    expect(acceptsAnswer(id, { ...ordinary, complexity_tier: "simple" })).toBe(false);
-    expect(
-      acceptsAnswer(id, { ...ordinary, ...lower, lowering_request: "", complexity_tier: "simple" }),
-    ).toBe(false);
-    expect(acceptsAnswer(id, { ...ordinary, ...lower })).toBe(false);
-    expect(acceptsAnswer(id, { ...ordinary, ...lower, complexity_tier: "complex" })).toBe(false);
-    expect(
-      acceptsAnswer(id, {
-        ...ordinary,
-        ...lower,
-        complexity_tier: "simple",
-        escalation_reason: "It grew",
-      }),
-    ).toBe(false);
-  });
-
-  test.each([
-    ["approve-structure", { structure_approved: "yes" }],
-    ["present-edit-plan", { plan_approval: "yes", ...scope }],
-  ])("%s requires the new plan and both revised outcomes on lowering", (id, answer) => {
-    const lowered = { ...answer, ...LOWER, complexity_tier: "simple" };
-    expect(acceptsAnswer(id, { ...lowered, ...revision })).toBe(false);
-    for (const field of Object.keys(revision)) {
-      const incomplete: Record<string, unknown> = { ...lowered, ...plan };
-      delete incomplete[field];
-      expect(acceptsAnswer(id, incomplete)).toBe(false);
-    }
-  });
-
-  test("lowering an edit requires the remaining audit scope even on rejection", () => {
-    const id = "present-edit-plan";
-    const rejection = { plan_approval: "no", user_feedback: "Keep the title fix only" };
-    const lowered = {
-      ...rejection,
-      ...LOWER,
-      ...revision,
-      planned_changes: [{ title: "Fix the title" }],
-      complexity_tier: "simple",
-    };
-    expect(acceptsAnswer(id, { ...lowered, additional_edit_scope: "Fix the title" })).toBe(true);
-    expect(acceptsAnswer(id, { ...lowered, ...scope })).toBe(true);
-    expect(acceptsAnswer(id, lowered)).toBe(false);
-    expect(acceptsAnswer(id, { ...lowered, additional_edit_scope: " " })).toBe(false);
-    expect(acceptsAnswer(id, { ...rejection, ...scope })).toBe(false);
-  });
-
-  test("the final review lowers only together with a rejection, so the rebuild re-records the tag", () => {
-    const approved = {
-      work_approved: "yes",
-      delivery_predecided: false,
-      progress_delivery_outcome: "Accepted",
-    };
-    expect(acceptsAnswer("user-final-review", approved)).toBe(true);
-    expect(
-      acceptsAnswer("user-final-review", { ...approved, ...LOWER, complexity_tier: "simple" }),
-    ).toBe(false);
-  });
-
   test.each(["approve-structure", "present-edit-plan", "user-final-review"])(
     "%s preserves the source of a lowering request and never suggests one",
     (id) => {
@@ -1025,7 +517,7 @@ describe("the flow's own texts agree with its routes on every level", () => {
     expect(wmf.metadata.description).toContain("canonical thematic authoring references");
   });
 
-  test("the light review instructs the reviewer to keep material disputes open", () => {
+  test("the template suppresses all stale repair fields on a rebuilt subject", () => {
     const reason = "The declined route ends before the checklist marks the release ready";
     const afterRepair = (repair_outcome: string, light_repair_pending = "yes") =>
       render("review-workflow-minimum", {
@@ -1037,18 +529,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
           ...(repair_outcome === "not_reproduced" ? { not_reproduced_reason: reason } : {}),
         },
       });
-    const disputed = afterRepair("not_reproduced");
-    expect(disputed).not.toContain("check the correction");
-    expect(disputed).toContain(reason);
-    expect(disputed).toContain("Check that claim against the original and the current artifact.");
-    expect(disputed).toContain("A repeated dispute is not evidence of success.");
-    expect(disputed).toContain("Keep this step open while a material question remains unresolved.");
-    expect(disputed).toContain(
-      "Return to repair only for a confirmed local defect with new evidence.",
-    );
-    const corrected = afterRepair("changed");
-    expect(corrected).toContain("reported `changed`");
-    expect(corrected).toContain("check the correction and affected obligations");
     // A repair answer the light review already weighed stays in the run's context. After a rebuild
     // the light review reviews a new workflow, so an old dispute or change is not mentioned.
     for (const stale of ["not_reproduced", "changed", "escalate"]) {
@@ -1057,34 +537,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
       expect(rebuilt).not.toContain("could not reproduce");
       expect(rebuilt).not.toContain("The preceding repair reported");
     }
-  });
-
-  test("an ordinary repair stays pending until the light review answers", () => {
-    const review = wmf.nodes.find(
-      (node) => node.id === "review-workflow-minimum",
-    ) as AgentDirectiveNode;
-    expect(review.expressions).toContain('light_repair_pending = ""');
-    const pass = { light_review_outcome: "pass", progress_review_outcome: "Passed" };
-    expect(acceptsAnswer(review.id, pass)).toBe(true);
-    for (const light_repair_pending of ["", "yes"]) {
-      expect(acceptsAnswer(review.id, { ...pass, light_repair_pending })).toBe(false);
-    }
-    expect(
-      acceptsAnswer("fix-light-review-findings", {
-        repair_outcome: "changed",
-        progress_review_outcome: "Fixed",
-        progress_build_outcome: "Corrected workflow",
-        light_repair_pending: "yes",
-      }),
-    ).toBe(true);
-    expect(
-      acceptsAnswer("fix-light-review-findings", {
-        repair_outcome: "changed",
-        progress_review_outcome: "Fixed",
-        progress_build_outcome: "Corrected workflow",
-        light_repair_pending: "",
-      }),
-    ).toBe(false);
   });
 
   test("the light repair reserves justified nonblocking points for one final handoff", async () => {
@@ -1097,35 +549,6 @@ describe("the flow's own texts agree with its routes on every level", () => {
     expect(report).toMatch(
       /Only after all stages and acceptance.*top-level executor.*optional items together once/u,
     );
-  });
-
-  test("the light repair reports a finding it cannot reproduce with its reason, never with a level", () => {
-    const answer = {
-      repair_outcome: "not_reproduced",
-      light_repair_pending: "yes",
-      progress_review_outcome: "Finding not reproduced",
-    };
-    expect(acceptsAnswer("fix-light-review-findings", answer)).toBe(false);
-    const withReason = {
-      ...answer,
-      not_reproduced_reason: "The route ends at `end`; traced on the schema",
-    };
-    expect(acceptsAnswer("fix-light-review-findings", withReason)).toBe(true);
-    expect(
-      acceptsAnswer("fix-light-review-findings", {
-        ...withReason,
-        progress_build_outcome: "Rebuilt",
-      }),
-    ).toBe(false);
-    expect(
-      acceptsAnswer("fix-light-review-findings", { ...withReason, light_repair_pending: "" }),
-    ).toBe(false);
-    expect(
-      acceptsAnswer("fix-light-review-findings", { ...withReason, complexity_tier: "complex" }),
-    ).toBe(false);
-    expect(
-      acceptsAnswer("fix-light-review-findings", { ...withReason, escalation_reason: "It grew" }),
-    ).toBe(false);
   });
 });
 
@@ -1163,9 +586,6 @@ describe("a workflow's agent explains the options and argues its recommendation 
     expect(ask.directive).toMatch(/In note.*original words or a safe reference/u);
     expect(ask.directive).toMatch(/On refusal, stop without acting or offering more work/u);
     expect(ask.directive).toMatch(/observations privately.*with sources to the authorized caller/u);
-    expect(SchemaValidator.validate({ decision: "approved" }, ask.inputSchema!).isValid).toBe(
-      false,
-    );
     const action = template.nodes.find(
       (node) => node.id === "act-on-approval",
     ) as AgentDirectiveNode;
@@ -1175,134 +595,12 @@ describe("a workflow's agent explains the options and argues its recommendation 
     expect(action.directive).toContain("current permissions immediately before acting");
     expect(action.directive).toMatch(/Stop on uncertainty.*withdrawal/u);
     expect(action.directive).toMatch(/changed proposal.*fresh approval/u);
-    const destination = (answer: { decision: string; note: string }) => {
-      expect(SchemaValidator.validate(answer, ask.inputSchema!).isValid).toBe(true);
-      const { output } = selectOutput(ask.cases, "success", {
-        executionId: "approval-example",
-        workflowId: "approval-gate",
-        variables: { [ask.id]: answer },
-      });
-      return template.nodes.find((node) => node.id === ask.connections[output]);
-    };
-    expect(destination({ decision: "approved", note: "Only for the internal team" })?.id).toBe(
-      action.id,
-    );
-    const refusal = { decision: "declined" };
-    expect(SchemaValidator.validate(refusal, ask.inputSchema!).isValid).toBe(false);
-    expect(SchemaValidator.validate({ ...refusal, note: "" }, ask.inputSchema!).isValid).toBe(
-      false,
-    );
-    for (const note of ["Keep the original release date", "The schedule is still undecided"]) {
-      expect(destination({ ...refusal, note })?.type).toBe("end");
-    }
   });
 });
 
 describe("WMF repair and delivery decisions", () => {
-  test("a disputed full review preserves the build until the artifact actually changes", () => {
-    const id = "fix-quality-issues";
-    const dispute = { repair_outcome: "not_reproduced", progress_review_outcome: "Disputed" };
-    const changed = { repair_outcome: "changed", progress_review_outcome: "Check the fix" };
-    const build = { progress_build_outcome: "Corrected workflow" };
-    expect(acceptsAnswer(id, dispute)).toBe(true);
-    expect(acceptsAnswer(id, { ...dispute, ...build })).toBe(false);
-    expect(acceptsAnswer(id, changed)).toBe(false);
-    expect(acceptsAnswer(id, { ...changed, ...build })).toBe(true);
-  });
-
-  const save = {
-    workflow_name: "Release checklist",
-    workflow_version: "1.0.0",
-    decision_summary: "Save to the server only, as requested.",
-    progress_delivery_outcome: "Server save authorized",
-    delivery_ref: "delivery.md",
-    upload_confirmed: true,
-    upload_method: "standard",
-  };
-  const serverOnly = { ...save, sync_authorized: false };
-  test("server approval neither grants project access nor proves the upload succeeded", () => {
-    expect(acceptsAnswer("ask-upload", serverOnly)).toBe(true);
-    expect(acceptsAnswer("ask-upload", save)).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_success: "pending" })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...serverOnly, repository_result: "not_requested" })).toBe(
-      false,
-    );
-    expect(acceptsAnswer("ask-upload", { ...serverOnly, repository_result: "authorized" })).toBe(
-      false,
-    );
-    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_success: "yes" })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_method: "none" })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...serverOnly, upload_confirmed: false })).toBe(false);
-  });
-
-  test("a receipt preserves a completed effect without authorizing another write", () => {
-    const prior = {
-      ...serverOnly,
-      upload_confirmed: false,
-      verified_server_receipt: "delivery.md#server",
-      verified_project_receipt: "delivery.md#project",
-    };
-    expect(acceptsAnswer("ask-upload", prior)).toBe(true);
-    expect(acceptsAnswer("ask-upload", { ...prior, upload_method: "none" })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...prior, upload_confirmed: true })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...prior, sync_authorized: true })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...prior, verified_server_receipt: " " })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...prior, verified_project_receipt: " " })).toBe(false);
-    expect(
-      acceptsAnswer("ask-upload", {
-        ...serverOnly,
-        verified_project_receipt: "delivery.md#project",
-      }),
-    ).toBe(true);
-  });
-
-  test.each<[boolean, Record<string, string>, string]>([
-    [true, {}, "resolve-project-target"],
-    [true, { local_workflow_path: "" }, "resolve-project-target"],
-    [true, { local_workflow_path: "workflows/release.json" }, "begin-project-sync"],
-    [false, {}, "select-server-operation"],
-  ])(
-    "project permission %s with %o routes to %s before any notice",
-    (sync_authorized, target, expected) => {
-      const ask = wmf.nodes.find((node) => node.id === "ask-upload") as AgentDirectiveNode;
-      const answer = { ...save, sync_authorized };
-      const { output } = selectOutput(ask.cases, "success", {
-        executionId: "delivery",
-        workflowId: "workflow-management-flow",
-        variables: { [ask.id]: answer, sync_authorized, ...target, operating_mode: "autonomous" },
-      });
-      expect(ask.connections[output]).toBe(expected);
-    },
-  );
-
-  test("only a missing authorized target can be supplied and withdrawal cannot replace it", () => {
-    const id = "resolve-project-target";
-    const path = { local_workflow_path: "workflows/release.json" };
-    const withdrawal = {
-      sync_authorized: false,
-      progress_delivery_outcome: "Project update withdrawn",
-    };
-    expect(acceptsAnswer(id, { sync_authorized: false })).toBe(false);
-    expect(acceptsAnswer(id, path)).toBe(true);
-    expect(acceptsAnswer(id, withdrawal)).toBe(true);
-    expect(acceptsAnswer(id, { ...path, ...withdrawal })).toBe(false);
-    expect(acceptsAnswer(id, { local_workflow_path: " " })).toBe(false);
-    expect(acceptsAnswer(id, { sync_authorized: true })).toBe(false);
-    expect(acceptsAnswer("ask-upload", { ...save, sync_authorized: true, ...path })).toBe(false);
-  });
-
-  test("a withheld write can revoke permission while a written file still needs verification", () => {
+  test("a revoked write and an unverified write have distinct remedies", () => {
     const id = "sync-local-file";
-    const withheld = { repository_result: "withheld", progress_delivery_outcome: "Target changed" };
-    const written = {
-      repository_result: "written_unverified",
-      progress_delivery_outcome: "Written, lint failed",
-    };
-    expect(acceptsAnswer(id, withheld)).toBe(true);
-    expect(acceptsAnswer(id, { ...withheld, sync_authorized: false })).toBe(true);
-    expect(acceptsAnswer(id, { ...withheld, sync_authorized: true })).toBe(false);
-    expect(acceptsAnswer(id, written)).toBe(true);
-    expect(acceptsAnswer(id, { ...written, sync_authorized: false })).toBe(false);
     expect(directive(id)).toContain("On revocation also return sync_authorized=false");
     expect(directive(id)).toContain("Never repeat a write to repair a check");
   });

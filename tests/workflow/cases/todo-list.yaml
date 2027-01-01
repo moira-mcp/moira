@@ -588,16 +588,43 @@ cases:
               expected_result: Users can follow the migration
           progress_checklist_outcome: Review notes and add the authorized migration notice
           progress_execution_outcome: Release notes draft remains valid
-    expect:
-      status: waiting
-      at: execute-task
-      variables:
-        current_task: 2
-        total_tasks: 3
-        tasks: *id001
-        current_task_action: Review release notes
-        current_task_expected_result: The approved notes are accurate
     checks:
+      - at: obtain-tasks
+        visit: all
+        directive:
+          - ./moira-ws/todo-list-${executionId}
+          - coordination.md
+          - authority.md
+          - workflow-guide.md
+          - caller-supplied schema-valid task array
+          - otherwise plan the checklist once
+        notDirective:
+          - Content and order are separate responsibilities
+      - at: execute-task
+        visit: all
+        directive:
+          - ./moira-ws/todo-list-${executionId}
+          - coordination.md
+          - authority.md
+          - execution.md
+          - workflow-guide.md → Project and caller requirements
+          - acceptance.md → Handling findings
+          - personally verify the entire assignment as lead
+          - do not ask for approval between tasks
+          - or add an aggregate result report
+          - 'If the task is incomplete or blocked, do not call `execution({ action: "step", processId, attemptId, input })`'
+        notDirective:
+          - Build or revise the list
+      - at: teleport-revise-tasks
+        visit: all
+        directive:
+          - ./moira-ws/todo-list-${executionId}
+          - coordination.md
+          - authority.md
+          - revision.md
+          - workflow-guide.md
+          - acceptance.md
+          - personally verify the entire assignment as lead
       - name-at-intake
       - at: teleport-revise-tasks
         directive:
@@ -608,6 +635,16 @@ cases:
         directive:
           - Review release notes
           - The approved notes are accurate
+    expect:
+      status: waiting
+      at: execute-task
+      variables:
+        current_task: 2
+        total_tasks: 3
+        tasks: *id001
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+
   - id: identity-resume-first-task
     title: Resume first task
     steps:

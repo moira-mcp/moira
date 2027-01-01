@@ -199,5 +199,19 @@ cases:
     title: A missing register preserves the original plan even after the first match exhausted retries
     given: { max_retries: 1 }
     steps: [exhaust-first-match, no-register-after-decision, report-gap]
-    checks: [missing-records, register-missing]
+    checks:
+      - at: replan-from-decision
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect: original-plan-open

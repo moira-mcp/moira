@@ -208,6 +208,15 @@ cases:
       - notify: notify-plan-limit-decided
       - report-gap
     checks:
+      - at: ask-plan-review-limit
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - retry.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
       - missing-records
       - at: ask-plan-review-limit
         directive: *reservedChoice
@@ -305,6 +314,15 @@ cases:
       - notify: notify-final-limit-decided
       - report-gap
     checks:
+      - at: ask-final-review-limit
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - retry.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
       - missing-records
       - at: ask-final-review-limit
         directive: *reservedChoice
@@ -374,7 +392,17 @@ cases:
       - answer: stop-matching
         with: { decision_file: steps/1/decisions/001.md }
       - report-gap
-    checks: [missing-records]
+    checks:
+      - at: ask-retry-decision
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - retry.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
     expect:
       status: completed
       variables: { current_step: 1, step_retry: 1, evidence_retry: 0, delivery_status: incomplete }

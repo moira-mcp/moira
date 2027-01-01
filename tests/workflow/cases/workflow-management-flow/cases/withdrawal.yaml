@@ -16,6 +16,19 @@ cases:
       - notify: notify-upload-question
       - keep-checklist
     checks:
+      - at: revise-edit-plan
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+      - at: audit-complete-workflow
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md
+          - Apply the relevant authoring rules
+          - Inspect the complete current workflow in the selected full audit
+        notDirective:
+          - reference/evidence.md
       - &first-plan
         at: create-edit-plan
         variables:

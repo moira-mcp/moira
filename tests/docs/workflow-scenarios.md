@@ -252,6 +252,19 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
   Arrays must match in length and order. Use `expect.variables` to reject extra nested keys.
   `exits` maps a node to its ordered non-null exit keys. Use it when two choices reach
   the same successor but must stay distinguishable.
+- Use `writes` to check that a decision was recorded in time. The interval starts with
+  the first visit to `from` and ends just before the first visit to `before`. Both visits
+  must exist in that order. Each named field must be written within the interval and
+  its last write must match. A value inherited from an earlier decision cannot satisfy
+  this check. See [delivery decisions](../workflow/cases/workflow-management-flow/cases/delivery.yaml).
+
+  ```yaml
+  checks:
+    - from: ask-upload
+      before: notify-upload-not-saving
+      writes: { upload_success: declined, repository_result: not_requested }
+  ```
+
 - For a length boundary, declare a [repeated character](../workflow/cases/software-development-flow/fixtures/strings.yaml)
   under `strings`, for example `limit: { text: R, repeat: 8000 }`. Use `${limit}` and
   `${limit}R` in inputs to distinguish 8,000 from 8,001 characters. A character may repeat
@@ -260,7 +273,10 @@ In the trace, look for the jump and the new plan file beside the unchanged curso
 ### Check user messages and gates
 
 Use `notify` in the ordered steps. To check its text, add a checkpoint with `notify` and
-`includes`, `excludes` or an exact `firstLine`. With `delivery`, use `progressList` to match everything from
+`includes`, `excludes` or an exact `firstLine`. Use `includesOnce` for fragments that must occur
+exactly once in each selected message, such as the [reason for an audit decision](../workflow/cases/workflow-management-flow/cases/messages-publication.yaml).
+Use ordered steps to check the number of messages.
+With `delivery`, use `progressList` to match everything from
 the first 📝 to the end of the message, or `progressList: null` to require that it is absent.
 Local simulation records the authored message.
 For the full message with its heading and progress, mark a production catalog case with

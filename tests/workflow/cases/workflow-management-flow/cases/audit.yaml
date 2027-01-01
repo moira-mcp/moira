@@ -276,6 +276,9 @@ cases:
       - at: prepare-edit-workflow
         visit: 2
         variables: { progress_source_outcome: Check the active checklist before continuing }
+      - at: gather-edit-requirements
+        visit: 2
+        variables: { escalation_reason: "" }
       - at: user-final-review
         visit: 2
         variables: { complexity_tier: simple, escalation_reason: "" }

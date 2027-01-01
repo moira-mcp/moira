@@ -11,12 +11,14 @@ const notice = z
     notify: name,
     visit,
     includes: fragments,
+    includesOnce: fragments,
     excludes: fragments,
     firstLine: name.optional(),
     progressList: z.string().startsWith("📝").nullable().optional(),
   })
   .refine(
-    (o) => o.includes || o.excludes || o.firstLine || o.progressList !== undefined,
+    (o) =>
+      o.includes || o.includesOnce || o.excludes || o.firstLine || o.progressList !== undefined,
     "Specify expected or forbidden text",
   );
 const request = z
@@ -39,6 +41,7 @@ export const observation = z.union([
   request,
   notice,
   z.strictObject({ final: fields }),
+  z.strictObject({ from: name, before: name, writes: fields }),
   z.strictObject({
     changes: z.record(name, z.array(z.json())).refine((r) => Object.keys(r).length > 0),
   }),
@@ -97,8 +100,11 @@ function textError(
   id: string,
   includes?: string[],
   excludes?: string[],
+  once?: string[],
 ) {
-  if (!includes && !excludes) return;
+  if (!includes && !excludes && !once) return;
+  for (const part of once ?? [])
+    if (value?.split(interpolate(part, id)).length !== 2) return `expected exactly one "${part}"`;
   if (value === undefined) return "missing text";
   for (const part of includes ?? [])
     if (!value.includes(interpolate(part, id))) return "missing " + JSON.stringify(part);
@@ -139,7 +145,7 @@ export function checkNotices(
         if (line !== interpolate(check.firstLine, id))
           return `Notice ${check.notify}: unexpected first line ${JSON.stringify(line)}`;
       }
-      const error = textError(message.text, id, check.includes, check.excludes);
+      const error = textError(message.text, id, check.includes, check.excludes, check.includesOnce);
       if (error) return `Notice ${check.notify}: ${error}`;
     }
   }
@@ -161,10 +167,6 @@ export function checkTrace(
       );
       if (!matches.length) return `No request ${check.at} at visit ${check.visit ?? 1}`;
       for (const f of matches) {
-        for (const part of check.directiveOnce ?? []) {
-          if (f.directive?.split(interpolate(part, id)).length !== 2)
-            return `Request ${check.at} at visit ${check.visit ?? 1}: expected exactly one "${part}"`;
-        }
         for (const key of [...(check.directiveVars ?? []), ...(check.notDirectiveVars ?? [])]) {
           const value = f.variables[key];
           if (typeof value !== "string" || !value.trim())
@@ -173,7 +175,7 @@ export function checkTrace(
             return `Request ${check.at}: wrong inclusion of ${key}`;
         }
         const error =
-          textError(f.directive, id, check.directive, check.notDirective) ??
+          textError(f.directive, id, check.directive, check.notDirective, check.directiveOnce) ??
           (check.variables && difference("variables", f.variables, check.variables, id));
         if (error) return `Request ${check.at} at visit ${check.visit ?? 1}: ${error}`;
         for (const key of check.absent ?? [])
@@ -182,6 +184,23 @@ export function checkTrace(
       }
     } else if ("final" in check) {
       const error = difference("final", frames.at(-1)?.variables, check.final, id);
+      if (error) return error;
+    } else if ("writes" in check) {
+      // As with a waiting request, start at the first presentation. A value
+      // inherited from an earlier decision cannot satisfy this checkpoint.
+      const start = visits.findIndex((v) => v.nodeId === check.from);
+      const stop = visits.findIndex((v) => v.nodeId === check.before);
+      if (start < 0 || stop <= start) return `Expected ${check.from} before ${check.before}`;
+      const writes = new Map<string, unknown>();
+      for (const visit of visits.slice(start, stop)) {
+        for (const [key, value] of Object.entries(visit.changes)) writes.set(key, value);
+      }
+      const error = difference(
+        `Writes from ${check.from} before ${check.before}`,
+        Object.fromEntries(writes),
+        check.writes,
+        id,
+      );
       if (error) return error;
     } else if ("changes" in check) {
       for (const [key, values] of Object.entries(check.changes)) {

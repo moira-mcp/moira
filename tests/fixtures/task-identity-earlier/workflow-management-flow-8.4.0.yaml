@@ -1,0 +1,103 @@
+workflow: workflow-management-flow
+sequences:
+  identity-user-final-review:
+    - identity-materialize-workspace-bootstrap
+    - at: materialize-workspace-bootstrap
+      input: {}
+    - at: gather-workflow-requirements
+      input:
+        complexity_tier: standard
+        progress_requirements_outcome: Collect release items for approval
+    - at: design-workflow-structure
+      input:
+        planned_changes:
+          - title: Collect the release items
+        progress_design_outcome: Design ready
+    - at: review-workflow-design
+      input:
+        design_review_outcome: pass
+    - notify: notify-structure-approval
+    - at: approve-structure
+      input:
+        structure_approved: "yes"
+    - at: create-workflow-json
+      input:
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+        progress_build_outcome: Built
+    - at: review-workflow-quality
+      input:
+        quality_review_outcome: pass
+        progress_review_outcome: No findings
+    - notify: notify-final-review
+  identity-materialize-workspace-bootstrap:
+    - at: get-action-type
+      input:
+        action_type: create
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        execution_note: Release list
+        progress_source_outcome: A new workflow, interactive
+        request_basis: Collect release items for approval. Keep delivery on hold.
+cases:
+  - id: identity-materialize-workspace-bootstrap
+    title: Pause before materialize workspace bootstrap on 8.4.0
+    steps:
+      - identity-materialize-workspace-bootstrap
+    expect:
+      status: waiting
+      at: materialize-workspace-bootstrap
+  - id: identity-user-final-review
+    title: Pause before user final review on 8.4.0
+    steps:
+      - identity-user-final-review
+    expect:
+      status: waiting
+      at: user-final-review
+  - id: identity-revise-create-requirements
+    title: Pause before revise create requirements on 8.4.0
+    steps:
+      - identity-user-final-review
+      - at: user-final-review
+        input:
+          work_approved: "no"
+          final_feedback: Collect titles only. Keep the result private.
+          lowering_request: Use the simple level for titles only.
+          complexity_tier: simple
+          escalation_reason: ""
+          progress_delivery_outcome: Scope changed, delivery on hold
+    expect:
+      status: waiting
+      at: revise-create-requirements
+  - id: identity-fix-quality-issues
+    title: Pause before fix quality issues on 8.4.0
+    steps:
+      - identity-materialize-workspace-bootstrap
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: gather-workflow-requirements
+        input:
+          complexity_tier: standard
+          progress_requirements_outcome: Collect release items for approval
+      - at: design-workflow-structure
+        input:
+          planned_changes:
+            - title: Collect the release items
+          progress_design_outcome: Design ready
+      - at: review-workflow-design
+        input:
+          design_review_outcome: pass
+      - notify: notify-structure-approval
+      - at: approve-structure
+        input:
+          structure_approved: "yes"
+      - at: create-workflow-json
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          progress_build_outcome: Built
+      - at: review-workflow-quality
+        input:
+          quality_review_outcome: repair
+          progress_review_outcome: Check the refusal
+    expect:
+      status: waiting
+      at: fix-quality-issues

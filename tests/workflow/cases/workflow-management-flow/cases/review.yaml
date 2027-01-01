@@ -21,6 +21,11 @@ cases:
       - create-workflow-json
       - review-workflow-quality-pass
       - finish-without-upload
+    checks:
+      - at: design-workflow-structure
+        directive:
+          - Design for complex
+          - The flow has to call a sub-process
     expect:
       status: completed
       at: end
@@ -77,6 +82,13 @@ cases:
       - decline-audit
       - approve-apply-and-review-edit
       - keep-checklist
+    checks:
+      - at: present-edit-plan
+        directive:
+          - raising the level to standard (The change adds a review-and-redo loop)
+          - cost
+        notDirective:
+          - the review gave this reason
     expect:
       status: completed
       at: end
@@ -161,6 +173,18 @@ cases:
           progress_review_outcome: Withdrawn. On this build I declined with a blank reason and the release stayed unready.
       - finish-without-upload
     checks:
+      - at: fix-light-review-findings
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/review-repair.md → Findings across the run
+          - ./moira-ws/workflow-management-flow-checklist-create/reference/
+          - patterns.md
+          - antipatterns.md
+          - Simple tier
+        notDirective:
+          - Standard tier
+          - state.md
+          - handoffs.md
+          - evidence.md
       - at: review-workflow-minimum
         notDirective:
           - &dispute I declined with a reason and the release stayed unready.

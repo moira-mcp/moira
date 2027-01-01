@@ -1,0 +1,165 @@
+workflow: workflow-management-flow
+sequences:
+  identity-materialize-workspace-bootstrap:
+    - at: get-action-type
+      input:
+        action_type: create
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        execution_note: Release list
+        progress_source_outcome: A new workflow, interactive
+  identity-create-edit-plan:
+    - identity-audit-complete-workflow
+    - at: audit-complete-workflow
+      input:
+        additional_edit_scope: none
+  identity-create-workflow-json:
+    - identity-review-workflow-design
+    - at: review-workflow-design
+      input:
+        design_review_outcome: pass
+    - notify: notify-structure-approval
+    - at: approve-structure
+      input:
+        structure_approved: "yes"
+  identity-review-workflow-design:
+    - identity-design-workflow-structure
+    - at: design-workflow-structure
+      input:
+        planned_changes:
+          - title: Collect the release items
+        progress_design_outcome: Design ready
+  identity-audit-complete-workflow:
+    - at: get-action-type
+      input:
+        action_type: edit
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        execution_note: Release list
+        progress_source_outcome: Resolve the release list to edit
+        workflow_identity: release-list
+        offline_mode: false
+    - at: materialize-workspace-bootstrap
+      input: {}
+    - at: prepare-edit-workflow
+      input:
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+        local_workflow_path: ""
+        progress_source_outcome: Selected the current server workflow
+    - at: gather-edit-requirements
+      input:
+        recorded_tier: complex
+        complexity_tier: complex
+        progress_requirements_outcome: Retain the subworkflow and add a sign-off
+  identity-design-workflow-structure:
+    - identity-materialize-workspace-bootstrap
+    - at: materialize-workspace-bootstrap
+      input: {}
+    - at: gather-workflow-requirements
+      input:
+        complexity_tier: standard
+        progress_requirements_outcome: Collect release items for approval
+cases:
+  - id: identity-design-workflow-structure
+    title: Pause before design workflow structure on 6.19.3
+    steps:
+      - identity-design-workflow-structure
+    expect:
+      status: waiting
+      at: design-workflow-structure
+  - id: identity-create-workflow-json
+    title: Pause before create workflow json on 6.19.3
+    steps:
+      - identity-create-workflow-json
+    expect:
+      status: waiting
+      at: create-workflow-json
+  - id: identity-review-workflow-design
+    title: Pause before review workflow design on 6.19.3
+    steps:
+      - identity-review-workflow-design
+    expect:
+      status: waiting
+      at: review-workflow-design
+  - id: identity-review-workflow-quality
+    title: Pause before review workflow quality on 6.19.3
+    steps:
+      - identity-create-workflow-json
+      - at: create-workflow-json
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          progress_build_outcome: Built
+    expect:
+      status: waiting
+      at: review-workflow-quality
+  - id: identity-audit-complete-workflow
+    title: Pause before audit complete workflow on 6.19.3
+    steps:
+      - identity-audit-complete-workflow
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+  - id: identity-create-edit-plan
+    title: Pause before create edit plan on 6.19.3
+    steps:
+      - identity-create-edit-plan
+    expect:
+      status: waiting
+      at: create-edit-plan
+  - id: identity-apply-workflow-changes
+    title: Pause before apply workflow changes on 6.19.3
+    steps:
+      - identity-create-edit-plan
+      - at: create-edit-plan
+        input:
+          planned_changes:
+            - title: Add the sign-off step
+          progress_design_outcome: Edit plan ready
+      - at: review-workflow-design
+        input:
+          design_review_outcome: pass
+      - notify: notify-edit-plan-approval
+      - at: present-edit-plan
+        input:
+          plan_approval: "yes"
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+  - id: identity-materialize-workspace-bootstrap
+    title: Pause before materialize workspace bootstrap on 6.19.3
+    steps:
+      - identity-materialize-workspace-bootstrap
+    expect:
+      status: waiting
+      at: materialize-workspace-bootstrap
+  - id: identity-ask-upload
+    title: Pause before ask upload on 6.19.3
+    steps:
+      - identity-materialize-workspace-bootstrap
+      - at: materialize-workspace-bootstrap
+        input: {}
+      - at: gather-workflow-requirements
+        input:
+          complexity_tier: simple
+          planned_changes:
+            - title: Collect the release items
+          progress_requirements_outcome: One release list
+      - notify: notify-create-started
+      - at: create-workflow-json
+        input:
+          workflow_artifact_path: ./moira-ws/wmf/workflow.json
+          progress_build_outcome: Built
+      - at: review-workflow-minimum
+        input:
+          light_review_outcome: pass
+          light_repair_pending: ""
+          progress_review_outcome: Release list checked
+      - notify: notify-final-review
+      - at: user-final-review
+        input:
+          work_approved: "yes"
+          progress_delivery_outcome: Approved
+      - notify: notify-upload-question
+    expect:
+      status: waiting
+      at: ask-upload

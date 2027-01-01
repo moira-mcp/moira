@@ -1,0 +1,1117 @@
+cases:
+  - id: response-approve-structure-yes
+    title: Approve structure — yes
+    steps:
+      - reach-approve-structure-for-decision
+      - answer: response-approve-structure-yes
+        with:
+          planned_changes:
+            - title: List the items
+        reject: &id001
+          rule: not
+          because: A change in level needs its own request and a consistent decision.
+      - answer: response-approve-structure-yes
+        with:
+          complexity_tier: simple
+        reject: *id001
+      - response-approve-structure-yes
+    expect:
+      status: waiting
+      at: create-workflow-json
+  - id: response-approve-structure-no
+    title: Approve structure — no
+    steps:
+      - reach-approve-structure-for-decision
+      - answer: response-approve-structure-no
+        with:
+          planned_changes:
+            - title: List the items
+        reject: *id001
+      - response-approve-structure-no
+    expect:
+      status: waiting
+      at: refine-structure
+  - id: response-approve-structure-yes-simple
+    title: Approve structure — yes simple
+    steps:
+      - reach-approve-structure-for-decision
+      - answer: response-approve-structure-yes-simple
+        with:
+          lowering_request: ""
+        reject: &id009
+          rule: minLength
+          because: A change in level needs its own request and a consistent decision.
+          field: lowering_request
+      - answer: response-approve-structure-yes-simple
+        without:
+          - complexity_tier
+        reject: &id010
+          rule: required
+          because: A change in level needs its own request and a consistent decision.
+          field: complexity_tier
+      - answer: response-approve-structure-yes-simple
+        with:
+          complexity_tier: complex
+        reject: *id001
+      - answer: response-approve-structure-yes-simple
+        with:
+          escalation_reason: It grew
+        reject: &id011
+          rule: const
+          because: A change in level needs its own request and a consistent decision.
+      - answer: response-approve-structure-yes-simple
+        without:
+          - planned_changes
+        reject: &id012
+          rule: required
+          because: A change in level needs its own request and a consistent decision.
+          field: planned_changes
+      - answer: response-approve-structure-yes-simple
+        without:
+          - progress_requirements_outcome
+        reject: &id013
+          rule: required
+          because: A change in level needs its own request and a consistent decision.
+          field: progress_requirements_outcome
+      - answer: response-approve-structure-yes-simple
+        without:
+          - progress_design_outcome
+        reject: &id014
+          rule: required
+          because: A change in level needs its own request and a consistent decision.
+          field: progress_design_outcome
+      - response-approve-structure-yes-simple
+      - notify: notify-create-started
+    expect:
+      status: waiting
+      at: create-workflow-json
+      variables:
+        complexity_tier: simple
+  - id: response-approve-structure-yes-standard
+    title: Approve structure — yes standard
+    steps:
+      - reach-approve-structure-for-decision
+      - response-approve-structure-yes-standard
+    expect:
+      status: waiting
+      at: create-workflow-json
+      variables:
+        complexity_tier: standard
+  - id: response-ask-upload
+    title: Ask upload — record the decision
+    steps:
+      - reach-ask-upload-for-decision
+      - answer: response-ask-upload
+        without:
+          - sync_authorized
+        reject:
+          rule: required
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: sync_authorized
+      - answer: response-ask-upload
+        with:
+          upload_success: pending
+        reject: &id003
+          rule: additionalProperties
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: upload_success
+      - answer: response-ask-upload
+        with:
+          repository_result: not_requested
+        reject: &id002
+          rule: additionalProperties
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: repository_result
+      - answer: response-ask-upload
+        with:
+          repository_result: authorized
+        reject: *id002
+      - answer: response-ask-upload
+        with:
+          upload_success: "yes"
+        reject: *id003
+      - answer: response-ask-upload
+        with:
+          upload_method: none
+        reject: &id004
+          rule: enum
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: upload_method
+      - answer: response-ask-upload
+        with:
+          upload_confirmed: false
+        reject: &id005
+          rule: const
+          because: Keep authority, destination and evidence of completed writes distinct.
+      - answer: response-ask-upload
+        with:
+          sync_authorized: true
+          local_workflow_path: workflows/release.json
+        reject:
+          rule: additionalProperties
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: local_workflow_path
+      - response-ask-upload
+    expect:
+      status: waiting
+      at: save-workflow-to-target
+  - id: response-ask-upload-alternative
+    title: Ask upload — record the decision
+    steps:
+      - reach-ask-upload-for-decision
+      - answer: response-ask-upload-alternative
+        with:
+          upload_method: none
+        reject: *id004
+      - answer: response-ask-upload-alternative
+        with:
+          upload_confirmed: true
+        reject: *id005
+      - answer: response-ask-upload-alternative
+        with:
+          sync_authorized: true
+        reject: *id005
+      - answer: response-ask-upload-alternative
+        with:
+          verified_server_receipt: " "
+        reject:
+          rule: pattern
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: verified_server_receipt
+      - answer: response-ask-upload-alternative
+        with:
+          verified_project_receipt: " "
+        reject:
+          rule: pattern
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: verified_project_receipt
+      - response-ask-upload-alternative
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        repository_result: synced
+        upload_success: "yes"
+      avoids:
+        - save-workflow-to-target
+        - sync-local-file
+  - id: response-ask-upload-alternative-receipt
+    title: Ask upload — record the decision
+    steps:
+      - reach-ask-upload-for-decision
+      - response-ask-upload-alternative-receipt
+    expect:
+      status: waiting
+      at: save-workflow-to-target
+  - id: response-fix-light-review-findings-escalate-standard
+    title: Fix light review findings — escalate standard
+    steps:
+      - reach-fix-light-review-findings-for-decision
+      - answer: response-fix-light-review-findings-escalate-standard
+        with:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+        reject: &id006
+          rule: not
+          because: Report either a review decision or a justified escalation without stale fields.
+      - answer: response-fix-light-review-findings-escalate-standard
+        without:
+          - audit_predecided
+        reject: &id018
+          rule: required
+          because: Report either a review decision or a justified escalation without stale fields.
+          field: audit_predecided
+      - answer: response-fix-light-review-findings-escalate-standard
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-fix-light-review-findings-escalate-standard
+        with:
+          light_repair_pending: "yes"
+        reject: &id007
+          rule: const
+          because: Report either a review decision or a justified escalation without stale fields.
+      - response-fix-light-review-findings-escalate-standard
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: standard
+  - id: response-fix-light-review-findings-escalate-complex
+    title: Fix light review findings — escalate complex
+    steps:
+      - reach-fix-light-review-findings-for-decision
+      - answer: response-fix-light-review-findings-escalate-complex
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - response-fix-light-review-findings-escalate-complex
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: complex
+  - id: response-fix-light-review-findings-changed
+    title: Fix light review findings — changed
+    steps:
+      - reach-fix-light-review-findings-for-decision
+      - answer: response-fix-light-review-findings-changed
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - answer: response-fix-light-review-findings-changed
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-fix-light-review-findings-changed
+        with:
+          escalation_reason: It grew
+        reject: *id006
+      - response-fix-light-review-findings-changed
+    checks:
+      - at: review-workflow-minimum
+        visit: last
+        directive: ["reported `changed`", check the correction and affected obligations]
+    expect:
+      status: waiting
+      at: review-workflow-minimum
+      variables:
+        light_repair_pending: "yes"
+  - id: response-fix-light-review-findings-changed-alternative
+    title: Fix light review findings — changed
+    steps:
+      - reach-fix-light-review-findings-for-decision
+      - answer: response-fix-light-review-findings-changed-alternative
+        with:
+          light_repair_pending: ""
+        reject: *id007
+      - response-fix-light-review-findings-changed-alternative
+    expect:
+      status: waiting
+      at: review-workflow-minimum
+      variables:
+        light_repair_pending: "yes"
+  - id: response-fix-light-review-findings-not-reproduced
+    title: Fix light review findings — not-reproduced
+    steps:
+      - reach-fix-light-review-findings-for-decision
+      - answer: response-fix-light-review-findings-not-reproduced
+        without:
+          - not_reproduced_reason
+        reject:
+          rule: required
+          because: Report either a review decision or a justified escalation without stale fields.
+          field: not_reproduced_reason
+      - answer: response-fix-light-review-findings-not-reproduced
+        with:
+          progress_build_outcome: Rebuilt
+        reject: *id006
+      - answer: response-fix-light-review-findings-not-reproduced
+        with:
+          light_repair_pending: ""
+        reject: *id007
+      - answer: response-fix-light-review-findings-not-reproduced
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-fix-light-review-findings-not-reproduced
+        with:
+          escalation_reason: It grew
+        reject: *id006
+      - response-fix-light-review-findings-not-reproduced
+    expect:
+      status: waiting
+      at: review-workflow-minimum
+      variables:
+        light_repair_pending: "yes"
+  - id: response-fix-quality-issues-not-reproduced
+    title: Fix quality issues — not-reproduced
+    steps:
+      - reach-fix-quality-issues-for-decision
+      - answer: response-fix-quality-issues-not-reproduced
+        with:
+          progress_build_outcome: Corrected workflow
+        reject: *id006
+      - response-fix-quality-issues-not-reproduced
+    expect:
+      status: waiting
+      at: review-workflow-quality
+      variables:
+        progress_build_outcome: Built
+  - id: response-fix-quality-issues-changed
+    title: Fix quality issues — changed
+    steps:
+      - reach-fix-quality-issues-for-decision
+      - answer: response-fix-quality-issues-changed
+        without:
+          - progress_build_outcome
+        reject:
+          rule: required
+          because: Report either a review decision or a justified escalation without stale fields.
+          field: progress_build_outcome
+      - response-fix-quality-issues-changed
+    expect:
+      status: waiting
+      at: review-workflow-quality
+      variables:
+        progress_build_outcome: Corrected workflow
+  - id: response-gather-edit-requirements-none-simple
+    title: Gather edit requirements — none simple
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - answer: response-gather-edit-requirements-none-simple
+        with:
+          recorded_tier: standard
+        reject: &id008
+          rule: required
+          because: Reconsider the level against the recorded scope and the owner request.
+          field: lowering_request
+      - answer: response-gather-edit-requirements-none-simple
+        with:
+          recorded_tier: complex
+        reject: *id008
+      - response-gather-edit-requirements-none-simple
+      - notify: notify-edit-started
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+      variables:
+        complexity_tier: simple
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-none-complex
+    title: Gather edit requirements — none complex
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-none-complex
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables:
+        complexity_tier: complex
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-simple-simple
+    title: Gather edit requirements — simple simple
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-simple-simple
+      - notify: notify-edit-started
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+      variables:
+        complexity_tier: simple
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-simple-complex
+    title: Gather edit requirements — simple complex
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-simple-complex
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables:
+        complexity_tier: complex
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-standard-standard
+    title: Gather edit requirements — standard standard
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - answer: response-gather-edit-requirements-standard-standard
+        with:
+          recorded_tier: complex
+        reject: *id008
+      - response-gather-edit-requirements-standard-standard
+      - notify: notify-audit-question
+    expect:
+      status: waiting
+      at: ask-full-antipattern-audit
+      variables:
+        complexity_tier: standard
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-standard-complex
+    title: Gather edit requirements — standard complex
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-standard-complex
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables:
+        complexity_tier: complex
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-complex-complex
+    title: Gather edit requirements — complex complex
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-complex-complex
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables:
+        complexity_tier: complex
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-standard-simple
+    title: Gather edit requirements — standard simple
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-standard-simple
+      - notify: notify-edit-started
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+      variables:
+        complexity_tier: simple
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-complex-standard
+    title: Gather edit requirements — complex standard
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-complex-standard
+      - notify: notify-audit-question
+    expect:
+      status: waiting
+      at: ask-full-antipattern-audit
+      variables:
+        complexity_tier: standard
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-complex-simple
+    title: Gather edit requirements — complex simple
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-complex-simple
+      - notify: notify-edit-started
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+      variables:
+        complexity_tier: simple
+        escalation_reason: ""
+  - id: response-gather-edit-requirements-complex-complex-alternative
+    title: Gather edit requirements — complex complex
+    steps:
+      - reach-gather-edit-requirements-for-decision
+      - response-gather-edit-requirements-complex-complex-alternative
+    expect:
+      status: waiting
+      at: audit-complete-workflow
+      variables:
+        complexity_tier: complex
+        escalation_reason: ""
+  - id: response-gather-workflow-requirements-simple
+    title: Gather workflow requirements — simple
+    steps:
+      - reach-gather-workflow-requirements-for-decision
+      - response-gather-workflow-requirements-simple
+      - notify: notify-create-started
+    expect:
+      status: waiting
+      at: create-workflow-json
+      variables:
+        complexity_tier: simple
+        escalation_reason: ""
+  - id: response-gather-workflow-requirements-standard
+    title: Gather workflow requirements — standard
+    steps:
+      - reach-gather-workflow-requirements-for-decision
+      - response-gather-workflow-requirements-standard
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: standard
+        escalation_reason: ""
+  - id: response-gather-workflow-requirements-complex
+    title: Gather workflow requirements — complex
+    steps:
+      - reach-gather-workflow-requirements-for-decision
+      - response-gather-workflow-requirements-complex
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: complex
+        escalation_reason: ""
+  - id: response-prepare-edit-workflow
+    title: Prepare edit workflow — record the decision
+    steps:
+      - reach-prepare-edit-workflow-for-decision
+      - answer: response-prepare-edit-workflow
+        with:
+          escalation_reason: ""
+        reject:
+          rule: additionalProperties
+          because: Source selection cannot retain an earlier escalation.
+          field: escalation_reason
+      - response-prepare-edit-workflow
+    expect:
+      status: waiting
+      at: gather-edit-requirements
+      variables:
+        escalation_reason: ""
+        additional_edit_scope: none
+        audit_predecided: false
+        planned_done: 0
+        planned_changes: []
+  - id: response-present-edit-plan-yes
+    title: Present edit plan — yes
+    steps:
+      - reach-present-edit-plan-for-decision
+      - answer: response-present-edit-plan-yes
+        with:
+          planned_changes:
+            - title: List the items
+        reject: *id001
+      - answer: response-present-edit-plan-yes
+        with:
+          complexity_tier: simple
+        reject: *id001
+      - response-present-edit-plan-yes
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+  - id: response-present-edit-plan-no
+    title: Present edit plan — no
+    steps:
+      - reach-present-edit-plan-for-decision
+      - answer: response-present-edit-plan-no
+        with:
+          planned_changes:
+            - title: List the items
+        reject: *id001
+      - answer: response-present-edit-plan-no
+        with:
+          user_feedback: Keep the title fix only
+          additional_edit_scope: none
+        reject: *id001
+      - response-present-edit-plan-no
+    expect:
+      status: waiting
+      at: revise-edit-plan
+  - id: response-present-edit-plan-yes-simple
+    title: Present edit plan — yes simple
+    steps:
+      - reach-present-edit-plan-for-decision
+      - answer: response-present-edit-plan-yes-simple
+        with:
+          lowering_request: ""
+        reject: *id009
+      - answer: response-present-edit-plan-yes-simple
+        without:
+          - complexity_tier
+        reject: *id010
+      - answer: response-present-edit-plan-yes-simple
+        with:
+          complexity_tier: complex
+        reject: *id001
+      - answer: response-present-edit-plan-yes-simple
+        with:
+          escalation_reason: It grew
+        reject: *id011
+      - answer: response-present-edit-plan-yes-simple
+        without:
+          - planned_changes
+        reject: *id012
+      - answer: response-present-edit-plan-yes-simple
+        without:
+          - progress_requirements_outcome
+        reject: *id013
+      - answer: response-present-edit-plan-yes-simple
+        without:
+          - progress_design_outcome
+        reject: *id014
+      - response-present-edit-plan-yes-simple
+      - notify: notify-edit-started
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+      variables:
+        complexity_tier: simple
+  - id: response-present-edit-plan-yes-standard
+    title: Present edit plan — yes standard
+    steps:
+      - reach-present-edit-plan-for-decision
+      - response-present-edit-plan-yes-standard
+    expect:
+      status: waiting
+      at: apply-workflow-changes
+      variables:
+        complexity_tier: standard
+  - id: response-present-edit-plan-no-simple
+    title: Present edit plan — no simple
+    steps:
+      - reach-present-edit-plan-for-decision
+      - answer: response-present-edit-plan-no-simple
+        without:
+          - additional_edit_scope
+        reject:
+          rule: required
+          because: A change in level needs its own request and a consistent decision.
+          field: additional_edit_scope
+      - answer: response-present-edit-plan-no-simple
+        with:
+          additional_edit_scope: " "
+        reject:
+          rule: pattern
+          because: A change in level needs its own request and a consistent decision.
+          field: additional_edit_scope
+      - response-present-edit-plan-no-simple
+    expect:
+      status: waiting
+      at: revise-edit-requirements
+      variables:
+        complexity_tier: simple
+  - id: response-present-edit-plan-no-simple-alternative
+    title: Present edit plan — no simple
+    steps:
+      - reach-present-edit-plan-for-decision
+      - response-present-edit-plan-no-simple-alternative
+    expect:
+      status: waiting
+      at: revise-edit-requirements
+      variables:
+        complexity_tier: simple
+  - id: response-reassess-design-contract-requirements
+    title: Reassess design contract — requirements
+    steps:
+      - reach-reassess-design-contract-for-decision
+      - answer: response-reassess-design-contract-requirements
+        with:
+          progress_build_outcome: Built
+        reject: &id015
+          rule: additionalProperties
+          because: Reopening requirements cannot claim progress on the previous plan.
+          field: progress_build_outcome
+      - answer: response-reassess-design-contract-requirements
+        with:
+          light_repair_pending: ""
+        reject: &id016
+          rule: additionalProperties
+          because: Reopening requirements cannot claim progress on the previous plan.
+          field: light_repair_pending
+      - answer: response-reassess-design-contract-requirements
+        with:
+          progress_design_outcome: Revised
+        reject: &id020
+          rule: additionalProperties
+          because: Reopening requirements cannot claim progress on the previous plan.
+          field: progress_design_outcome
+      - response-reassess-design-contract-requirements
+    expect:
+      status: waiting
+      at: gather-edit-requirements
+  - id: response-refine-structure-requirements
+    title: Refine structure — requirements
+    steps:
+      - reach-refine-structure-for-decision
+      - answer: response-refine-structure-requirements
+        with:
+          progress_build_outcome: Built
+        reject: *id015
+      - answer: response-refine-structure-requirements
+        with:
+          light_repair_pending: ""
+        reject: *id016
+      - answer: response-refine-structure-requirements
+        with:
+          progress_design_outcome: Revised
+        reject: &id021
+          rule: not
+          because: Reopening requirements cannot claim progress on the previous plan.
+      - response-refine-structure-requirements
+    expect:
+      status: waiting
+      at: gather-workflow-requirements
+  - id: response-resolve-project-target
+    title: Resolve project target — record the decision
+    steps:
+      - reach-resolve-project-target-for-decision
+      - answer: response-resolve-project-target
+        with:
+          local_workflow_path: " "
+        reject:
+          rule: pattern
+          because: Keep authority, destination and evidence of completed writes distinct.
+          field: local_workflow_path
+      - answer: response-resolve-project-target
+        with:
+          sync_authorized: true
+        without:
+          - local_workflow_path
+        reject: &id017
+          rule: not
+          because: Keep authority, destination and evidence of completed writes distinct.
+      - response-resolve-project-target
+    expect:
+      status: waiting
+      at: save-workflow-to-target
+  - id: response-resolve-project-target-alternative
+    title: Resolve project target — record the decision
+    steps:
+      - reach-resolve-project-target-for-decision
+      - answer: response-resolve-project-target-alternative
+        without:
+          - progress_delivery_outcome
+        reject: *id017
+      - answer: response-resolve-project-target-alternative
+        with:
+          local_workflow_path: workflows/release.json
+        reject: *id017
+      - response-resolve-project-target-alternative
+    expect:
+      status: waiting
+      at: save-workflow-to-target
+  - id: response-review-workflow-minimum-escalate-standard
+    title: Review workflow minimum — escalate standard
+    steps:
+      - reach-review-workflow-minimum-for-decision
+      - answer: response-review-workflow-minimum-escalate-standard
+        with:
+          progress_build_outcome: Pending
+          progress_delivery_outcome: Pending
+        reject:
+          rule: additionalProperties
+          because: Report either a review decision or a justified escalation without stale fields.
+          field: progress_build_outcome
+      - answer: response-review-workflow-minimum-escalate-standard
+        without:
+          - audit_predecided
+        reject: *id018
+      - answer: response-review-workflow-minimum-escalate-standard
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-review-workflow-minimum-escalate-standard
+        with:
+          light_repair_pending: "yes"
+        reject: &id019
+          rule: additionalProperties
+          because: Report either a review decision or a justified escalation without stale fields.
+          field: light_repair_pending
+      - response-review-workflow-minimum-escalate-standard
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: standard
+  - id: response-review-workflow-minimum-escalate-complex
+    title: Review workflow minimum — escalate complex
+    steps:
+      - reach-review-workflow-minimum-for-decision
+      - answer: response-review-workflow-minimum-escalate-complex
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - response-review-workflow-minimum-escalate-complex
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: complex
+  - id: response-review-workflow-minimum-pass
+    title: Review workflow minimum — pass
+    steps:
+      - reach-review-workflow-minimum-for-decision
+      - answer: response-review-workflow-minimum-pass
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - answer: response-review-workflow-minimum-pass
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-review-workflow-minimum-pass
+        with:
+          escalation_reason: It grew
+        reject: *id006
+      - response-review-workflow-minimum-pass
+      - notify: notify-final-review
+    expect:
+      status: waiting
+      at: user-final-review
+  - id: response-review-workflow-minimum-repair
+    title: Review workflow minimum — repair
+    steps:
+      - reach-review-workflow-minimum-for-decision
+      - answer: response-review-workflow-minimum-repair
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - answer: response-review-workflow-minimum-repair
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-review-workflow-minimum-repair
+        with:
+          escalation_reason: It grew
+        reject: *id006
+      - response-review-workflow-minimum-repair
+    expect:
+      status: waiting
+      at: fix-light-review-findings
+  - id: response-review-workflow-minimum-pass-alternative
+    title: Review workflow minimum — pass
+    steps:
+      - reach-review-workflow-minimum-for-decision
+      - answer: response-review-workflow-minimum-pass-alternative
+        with:
+          light_repair_pending: ""
+        reject: *id019
+      - answer: response-review-workflow-minimum-pass-alternative
+        with:
+          light_repair_pending: "yes"
+        reject: *id019
+      - response-review-workflow-minimum-pass-alternative
+      - notify: notify-final-review
+    expect:
+      status: waiting
+      at: user-final-review
+  - id: response-review-workflow-quality-pass
+    title: Review workflow quality — pass
+    steps:
+      - reach-review-workflow-quality-for-decision
+      - answer: response-review-workflow-quality-pass
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - answer: response-review-workflow-quality-pass
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-review-workflow-quality-pass
+        with:
+          escalation_reason: It grew
+        reject: *id006
+      - answer: response-review-workflow-quality-pass
+        with:
+          complexity_tier: simple
+          progress_review_outcome: Passed
+        reject: *id006
+      - response-review-workflow-quality-pass
+      - notify: notify-final-review
+    expect:
+      status: waiting
+      at: user-final-review
+  - id: response-review-workflow-quality-repair
+    title: Review workflow quality — repair
+    steps:
+      - reach-review-workflow-quality-for-decision
+      - answer: response-review-workflow-quality-repair
+        with:
+          complexity_tier: simple
+        reject: *id006
+      - answer: response-review-workflow-quality-repair
+        with:
+          complexity_tier: complex
+        reject: *id006
+      - answer: response-review-workflow-quality-repair
+        with:
+          escalation_reason: It grew
+        reject: *id006
+      - response-review-workflow-quality-repair
+    expect:
+      status: waiting
+      at: fix-quality-issues
+  - id: response-review-workflow-quality-escalate-complex
+    title: Review workflow quality — escalate complex
+    steps:
+      - reach-review-workflow-quality-for-decision
+      - answer: response-review-workflow-quality-escalate-complex
+        with:
+          complexity_tier: standard
+        reject: *id007
+      - answer: response-review-workflow-quality-escalate-complex
+        with:
+          complexity_tier: simple
+        reject: *id007
+      - response-review-workflow-quality-escalate-complex
+    expect:
+      status: waiting
+      at: design-workflow-structure
+      variables:
+        complexity_tier: complex
+  - id: response-revise-create-requirements-requirements
+    title: Revise create requirements — requirements
+    steps:
+      - reach-revise-create-requirements-for-decision
+      - answer: response-revise-create-requirements-requirements
+        with:
+          progress_build_outcome: Built
+        reject: *id015
+      - answer: response-revise-create-requirements-requirements
+        with:
+          light_repair_pending: ""
+        reject: *id016
+      - answer: response-revise-create-requirements-requirements
+        with:
+          progress_design_outcome: Revised
+        reject: *id020
+      - response-revise-create-requirements-requirements
+    expect:
+      status: waiting
+      at: gather-workflow-requirements
+  - id: response-revise-edit-plan-requirements
+    title: Revise edit plan — requirements
+    steps:
+      - reach-revise-edit-plan-for-decision
+      - answer: response-revise-edit-plan-requirements
+        with:
+          progress_build_outcome: Built
+        reject: *id015
+      - answer: response-revise-edit-plan-requirements
+        with:
+          light_repair_pending: ""
+        reject: *id016
+      - answer: response-revise-edit-plan-requirements
+        with:
+          progress_design_outcome: Revised
+        reject: *id021
+      - response-revise-edit-plan-requirements
+    expect:
+      status: waiting
+      at: gather-edit-requirements
+  - id: response-revise-edit-requirements-requirements
+    title: Revise edit requirements — requirements
+    steps:
+      - reach-revise-edit-requirements-for-decision
+      - answer: response-revise-edit-requirements-requirements
+        with:
+          progress_build_outcome: Built
+        reject: *id015
+      - answer: response-revise-edit-requirements-requirements
+        with:
+          light_repair_pending: ""
+        reject: *id016
+      - answer: response-revise-edit-requirements-requirements
+        with:
+          progress_design_outcome: Revised
+        reject: *id020
+      - response-revise-edit-requirements-requirements
+    expect:
+      status: waiting
+      at: gather-edit-requirements
+  - id: response-sync-local-file-withheld
+    title: Sync local file — withheld
+    steps:
+      - reach-sync-local-file-for-decision
+      - answer: response-sync-local-file-withheld
+        with:
+          sync_authorized: true
+        reject: *id005
+      - response-sync-local-file-withheld
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        repository_result: withheld
+  - id: response-sync-local-file-withheld-alternative
+    title: Sync local file — withheld
+    steps:
+      - reach-sync-local-file-for-decision
+      - response-sync-local-file-withheld-alternative
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        repository_result: withheld
+        sync_authorized: false
+  - id: response-sync-local-file-written-unverified
+    title: Sync local file — written-unverified
+    steps:
+      - reach-sync-local-file-for-decision
+      - answer: response-sync-local-file-written-unverified
+        with:
+          sync_authorized: false
+        reject: *id005
+      - response-sync-local-file-written-unverified
+      - notify: notify-finished
+    expect:
+      status: completed
+      at: end
+      variables:
+        repository_result: written_unverified
+  - id: response-teleport-revise-process-requirements
+    title: Teleport revise process — requirements
+    steps:
+      - reach-teleport-revise-process-for-decision
+      - answer: response-teleport-revise-process-requirements
+        with:
+          progress_build_outcome: Built
+        reject: *id015
+      - answer: response-teleport-revise-process-requirements
+        with:
+          light_repair_pending: ""
+        reject: *id016
+      - answer: response-teleport-revise-process-requirements
+        with:
+          progress_design_outcome: Revised
+        reject: *id020
+      - response-teleport-revise-process-requirements
+    expect:
+      status: waiting
+      at: gather-edit-requirements
+  - id: response-user-final-review-no
+    title: User final review — no
+    steps:
+      - reach-user-final-review-for-decision
+      - answer: response-user-final-review-no
+        with:
+          complexity_tier: simple
+        reject: *id001
+      - response-user-final-review-no
+    expect:
+      status: waiting
+      at: resolve-final-feedback
+  - id: response-user-final-review-no-simple
+    title: User final review — no simple
+    steps:
+      - reach-user-final-review-for-decision
+      - answer: response-user-final-review-no-simple
+        with:
+          lowering_request: ""
+        reject: *id009
+      - answer: response-user-final-review-no-simple
+        without:
+          - complexity_tier
+        reject: *id010
+      - answer: response-user-final-review-no-simple
+        with:
+          complexity_tier: complex
+        reject: *id001
+      - answer: response-user-final-review-no-simple
+        with:
+          escalation_reason: It grew
+        reject: *id011
+      - response-user-final-review-no-simple
+    expect:
+      status: waiting
+      at: resolve-final-feedback
+      variables:
+        complexity_tier: simple
+  - id: response-user-final-review-no-standard
+    title: User final review — no standard
+    steps:
+      - reach-user-final-review-for-decision
+      - response-user-final-review-no-standard
+    expect:
+      status: waiting
+      at: resolve-final-feedback
+      variables:
+        complexity_tier: standard
+  - id: response-user-final-review-yes
+    title: User final review — yes
+    steps:
+      - reach-user-final-review-for-decision
+      - answer: response-user-final-review-yes
+        with:
+          lowering_request: Please keep it simple
+          escalation_reason: ""
+          complexity_tier: simple
+        reject: *id011
+      - response-user-final-review-yes
+      - notify: notify-upload-question
+    expect:
+      status: waiting
+      at: ask-upload

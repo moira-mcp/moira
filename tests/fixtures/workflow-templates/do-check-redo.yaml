@@ -1,0 +1,42 @@
+workflow: do-check-redo
+cases:
+  - id: revised-subject
+    title: Only the worker receives prior findings before a fresh review of the revision
+    steps:
+      - at: do-work
+        input: { result: edition/first }
+      - at: check-work
+        input: { verdict: redo, findings: review/previous }
+      - at: do-work
+        input: { result: edition/revised }
+    checks:
+      - at: do-work
+        visit: 2
+        directive: [review/previous]
+      - at: check-work
+        visit: 2
+        directive:
+          - edition/revised
+          - fresh reviewer
+          - original terms
+          - criteria
+          - fixed edition in one assignment
+          - Keep prior conclusions and replies out of
+          - initial assessment
+          - Stage access only when
+          - would bias
+          - Return a bounded fix
+          - reviewer who raised the issue
+          - Check all intervening changes
+          - affected uses
+          - regressions
+          - changed premises
+          - uncertain impact
+          - obtain a fresh full review
+          - redo only for a defect
+          - real interface
+          - safe reproduction
+          - reliable evidence
+          - Hold if there is no basis for another attempt
+        notDirective: [review/previous, Require fresh review after correction]
+    expect: { status: waiting, at: check-work }

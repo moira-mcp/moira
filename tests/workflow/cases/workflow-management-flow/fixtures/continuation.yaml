@@ -1,0 +1,73 @@
+sequences:
+  release-build:
+    - at: get-action-type
+      input:
+        action_type: create
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        progress_source_outcome: A new workflow, interactive
+        request_basis: Collect release items for approval. Keep delivery on hold.
+    - at: materialize-workspace-bootstrap
+      input: {}
+    - at: gather-workflow-requirements
+      input:
+        complexity_tier: standard
+        progress_requirements_outcome: Collect release items for approval
+    - at: design-workflow-structure
+      input:
+        planned_changes:
+          - title: Collect the release items
+        progress_design_outcome: Design ready
+    - at: review-workflow-design
+      input:
+        design_review_outcome: pass
+    - notify: notify-structure-approval
+    - at: approve-structure
+      input:
+        structure_approved: "yes"
+    - at: create-workflow-json
+      input:
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+        progress_build_outcome: Built
+  release-refused:
+    - release-build
+    - at: review-workflow-quality
+      input:
+        quality_review_outcome: pass
+        progress_review_outcome: No findings
+    - notify: notify-final-review
+  release-edit:
+    - at: get-action-type
+      input:
+        action_type: edit
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        progress_source_outcome: Resolve the release list to edit
+        workflow_identity: release-list
+        offline_mode: false
+        request_basis: Add a release sign-off to the existing file.
+    - at: materialize-workspace-bootstrap
+      input: {}
+    - at: prepare-edit-workflow
+      input:
+        workflow_artifact_path: ./moira-ws/wmf/workflow.json
+        local_workflow_path: ""
+        progress_source_outcome: Selected the current server workflow
+  release-audit-question:
+    - release-edit
+    - at: gather-edit-requirements
+      input:
+        recorded_tier: standard
+        complexity_tier: standard
+        progress_requirements_outcome: Add release sign-off
+        audit_predecided: false
+        additional_edit_scope: none
+    - notify: notify-audit-question
+  release-intake:
+    - at: get-action-type
+      input:
+        action_type: create
+        operating_mode: interactive
+        workspace_path: ./moira-ws/wmf
+        progress_source_outcome: A new workflow, interactive
+        request_basis: Collect release items for approval

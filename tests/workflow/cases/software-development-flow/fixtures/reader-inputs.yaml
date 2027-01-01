@@ -1,0 +1,12 @@
+answers:
+  reply-for-diagnose-systemic-defect-correction:
+    at: diagnose-systemic-defect
+    input:
+      diagnosis_outcome: correction
+      blocker_summary: The accepted export drops hidden selections.
+      progress_review_outcome: The same filter discards rows for both examples.
+  reply-for-create-final-report-recheck:
+    at: create-final-report
+    input:
+      final_disposition: recheck
+      progress_finalize_outcome: The second client was never checked with a saved selection.

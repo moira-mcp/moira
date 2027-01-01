@@ -13,6 +13,88 @@ cases:
       - sign-off
       - deliver
       - notify: notify-completion
+    checks:
+      - at: initialize-workspace
+        directive:
+          - task-requirements.md
+          - process-id.txt
+        notDirective:
+          - assignment.md
+      - at: create-plan
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - at: approve-plan
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - at: review-plan
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+          - review.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - at: execute-step
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - work.md
+          - decisions.md
+          - retry.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - at: review-step
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - work.md
+          - decisions.md
+          - retry.md
+          - review.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - at: final-review
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - work.md
+          - decisions.md
+          - retry.md
+          - review.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - at: deliver-result
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - delivery.md
+        notDirective:
+          - workflow-guide.md
     expect:
       status: completed
       variables:
@@ -63,7 +145,16 @@ cases:
           because: A blocker needs a non-blank explanation.
       - cannot-plan
       - report-gap
-    checks: [missing-records]
+    checks:
+      - at: deliver-incomplete
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - delivery.md
+        notDirective:
+          - workflow-guide.md
+      - missing-records
     expect:
       status: completed
       variables:

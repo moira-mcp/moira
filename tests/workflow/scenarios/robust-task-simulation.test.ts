@@ -1,5 +1,6 @@
 import { expect, test } from "@jest/globals";
-import type { WorkflowGraph } from "@mcp-moira/workflow-engine";
+import { TestUtils } from "../../utils/test-helpers.js";
+import type { AgentDirectiveNode, WorkflowGraph } from "@mcp-moira/workflow-engine";
 import { execFileSync, spawnSync } from "node:child_process";
 import { catalogGraph } from "../../helpers/catalog-graphs.js";
 import { loadCases, parseCases, runCase, simulateCases } from "../../helpers/simulation-cases.js";
@@ -143,25 +144,40 @@ test("group search finds even approvals inside a shared sequence and excludes au
 });
 
 test("an author can stop at an open request but cannot silently skip it", async () => {
-  const graph = catalogGraph(suite.workflow);
-  const example = suite.cases.find((c) => c.id === "interactive")!;
-  const partial = {
-    ...example,
-    steps: example.steps.slice(0, 1),
-    expect: { status: "waiting" as const, at: "materialize-workflow-guide" },
+  const request = (id: string, target: string): AgentDirectiveNode => ({
+    id,
+    type: "agent-directive",
+    directive: id,
+    completionCondition: "Answered",
+    connections: { success: target },
+  });
+  const graph: WorkflowGraph = {
+    ...TestUtils.createSimpleWorkflow(),
+    nodes: [
+      { id: "start", type: "start", connections: { default: "first" } },
+      request("first", "second"),
+      request("second", "third"),
+      request("third", "end"),
+      { id: "end", type: "end" },
+    ],
   };
+  const partial = parseCases(`workflow: requests
+cases:
+  - id: open
+    title: Stop at the second question
+    steps: [{ at: first, input: {} }]
+    expect: { status: waiting, at: second }
+`).cases[0];
   const { coverage, results } = await simulateCases(graph, [partial]);
   expect(results[0].passed).toBe(true);
-  expect(coverage.uncoveredBranches).toContainEqual({
-    nodeId: "materialize-workflow-guide",
-    branch: "success",
-  });
+  expect(coverage.uncoveredBranches).toContainEqual({ nodeId: "second", branch: "success" });
   const skipped = await runCase(graph, {
-    ...example,
-    steps: [...partial.steps, ...example.steps.slice(2)],
+    ...partial,
+    steps: [...partial.steps, { at: "third", input: {} }],
+    expect: { status: "completed", variables: {} },
   });
   expect(skipped.passed).toBe(false);
-  expect(skipped.error).toContain("materialize-workflow-guide");
+  expect(skipped.error).toContain("second");
 });
 
 test("a typo cannot stand in for the required rejection of complete delivery", async () => {

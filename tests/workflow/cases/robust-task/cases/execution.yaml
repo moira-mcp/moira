@@ -20,7 +20,21 @@ cases:
       - matches-ambiguous
       - no-register-after-verdict
       - report-gap
-    checks: [missing-records, register-missing]
+    checks:
+      - at: replan-from-verdict
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect: original-plan-open
 
   - id: step-assumption
@@ -56,7 +70,21 @@ cases:
       - reassess-matches
       - no-register-after-step-reassess
       - report-gap
-    checks: [missing-records, register-missing]
+    checks:
+      - at: replan-from-step-reassess
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect:
       status: completed
       variables:
@@ -94,7 +122,20 @@ cases:
           because: A blocked correction cannot submit fresh evidence.
       - blocked-evidence-repair
       - report-gap
-    checks: [missing-records]
+    checks:
+      - at: repair-step
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - work.md
+          - decisions.md
+          - retry.md
+          - review.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
     expect:
       status: completed
       variables:

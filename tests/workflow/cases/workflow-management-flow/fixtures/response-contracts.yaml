@@ -1,0 +1,512 @@
+answers:
+  response-approve-structure-yes:
+    at: approve-structure
+    input:
+      structure_approved: "yes"
+  response-approve-structure-no:
+    at: approve-structure
+    input:
+      structure_approved: "no"
+      structure_feedback: Keep the old route
+  response-approve-structure-yes-simple:
+    at: approve-structure
+    input:
+      structure_approved: "yes"
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      progress_requirements_outcome: Requirements updated after lowering
+      progress_design_outcome: Plan revised for the lower level
+      planned_changes:
+        - title: List the items
+      complexity_tier: simple
+  response-approve-structure-yes-standard:
+    at: approve-structure
+    input:
+      structure_approved: "yes"
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      progress_requirements_outcome: Requirements updated after lowering
+      progress_design_outcome: Plan revised for the lower level
+      planned_changes:
+        - title: List the items
+      complexity_tier: standard
+  response-ask-upload:
+    at: ask-upload
+    input:
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      decision_summary: Save to the server only, as requested.
+      progress_delivery_outcome: Server save authorized
+      delivery_ref: delivery.md
+      upload_confirmed: true
+      upload_method: standard
+      sync_authorized: false
+  response-ask-upload-alternative:
+    at: ask-upload
+    input:
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      decision_summary: Save to the server only, as requested.
+      progress_delivery_outcome: Server save authorized
+      delivery_ref: delivery.md
+      upload_confirmed: false
+      upload_method: standard
+      sync_authorized: false
+      verified_server_receipt: delivery.md#server
+      verified_project_receipt: delivery.md#project
+  response-ask-upload-alternative-receipt:
+    at: ask-upload
+    input:
+      workflow_name: Release checklist
+      workflow_version: 1.0.0
+      decision_summary: Save to the server only, as requested.
+      progress_delivery_outcome: Server save authorized
+      delivery_ref: delivery.md
+      upload_confirmed: true
+      upload_method: standard
+      sync_authorized: false
+      verified_project_receipt: delivery.md#project
+  response-fix-light-review-findings-escalate-standard:
+    at: fix-light-review-findings
+    input:
+      repair_outcome: escalate
+      light_repair_pending: ""
+      complexity_tier: standard
+      escalation_reason: It needs a review-and-redo loop
+      progress_review_outcome: Level raised
+      audit_predecided: false
+  response-fix-light-review-findings-escalate-complex:
+    at: fix-light-review-findings
+    input:
+      repair_outcome: escalate
+      light_repair_pending: ""
+      complexity_tier: complex
+      escalation_reason: It needs a review-and-redo loop
+      progress_review_outcome: Level raised
+  response-fix-light-review-findings-changed:
+    at: fix-light-review-findings
+    input:
+      repair_outcome: changed
+      light_repair_pending: "yes"
+      progress_build_outcome: New workflow
+      progress_review_outcome: Done
+  response-fix-light-review-findings-changed-alternative:
+    at: fix-light-review-findings
+    input:
+      repair_outcome: changed
+      progress_review_outcome: Fixed
+      progress_build_outcome: Corrected workflow
+      light_repair_pending: "yes"
+  response-fix-light-review-findings-not-reproduced:
+    at: fix-light-review-findings
+    input:
+      repair_outcome: not_reproduced
+      light_repair_pending: "yes"
+      progress_review_outcome: Finding not reproduced
+      not_reproduced_reason: The route ends at `end`; traced on the schema
+  response-fix-quality-issues-not-reproduced:
+    at: fix-quality-issues
+    input:
+      repair_outcome: not_reproduced
+      progress_review_outcome: Disputed
+  response-fix-quality-issues-changed:
+    at: fix-quality-issues
+    input:
+      repair_outcome: changed
+      progress_review_outcome: Check the fix
+      progress_build_outcome: Corrected workflow
+  response-gather-edit-requirements-none-simple:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      planned_changes:
+        - title: Rename the step
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: none
+      complexity_tier: simple
+  response-gather-edit-requirements-none-complex:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: none
+      complexity_tier: complex
+  response-gather-edit-requirements-simple-simple:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      planned_changes:
+        - title: Rename the step
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: simple
+      complexity_tier: simple
+  response-gather-edit-requirements-simple-complex:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: simple
+      complexity_tier: complex
+  response-gather-edit-requirements-standard-standard:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: standard
+      complexity_tier: standard
+  response-gather-edit-requirements-standard-complex:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: standard
+      complexity_tier: complex
+  response-gather-edit-requirements-complex-complex:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: complex
+      complexity_tier: complex
+  response-gather-edit-requirements-standard-simple:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      planned_changes:
+        - title: Rename the step
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: standard
+      complexity_tier: simple
+      lowering_request: Keep it simple, please
+  response-gather-edit-requirements-complex-standard:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: complex
+      complexity_tier: standard
+      lowering_request: Keep it simple, please
+  response-gather-edit-requirements-complex-simple:
+    at: gather-edit-requirements
+    input:
+      progress_requirements_outcome: Requirements captured
+      planned_changes:
+        - title: Rename the step
+      additional_edit_scope: none
+      audit_predecided: false
+      recorded_tier: complex
+      complexity_tier: simple
+      lowering_request: Keep it simple, please
+  response-gather-edit-requirements-complex-complex-alternative:
+    at: gather-edit-requirements
+    input:
+      recorded_tier: complex
+      complexity_tier: complex
+      additional_edit_scope: none
+      audit_predecided: true
+      progress_requirements_outcome: Fix the approval reminder and keep the agreed audit scope
+  response-gather-workflow-requirements-simple:
+    at: gather-workflow-requirements
+    input:
+      complexity_tier: simple
+      progress_requirements_outcome: Requirements captured
+      planned_changes:
+        - title: Collect the items
+  response-gather-workflow-requirements-standard:
+    at: gather-workflow-requirements
+    input:
+      complexity_tier: standard
+      progress_requirements_outcome: Requirements captured
+  response-gather-workflow-requirements-complex:
+    at: gather-workflow-requirements
+    input:
+      complexity_tier: complex
+      progress_requirements_outcome: Requirements captured
+  response-prepare-edit-workflow:
+    at: prepare-edit-workflow
+    input:
+      workflow_artifact_path: ./moira-ws/tier-check/workflow.json
+      local_workflow_path: ""
+      progress_source_outcome: Verified source
+  response-present-edit-plan-yes:
+    at: present-edit-plan
+    input:
+      plan_approval: "yes"
+  response-present-edit-plan-no:
+    at: present-edit-plan
+    input:
+      plan_approval: "no"
+      user_feedback: Keep the old route
+  response-present-edit-plan-yes-simple:
+    at: present-edit-plan
+    input:
+      plan_approval: "yes"
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      progress_requirements_outcome: Requirements updated after lowering
+      progress_design_outcome: Plan revised for the lower level
+      planned_changes:
+        - title: List the items
+      additional_edit_scope: none
+      complexity_tier: simple
+  response-present-edit-plan-yes-standard:
+    at: present-edit-plan
+    input:
+      plan_approval: "yes"
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      progress_requirements_outcome: Requirements updated after lowering
+      progress_design_outcome: Plan revised for the lower level
+      planned_changes:
+        - title: List the items
+      additional_edit_scope: none
+      complexity_tier: standard
+  response-present-edit-plan-no-simple:
+    at: present-edit-plan
+    input:
+      plan_approval: "no"
+      user_feedback: Keep the title fix only
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      progress_requirements_outcome: Requirements updated after lowering
+      progress_design_outcome: Plan revised for the lower level
+      planned_changes:
+        - title: Fix the title
+      complexity_tier: simple
+      additional_edit_scope: Fix the title
+  response-present-edit-plan-no-simple-alternative:
+    at: present-edit-plan
+    input:
+      plan_approval: "no"
+      user_feedback: Keep the title fix only
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      progress_requirements_outcome: Requirements updated after lowering
+      progress_design_outcome: Plan revised for the lower level
+      planned_changes:
+        - title: Fix the title
+      complexity_tier: simple
+      additional_edit_scope: none
+  response-reassess-design-contract-requirements:
+    at: reassess-design-contract
+    input:
+      additional_edit_scope: none
+      revision_base: requirements
+      planned_changes: []
+      progress_requirements_outcome: Added interacting review loops
+  response-refine-structure-requirements:
+    at: refine-structure
+    input:
+      revision_base: requirements
+      planned_changes: []
+      progress_requirements_outcome: Added interacting review loops
+  response-resolve-project-target:
+    at: resolve-project-target
+    input:
+      local_workflow_path: workflows/release.json
+  response-resolve-project-target-alternative:
+    at: resolve-project-target
+    input:
+      sync_authorized: false
+      progress_delivery_outcome: Project update withdrawn
+  response-review-workflow-minimum-escalate-standard:
+    at: review-workflow-minimum
+    input:
+      light_review_outcome: escalate
+      complexity_tier: standard
+      escalation_reason: It needs a review-and-redo loop
+      progress_review_outcome: Level raised
+      audit_predecided: false
+  response-review-workflow-minimum-escalate-complex:
+    at: review-workflow-minimum
+    input:
+      light_review_outcome: escalate
+      complexity_tier: complex
+      escalation_reason: It needs a review-and-redo loop
+      progress_review_outcome: Level raised
+  response-review-workflow-minimum-pass:
+    at: review-workflow-minimum
+    input:
+      light_review_outcome: pass
+      progress_review_outcome: Done
+  response-review-workflow-minimum-repair:
+    at: review-workflow-minimum
+    input:
+      light_review_outcome: repair
+      progress_review_outcome: Done
+  response-review-workflow-minimum-pass-alternative:
+    at: review-workflow-minimum
+    input:
+      light_review_outcome: pass
+      progress_review_outcome: Passed
+  response-review-workflow-quality-pass:
+    at: review-workflow-quality
+    input:
+      quality_review_outcome: pass
+      progress_review_outcome: Done
+  response-review-workflow-quality-repair:
+    at: review-workflow-quality
+    input:
+      quality_review_outcome: repair
+      progress_review_outcome: Done
+  response-review-workflow-quality-escalate-complex:
+    at: review-workflow-quality
+    input:
+      quality_review_outcome: escalate
+      complexity_tier: complex
+      escalation_reason: Two loops now interact
+      progress_review_outcome: Level raised
+  response-revise-create-requirements-requirements:
+    at: revise-create-requirements
+    input:
+      revision_base: requirements
+      planned_changes: []
+      progress_requirements_outcome: Added interacting review loops
+  response-revise-edit-plan-requirements:
+    at: revise-edit-plan
+    input:
+      additional_edit_scope: none
+      revision_base: requirements
+      planned_changes: []
+      progress_requirements_outcome: Added interacting review loops
+  response-revise-edit-requirements-requirements:
+    at: revise-edit-requirements
+    input:
+      additional_edit_scope: none
+      revision_base: requirements
+      planned_changes: []
+      progress_requirements_outcome: Added interacting review loops
+  response-sync-local-file-withheld:
+    at: sync-local-file
+    input:
+      repository_result: withheld
+      progress_delivery_outcome: Target changed
+  response-sync-local-file-withheld-alternative:
+    at: sync-local-file
+    input:
+      repository_result: withheld
+      progress_delivery_outcome: Target changed
+      sync_authorized: false
+  response-sync-local-file-written-unverified:
+    at: sync-local-file
+    input:
+      repository_result: written_unverified
+      progress_delivery_outcome: Written, lint failed
+  response-teleport-revise-process-requirements:
+    at: teleport-revise-process
+    input:
+      additional_edit_scope: none
+      revision_base: requirements
+      planned_changes: []
+      progress_requirements_outcome: Added interacting review loops
+  response-user-final-review-no:
+    at: user-final-review
+    input:
+      work_approved: "no"
+      final_feedback: Drop the extra checks
+      progress_delivery_outcome: Awaiting revision
+  response-user-final-review-no-simple:
+    at: user-final-review
+    input:
+      work_approved: "no"
+      final_feedback: Drop the extra checks
+      progress_delivery_outcome: Awaiting revision
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      complexity_tier: simple
+  response-user-final-review-no-standard:
+    at: user-final-review
+    input:
+      work_approved: "no"
+      final_feedback: Drop the extra checks
+      progress_delivery_outcome: Awaiting revision
+      lowering_request: Please keep it simple
+      escalation_reason: ""
+      complexity_tier: standard
+  response-user-final-review-yes:
+    at: user-final-review
+    input:
+      work_approved: "yes"
+      delivery_predecided: false
+      progress_delivery_outcome: Accepted
+sequences:
+  reach-approve-structure-for-decision:
+    - ask-for-design-approval
+  reach-ask-upload-for-decision:
+    - review-checklist
+  reach-fix-light-review-findings-for-decision:
+    - start-simple-create
+    - review-workflow-minimum-repair
+  reach-fix-quality-issues-for-decision:
+    - release-build
+    - at: review-workflow-quality
+      input:
+        quality_review_outcome: repair
+        progress_review_outcome: Check the refusal
+  reach-gather-edit-requirements-for-decision:
+    - release-edit
+  reach-gather-workflow-requirements-for-decision:
+    - request-simple-create
+    - prepare-workspace
+  reach-prepare-edit-workflow-for-decision:
+    - request-simple-edit
+    - prepare-workspace
+  reach-present-edit-plan-for-decision:
+    - plan-two-changes
+    - review-workflow-design-pass
+    - notify: notify-edit-plan-approval
+  reach-reassess-design-contract-for-decision:
+    - plan-two-changes
+    - approve-edit
+    - review-workflow-quality-replan
+  reach-refine-structure-for-decision:
+    - create-checklist
+    - design-new-process
+    - review-workflow-design-pass
+    - notify: notify-structure-approval
+    - approve-structure-4
+  reach-resolve-project-target-for-decision:
+    - open-simple-edit
+    - ask-about-simple-edit-delivery
+    - authorize-both-writes
+  reach-review-workflow-minimum-for-decision:
+    - start-simple-create
+  reach-review-workflow-quality-for-decision:
+    - release-build
+  reach-revise-create-requirements-for-decision:
+    - create-checklist
+    - design-new-process
+    - review-workflow-design-pass
+    - notify: notify-structure-approval
+    - approve-structure-3
+  reach-revise-edit-plan-for-decision:
+    - plan-two-changes
+    - review-workflow-design-pass
+    - notify: notify-edit-plan-approval
+    - answer: present-edit-plan-2
+      with:
+        user_feedback: Drop the release notes
+  reach-revise-edit-requirements-for-decision:
+    - open-checklist
+    - edit-simple
+    - check-minimal-edit
+    - notify: notify-final-review
+    - request-another-reminder
+    - revise-simple-basis
+  reach-sync-local-file-for-decision:
+    - recover-confirmed-save
+  reach-teleport-revise-process-for-decision:
+    - open-checklist
+    - choose-audit-scope
+    - review-before-jump
+  reach-user-final-review-for-decision:
+    - release-refused

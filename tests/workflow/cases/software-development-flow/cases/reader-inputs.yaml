@@ -1,0 +1,563 @@
+cases:
+  - id: require-assess-project-health-external_blocker
+    title: Explain why assess-project-health must stop for external blocker.
+    steps:
+      - confirm-export-request
+      - answer: block-health-check
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why assess-project-health must stop for external blocker.
+    expect:
+      status: rejected
+      at: assess-project-health
+  - id: require-validate-feature-wide-external_blocker
+    title: Explain why validate-feature-wide must stop for external blocker.
+    steps:
+      - closed-export
+      - answer: validate-feature-wide-external-blocker
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why validate-feature-wide must stop for external blocker.
+    expect:
+      status: rejected
+      at: validate-feature-wide
+  - id: require-finalize-feature-external_blocker
+    title: Explain why finalize-feature must stop for external blocker.
+    steps:
+      - first-through-checkpoint
+      - checkpoint-and-accept-result
+      - answer: finalize-feature-external-blocker
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why finalize-feature must stop for external blocker.
+    expect:
+      status: rejected
+      at: finalize-feature
+  - id: require-prepare-plan-unit-implementation-replan
+    title: Explain why prepare-plan-unit-implementation must stop for replan.
+    steps:
+      - approve-two-units
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - answer: prepare-plan-unit-implementation-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why prepare-plan-unit-implementation must stop for replan.
+    expect:
+      status: rejected
+      at: prepare-plan-unit-implementation
+  - id: require-complete-plan-unit-replan
+    title: Explain why complete-plan-unit must stop for replan.
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - answer: complete-plan-unit-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why complete-plan-unit must stop for replan.
+    expect:
+      status: rejected
+      at: complete-plan-unit
+  - id: require-repair-cheap-validation-replan
+    title: Explain why repair-cheap-validation must stop for replan.
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap-2
+      - answer: repair-cheap-validation-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why repair-cheap-validation must stop for replan.
+    expect:
+      status: rejected
+      at: repair-cheap-validation
+  - id: require-review-test-adequacy-replan
+    title: Explain why review-test-adequacy must stop for replan.
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap
+      - at: review-test-adequacy
+        input:
+          review_outcome: replan
+          progress_tests_outcome: The expected export after a filter change is undefined.
+        reject:
+          rule: required
+          field: blocker_summary
+          because: The owner must know which decision prevents a meaningful test.
+      - answer: review-test-adequacy-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why review-test-adequacy must stop for replan.
+    expect:
+      status: rejected
+      at: review-test-adequacy
+  - id: require-repair-test-adequacy-replan
+    title: Explain why repair-test-adequacy must stop for replan.
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - complete-plan-unit-ready
+      - validate-cheap
+      - review-test-adequacy-repair
+      - answer: repair-test-adequacy-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why repair-test-adequacy must stop for replan.
+    expect:
+      status: rejected
+      at: repair-test-adequacy
+  - id: require-repair-runtime-replan
+    title: Explain why repair-runtime must stop for replan.
+    steps:
+      - approve-initial-plan
+      - start-approved-unit
+      - check-through-tests
+      - validate-runtime-repository-failure
+      - answer: repair-runtime-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why repair-runtime must stop for replan.
+    expect:
+      status: rejected
+      at: repair-runtime
+  - id: require-update-unit-documentation-replan
+    title: Explain why update-unit-documentation must stop for replan.
+    steps:
+      - approve-initial-plan
+      - implement-through-runtime
+      - answer: update-unit-documentation-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why update-unit-documentation must stop for replan.
+    expect:
+      status: rejected
+      at: update-unit-documentation
+  - id: require-repair-unit-completeness-replan
+    title: Explain why repair-unit-completeness must stop for replan.
+    steps:
+      - approve-initial-plan
+      - implement-through-runtime
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-replan
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why repair-unit-completeness must stop for replan.
+    expect:
+      status: rejected
+      at: repair-unit-completeness
+  - id: require-repair-unit-completeness-redesign
+    title: Explain why repair-unit-completeness must stop for redesign.
+    steps:
+      - before-first-completeness
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-replan
+        with:
+          repair_outcome: redesign
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why repair-unit-completeness must stop for redesign.
+    expect:
+      status: rejected
+      at: repair-unit-completeness
+  - id: require-checkpoint-plan-unit-replan
+    title: Explain why checkpoint-plan-unit must stop for replan.
+    steps:
+      - first-through-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: replan
+          progress_checkpoint_outcome: The recorded server accepts filters only.
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why checkpoint-plan-unit must stop for replan.
+    expect:
+      status: rejected
+      at: checkpoint-plan-unit
+  - id: require-checkpoint-plan-unit-correction
+    title: Explain why checkpoint-plan-unit must stop for correction.
+    steps:
+      - approve-two-units
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - implement-to-checkpoint
+      - answer: checkpoint-plan-unit
+        with:
+          checkpoint_outcome: correction
+          progress_checkpoint_outcome: The guide depends on a fix outside its commit.
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why checkpoint-plan-unit must stop for correction.
+    expect:
+      status: rejected
+      at: checkpoint-plan-unit
+  - id: require-diagnose-systemic-defect-replan
+    title: Explain why diagnose-systemic-defect must stop for replan.
+    steps:
+      - shared-final-defect
+      - answer: revisit-selection-contract
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why diagnose-systemic-defect must stop for replan.
+    expect:
+      status: rejected
+      at: diagnose-systemic-defect
+  - id: require-diagnose-systemic-defect-redesign
+    title: Explain why diagnose-systemic-defect must stop for redesign.
+    steps:
+      - shared-final-defect
+      - answer: replace-selection-design
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why diagnose-systemic-defect must stop for redesign.
+    expect:
+      status: rejected
+      at: diagnose-systemic-defect
+  - id: require-diagnose-systemic-defect-correction
+    title: Explain why diagnose-systemic-defect must stop for correction.
+    steps:
+      - accepted-first
+      - check-implementation
+      - verify-and-document
+      - review-unit-completeness-repair
+      - answer: repair-unit-completeness-changed-3
+        without:
+          - mutation_scope
+        with:
+          repair_outcome: systemic_repair
+          progress_review_outcome: Both documented examples fail in the accepted export.
+      - answer: reply-for-diagnose-systemic-defect-correction
+        without:
+          - blocker_summary
+        reject:
+          rule: required
+          field: blocker_summary
+          because: Explain why diagnose-systemic-defect must stop for correction.
+    expect:
+      status: rejected
+      at: diagnose-systemic-defect
+  - id: require-create-final-report-owner
+    title: Do not omit information consumed after create-final-report.
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - answer: create-final-report
+        without:
+          - final_report_url
+        reject:
+          rule: required
+          field: final_report_url
+          because: Do not omit information consumed after create-final-report.
+      - answer: create-final-report
+        without:
+          - outcome_summary
+        reject:
+          rule: required
+          field: outcome_summary
+          because: Do not omit information consumed after create-final-report.
+      - answer: create-final-report
+        without:
+          - limitations_summary
+        reject:
+          rule: required
+          field: limitations_summary
+          because: Do not omit information consumed after create-final-report.
+    expect:
+      status: rejected
+      at: create-final-report
+  - id: require-revise-requirements
+    title: Do not omit information consumed after revise-requirements.
+    steps:
+      - capture-task-and-context-interactive
+      - materialize-development-standards
+      - confirm-requirements-2
+      - answer: revise-requirements
+        without:
+          - goal_summary
+        reject:
+          rule: required
+          field: goal_summary
+          because: Do not omit information consumed after revise-requirements.
+    expect:
+      status: rejected
+      at: revise-requirements
+  - id: require-assemble-revised-plan
+    title: Do not omit information consumed after assemble-revised-plan.
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - correct-closed-unit
+      - revise-plan-for-replan
+      - review-design
+      - answer: assemble-revised-plan
+        without:
+          - goal_summary
+        reject:
+          rule: required
+          field: goal_summary
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - plan_units
+        reject:
+          rule: required
+          field: plan_units
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_intake_outcome
+        reject:
+          rule: required
+          field: progress_intake_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_plan_outcome
+        reject:
+          rule: required
+          field: progress_plan_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_implementation_outcome
+        reject:
+          rule: required
+          field: progress_implementation_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_tests_outcome
+        reject:
+          rule: required
+          field: progress_tests_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_review_outcome
+        reject:
+          rule: required
+          field: progress_review_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_checkpoint_outcome
+        reject:
+          rule: required
+          field: progress_checkpoint_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+      - answer: assemble-revised-plan
+        without:
+          - progress_finalize_outcome
+        reject:
+          rule: required
+          field: progress_finalize_outcome
+          because: Do not omit information consumed after assemble-revised-plan.
+    expect:
+      status: rejected
+      at: assemble-revised-plan
+  - id: require-approve-current-unit-closure-approved
+    title: Do not omit information consumed after approve-current-unit-closure.
+    steps:
+      - approve-spreadsheet-plan
+      - discover-missing-job
+      - answer: approve-unit-closure
+        without:
+          - closure_summary
+        reject:
+          rule: required
+          field: closure_summary
+          because: Do not omit information consumed after approve-current-unit-closure.
+    expect:
+      status: rejected
+      at: approve-current-unit-closure
+  - id: require-wait-for-runtime-state-change-retry
+    title: Do not omit information consumed after wait-for-runtime-state-change.
+    steps:
+      - announce-autonomous-plan
+      - block-first-runtime-check
+      - answer: retry-runtime
+        without:
+          - retry_summary
+        reject:
+          rule: required
+          field: retry_summary
+          because: Do not omit information consumed after wait-for-runtime-state-change.
+    expect:
+      status: rejected
+      at: wait-for-runtime-state-change
+  - id: require-revise-plan-for-teleport
+    title: Do not publish new units at revise-plan-for-teleport.
+    steps:
+      - approve-two-units
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - at: prepare-plan-unit-implementation
+        teleportTo: teleport-replan
+      - teleport-replan
+      - answer: revise-plan-for-teleport
+        with:
+          plan_units:
+            - title: Premature assignment
+        reject:
+          rule: additionalProperties
+          field: plan_units
+          because: Only a reviewed design may replace the plan.
+    expect:
+      status: rejected
+      at: revise-plan-for-teleport
+  - id: require-revise-plan-for-replan
+    title: Do not publish new units at revise-plan-for-replan.
+    steps:
+      - shared-final-defect
+      - revisit-selection-contract
+      - answer: revise-plan-for-replan
+        with:
+          plan_units:
+            - title: Premature assignment
+        reject:
+          rule: additionalProperties
+          field: plan_units
+          because: Only a reviewed design may replace the plan.
+    expect:
+      status: rejected
+      at: revise-plan-for-replan
+  - id: require-revise-plan-after-feedback
+    title: Do not publish new units at revise-plan-after-feedback.
+    steps:
+      - approve-initial-plan
+      - activate-reviewed-plan
+      - implement-and-accept-unit
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - create-final-report
+      - notify: notify-final-approval
+      - report-and-accept-feature-rejected
+      - add-requested-guide
+      - answer: revise-plan-after-feedback
+        with:
+          plan_units:
+            - title: Premature assignment
+        reject:
+          rule: additionalProperties
+          field: plan_units
+          because: Only a reviewed design may replace the plan.
+    expect:
+      status: rejected
+      at: revise-plan-after-feedback
+  - id: require-revise-plan-after-rejection
+    title: Do not publish new units at revise-plan-after-rejection.
+    steps:
+      - withdraw-remaining-unit
+      - review-plan-pass
+      - notify: notify-plan-approval
+      - answer: approve-plan-2
+        with:
+          user_feedback: plans/2/user-feedback.md#keep-guide
+      - answer: revise-plan-after-rejection
+        with:
+          plan_units:
+            - title: Premature assignment
+        reject:
+          rule: additionalProperties
+          field: plan_units
+          because: Only a reviewed design may replace the plan.
+    expect:
+      status: rejected
+      at: revise-plan-after-rejection
+  - id: require-activate-reviewed-plan
+    title: Reject superseded vcs_commits_authorized at activate-reviewed-plan.
+    steps:
+      - approve-spreadsheet-plan
+      - answer: start-export
+        with:
+          vcs_commits_authorized: true
+        reject:
+          rule: additionalProperties
+          field: vcs_commits_authorized
+          because: A superseded routing field cannot grant authority.
+    expect:
+      status: rejected
+      at: activate-reviewed-plan
+  - id: require-complete-plan-unit
+    title: Reject superseded mutation_scope at complete-plan-unit.
+    steps:
+      - accepted-first
+      - answer: complete-plan-unit-ready
+        with:
+          mutation_scope: product
+        reject:
+          rule: additionalProperties
+          field: mutation_scope
+          because: A superseded routing field cannot grant authority.
+    expect:
+      status: rejected
+      at: complete-plan-unit
+  - id: require-create-final-report-recheck
+    title: Dispute the report without links or earlier approvals.
+    steps:
+      - closed-export
+      - validate-feature-wide-pass
+      - review-final-semantics-pass
+      - answer: reply-for-create-final-report-recheck
+        with:
+          final_report_url: https://report.example/
+        reject:
+          rule: not
+          because: The report is disputed, so prior acceptance cannot apply.
+      - answer: reply-for-create-final-report-recheck
+        with:
+          retained_approval_ref: finalization.md#accepted
+        reject:
+          rule: not
+          because: The report is disputed, so prior acceptance cannot apply.
+    expect:
+      status: rejected
+      at: create-final-report

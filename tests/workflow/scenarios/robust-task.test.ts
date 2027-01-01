@@ -39,7 +39,6 @@ describe("Robust Task cause-aware contract", () => {
     ]) {
       expect(serialized).not.toContain(removed);
     }
-
     expect(node(workflow, "initialize-workspace").directive).toContain("process-id.txt");
 
     const materialize = node(workflow, "materialize-workflow-guide");
@@ -89,46 +88,6 @@ describe("Robust Task cause-aware contract", () => {
       "delivery_status",
       "summary",
     ]);
-  });
-
-  test("each role gets the relevant workspace guides, including on return", () => {
-    const intake = node(workflow, "initialize-workspace").directive;
-    expect(intake).toContain("task-requirements.md");
-    expect(intake).not.toContain("assignment.md");
-    const planning = ["assignment", "planning", "decisions", "retry"];
-    const work = ["assignment", "work", "decisions", "retry"];
-    const readers = [
-      [["create-plan"], planning],
-      [["approve-plan"], ["assignment"]],
-      [
-        ["review-plan", "fix-plan"],
-        [...planning, "revision", "review"],
-      ],
-      [replacements, [...planning, "revision"]],
-      [["execute-step"], work],
-      [
-        ["review-step", "repair-step", "final-review", "fix-final-review"],
-        [...work, "review"],
-      ],
-      [
-        ["ask-plan-review-limit", "ask-retry-decision", "ask-final-review-limit"],
-        ["assignment", "retry"],
-      ],
-      [["teleport-replan"], ["assignment", "decisions", "retry"]],
-      [
-        ["deliver-result", "deliver-incomplete"],
-        ["assignment", "delivery"],
-      ],
-    ];
-    for (const [owners, topics] of readers) {
-      for (const owner of owners) {
-        const { directive } = node(workflow, owner);
-        expect(directive).toContain("{{workspace_path}}");
-        expect(directive).not.toContain("workflow-guide.md");
-        expect(directive.includes("delivery.md")).toBe(topics.includes("delivery"));
-        for (const topic of topics) expect(directive).toContain(`${topic}.md`);
-      }
-    }
   });
 
   test("planning waits for all task guides in the intake workspace, including on retry", async () => {

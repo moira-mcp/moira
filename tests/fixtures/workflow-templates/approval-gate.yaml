@@ -1,0 +1,42 @@
+workflow: approval-gate
+answers:
+  proposal:
+    at: prepare
+    input: { result: "Send release notes revision 3 to the internal team." }
+  refuse:
+    at: ask-approval
+    input: { decision: declined, note: Keep the original release date }
+cases:
+  - id: authorize-proposal
+    title: Approval carries the exact proposal and the owner's restriction
+    steps:
+      - proposal
+      - at: ask-approval
+        input: { decision: approved }
+        reject:
+          { rule: required, field: note, because: Approval must preserve the authorized scope. }
+      - at: ask-approval
+        input: { decision: approved, note: Only for the internal team }
+    checks:
+      - at: act-on-approval
+        directive: [Send release notes revision 3 to the internal team., Only for the internal team]
+    expect: { status: waiting, at: act-on-approval }
+  - id: decline-proposal
+    title: Refusal requires a reason and ends work
+    steps:
+      - proposal
+      - answer: refuse
+        without: [note]
+        reject: { rule: required, field: note, because: Each decision needs its own record. }
+      - answer: refuse
+        with: { note: "" }
+        reject: { rule: minLength, field: note, because: An empty note cannot document a refusal. }
+      - refuse
+    expect: { status: completed, at: end, variables: {}, avoids: [act-on-approval] }
+  - id: decline-with-open-date
+    title: A refusal with outstanding questions still ends the run
+    steps:
+      - proposal
+      - answer: refuse
+        with: { note: The schedule is still undecided }
+    expect: { status: completed, at: end, variables: {}, avoids: [act-on-approval] }

@@ -96,6 +96,19 @@ presentations retain durable originals and attempt identity through the
 | MCP         | Public attempt/input/current-step and external answer contracts: [workflow execution](mcp-tools/workflow-execution.test.ts), [execution answer](mcp-tools/execution-answer.test.ts), [variables](mcp-tools/execution-variables.test.ts).                                                                                                                 |
 | E2E         | Live run inspection and route lifetime: [inspector](e2e/execution-inspector-ux.spec.ts), [inspector lifetime](e2e/execution-inspector-lifetime.spec.ts). Backend authority and browser stale-response isolation are distinct.                                                                                                                            |
 
+## Authoring and development workflows
+
+Both development workflows use the same [required inputs](workflow/cases/software-development-flow/cases/reader-inputs.yaml),
+[review checklists](workflow/cases/software-development-flow/cases/checklist-inputs.yaml) and
+[review decisions](workflow/cases/software-development-flow/cases/dispositions.yaml).
+Use the corresponding suite entry to check each language.
+
+Workflow Management Flow uses [response cases](workflow/cases/workflow-management-flow/cases/response-contracts.yaml)
+for accepted answers and refusals. The [compatibility suite](workflow/scenarios/workflow-management-flow-compatibility.test.ts)
+combines archived pauses with [current replies](workflow/cases/workflow-management-flow/cases/continuation.yaml)
+to check recovery on the same execution. The [template tests](unit/workflow-engine/wmf-complexity-tiers.test.ts)
+run [approval and repair cases](fixtures/workflow-templates/) against the graphs delivered by the bootstrap.
+
 ## Task identity
 
 [Current scenarios](workflow/cases/) exercise task changes, review decisions and completion.

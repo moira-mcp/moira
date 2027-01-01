@@ -16,7 +16,21 @@ cases:
       - request-new-source
       - no-register-revise-plan
       - report-gap
-    checks: [missing-records, register-missing]
+    checks:
+      - at: revise-plan
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect: original-plan-open
 
   - id: review-changes-source
@@ -39,7 +53,21 @@ cases:
       - plan-needs-register
       - no-register-after-plan-review
       - report-gap
-    checks: [missing-records, register-missing]
+    checks:
+      - at: replan-from-plan-review
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect: original-plan-open
 
   - id: planning-assumption
@@ -64,7 +92,21 @@ cases:
       - reassess-plan
       - no-register-after-plan-reassess
       - report-gap
-    checks: [missing-records, register-missing]
+    checks:
+      - at: replan-from-plan-reassess
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - register-missing
     expect: original-plan-open
 
   - id: plan-blocked
@@ -98,7 +140,23 @@ cases:
           because: A blocked repair cannot publish a replacement plan.
       - blocked-plan-repair
       - report-gap
-    checks: [missing-records, { final: { plan_review_round: 1 } }]
+    checks:
+      - at: fix-plan
+        visit: all
+        directive:
+          - ./moira-ws/robust-task-ledger-20261001-0900/
+          - assignment.md
+          - planning.md
+          - decisions.md
+          - retry.md
+          - revision.md
+          - review.md
+        notDirective:
+          - workflow-guide.md
+          - delivery.md
+      - missing-records
+      - final:
+          plan_review_round: 1
     expect: original-plan-open
 
   - id: plan-repair

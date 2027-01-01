@@ -83,6 +83,9 @@ cases:
       - sync-local-file-synced
       - notify: notify-finished
     checks:
+      - from: ask-upload
+        before: notify-upload-saving
+        writes: { upload_success: pending, repository_result: authorized }
       - at: save-workflow-to-target
         variables: { upload_success: pending, repository_result: authorized }
       - at: sync-local-file
@@ -268,6 +271,29 @@ cases:
       - revise-edit-requirements-none
       - check-minimal-edit
       - finish-without-upload
+    checks:
+      - at: revise-edit-requirements
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/conversation.md → Requirements that apply across the work
+      - at: apply-workflow-changes
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md → Apply the rules in the resulting workflow
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/review-repair.md → Findings across the run
+      - at: ask-upload
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/reporting.md → Remaining suggestions
+      - at: review-workflow-minimum
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/review-repair.md → Findings across the run
+      - at: create-edit-plan
+        directive:
+          - ./moira-ws/workflow-management-flow-checklist-edit/reference/design.md
+          - Apply the relevant authoring rules
+        notDirective:
+          - reference/evidence.md
+      - at: present-edit-plan
+        notDirective:
+          - raising the level
     expect:
       status: completed
       at: end
