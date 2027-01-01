@@ -1,0 +1,43 @@
+cases:
+  - id: implementation-is-not-advice
+    title: Advice cannot close implementation even with a positive technical verdict
+    steps: [start-confirmation, request-advice, selector-ready, hold]
+    checks: [no-acceptance, { at: collect-result, directive: ["Select only a public workflow"] }]
+    expect: blocked
+  - id: public-specialist
+    title: A specialist must use a public workflow
+    steps:
+      - start-program
+      - branch-study
+      - announce
+      - answer: request-advice
+        with: { route: child }
+      - at: collect-result
+        input: { stage: stop, cause: No public specialist is available. }
+      - hold
+    checks:
+      - at: collect-result
+        directive: [Select only a public workflow, lookup]
+    expect: blocked
+  - id: no-direct-implementation
+    title: A direct answer cannot replace development
+    steps: [start-confirmation, write-plan, hold]
+    checks: [no-acceptance]
+    expect: blocked
+  - id: required-brief
+    title: The assignment needs a reference
+    steps:
+      - start-confirmation
+      - answer: assign-engineer
+        without: [assignment_ref]
+        reject:
+          {
+            rule: required,
+            field: assignment_ref,
+            because: The result must belong to the assigned work.,
+          }
+      - deliver
+    expect:
+      status: completed
+      at: end
+      variables: { product_status: accepted, technical_status: passed }

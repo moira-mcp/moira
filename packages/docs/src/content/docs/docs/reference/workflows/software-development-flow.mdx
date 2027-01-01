@@ -5,7 +5,15 @@ description: Plan and verify a repository change, resolve questions about scope 
 
 Software Development Flow (SDF) takes a self-contained repository change through implementation, tests, documentation, independent review and authorized local work. It follows the same path on its own or as part of a larger program. A caller such as [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) judges product fit after the run ends. SDF needs no access to the caller’s internal plan or approval steps.
 
-Check for an existing run first. For a new assignment, start before investigating the code or drafting a plan. For child work, replace `none` with the running parent’s Process ID. Use the Start attempt ID from `prepare` in the second call.
+## Choose an edition
+
+Use `moira/software-development-flow` for ordinary development, including conversations in Russian. Choose the separate `moira/software-development-flow-ru` only when your current instructions explicitly call for coarse Russian working language with profanity. For example, “Discuss the task in Russian” leaves the standard edition in place. To opt in, ask “Use the Russian SDF edition with coarse working language.” Both editions follow the same checks and limits on authority.
+
+The coarse style applies to [working discussions and notes](/docs/reference/workflows/software-development-flow-ru/). Keep project files, commits, pull requests and publications free of profanity from the first draft.
+
+## Start a run
+
+Check for an existing run first. For a new assignment, start before investigating the code or drafting a plan. The example starts the standard edition. For the coarse Russian edition, set `workflowId` to `moira/software-development-flow-ru` in `prepare`. For child work, replace `none` with the running parent’s Process ID. Use the Start attempt ID from `prepare` in the second call.
 
 ```js
 mcp__moira__execution({

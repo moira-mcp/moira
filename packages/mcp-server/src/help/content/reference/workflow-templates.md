@@ -34,6 +34,8 @@ Before investigating causes, examining task materials or planning, compare plaus
 
 Start [Software Development Flow](/docs/reference/workflows/software-development-flow/) before analyzing requirements. Keep implementation, tests, documentation, review and authorized local commits for one coherent result in the same run. A small change can stand alone.
 
+For ordinary work, including work in Russian, choose `moira/software-development-flow`. Choose `moira/software-development-flow-ru` only with explicit instructions to use coarse Russian working language. In both editions, [keep deliverables free of profanity](/docs/reference/workflows/software-development-flow/#choose-an-edition).
+
 Keep related units in one run. If independently useful outcomes warrant separate development cycles, explain the split and wait for the user's decision. On refusal keep the full task in this run. With consent, keep the current run for the first part and give the remaining work a home in a new or existing parent. [Product Orchestrator](/docs/reference/workflows/product-orchestrator/) can assess the product between completed parts. The caller checks authority for release and deployment.
 
 ## Start the selected workflow

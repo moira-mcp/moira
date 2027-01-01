@@ -215,7 +215,8 @@ If a required revision is unavailable, keep the affected work open.
 
 When designing a program with product acceptance between development cycles, give the developer one
 useful outcome at a time. A coordinator such as Product Orchestrator retains the full request.
-For each development outcome, it waits for one SDF to finish, judges the result and decides what can proceed.
+For each implementation, the worker [chooses a public development workflow](/docs/reference/workflows/product-orchestrator/#collect-the-result).
+The coordinator waits for that run to finish, judges the result and decides what can proceed.
 The first assignment should make sense on its own.
 
 > An invited teammate can open one email link, join the intended organization as a reader

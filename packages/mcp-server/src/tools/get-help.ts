@@ -456,6 +456,7 @@ function getTopicList(helpDirectory = HELP_CONTENT_DIR): string {
   result += `| --------------------- | -------------- |\n`;
   result += `| a product goal or defect needing independent acceptance of the result, from a single focused change to exploration and development | \`moira/product-orchestrator\` |\n`;
   result += `| repository work such as "develop feature", "build feature" or "fix bug", including requirements discovery through implementation and review | \`moira/software-development-flow\` |\n`;
+  result += `| repository work explicitly requesting coarse Russian working language with profanity, while keeping deliverables clean from the first draft | \`moira/software-development-flow-ru\` |\n`;
   result += `| a known checklist needing a durable cursor, ordered execution and revision of unfinished items | \`moira/todo-list\` |\n`;
   result += `| a bounded non-development filesystem task that needs its own plan and review | \`moira/quick-task\` |\n`;
   result += `| complex critical task needing durable recovery, cause-aware independent review, bounded result/evidence repair, replanning, and truthful incomplete delivery | \`moira/robust-task\` |\n`;

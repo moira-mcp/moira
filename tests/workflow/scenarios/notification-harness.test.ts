@@ -70,7 +70,7 @@ for (const { slug } of readWorkflowCatalog()) {
       expect(deliveryProblems(workflow, example, run)).toEqual([]);
       const marked = run.notifications.filter((m) => /🙋 waiting for you: [^\n]+$/u.test(m.text));
       const questions = run.notifications.filter((m) =>
-        /\b(?:choose|approve|reject)\b|accept it to finish|accept if this meets your goal|ask for rework|\?/iu.test(
+        /\b(?:choose|approve|reject)\b|accept it to finish|accept if this meets your goal|ask for rework|принимай или отклони|примешь —|устрани помеху|\?/iu.test(
           m.text,
         ),
       );

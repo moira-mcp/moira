@@ -115,6 +115,11 @@ Both directories must exist. Use regular `.yaml` or `.yml` files directly inside
   anchors within one file. Answers and sequences share a namespace. A case can reference
   an outcome by name in `expect`. A standalone suite can define the same sections inline.
 
+For editions that share a graph, reuse the grouped suite with
+[`localization.suite`](../workflow/cases/software-development-flow-ru.yaml). Give the sibling directory
+name and map each node's exact inline check fragments to their translations in `localization.wording`.
+Unused translations fail loading. Fixture references, inputs, variables and expected routes stay shared.
+
 For example, the [monthly plan](../workflow/cases/robust-task/fixtures/large-plans.yaml)
 uses the same two actions for each day with a different evidence path.
 

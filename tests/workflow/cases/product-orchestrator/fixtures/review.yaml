@@ -3,18 +3,15 @@ answers:
     at: choose-work
     input:
       route: child
-      workflow: moira/software-development-flow
       assignment_ref: pickup-selector
   select-picker:
     at: choose-work
     input:
       route: child
-      workflow: moira/software-development-flow
       assignment_ref: choose-branch
   request-advice:
     at: choose-work
     input:
-      workflow: moira/verified-research
       assignment_ref: lookup
       route: assist
   write-plan:

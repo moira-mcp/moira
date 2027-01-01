@@ -296,7 +296,48 @@ function compileCases({
 }
 
 type Location = { group?: string; file: string };
-const grouped = z.strictObject({ ...source, layout: z.literal("grouped") });
+const localization = z.strictObject({
+  suite: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
+  wording: z.record(name, z.record(name, name)),
+});
+const grouped = z.strictObject({
+  ...source,
+  layout: z.literal("grouped"),
+  localization: localization.optional(),
+});
+
+// Translate only prose. Selectors, answers, variables and expected routes stay shared.
+function localize(
+  cases: z.infer<typeof group>["cases"],
+  { wording }: z.infer<typeof localization>,
+) {
+  const unused = new Map(
+    Object.entries(wording).map(([node, table]) => [node, new Set(Object.keys(table))]),
+  );
+  for (const example of cases) {
+    for (const check of example.checks ?? []) {
+      if (typeof check === "string") continue;
+      const node = "at" in check ? check.at : "notify" in check ? check.notify : undefined;
+      if (!node || !unused.has(node)) continue;
+      const translate = (text: string) => {
+        unused.get(node)?.delete(text);
+        return Object.hasOwn(wording[node], text) ? wording[node][text] : text;
+      };
+      if ("at" in check) {
+        for (const key of ["directive", "directiveOnce", "notDirective"] as const)
+          if (check[key]) check[key] = check[key].map(translate);
+      } else if ("notify" in check) {
+        if (check.includes) check.includes = check.includes.map(translate);
+        if (check.excludes) check.excludes = check.excludes.map(translate);
+        if (check.firstLine) check.firstLine = translate(check.firstLine);
+        if (check.progressList) check.progressList = translate(check.progressList);
+      }
+    }
+  }
+  for (const [node, texts] of unused)
+    if (texts.size)
+      throw new Error(`Unused localized expectations for ${node}: ${[...texts].join(", ")}`);
+}
 
 function fromFile<T>(file: string, read: (data: unknown) => T): T {
   try {
@@ -335,7 +376,7 @@ export function loadCases(file: string) {
   if (file === "-" || file === "/dev/stdin")
     throw new Error("Standard input needs a standalone suite. Expand the group first.");
   const { dir, name: stem } = parsePath(file);
-  const root = join(dir, stem);
+  const root = join(dir, entry.localization?.suite ?? stem);
   if (!stem || stem === "." || stem === ".." || !lstatSync(root).isDirectory())
     throw new Error(`Expected a case directory beside ${file}`);
   const library = fixtures.parse({});
@@ -366,6 +407,7 @@ export function loadCases(file: string) {
     }
   }
   if (!examples.length) throw new Error(`No case groups in ${root}`);
+  if (entry.localization) localize(examples, entry.localization);
   return { ...compileCases({ ...entry, ...library, cases: examples }), locations };
 }
 

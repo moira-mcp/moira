@@ -1,0 +1,186 @@
+workflow: software-development-flow-ru
+layout: grouped
+localization:
+  suite: software-development-flow
+  wording:
+    validate-feature-wide:
+      including carried work: включая перенесённую работу
+      counterevidence: ответами, опровержениями и полной разницей
+      Verify the actual incoming cause: На входную причину
+      overall DoD: общий DoD
+      full applicable build: всю применимую сборку
+      Keep mandatory repeats: не проеби обязательные повторы
+    review-final-semantics:
+      accepted origins and deferred joins: принятым исходным результатам и отложенным стыкам
+      counterevidence: связь опровержений с номерным вердиктом
+      ./moira-ws/example/plans/1/feature-validation.md against the actual validate-feature-wide attempt: ./moira-ws/example/plans/1/feature-validation.md с фактической попыткой validate-feature-wide
+      Require the full run after code changes: после правок кода требуй полный прогон
+      own assessment before disclosing reports or prior conclusions: отчёты и прежние выводы лишь после оценки критика
+      coverage, architecture and verification with status: coverage, architecture и verification со статусом
+      standards/review.md → Reviewer continuity: standards/review.md#reviewer-continuity
+    checkpoint-plan-unit:
+      With current permission: При действующем разрешении
+      preserve the reproducible base and delta: сохрани воспроизводимую базу и изменения
+      Resolve interrupted operations first: сперва разберись с прерванными операциями
+    finalize-feature:
+      Check current authority again: Заново сверь права
+      Without commit rights preserve the base and delta: без права коммита сохрани базу и разницу
+      Commit only the permitted remainder.: коммить лишь разрешённый остаток
+    review-plan:
+      independent assessment before sharing earlier reports: Лишь после оценки критика дай старые отчёты
+      plans/1/plan.md, all linked assignments and actual plan_units order: plans/1/plan.md, все связанные задания и порядок plan_units как есть
+      plans/2/plan.md, all linked assignments and actual plan_units order: plans/2/plan.md, все связанные задания и порядок plan_units как есть
+      Even if coverage is complete: Даже при полном охвате
+      Name the earlier check: назови раннюю проверку
+      repair for harmful grouping: Проёб лишь в разбивке — repair
+    review-unit-completeness:
+      counterevidence: опровержения по ссылкам даже этой итерации
+      Check Deterministic and Runtime: сверь Deterministic и Runtime
+      finding author: не проеби автора, весь diff
+      Reviewer continuity: "#reviewer-continuity"
+      Reviewer continuity, Independent judgment: "#reviewer-continuity, #independent-judgment"
+      Start fresh for each unit: для каждого пункта и отдельно целого начинай с нуля
+      own assessment before disclosing reports or prior conclusions: до собственной оценки критика нихуя из отчётов и выводов не раскрывай
+      coverage, architecture and verification with status: coverage, architecture и verification со статусом
+      standards/review.md → Reviewer continuity: standards/review.md#reviewer-continuity
+    implement-plan-unit:
+      On return read ./moira-ws/example/plans/1/step-1/unit-report.md before edits.: При возврате до правок сверь по ./moira-ws/example/plans/1/step-1/unit-report.md
+      Match the exact self-check, documentation or checkpoint gap: конкретный проёб самопроверки, документации или фиксации
+    create-and-upload-step-report:
+      Runtime and the current result in ./moira-ws/example/plans/1/step-1/unit-report.md: Runtime и текущий результат в ./moira-ws/example/plans/1/step-1/unit-report.md
+    repair-runtime:
+      current Runtime failure to ./moira-ws/example/plans/1/step-1/unit-report.md: нынешний сбой Runtime с ./moira-ws/example/plans/1/step-1/unit-report.md
+    repair-cheap-validation:
+      current Deterministic failure to ./moira-ws/example/plans/1/step-1/unit-report.md: нынешний сбой Deterministic с ./moira-ws/example/plans/1/step-1/unit-report.md
+    approve-current-unit-closure:
+      In iteration-1/ use test-adequacy-review.md: В iteration-1/ не проеби нужное ревью — test-adequacy-review.md
+      for the corresponding review: нужное ревью — test-adequacy-review.md или completeness-review.md
+      A rejection is not permission to close: отказ ни хуя не разрешает закрыть
+      execution action await-user: действие запуска await-user
+    revise-plan-after-feedback:
+      plans/2/plan.md keep the source decision: plans/2/plan.md не проеби исходное решение
+    assemble-revised-plan:
+      plans/1/plan.md with its assignments: plans/1/plan.md с заданиями
+      plans/2/plan.md and every step-N/plan.md: plans/2/plan.md и все step-N/plan.md
+      A correction or redesign requires an open position.: Исправление и смена решения требуют открытой позиции
+      Restore it in this same edition: проебалась — восстанови здесь же
+      Put independent acceptance before the work it could redirect: до зависимой работы поставь независимую приёмку, если та сменит курс
+    create-final-report:
+      /feature-validation.md, actual diff: /feature-validation.md, реальный diff
+      /feature-validation.md. Preserve the independent verdict.: /feature-validation.md, верни только final_disposition=recheck и progress_finalize_outcome, независимый вердикт не перехуярь.
+    report-and-accept-feature:
+      clarification: При прямом возврате за пояснением
+    notify-final-approval:
+      "Choose: Accept the result to continue to local closure, or explain what needs to change.": Примешь — закончим локально, иначе скажи, что перехуярить.
+      request a revised plan: запроси пересмотренный план
+      "Limitations: Exports larger than 10,000 rows": Не проеби ограничения — Exports larger than 10,000 rows
+      "Final report: https://5bd31ded.static.moira.example/": Что дохуярили, смотри в итоговом отчёте — https://5bd31ded.static.moira.example/
+    notify-finalization-blocker:
+      "🚧 *Finishing is blocked* — The repository is locked by another process\n\nChoose: fix it and let the agent try again, finish without the final local commit":
+        |-
+        🚧 *Закончить мешает эта хуйня* — The repository is locked by another process
+
+        Устрани помеху и дай повторить, закончи без финального локального коммита, не проебав проверенное, или останови весь запуск.
+        Пока причина та же, повторять нехуй, опять сорвётся.
+      🚧 *Finishing is blocked* — The repository is locked by another process: 🚧 *Закончить мешает эта хуйня* — The repository is locked by another process
+      "Choose: fix it and let the agent try again, finish without the final local commit (the verified work stays), or end the whole run.": Устрани помеху и дай повторить, закончи без финального локального коммита, не проебав проверенное, или останови весь запуск.
+    notify-workflow-finished-without-finalization:
+      ⚠️ *Finished without the final local commit* — The repository is locked by another process: ⚠️ *Закончили, финальный локальный коммит не хуярили* — The repository is locked by another process
+      committing the remaining changes is left to you: оставшиеся изменения коммитить тебе
+    notify-workflow-stopped:
+      ⛔ *Stopped* — you ended the run. The staging database is down: ⛔ *По твоему решению дальше не хуярим* — The staging database is down
+      nothing after this point was done: дальше нихуя не делали
+      you ended the run. The package registry is unreachable: По твоему решению дальше не хуярим* — The package registry is unreachable
+      The work done so far stays in the repository; nothing after this point was done.: Сделанное в репозитории, дальше нихуя не делали.
+      you ended the run. The staging database is down: По твоему решению дальше не хуярим* — The staging database is down
+      you ended the run. The repository is locked by another process: По твоему решению дальше не хуярим* — The repository is locked by another process
+    notify-plan-approval:
+      "🎯 Goal: Users can download their data as a spreadsheet": 🎯 Нахуя — Users can download their data as a spreadsheet
+      replaces the previous plan: Прежний план заменён, по нему не хуярим.
+      "🎯 Goal: Users can queue large exports and keep working": 🎯 Нахуя — Users can queue large exports and keep working
+      "🎯 Goal: Users can export only their own projects": 🎯 Нахуя — Users can export only their own projects
+      Approve it and the work goes ahead on this plan, or reject it with feedback: Одобришь — начнём по плану, отклонишь с замечаниями — перехуярим.
+    notify-implementation-started:
+      "🎯 Goal: Users can download their data as a spreadsheet": 🎯 Нахуя — Users can download their data as a spreadsheet
+      replaces the previous plan: Прежний план заменён, по нему не хуярим.
+      "🎯 Goal: Users can queue large exports and keep working": 🎯 Нахуя — Users can queue large exports and keep working
+      ▶️ *Plan review passed. Checking where to start.*: ▶️ *План прошёл ревью, сверяем, откуда хуярить*
+    notify-unit-closure-agent:
+      Unit 1 “Add the export endpoint”: 1 «Add the export endpoint»
+      Revising the plan before more work.: До пересмотра плана дальше не хуярим.
+      Updating the remaining work to cover the correction.: Включаем в остаток исправление проёба.
+      Revisiting the design under the same requirements.: Перехуярим решение по прежним требованиям.
+    notify-unit-approval:
+      "📝 0/2: Add the export endpoint\n\n🙋 waiting for you: Unit review · 1/2": |-
+        📝 0/2: Add the export endpoint
+
+        🙋 waiting for you: Принимаем или нашли проёб · 1/2
+      "📝 1/3: Add the export job\n\n🙋 waiting for you: Unit review · 2/3": |-
+        📝 1/3: Add the export job
+
+        🙋 waiting for you: Принимаем или нашли проёб · 2/3
+      "📝 2/3: Add the export button\n\n🙋 waiting for you: Unit review · 3/3": |-
+        📝 2/3: Add the export button
+
+        🙋 waiting for you: Принимаем или нашли проёб · 3/3
+      👤 *Unit 1 “Add the export endpoint” is ready for your review* — The endpoint returns the data as a spreadsheet: 👤 *Пора проверить, что нахуярили в 1 «Add the export endpoint»* — The endpoint returns the data as a spreadsheet
+      "Report:": Что нахуярили, смотри в отчёте —
+    notify-report-ready:
+      "Report: http://3f1c.static.moira-localhost.localtest.me:8100/": Что нахуярили, смотри в отчёте — http://3f1c.static.moira-localhost.localtest.me:8100/
+      "Report: http://7b82.static.moira-localhost.localtest.me:8100/": Что нахуярили, смотри в отчёте — http://7b82.static.moira-localhost.localtest.me:8100/
+      "🖼 *Unit 2 “Add the export button” passed review* — The endpoint returns the data as a spreadsheet\n\nReport: https://moira.example/artifacts/unit-report.html":
+        |-
+        🖼 *2 «Add the export button» прошёл ревью без блокирующих проёбов* — The endpoint returns the data as a spreadsheet
+
+        Что нахуярили, смотри в отчёте — https://moira.example/artifacts/unit-report.html
+    notify-workflow-complete:
+      "Final report: http://9af2.static.moira-localhost.localtest.me:8100/": Что дохуярили, смотри в итоговом отчёте — http://9af2.static.moira-localhost.localtest.me:8100/
+      🏁 *Development finished* — The export changes remain uncommitted in the working tree for maintainer review.: 🏁 *Разработку дохуярили* — The export changes remain uncommitted in the working tree for maintainer review.
+      "Final report: https://5bd31ded.static.moira.example/": Что дохуярили, смотри в итоговом отчёте — https://5bd31ded.static.moira.example/
+      🏁 *Development finished* — The export changes were committed locally and await maintainer review.: 🏁 *Разработку дохуярили* — The export changes were committed locally and await maintainer review.
+      🏁 *Development finished* — The working tree was already clean, so no commit was needed and release is no longer authorized.: 🏁 *Разработку дохуярили* — The working tree was already clean, so no commit was needed and release is no longer authorized.
+      "Final report: https://7ae19dc3.static.moira.example/": Что дохуярили, смотри в итоговом отчёте — https://7ae19dc3.static.moira.example/
+    notify-unit-approval-report:
+      Unit 2 “Add the export button” is ready for your review: Пора проверить, что нахуярили в 2 «Add the export button»
+      "Report: https://moira.example/artifacts/unit-report.html": Что нахуярили, смотри в отчёте — https://moira.example/artifacts/unit-report.html
+    notify-health-blocker:
+      🚧 *Blocked before planning* — The package registry is unreachable: 🚧 *До плана ходу нет из-за этой хуйни* — The package registry is unreachable
+      "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays.": Устрани помеху и дай повторить или останови весь запуск, сделанное не проебём.
+    notify-runtime-blocker:
+      🚧 *Unit 1 “Add the export endpoint” is blocked* — The package registry is unreachable: 🚧 *1 «Add the export endpoint» упёрся в хуйню* — The package registry is unreachable
+      "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays.": Устрани помеху и дай повторить или останови весь запуск, сделанное не проебём.
+    notify-feature-blocker:
+      🚧 *The final checks are blocked* — The package registry is unreachable: 🚧 *Итоговые проверки упёрлись в хуйню* — The package registry is unreachable
+      "Choose: fix it and let the agent try again, or end the whole run — the work done so far stays.": Устрани помеху и дай повторить или останови весь запуск, сделанное не проебём.
+    repair-unit-completeness:
+      including permanent documentation: включая постоянную документацию
+      no project delta since review: без изменений проекта с ревью
+      Reviewer continuity: "#reviewer-continuity"
+    diagnose-systemic-defect:
+      closed final work requires a correction unit: закрытое на финале требует пункта исправления
+      bypass and consumer: обходам и потребителям
+      without project edits.: Без правок проекта
+      Compare prior fixes: Сверь прежние правки
+      Stop unchanged cycles: не хуярь повторы без перемен
+    revise-plan-for-replan:
+      If that exact final review recorded systemic_repair, open its adjacent repair.md: при systemic_repair в том самом финальном ревью не проеби соседний repair.md
+      Hold a missing or mismatched diagnosis.: Без нужного диагноза или при несовпадении стой
+    repair-feature-validation:
+      ./moira-ws/example/plans/1/feature-validation.md for the actual repository_failure attempt: ./moira-ws/example/plans/1/feature-validation.md по реальной попытке repository_failure
+    design-solution:
+      Design before a plan: "#design-before-a-plan"
+      Reuse a design where its guarantees fit: "#reuse-a-design-where-its-guarantees-fit"
+      Ownership under change: "#ownership-under-change"
+    review-solution:
+      Obtain fresh independent review: Свежему независимому критику дай сразу разрешённые исходные реплики, принятые предложения, поправки и ограничения
+      Obtain the critic's assessment before sharing prior judgments and responses.: После оценки дай старые выводы и ответы
+    create-plan:
+      before dependent work: до зависимой работы
+      separate acceptance adds no decision: Если отдельная приёмка ничего не меняет в решении, связанное дробить нехуй
+    repair-plan:
+      Move a decisive acceptance before the work that depends on it: решающую приёмку поставь до зависимой работы
+    complete-plan-unit:
+      Credit only what the observation distinguishes: Зачти лишь различимое
+    validate-runtime:
+      Use the actual target for platform-dependent or uncertain behavior: При сомнениях или зависимости от платформы проверяй на целевой
+      direct sources for iteration 2: прямыми источниками итерации 2
