@@ -104,7 +104,10 @@ cases:
     expect:
       status: completed
       at: end-intake-blocked
-      variables: {}
+      variables:
+        end-intake-blocked:
+          terminal_status: blocked
+          terminal_reason: The sole permitted register requires consent that has not been granted.
   - id: identity-resume-storage
     title: Resume storage
     steps:
@@ -114,7 +117,7 @@ cases:
           operating_mode: autonomous
           research_question: Does the museum offer guided tours on weekdays?
           research_use: Decide whether to plan a weekday visit
-          research_scope:
+          research_scope: &id001
             - Current public timetable
             - No group bookings
           output_language: English
@@ -130,4 +133,22 @@ cases:
     expect:
       status: waiting
       at: frame-research
-      variables: {}
+      variables:
+        storage_selected: true
+        storage_mode: workspace
+        framing_scope: initial
+        operating_mode: autonomous
+        research_question: Does the museum offer guided tours on weekdays?
+        research_use: Decide whether to plan a weekday visit
+        research_scope: *id001
+        output_language: English
+        target_audience: Trip planners
+        confidentiality_ceiling:
+          Use only the public museum website. No personal data. Private conversation storage
+          is permitted.
+    checks:
+      - at: frame-research
+        directive:
+          - guides/sources.md
+          - Does the museum offer guided tours on weekdays?
+          - Use only the public museum website. No personal data. Private conversation storage is permitted.

@@ -3277,6 +3277,14 @@ describe("software-development-flow canonical naming and genuine earlier-unit co
     expect(existsSync(join(run.callerRoot, unitRoot, "plan.md"))).toBe(false);
     retained(files);
     expect(readFileSync(check, "utf8")).toBe(encoderCheck);
+    // An old client reads these instructions from disk. A byte match to today's
+    // graph alone cannot detect losing the recovery instructions in both places.
+    expect(readFileSync(join(guidance, "retry.md"), "utf8")).toContain(
+      "Include the actual visit after a pause",
+    );
+    expect(readFileSync(join(guidance, "plan-layout.md"), "utf8")).toContain(
+      "original unit section",
+    );
     const checkVisit = paused.visits?.find(({ nodeId }) => nodeId === "validate-cheap");
     expect(checkVisit).toBeDefined();
     const origin = `validate-cheap visit ${checkVisit!.seq}, unchanged encoder: ${checkPath}`;

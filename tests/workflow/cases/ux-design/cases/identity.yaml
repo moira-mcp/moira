@@ -16,4 +16,14 @@ cases:
     expect:
       status: waiting
       at: create-design-package
-      variables: {}
+      variables:
+        operating_mode: autonomous
+        design_package_path: ./moira-ws/ux-design-${executionId}/design-package.md
+        validation_plan_path: ./moira-ws/ux-design-${executionId}/validation-plan.md
+    checks:
+      - at: create-design-package
+        variables:
+          capture-design-contract: { intake_status: ready }
+        directive:
+          - design-contract.md
+          - interaction.md

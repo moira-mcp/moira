@@ -69,11 +69,26 @@ cases:
       at: execute-step
       variables:
         current_step: 2
+    checks:
+      - at: initialize-workspace
+        directive:
+          - Before completing intake persist
+          - Guides arrive next
+      - at: teleport-replan
+        directive:
+          - Do not change the plan, name
+          - decisions.md
+      - at: execute-step
+        visit: last
+        directive:
+          - Verify release facts
   - id: identity-incomplete-delivery
     title: Incomplete delivery
     checks:
       - notify: notify-completion
-        includes: [Completed with open items, verification of CSV export is still open]
+        includes:
+          - Completed with open items
+          - verification of CSV export is still open
     steps:
       - at: initialize-workspace
         input:

@@ -574,7 +574,7 @@ cases:
         teleportTo: teleport-revise-tasks
       - at: teleport-revise-tasks
         input:
-          tasks:
+          tasks: &id001
             - action: Draft release notes
               expected_result: Notes cover the released changes
             - action: Review release notes
@@ -588,25 +588,43 @@ cases:
       at: execute-task
       variables:
         current_task: 2
+        total_tasks: 3
+        tasks: *id001
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+    checks:
+      - at: capture-requirements
+        directive:
+          - actually persist the human name
+          - workflow-guide.md
+      - at: teleport-revise-tasks
+        directive:
+          - Update the title for a scope change
+          - Name the run in workflow-guide.md
+      - at: execute-task
+        visit: last
+        directive:
+          - Review release notes
+          - The approved notes are accurate
   - id: identity-resume-first-task
     title: Resume first task
     steps:
-      - &id001
+      - &id003
         at: materialize-workflow-guide
         input: {}
-      - &id002
+      - &id004
         at: capture-requirements
         input: {}
-      - &id003
+      - &id005
         at: obtain-tasks
         input:
-          tasks:
+          tasks: &id002
             - action: Draft release notes
               expected_result: Notes cover the released changes
             - action: Review release notes
               expected_result: The approved notes are accurate
           progress_checklist_outcome: Draft and review release notes
-      - &id004
+      - &id006
         notify: notify-checklist-ready
       - at: execute-task
         input:
@@ -617,13 +635,27 @@ cases:
       at: execute-task
       variables:
         current_task: 2
+        total_tasks: 2
+        tasks: *id002
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+    checks:
+      - at: capture-requirements
+        directive:
+          - actually persist the human name
+          - workflow-guide.md
+      - at: execute-task
+        visit: last
+        directive:
+          - Review release notes
+          - The approved notes are accurate
   - id: identity-revise-second-task
     title: Revise second task
     steps:
-      - *id001
-      - *id002
       - *id003
       - *id004
+      - *id005
+      - *id006
       - at: execute-task
         input:
           evidence: The draft lists CSV export and matches the release manifest
@@ -632,7 +664,7 @@ cases:
         teleportTo: teleport-revise-tasks
       - at: teleport-revise-tasks
         input:
-          tasks:
+          tasks: &id007
             - action: Draft release notes
               expected_result: Notes cover the released changes
             - action: Check CSV examples
@@ -646,13 +678,31 @@ cases:
       at: execute-task
       variables:
         current_task: 2
+        total_tasks: 3
+        tasks: *id007
+        current_task_action: Check CSV examples
+        current_task_expected_result: Examples match the export
+    checks:
+      - at: capture-requirements
+        directive:
+          - actually persist the human name
+          - workflow-guide.md
+      - at: teleport-revise-tasks
+        directive:
+          - Update the title for a scope change
+          - Name the run in workflow-guide.md
+      - at: execute-task
+        visit: last
+        directive:
+          - Check CSV examples
+          - Examples match the export
   - id: identity-resume-verified-draft
     title: Resume verified draft
     steps:
-      - *id001
-      - *id002
       - *id003
       - *id004
+      - *id005
+      - *id006
       - at: execute-task
         input:
           evidence: Draft directly inspected
@@ -662,3 +712,17 @@ cases:
       at: execute-task
       variables:
         current_task: 2
+        total_tasks: 2
+        tasks: *id002
+        current_task_action: Review release notes
+        current_task_expected_result: The approved notes are accurate
+    checks:
+      - at: capture-requirements
+        directive:
+          - actually persist the human name
+          - workflow-guide.md
+      - at: execute-task
+        visit: last
+        directive:
+          - Review release notes
+          - The approved notes are accurate

@@ -5,7 +5,7 @@ cases:
       - at: materialize-workspace
         input: {}
       - at: author
-        input:
+        input: &id001
           author_outcome: source_gap
           source_issue: The approved checkout retry policy required by request.md is missing.
       - at: resolve-source
@@ -16,4 +16,12 @@ cases:
     expect:
       status: completed
       at: end-blocked
-      variables: {}
+      variables:
+        end-blocked:
+          document_status: blocked
+          blocked_reason: Supply the approved retry policy before documenting checkout behavior.
+          return_owner: Product owner
+    checks:
+      - at: resolve-source
+        variables:
+          author: *id001

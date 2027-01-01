@@ -33,6 +33,8 @@ localization:
       Even if coverage is complete: Даже при полном охвате
       Name the earlier check: назови раннюю проверку
       repair for harmful grouping: Проёб лишь в разбивке — repair
+    review-test-adequacy:
+      Match Deterministic in: Сверь Deterministic в
     review-unit-completeness:
       counterevidence: опровержения по ссылкам даже этой итерации
       Check Deterministic and Runtime: сверь Deterministic и Runtime

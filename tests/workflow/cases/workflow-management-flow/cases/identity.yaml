@@ -8,9 +8,7 @@ cases:
           operating_mode: autonomous
           workspace_path: ./moira-ws/workflow-management-flow-release-checklist-create-20261003-1420
           progress_source_outcome: Selected a private workspace for the new release checklist
-          request_basis:
-            Create a private release checklist workflow autonomously. Keep it local. Do not publish
-            it.
+          request_basis: Create a private release checklist workflow autonomously. Keep it local. Do not publish it.
       - at: materialize-workspace-bootstrap
         input: {}
       - at: gather-workflow-requirements
@@ -22,3 +20,14 @@ cases:
       at: design-workflow-structure
       variables:
         complexity_tier: complex
+    checks:
+      - at: get-action-type
+        directive:
+          - Before completing intake, persist
+          - update-task-title
+        notDirective:
+          - reference/
+      - at: gather-workflow-requirements
+        directive:
+          - Create a private release checklist workflow autonomously. Keep it local. Do not publish it.
+          - reference/identity.md
