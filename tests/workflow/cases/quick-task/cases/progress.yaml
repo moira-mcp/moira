@@ -137,3 +137,25 @@ cases:
       status: waiting
       at: plan-review
       variables: { plan_steps: *pair, operating_mode: autonomous }
+
+  - id: form-retry
+    title: Correct only the invalid task path in a complete answer from the page
+    steps:
+      - materialize-workspace
+      - answer: get-task-autonomous
+        with:
+          task_file: nope
+          progress_scope_outcome: &summary Captured from the page
+          execution_note: &note Task named on the page
+        reject:
+          rule: pattern
+          field: task_file
+          because: The task path must belong to this workspace.
+      - answer: get-task-autonomous
+        with:
+          progress_scope_outcome: *summary
+          execution_note: *note
+    expect:
+      status: waiting
+      at: create-plan
+      variables: { progress_scope_outcome: *summary, operating_mode: autonomous }

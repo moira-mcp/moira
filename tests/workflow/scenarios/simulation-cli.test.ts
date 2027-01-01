@@ -30,6 +30,18 @@ function agentNode(graph: WorkflowGraph, id: string) {
   return node;
 }
 
+test("without a suite or graph the CLI runs the bundled Robust Task cases", () => {
+  const output = execFileSync(
+    process.execPath,
+    ["--import", "tsx", "tests/simulate.ts", "--case", "no-statement", "--json"],
+    { encoding: "utf8" },
+  );
+  expect(JSON.parse(output)).toMatchObject({
+    workflow: "robust-task",
+    results: [{ id: "no-statement", passed: true }],
+  });
+});
+
 test("comparison reports rendered handoff and notice changes without flagging the generated intake ID", () => {
   const graph = fixture();
   agentNode(graph, "review").directive = "Plan work in {{subject}}";

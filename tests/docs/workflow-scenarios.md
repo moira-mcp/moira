@@ -413,8 +413,10 @@ when a technical assertion needs the visits of a catalog example.
 
 For a linear MCP or browser setup, [caseReplies](../helpers/case-replies.ts) expands the execution
 ID and returns accepted answers in order. Use `input(nodeId)` only if that request has one accepted
-answer. Use `actions` for repeated visits. This helper skips refusals and notifications and rejects
-jumps. When the operation under test involves a refusal, a teleport or an external actor,
+answer. Use `actions` for repeated visits. Both skip refusals and notifications. For a form or API
+test, `rejectedInput(nodeId, field)` retrieves the single refused answer matching the rejection
+field. Submit it through the client and check the error and unchanged state before retrying.
+These helpers reject jumps. For a teleport or an external actor,
 [replay the actual steps](../workflow/engine/execution-route.test.ts) and check the waiting
 node before submitting each action.
 

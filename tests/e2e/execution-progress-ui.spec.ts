@@ -279,7 +279,10 @@ test("answering the waiting step from the page continues the run and records the
   const authenticated = await createAuthenticatedMCPClient();
   try {
     const run = await quickTaskAtIntake(authenticated.client);
-    const { workspace } = run;
+    const replies = caseReplies("quick-task", "form-retry", run.processId);
+    const valid = replies.input("get-task");
+    const invalid = replies.rejectedInput("get-task", "task_file");
+    expect(invalid).toEqual({ ...valid, task_file: "nope" });
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/executions/${run.processId}`);
@@ -289,17 +292,21 @@ test("answering the waiting step from the page continues the run and records the
     await expect(form).toHaveAttribute("data-node-id", "get-task");
     // The form lists the step's own fields and the globals it declares; required ones gate submit.
     await expect(page.getByTestId("answer-submit")).toBeDisabled();
-    await page.getByTestId("answer-field-task_file").fill(`${workspace}/task.md`);
-    await page.getByTestId("answer-field-execution_file").fill(`${workspace}/execution.md`);
-    await page.getByTestId("answer-field-operating_mode").selectOption("autonomous");
-    await page.getByTestId("answer-field-progress_scope_outcome").fill("Captured from the page");
-    await page.getByTestId("answer-field-execution_note").fill("Task named on the page");
+    await page.getByTestId("answer-field-task_file").fill(String(valid.task_file));
+    await page.getByTestId("answer-field-execution_file").fill(String(valid.execution_file));
+    await page
+      .getByTestId("answer-field-operating_mode")
+      .selectOption(String(valid.operating_mode));
+    await page
+      .getByTestId("answer-field-progress_scope_outcome")
+      .fill(String(valid.progress_scope_outcome));
+    await page.getByTestId("answer-field-execution_note").fill(String(valid.execution_note));
     // A schema-invalid answer is refused with the step's message and changes nothing.
-    await page.getByTestId("answer-field-task_file").fill("nope");
+    await page.getByTestId("answer-field-task_file").fill(String(invalid.task_file));
     await page.getByTestId("answer-submit").click();
     await expect(page.getByTestId("answer-error")).toContainText(/validation/i);
     await expect(mapCard(page, "scope")).toHaveAttribute("data-status", "waiting");
-    await page.getByTestId("answer-field-task_file").fill(`${workspace}/task.md`);
+    await page.getByTestId("answer-field-task_file").fill(String(valid.task_file));
     const answered = page.waitForResponse(
       (r) => r.url().includes("/answer") && r.request().method() === "POST" && r.status() === 200,
     );
@@ -370,7 +377,6 @@ test("the graph follows the run to its next step after the reader travelled else
   const authenticated = await createAuthenticatedMCPClient();
   try {
     const run = await quickTaskAtIntake(authenticated.client);
-    const { workspace } = run;
     await loginAsAdmin(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${BASE_URL}/executions/${run.processId}?view=graph`);

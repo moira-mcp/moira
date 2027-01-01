@@ -64,13 +64,13 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
     await test.info().attach("cloud-progress.png", { body: png, contentType: "image/png" });
 
     // Answer the intake step through MCP, so the block has a measured pass behind it.
-    await advanceWorkflowExecution(
-      authenticated.client,
-      run,
-      caseReplies("software-development-flow", "autonomous-stop-at-health", run.processId).input(
-        "capture-task-and-context",
-      ),
+    const { actions } = caseReplies(
+      "software-development-flow",
+      "progress-before-approval",
+      run.processId,
     );
+    expect(actions[0].at).toBe("capture-task-and-context");
+    await advanceWorkflowExecution(authenticated.client, run, actions[0].input);
 
     await login(page, owner.email, owner.password);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -110,23 +110,10 @@ test("renders live SDF progress in the image endpoint and on the run page", asyn
 
     // Submit a plan over MCP while the page is open. At review the executable step
     // count has not been recalculated, so only the submitted list can supply the total.
-    await advanceWorkflowExecution(authenticated.client, run, {}); // materialize
-    await advanceWorkflowExecution(authenticated.client, run, {}); // inspect the project
-    await advanceWorkflowExecution(authenticated.client, run, {
-      health_outcome: "pass",
-      progress_intake_outcome: "Checked the sample project",
-    });
-    await advanceWorkflowExecution(authenticated.client, run, {}); // map scope
-    await advanceWorkflowExecution(authenticated.client, run, {}); // design
-    await advanceWorkflowExecution(authenticated.client, run, {
-      design_outcome: "pass",
-      progress_plan_outcome: "The report design preserves the original data",
-    });
-    await expect(count).toHaveText("0/—");
-    await advanceWorkflowExecution(authenticated.client, run, {
-      plan_units: [{ title: "Read the source data" }, { title: "Render the summary" }],
-      progress_plan_outcome: "Two units ready for review",
-    });
+    for (const { at, input } of actions.slice(1)) {
+      if (at === "create-plan") await expect(count).toHaveText("0/—");
+      await advanceWorkflowExecution(authenticated.client, run, input);
+    }
     await expect(count).toHaveText("0/2");
     await implement.click();
     await expect(page.getByTestId("block-list-progress")).toHaveText("0 of 2 done");
